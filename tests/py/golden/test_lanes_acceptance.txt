@@ -81,7 +81,7 @@ accept,WAIT
 01,DONEWHEN-PASS
 01,LEVEL-2
 01,REVIEW-SINGLE
-01,ACCEPT-TICKET-FAIL
+01,ACCEPT-TICKET-FAIL "<python>" plans/f/acceptance/check.py
 01,REVIEW
 01,VERDICT-PASS
 accept,MERGE-GATE-FULL-PASS
@@ -96,12 +96,12 @@ accept,WAIT
 02,DONEWHEN-PASS
 02,LEVEL-2
 02,REVIEW-SINGLE
-02,ACCEPT-TICKET-PASS
+02,ACCEPT-TICKET-PASS "<python>" plans/f/acceptance/check.py
 02,REVIEW
 02,VERDICT-PASS
 accept,MERGE-GATE-FULL-PASS
 02,MERGED-2
-accept,ACCEPT-PASS
+accept,ACCEPT-PASS "<python>" plans/f/acceptance/check.py
 accept,DONE
 === state keys ===
 accept_rulings

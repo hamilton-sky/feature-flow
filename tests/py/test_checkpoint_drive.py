@@ -101,7 +101,8 @@ class CheckpointDrive(unittest.TestCase):
         self.assertEqual(self.events("DONEWHEN-PASS"), ["01", "02", "03", "04"])  # each ticket's, at its checkpoint
 
     def test_the_checkpoint_review_is_told_it_is_a_checkpoint(self):
-        self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None), ("03-c", ["Level: 2"], None)])
+        self.setup([("01-a", ["Level: 2", "Acceptance: `python missing.py`"], None),
+                    ("02-b", ["Level: 2"], None), ("03-c", ["Level: 2"], None)])
         repo, env = self.repo, self.env
         for _ in range(2):
             rc, line = repo.flow("next", **env)
@@ -112,6 +113,7 @@ class CheckpointDrive(unittest.TestCase):
         self.assertIn("without a review of their own: 01, 02.", prompt)
         self.assertIn("the conductor ran the full gate and each of these tickets' Done when checks at HEAD", prompt)
         self.assertIn("this is a checkpoint, not the end", prompt)
+        self.assertIn("Ticket 01: skipped mapped command `python missing.py` because the plan has no Acceptance command", prompt)
 
     def test_quick_runs_after_each_ticket_and_the_full_gate_at_the_checkpoint(self):
         self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], quick=True)
