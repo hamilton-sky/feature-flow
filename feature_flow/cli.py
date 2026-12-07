@@ -1,5 +1,6 @@
 """python3 scripts/flow.py <feature> <command>: the conductor's command line."""
 
+import contextlib
 import os
 import sys
 import traceback
@@ -8,6 +9,7 @@ from pathlib import Path
 from feature_flow.infra import git, state, suggest
 from feature_flow.conductor import Conductor, NoPhase, Stop
 from feature_flow.conductor.planning import Planner
+from feature_flow.conductor import block_lock
 from feature_flow.conductor import budget as time_budget, repair as run_repair, resume as run_resume
 
 USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt [lane] [file] | verdict <file> [lane] | fast on|off | mode <mode>\n"
@@ -38,15 +40,20 @@ RUNNER_ONLY = ("next", "prompt", "verdict", "fast", "mode", "scouts", "scout-pro
 
 
 def main(argv=None, scripts=None):
-    """With FLOW_TRUSTED=1 (set by scripts/flow-trust.py) the last stderr line is always
-    `flow-state <state sha256 or none> <findings sha256 or none>`, for the bytes the conductor left."""
+    """With FLOW_TRUSTED=1, report the hashes of the state the conductor left or a failed checkpoint check."""
     trusted = os.environ.get("FLOW_TRUSTED") == "1"
     state.SEEN.clear()
+    report = None
     try:
         args = list(sys.argv[1:] if argv is None else argv)
         if trusted:
             peek(args)
         return run(args, scripts, trusted)
+    except block_lock.CheckpointChanged as err:
+        # The runner must not publish a digest for a checkpoint this call never accepted.
+        report = "checkpoint-changed"
+        print("STOP %s" % err)
+        return 1
     except SystemExit as err:  # say what the interpreter would say, but before the report
         if not trusted:
             raise
@@ -62,14 +69,14 @@ def main(argv=None, scripts=None):
     finally:
         if trusted:
             sys.stdout.flush()
-            sys.stderr.write("flow-state %s\n" % state.reported())
+            sys.stderr.write("flow-state %s\n" % (report or state.reported()))
             sys.stderr.flush()
 
 
 def peek(args):
     """Read the feature's state and findings files before anything can return early, so the report
     names the files that are there even after a usage error. Creates nothing."""
-    if not args or not plain(args[0]):
+    if not args or not state.plain_feature(args[0]):
         return
     feature = args[0]
     top = git.toplevel()
@@ -77,12 +84,6 @@ def peek(args):
         folder = top / state.STATE_DIR
         state.read_bytes(state.state_path(folder, feature), "state")
         state.read_bytes(state.file_path(folder, feature, "findings"), "findings")
-
-
-def plain(feature):
-    """True when feature is a plain folder name: not empty, no leading -, no path parts."""
-    return (bool(feature) and not feature.startswith("-") and feature not in (".", "..")
-            and not any(c in feature for c in "/\\:"))
 
 
 def run(args, scripts, trusted):
@@ -94,7 +95,7 @@ def run(args, scripts, trusted):
             sys.stderr.write(suggest.hint(args[1], COMMANDS))
         return 2
     feature, command = args[0], args[1]
-    if not plain(feature):
+    if not state.plain_feature(feature):
         print("the feature must be a plain folder name, not %s" % feature, file=sys.stderr)
         return 2
     if len(args) not in ARGS.get(command, (2,)):
@@ -110,7 +111,9 @@ def run(args, scripts, trusted):
         return 1
     scripts = Path(scripts) if scripts else Path.cwd() / "scripts"
     conductor = None
+    stack = contextlib.ExitStack()
     try:
+        stack.enter_context(block_lock.serialized(feature, command, trusted))
         conductor = Conductor(feature, scripts)
         if command == "verdict":
             line = conductor.verdict(*args[2:])
@@ -182,6 +185,8 @@ def run(args, scripts, trusted):
             conductor.log("STOP " + " ".join(str(stop).split())[:200])
         print(line)
         return 1
+    finally:
+        stack.close()
     out = sys.stdout
     if command in ("plan-prompt", "plan-review-prompt", "plan-scout-prompt", "consult-prompt", "replan-prompt") and hasattr(out, "reconfigure"):
         # the plan guides hold non-ASCII text, which a Windows console code page cannot print

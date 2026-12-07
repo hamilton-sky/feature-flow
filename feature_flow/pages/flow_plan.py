@@ -14,7 +14,7 @@ from pathlib import Path
 from feature_flow.conductor import lanes
 from feature_flow.verify import gate
 from feature_flow.plan import status
-from feature_flow.plan import builders, modes, reality, tickets
+from feature_flow.plan import block_progress, builders, modes, reality, tickets
 
 PLAN_KEYS = ("profile", "lanes", "gate", "full_review")
 GATE_CHOICES = ("each", "batch 2", "batch 3", "batch 5", "end")
@@ -195,8 +195,8 @@ def sections(folder, draft, environ=None):
     return "%d tickets, %s, %s" % (len(g.order), mode, lanes_said), out
 
 
-def build_section(folder):
-    """(the Build step's state and summary, its sections: the ticket statuses, then plan vs reality once a build ran) from the accepted plan's ticket statuses."""
+def build_section(folder, top, feature):
+    """The Build step state, summary, ticket statuses and saved run evidence for an accepted plan."""
     g = Plan(folder).graph
     done = sum(1 for t in g.order if g.stat[t] in ("resolved", "parked"))
     state = "done" if g.order and done == len(g.order) else "current"
@@ -204,11 +204,63 @@ def build_section(folder):
     rows = ["| Ticket | Status |", "|---|---|"] + ["| %s %s | %s |" % (g.lab[t], g.title[t].replace("|", "/"), g.stat[t])
                                                    for t in g.order]
     out = [{"title": "Build", "kind": "text", "markdown": "\n".join(rows), "items": [], "step": "Build"}]
-    items, run = reality.for_plan(folder, Path(folder).name)
+    items, run = reality.for_plan(folder, feature, top=top)
     if any(item["changed"] is not None for item in items):
         out.append({"title": "Plan vs reality", "kind": "text", "markdown": reality.markdown(items, run), "items": [],
                     "step": "Build"})
+    flow = block_progress.collect(top, feature, plan_folder=folder)
+    if flow["conductor"]:
+        state = "current"
+    if any(check["status"] != "passed" for check in flow["checks"]):
+        state = "current"
+        summary += ", block verification open"
+    elif flow["status"] != "available" and (Path(folder) / "flow.json").exists():
+        state = "current"
+        summary += ", block evidence " + flow["status"]
+    out.append({"title": "Flow", "kind": "text", "markdown": flow_markdown(flow), "items": [], "step": "Build"})
     return state, summary, out
+
+
+def flow_markdown(flow):
+    """Render each saved record as literal text, with labels before every untrusted line."""
+    def literal(fields):
+        lines = []
+        for name, value in fields:
+            if value is None:
+                continue
+            text = str(value).encode("utf-8", errors="backslashreplace").decode("utf-8")
+            first, *rest = text.splitlines() or [""]
+            lines.append(f"{name}  {first}")
+            lines.extend(f"  | {line}" for line in rest)
+        return "\n".join(["```text", *lines, "```"])
+
+    fields = [("Plan revision", flow.get("plan_revision")), ("Mode", flow.get("mode")),
+              ("Flow digest", flow.get("flow_digest")), ("Evidence", flow["status"].capitalize()),
+              ("State integrity", flow["state_integrity"].replace("_", " ").capitalize()),
+              ("Reason", flow.get("reason")), ("Next action", flow.get("next_action") or "Not recorded")]
+    parts = [literal(fields)]
+    for active in flow["conductor"]:
+        fields = [("Conductor phase", active["phase"]), ("Role", active["role"]), ("Ticket", active["ticket"]),
+                  ("Lane", active["lane"]), ("Status", active["status"].replace("_", " ")),
+                  ("Reason", active["reason"]), ("Next action", active["next_action"])]
+        parts.append(literal(fields))
+    for check in flow["checks"]:
+        evidence = check.get("evidence") or {}
+        attempts = check["attempts"]
+        attempt_revision = attempts[-1]["plan_revision"] if attempts else None
+        fields = [("Block", check["id"]), ("Check ID", check["check_id"]), ("Ticket", check.get("ticket") or "Feature-wide"),
+                  ("Reason", check["reason"]), ("Boundary", check.get("boundary")), ("Result", check["status"]),
+                  ("Added in plan revision", check.get("added_in")), ("Last attempt's plan revision", attempt_revision),
+                  ("Checked revision", evidence.get("head")), ("Checkout", evidence.get("checkout")),
+                  ("Command digest", evidence.get("command_digest")), ("Exit code", evidence.get("exit_code")),
+                  ("Timed out", evidence.get("timed_out")), ("Worktree changed", evidence.get("worktree_changed")),
+                  ("Output truncated", evidence.get("output_truncated")), ("Output", evidence.get("output"))]
+        parts.append(literal(fields))
+    for change in flow["revisions"]:
+        fields = [("Previous plan revision", change["old_revision"]), ("New plan revision", change["new_revision"]),
+                  ("Reason", change["reason"]), ("Added checks", ", ".join(change["added"]))]
+        parts.append(literal(fields))
+    return "\n\n".join(parts)
 
 
 def set_header(text, key, value):

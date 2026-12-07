@@ -4,13 +4,14 @@ from feature_flow.conductor import lanes, prompts, scouts
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import buildchecks, guards
+from feature_flow.conductor import block_runtime, buildchecks, guards
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import ask as ask_phase
 from feature_flow.conductor.phases import review as review_phase
 from feature_flow.conductor.phases.base import Outcome, Phase, ticket_prompt
 from feature_flow.conductor.policy import review
 from feature_flow.conductor.store import NOTE_SEP
+from feature_flow.infra.block_evidence import KEY
 
 
 class Build(Phase):
@@ -19,6 +20,8 @@ class Build(Phase):
     @classmethod
     def hand_out(cls, ws):
         ws.count_run()
+        if KEY in ws.all:
+            ws.st.root.pop(ws.st.key("block_wait_user"), None)
         ws.st["phase"] = "build"
         ws.st["attempt"] = ws.num("attempt") + 1
         guards.mark_relay(ws, ws.st)
@@ -55,6 +58,8 @@ class Build(Phase):
             return Outcome(cls.hand_out(ws))
         if not git.is_clean(cwd=ws.folder):
             raise Stop("working tree is dirty after %s, it should have been committed" % ws.ticket_name())
+        if KEY in ws.all:
+            ws.st.root.pop(ws.st.key("block_wait_user"), None)
         source, report, notes = buildchecks.run(ws, buildchecks.pipeline(ws))
         if source:
             return Outcome(ws.send_back(source, report, kind="check"))
@@ -65,6 +70,7 @@ class Build(Phase):
             if source:
                 return Outcome(ws.send_back(source, report, kind="check"))
             notes += own
+        block_runtime.ticket(ws)
         decision, review_pass, more, events = review.after_checks(
             level, ws.fast(), ws.gate_on, ws.checks_ran, ws.small_note() if level == 0 else "",
             proof.review_mode(ws.ticket_at_base()), ws.get("spec_ok"), ws.num("round"), ws.get("level_note"),

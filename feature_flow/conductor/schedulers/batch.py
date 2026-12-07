@@ -8,7 +8,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import buildchecks
+from feature_flow.conductor import block_runtime, buildchecks
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.ask import Ask
 from feature_flow.conductor.phases.build import Build
@@ -39,12 +39,15 @@ class BatchScheduler(SerialScheduler):
         if not mode_ok("batch", size=size, fast_mode=c.fast(), gate_on=c.gate_on, relay=c.relay,
                        lanes=c.num("lanes")):
             return []
+        standalone_checks = block_runtime.ticket_numbers(c)
+        if tickets.number(first) in standalone_checks:
+            return []
         sensitive = tickets.sensitive_patterns(c.show_head(c.commands))
         shared = lanes.touches("Touches: " + tickets.commands_text_value(c.show_head(c.commands), "Shared")) or []
         chosen = []
         alone = c.all.get("no_batch", "").split()
         for path in [first] + [p for p in checks.flow_status(c.scripts, c.feature, "--ready").out.split()
-                               if p != first]:
+                               if p != first and tickets.number(p) not in standalone_checks]:
             touched, level = self.footprint(path)
             if (touched is None or level not in (1, 2) or not lanes.disjoint(touched, sensitive)
                     or lanes.touches_shared(touched, shared) or tickets.number(path) in alone):

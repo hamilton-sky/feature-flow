@@ -12,6 +12,7 @@
 """
 
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -19,6 +20,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import helpers
 import test_proof
@@ -68,6 +70,51 @@ class Trust(test_trust_runner.Base):
         self.assertFalse(lines[2].startswith(("STOP the TRUST", "STOP flow files")), lines)
         self.digest = test_trust_runner.TRUST.match(lines[0]).group(1)
         self.assertGoesOn()  # and its new digest is the one to pass from now on
+
+    def test_block_flow_accepts_the_exact_saved_checkpoint(self):
+        older, latest = self.stale()
+        self.write(self.repo.path("plans/f/flow.json"), "{}")
+        rc, out, err = self.trust("f", "budget", "17", FLOW_TRUST=older, FLOW_SESSION=self.token,
+                                  FLOW_TRUST_ACCEPT="saved-state")
+        self.assertEqual(rc, 0, (out, err))
+        lines = out.splitlines()
+        self.assertRegex(lines[0], test_trust_runner.TRUST)
+        self.assertTrue(lines[1].startswith("TRUST-ACCEPTED saved-state:"), lines)
+        self.assertIn("OK budget 17 minute(s)", lines[2])
+        self.assertNotIn(latest, lines[0])
+
+    def test_block_flow_rejects_a_new_checkpoint_published_after_saved_state_acceptance(self):
+        older, latest = self.stale()
+        self.write(self.repo.path("plans/f/flow.json"), "{}")
+        runner = test_trust_runner.load_runner()
+        top = self.repo.dir.resolve()
+        out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+        err = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+        published = {}
+
+        def launch(args, **kwargs):
+            rc, peer_output, peer_errors = self.trust("f", "budget", "17", FLOW_TRUST=latest,
+                                                      FLOW_SESSION=self.token)
+            self.assertEqual(rc, 0, (peer_output, peer_errors))
+            for path in (STATE, LIST):
+                published[path] = self.repo.path(path).read_bytes()
+            return subprocess.run(args, cwd=top, **kwargs)
+
+        with mock.patch.object(runner, "started", return_value=(top / "scripts", ["f", "budget", "29"])), \
+                mock.patch.object(runner, "toplevel", return_value=top), \
+                mock.patch.object(runner, "subprocess", mock.Mock(run=launch, PIPE=subprocess.PIPE)), \
+                mock.patch.dict(os.environ, self.env(FLOW_TRUST=older, FLOW_SESSION=self.token,
+                                                      FLOW_TRUST_ACCEPT="saved-state"), clear=True), \
+                mock.patch.object(sys, "stdout", out), mock.patch.object(sys, "stderr", err):
+            rc = runner.main()
+
+        lines = out.buffer.getvalue().decode("utf-8").splitlines()
+        self.assertEqual(rc, 1, lines)
+        self.assertTrue(lines[0].startswith("STOP "), lines)
+        self.assertFalse(any(line.startswith("TRUST") for line in lines), lines)
+        self.assertIn("state changed while acquiring the feature lock", "\n".join(lines))
+        for path, saved in published.items():
+            self.assertEqual(self.repo.path(path).read_bytes(), saved, path)
 
     def test_files_that_really_changed_are_named_and_never_accepted(self):
         older, latest = self.stale()

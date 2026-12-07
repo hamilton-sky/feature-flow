@@ -8,6 +8,7 @@ from feature_flow.conductor import prompts, scouts
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
+from feature_flow.infra.block_evidence import KEY
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import build as build_phase
 from feature_flow.conductor.phases import review as review_phase
@@ -106,6 +107,8 @@ class Ask(Phase):
                 raise Stop("cannot commit the question to %s. this session must be allowed to run git commit"
                            % ws.ticket_name())
         ws.st.update({"phase": "build", "attempt": min(ws.num("attempt"), ws.max_retries - 1)})
+        if KEY in ws.all:
+            ws.st["block_wait_user"] = "1"
         ws.save()
         where = " (in the lane folder %s)" % ws.folder.resolve() if ws.lane else ""
         raise Stop("%s asks you: %s. answer it at the end of %s%s under `## Consulted (user)`, commit, and run next%s"

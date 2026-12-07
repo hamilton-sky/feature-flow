@@ -6,7 +6,9 @@ The state file is key=value lines. It is parsed as plain text, never run as code
 """
 
 import hashlib
+import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -67,6 +69,12 @@ def file_path(folder, feature, kind):
     return Path(folder) / ("flow-%s.%s" % (feature, kind))
 
 
+def plain_feature(feature):
+    """Whether a feature name can be used as a single path component."""
+    return (isinstance(feature, str) and bool(feature) and not feature.startswith("-")
+            and feature not in (".", "..") and not any(c in feature for c in "/\\:\x00"))
+
+
 def state_path(folder, feature):
     return file_path(folder, feature, "state")
 
@@ -90,25 +98,30 @@ def migrate(old_folder, new_folder, feature):
     return True
 
 
-def load(path, kind=None):
+def parse(text):
     data = {}
-    text = read_text(path, kind)
-    if text is None:
-        return data
-    for line in text.splitlines():
+    for line in (text or "").splitlines():
         key, sep, value = line.partition("=")
         if sep and key.strip():
             data[key.strip()] = value
     return data
 
 
+def load(path, kind=None):
+    return parse(read_text(path, kind))
+
+
 def save(path, data, kind=None):
     path = Path(path)
     lines = ["%s=%s" % (key, str(value).replace("\n", " ")) for key, value in data.items()]
-    tmp = path.with_name(path.name + ".tmp")
     out = ("\n".join(lines) + "\n").encode("utf-8")
-    tmp.write_bytes(out)
-    tmp.replace(path)
+    handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + "-")
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(out)
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
     _remember(kind, out)
 
 
