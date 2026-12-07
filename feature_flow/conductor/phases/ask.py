@@ -85,8 +85,6 @@ class Ask(Phase):
             if role != "user":
                 question = "(for the %s, but this ticket asked its consultants %d times already)\n\n%s" % (
                     role, MAX_ASKS, question)
-            consultations.open_question(ws, source, "user", question, git.head(cwd=ws.folder))
-            consultations.answered(ws, "user", "", "A user decision is required.")
             return cls.ask_user(ws, source, question)
         if source == "build":
             ws.st["attempt"] = ws.num("attempt") - 1
@@ -133,6 +131,10 @@ class Ask(Phase):
                                    cwd=ws.folder):
                 raise Stop("cannot commit the question to %s. this session must be allowed to run git commit"
                            % ws.ticket_name())
+        if not ws.get("consult_user_pending"):
+            consultations.open_question(ws, source, "user", question, git.head(cwd=ws.folder))
+            consultations.answered(ws, "user", "", "A user decision is required.")
+            ws.st["consult_user_pending"] = "1"
         ws.st.update({"phase": "build", "attempt": min(ws.num("attempt"), ws.max_retries - 1)})
         if KEY in ws.all:
             ws.st["block_wait_user"] = "1"
@@ -141,6 +143,22 @@ class Ask(Phase):
         raise Stop("%s asks you: %s. answer it at the end of %s%s under `## Consulted (user)`, commit, and run next%s"
                    % (ws.ticket_name(), " ".join(question.split())[:600], proof.repo_relative(ws.ticket(), cwd=ws.folder), where,
                       " %d" % ws.lane if ws.lane else ""))
+
+    @classmethod
+    def accept_user_reply(cls, ws):
+        """Resolve the saved human question from the committed ticket at resume."""
+        if not ws.get("consult_user_pending"):
+            return
+        path = proof.repo_relative(ws.ticket(), cwd=ws.folder)
+        head = git.head(cwd=ws.folder)
+        ticket = git.show_text("%s:%s" % (head, path), cwd=ws.folder)
+        after = ticket.rpartition("\n## Ask: user")[2]
+        answer = section_after(after, "## Consulted (user)").strip()
+        if not answer:
+            raise Stop("Waiting for a committed answer under `## Consulted (user)` in %s" % ws.ticket())
+        consultations.answered(ws, "human", answer, "Committed user answer at " + head)
+        ws.st["consult_user_pending"] = ""
+        ws.save()
 
     @classmethod
     def record(cls, ws, reply):

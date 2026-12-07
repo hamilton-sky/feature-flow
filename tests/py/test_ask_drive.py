@@ -105,6 +105,20 @@ class AskDrive(unittest.TestCase):
         repo.commit("answer")
         rc, line = self.flow("next")
         self.assertTrue(line.startswith("BUILD"), line)
+        import json
+        state_file = repo.path(".feature-flow/state/flow-f.state")
+        def history():
+            line = next(line for line in state_file.read_text(encoding="utf-8").splitlines()
+                        if line.startswith("consultations="))
+            return json.loads(line.split("=", 1)[1])
+        records = history()
+        self.assertEqual([(r["role"], r["status"]) for r in records],
+                         [("po", "user_required"), ("user", "user_answered")])
+        self.assertEqual(records[-1]["answer"], "CSV.")
+        rc, out = repo.flow("reset", **dict(env, FLOW_TAKEOVER="1"))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(history(), records)
+
 
     def test_a_question_for_the_user_the_po_can_answer_goes_on_and_is_logged_in_decisions(self):
         repo, env = self.setup()

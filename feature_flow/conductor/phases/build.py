@@ -42,6 +42,7 @@ class Build(Phase):
     @classmethod
     def judge(cls, ws):
         ws.check_code(ws.flow_edit_allowed())
+        ask_phase.Ask.accept_user_reply(ws)
         ws.log("CHECKS")  # the build ended: eval times the checks from here
         if ws.get("batch"):
             return Outcome(ws.scheduler().judge_batch())

@@ -99,7 +99,4 @@ Progress prints the recorded plan revision, check ID, ticket when applicable, re
 
 The Git revision and command and output digests identify an attempt. The readout checks the run state's exact bytes against the local runner manifest and reports whether they match. Legacy state without a manifest is marked `unverified`. Both readouts operate on saved progress.
 
-### Delivery order
-
-1. Inspect and validate templates locally. Compare their decisions with the current conductor using the same ticket fixtures.
-2. Add an MCP adapter and consultation history when a client needs them. Consider replay against saved evidence. An external write integration would need its own design for interrupted requests and confirmation before retry.
+See [consultations, replay and MCP](block-integrations.md) for the installed stdio adapter, advisory handoffs and read-only evidence replay.

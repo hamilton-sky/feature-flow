@@ -68,7 +68,7 @@ _EVENTS = _array(_choice(
 ))
 _CONSULTATIONS = _array(_record({
     "id": _INTEGER, "ticket": _TEXT, "lane": _INTEGER, "from": {"enum": ["build", "review"]},
-    "role": _TEXT, "question": _TEXT, "status": {"enum": ["pending", "advised", "user_required"]},
+    "role": _TEXT, "question": _TEXT, "status": {"enum": ["pending", "advised", "user_required", "user_answered", "reset"]},
     "checkout": _TEXT, "answer": _TEXT, "why": _TEXT,
 }))
 

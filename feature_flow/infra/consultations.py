@@ -16,7 +16,7 @@ def entries(run):
                 or item["from"] not in ("build", "review")
                 or item["role"] not in ("architect", "po", "designer", "tester", "reviewer", "user")
                 or type(item.get("lane")) is not int or item["lane"] < 0
-                or item["status"] not in ("pending", "advised", "user_required")):
+                or item["status"] not in ("pending", "advised", "user_required", "user_answered", "reset")):
             raise ValueError("Invalid consultation record")
     return data
 
@@ -37,6 +37,13 @@ def answered(ws, verdict, answer, why):
         return
     records = entries(ws.all)
     record = records[int(ident) - 1]
-    record.update(status="advised" if verdict == "given" else "user_required",
+    record.update(status={"given": "advised", "user": "user_required", "human": "user_answered"}[verdict],
                   answer=answer[:8192], why=why[:600])
     ws.all["consultations"] = json.dumps(records, separators=(",", ":"))
+
+def after_reset(run):
+    records = entries(run)
+    for record in records:
+        if record["status"] == "pending":
+            record["status"] = "reset"
+    return json.dumps(records, separators=(",", ":"))
