@@ -2,6 +2,12 @@
 
 A run on your repo, with a feature you actually need, teaches more than another release. The field runs so far are why 0.19.0 to 0.23.0 exist (see [releases.md](releases.md)). This page is the checklist, and `feature-flow eval` and `feature-flow report` give you the numbers.
 
+## What the add-check trial showed
+
+A one-ticket run on Feature Flow's own operator guide used the built-in `docs` builder and `api-compatibility` reviewer. During the run, the operator added an already approved check that both guide files were tracked. The conductor displayed the flow change, adopted it after approval, dispatched the builder and reviewer, and ran the check against the documentation commit. Replay recorded the repair and the check's exit code of zero.
+
+The reviewer passed the guide on its first attempt with no findings. This run demonstrated that the existing specialties could complete a real ticket. It provided no comparison with a general reviewer and no evidence that another profile or setting would improve the result.
+
 ## Before
 
 1. A repo with a test command that runs in about a minute or less, or a slow suite plus a faster subset you can name with `Quick:` in `commands.md`.
