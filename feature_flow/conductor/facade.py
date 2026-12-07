@@ -10,9 +10,9 @@ import secrets
 import time
 from pathlib import Path
 
-from feature_flow.conductor import codehash, specialty_plan
+from feature_flow.conductor import codehash
 from feature_flow.infra import git, state
-from feature_flow.conductor import block_runtime, budget as time_budget, guards, repair, reset as run_reset
+from feature_flow.conductor import budget as time_budget, guards, repair, reset as run_reset
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.guards import owner_hash  # the package exports it
 from feature_flow.conductor.phases import REGISTRY, specialty
@@ -133,12 +133,6 @@ class Conductor(Workspace):
         if not self.plan.is_dir():
             return self.emit("PLAN")
         takeover, wanted, driver = guards.before_start(self)
-        # Freeze role selections, including the absence of a specialty, before any builder edits tickets.
-        if not self.all.get("specialty_sha"):
-            revision = git.commit_sha("HEAD", cwd=self.top)
-            if revision:
-                specialty_plan.validate(self, revision)
-            self.all["specialty_sha"] = revision or "awaiting-first-commit"
         token = secrets.token_hex(8)
         if driver:
             self.all["driver"] = driver
@@ -162,14 +156,7 @@ class Conductor(Workspace):
 
     def next(self, lane=None):
         self.check_owner()
-        if self.all.get("specialty_sha") == "awaiting-first-commit":
-            revision = git.commit_sha("HEAD", cwd=self.top)
-            if not revision:
-                raise Stop("commit the plan before dispatching the first ticket")
-            specialty_plan.validate(self, revision)
-            self.all["specialty_sha"] = revision
-            self.save()
-        block_runtime.before_next(self)
+        guards.before_next(self)
         time_budget.tick(self)
         wide = self.run_wide("next", lane)
         if wide is not None:
@@ -226,9 +213,7 @@ class Conductor(Workspace):
         wide = self.run_wide("prompt", lane)
         with self.pending_phase("prompt", lane) as ws:
             text = wide.prompt(self) if wide is not None else ws.prompt_text()
-            result = prompt_files(self.state_file, self.feature, lane, text) if to_file else text
-            specialty.record(ws, text, to_file=to_file)
-        return result
+            return specialty.deliver(ws, text, lane=lane, to_file=to_file)
 
     def consult_prompt(self, role, question_file):
         """A consultant's prompt for the planner's question: before the plan exists, or during a repair of it."""

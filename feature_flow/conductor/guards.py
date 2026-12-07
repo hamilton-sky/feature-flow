@@ -62,7 +62,16 @@ def before_start(c):
     mode_ok("driver", driver=driver)
     block_runtime.start(c)
     relaxed(c)
+    if not c.all.get("specialty_sha"):
+        specialty_plan.pin(c, allow_unborn=True)
     return takeover, wanted, driver
+
+
+def before_next(c):
+    if c.all.get("specialty_sha") == "awaiting-first-commit":
+        specialty_plan.pin(c)
+        c.save()
+    block_runtime.before_next(c)
 
 
 def relaxed(c):

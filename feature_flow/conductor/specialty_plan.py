@@ -108,3 +108,13 @@ def validate(c, revision):
                 specialties.validate_fields(specialties.ticket_fields(_text(files, path)), registry)
     except ValueError as err:
         raise Stop("invalid specialty configuration at %s in %s: %s" % (revision[:12], path, err)) from err
+
+
+def pin(c, *, allow_unborn=False):
+    """Freeze both selections and their absence before any builder changes a ticket."""
+    revision = git.commit_sha("HEAD", cwd=c.top)
+    if revision:
+        validate(c, revision)
+    elif not allow_unborn:
+        raise Stop("commit the plan before dispatching the first ticket")
+    c.all["specialty_sha"] = revision or "awaiting-first-commit"

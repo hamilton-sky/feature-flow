@@ -7,7 +7,7 @@ from pathlib import Path
 
 from feature_flow.conductor import prompts, specialty_plan
 from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.replies import SECOND
+from feature_flow.conductor.replies import SECOND, prompt_files
 from feature_flow.infra import git
 from feature_flow.plan import builders, specialties, tickets
 
@@ -109,6 +109,12 @@ def stage(ws, phase, specialty, *, ticket=None, part=0, handoff=None):
         "role": chosen.role, "profile": chosen.profile, "source": chosen.source,
         "reason": chosen.reason, "focus": list(chosen.focus), "plan_revision": revision, "handoff": handoff or handoff_id(ws),
     }))
+
+
+def deliver(ws, text, *, lane, to_file):
+    result = prompt_files(ws.state_file, ws.feature, lane, text) if to_file else text
+    record(ws, text, to_file=to_file)
+    return result
 
 
 def record(ws, text, *, to_file=False):

@@ -64,7 +64,10 @@ def serialized(feature, command, trusted):
         return
     if folder.resolve() != folder:
         raise Stop("Block Flow requires a trusted state directory without symlinks")
-    folder = state.state_dir(top)
+    try:
+        folder = state.state_dir(top)
+    except OSError as err:
+        raise Stop("cannot write the flow state in %s: %s" % (folder, err.strerror)) from err
     lock = state.file_path(folder, feature, "lock")
     try:
         if lock.is_symlink():
