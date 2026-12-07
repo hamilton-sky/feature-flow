@@ -17,6 +17,21 @@ from feature_flow.infra import git, state, suggest
 USAGE = "usage: feature-flow report <feature>"
 FAILS = ("GATE-FAIL", "GUARD-FAIL", "DONEWHEN-FAIL", "ACCEPT-GATE-FAIL", "TESTFIRST-FAIL", "VERDICT-FAIL")
 RUN_EVENTS = ("START", "TAKEOVER", "RESET", "HANDOFF", "STOP")
+ACCEPTANCE_EVENTS = {
+    "TEST-WRITTEN": "Tester committed the acceptance tests and the pre-build run failed as required.",
+    "TEST-FIXED": "Tester revised the disputed tests. The feature suite still needs to run.",
+    "TEST-REWORK": "Tester work did not pass its checks.",
+    "ACCEPT-GATE-PASS": "Mapped ticket check passed.",
+    "ACCEPT-GATE-FAIL": "Mapped ticket check failed.",
+    "ACCEPT-GATE-SKIP": "Mapped ticket check skipped.",
+    "ACCEPT-GATE-REFERRED": "Mapped check failed. Reviewer must assess failures outside the product owner's ruling.",
+    "ACCEPT-TICKET-PASS": "Feature suite passed in an advisory run for the ticket reviewer.",
+    "ACCEPT-TICKET-FAIL": "Feature suite failed in an advisory run. Reviewer must judge which failures apply.",
+    "RULING-TEST": "Product owner disputed the test. See the ticket's Consulted section for the ruling.",
+    "RULING-CODE": "Product owner upheld the test. Builder must correct the code. See the ticket's Consulted section.",
+    "ACCEPT-PASS": "Final feature acceptance suite passed.",
+    "ACCEPT-FAIL": "Final feature acceptance suite failed.",
+}
 
 
 def summarize(rows):
@@ -58,6 +73,13 @@ def render(feature, rows):
             out.append("tickets passed with follow-ups (see the plan's followups.md): %s" % ", ".join(followups))
     else:
         out.append("no ticket events yet")
+    decisions = []
+    for num, event, detail in rows:
+        if event in ACCEPTANCE_EVENTS:
+            scope = "Feature" if num == "accept" else "Ticket %s" % num
+            line = "  %s — %s" % (scope, ACCEPTANCE_EVENTS[event])
+            decisions.append(line + (" " + detail if detail else ""))
+    out += ["", "Acceptance decisions"] + (decisions or ["  No acceptance decision recorded in this log."])
     out += ["", "starts %d, takeovers %d, resets %d, handoffs %d, stops %d"
             % (run["START"], run["TAKEOVER"], run["RESET"], run["HANDOFF"], run["STOP"])]
     for num, reason in stops:

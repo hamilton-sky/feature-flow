@@ -40,15 +40,20 @@ RUNNER_ONLY = ("next", "prompt", "verdict", "fast", "mode", "scouts", "scout-pro
 
 
 def main(argv=None, scripts=None):
-    """With FLOW_TRUSTED=1 (set by scripts/flow-trust.py) the last stderr line is always
-    `flow-state <state sha256 or none> <findings sha256 or none>`, for the bytes the conductor left."""
+    """With FLOW_TRUSTED=1, report the hashes of the state the conductor left or a failed checkpoint check."""
     trusted = os.environ.get("FLOW_TRUSTED") == "1"
     state.SEEN.clear()
+    report = None
     try:
         args = list(sys.argv[1:] if argv is None else argv)
         if trusted:
             peek(args)
         return run(args, scripts, trusted)
+    except block_lock.CheckpointChanged as err:
+        # The runner must not publish a digest for a checkpoint this call never accepted.
+        report = "checkpoint-changed"
+        print("STOP %s" % err)
+        return 1
     except SystemExit as err:  # say what the interpreter would say, but before the report
         if not trusted:
             raise
@@ -64,7 +69,7 @@ def main(argv=None, scripts=None):
     finally:
         if trusted:
             sys.stdout.flush()
-            sys.stderr.write("flow-state %s\n" % state.reported())
+            sys.stderr.write("flow-state %s\n" % (report or state.reported()))
             sys.stderr.flush()
 
 
