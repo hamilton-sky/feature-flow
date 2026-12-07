@@ -1,9 +1,13 @@
 """Drive the opt-in flow through the existing trusted runner and repository."""
 
+import errno
 import importlib.util
 import json
 import os
+import re
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -183,6 +187,213 @@ class BlockExecution(unittest.TestCase):
             "sequence": 2, "old_revision": initial, "new_revision": revised, "reason": boundary["reason"],
             "added": ["boundary-check"],
         }])
+
+    def blocks_cli(self, *args, session=True):
+        env = self.env()
+        env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
+        if not session:
+            env.pop("FLOW_SESSION", None)
+            env.pop("FLOW_TRUST", None)
+        result = subprocess.run(
+            [sys.executable, "-m", "feature_flow", "blocks", *args],
+            cwd=self.repo.dir, env=env, text=True, capture_output=True, timeout=90,
+        )
+        if session:
+            for line in result.stdout.splitlines():
+                if line.startswith("TRUST "):
+                    self.trust = line.split()[1]
+        return result
+
+    def add_check(self, check_id="boundary", *options, session=True):
+        return self.blocks_cli("add-check", "f", check_id, "--after", "tickets", *options, session=session)
+
+    def repair_files(self):
+        paths = (FLOW, COMMANDS, "plans/f/spec.md", TICKET, STATE, ".feature-flow/state/flow-f.trust")
+        return {path: self.repo.path(path).read_bytes() for path in paths}
+
+    def test_add_check_waits_for_the_approved_commit_and_preserves_evidence(self):
+        self.write_flow(extra("compatibility", "compat"))
+        self.start()
+        self.assertIn("DONE f", self.run_flow("next"))
+        saved = self.progress()["checks"][0]
+        self.start()
+        initial = self.repo.head()
+        old = self.repair_files()
+        reason = "Verify exports across the documented version boundary."
+
+        draft = self.add_check("boundary", "--reason", reason)
+        self.assertEqual(draft.returncode, 0, draft.stdout + draft.stderr)
+        self.assertIn("boundary", draft.stdout)
+        self.assertIn(reason, draft.stdout)
+        self.assertIn(FLOW, draft.stdout)
+        self.assertIn("--approve", draft.stdout)
+        approval = re.search(r"^APPROVAL ([0-9a-f]{64})$", draft.stdout, re.MULTILINE)
+        self.assertIsNotNone(approval, draft.stdout)
+        self.assertEqual(self.repo.head(), initial)
+        self.assertEqual(self.repo.porcelain(), "M " + FLOW)
+        self.assertEqual(self.repo.git("diff", "--cached", "--name-only"), "")
+        self.assertEqual(self.marks(), ["compat"])
+        paths = self.repair_files()
+        for path in (COMMANDS, "plans/f/spec.md", TICKET):
+            self.assertEqual(paths[path], old[path], path)
+        progress = self.blocks_cli("progress", "f")
+        self.assertEqual(progress.returncode, 0, progress.stderr)
+        data = json.loads(progress.stdout)
+        self.assertEqual(data["state_integrity"], "matched_runner_manifest")
+        self.assertEqual(data["checks"], [saved])
+
+        duplicate = self.add_check("boundary", "--reason", reason)
+        self.assertEqual(duplicate.returncode, 0, duplicate.stdout + duplicate.stderr)
+        self.assertEqual(self.repair_files(), paths)
+        data = json.loads(paths[FLOW])
+        steps = {step["id"]: step for step in data["steps"]}
+        additions = [step for step in data["steps"] if step.get("inputs", {}).get("check_id") == "boundary"]
+        self.assertEqual(len(additions), 1)
+        added = additions[0]
+        self.assertEqual(added["needs"], ["tickets"])
+        self.assertIn(added["id"], steps["build-approved"]["inputs"]["then"])
+
+        self.run_flow("next", want=1)
+        self.assertEqual(self.marks(), ["compat"])
+        self.assertEqual(self.repo.head(), initial)
+        wrong = self.add_check("boundary", "--approve", "0" * 64)
+        self.assertNotEqual(wrong.returncode, 0, wrong.stdout)
+        self.assertEqual(self.repo.head(), initial)
+        self.assertEqual(self.repair_files(), paths)
+        self.assertEqual(self.marks(), ["compat"])
+
+        flow_path = self.repo.path(FLOW)
+        flow_path.write_bytes(paths[FLOW] + b"\n")
+        stale = self.add_check("boundary", "--approve", approval[1])
+        self.assertNotEqual(stale.returncode, 0, stale.stdout)
+        self.assertEqual(self.repo.head(), initial)
+        self.assertEqual(self.marks(), ["compat"])
+        self.assertEqual(flow_path.read_bytes(), paths[FLOW] + b"\n")
+        flow_path.write_bytes(paths[FLOW])
+
+        accept = self.add_check("boundary", "--approve", approval[1])
+        self.assertEqual(accept.returncode, 0, accept.stdout + accept.stderr)
+        self.assertIn("DONE f", accept.stdout)
+        approved = self.repo.head()
+        self.assertNotEqual(approved, initial)
+        self.assertEqual(self.repo.git("diff", "--name-only", initial, approved), FLOW)
+        self.assertEqual(self.repo.porcelain(), "")
+        self.assertEqual(self.marks(), ["compat", "boundary"])
+        data = self.progress()
+        self.assertEqual(data["checks"][0], saved)
+        self.assertEqual(data["checks"][1]["status"], "passed")
+        self.assertEqual(data["checks"][1]["evidence"]["head"], approved)
+        self.assertEqual(data["revisions"], [{
+            "sequence": 2, "old_revision": initial, "new_revision": approved, "reason": reason,
+            "added": [added["id"]],
+        }])
+
+        self.start()
+        paths = self.repair_files()
+        duplicate = self.add_check()
+        self.assertEqual(duplicate.returncode, 0, duplicate.stdout + duplicate.stderr)
+        self.assertEqual(self.repair_files(), paths)
+        self.assertEqual(self.repo.head(), approved)
+        self.assertEqual(self.marks(), ["compat", "boundary"])
+
+    def test_add_check_requires_a_trusted_session_and_an_approved_binding(self):
+        self.write_flow()
+        self.start()
+        original = self.repair_files()
+        head = self.repo.head()
+
+        untrusted = self.add_check(session=False)
+        self.assertNotEqual(untrusted.returncode, 0, untrusted.stdout)
+        self.assertEqual(self.repair_files(), original)
+
+        for check_id in ("unregistered", "build"):
+            with self.subTest(check_id=check_id):
+                refused = self.add_check(check_id)
+                self.assertNotEqual(refused.returncode, 0, refused.stdout)
+                self.assertIn(check_id, refused.stdout + refused.stderr)
+                self.assertEqual(self.repair_files(), original)
+
+        self.assertEqual(self.repo.head(), head)
+        self.assertEqual(self.marks(), [])
+        self.assertIn("DONE f", self.run_flow("next"))
+
+    def interactive_add_check(self, reason, answer):
+        master, terminal = os.openpty()
+        argv = [sys.executable, "-m", "feature_flow", "blocks", "add-check", "f", "boundary",
+                "--after", "tickets"]
+        env = dict(self.env(), PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
+        try:
+            try:
+                child = subprocess.Popen(
+                    argv, stdin=terminal, stdout=terminal, stderr=terminal, cwd=self.repo.dir, env=env,
+                    start_new_session=True,
+                )
+            finally:
+                os.close(terminal)
+            with child:
+                try:
+                    prompts = iter((
+                        (b"Why does this check belong", reason),
+                        (b"Commit this exact change", answer),
+                    ))
+                    prompt = next(prompts)
+                    output = bytearray()
+                    deadline = time.monotonic() + 90
+                    while True:
+                        timeout = max(0, deadline - time.monotonic())
+                        readable, _, _ = select.select([master], [], [], timeout)
+                        self.assertTrue(readable, output.decode("utf-8"))
+                        try:
+                            chunk = os.read(master, 4096)
+                        except OSError as error:
+                            if error.errno != errno.EIO:
+                                raise
+                            break  # Linux reports EIO when the child closes the terminal.
+                        if not chunk:
+                            break
+                        output.extend(chunk)
+                        if prompt is not None and prompt[0] in output:
+                            os.write(master, (prompt[1] + "\n").encode("utf-8"))
+                            prompt = next(prompts, None)
+                            deadline = time.monotonic() + 90
+                    result = child.wait(timeout=5)
+                finally:
+                    if child.poll() is None:
+                        os.killpg(child.pid, signal.SIGKILL)
+        finally:
+            os.close(master)
+        output = output.decode("utf-8").replace("\r\n", "\n")
+        for token in re.findall(r"\bTRUST ([0-9a-f]{16}\.[0-9a-f]{16})$", output, re.MULTILINE):
+            self.trust = token
+        self.assertEqual(result, 0, output)
+        return output
+
+    @unittest.skipUnless(hasattr(os, "openpty"), "requires a terminal for interactive approval")
+    def test_interactive_add_check_can_be_declined_or_approved(self):
+        self.write_flow()
+        self.start()
+        initial = self.repo.head()
+        old_flow = self.repo.path(FLOW).read_bytes()
+        reason = "Exercise the approved version boundary."
+
+        declined = self.interactive_add_check(reason, "n")
+        self.assertIn("Why does this check belong", declined)
+        self.assertIn("Commit this exact change", declined)
+        self.assertIn("APPROVAL ", declined)
+        self.assertIn("DISCARDED", declined)
+        self.assertEqual(self.repo.head(), initial)
+        self.assertEqual(self.repo.path(FLOW).read_bytes(), old_flow)
+        self.assertEqual(self.repo.porcelain(), "")
+        self.assertEqual(self.marks(), [])
+        self.assertIn("DONE f", self.run_flow("next"))
+
+        self.start()
+        accepted = self.interactive_add_check(reason, "yes")
+        self.assertIn("Commit this exact change", accepted)
+        self.assertIn("DONE f", accepted)
+        self.assertEqual(self.repo.git("diff", "--name-only", initial, self.repo.head()), FLOW)
+        self.assertEqual(self.marks(), ["boundary"])
+        self.assertEqual(self.progress()["checks"][0]["reason"], reason)
 
     def test_failed_check_stops_and_retains_original_attempt_after_fix(self):
         self.repo.path("failure").write_text("emulate the regression\n", encoding="utf-8")

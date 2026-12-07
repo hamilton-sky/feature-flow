@@ -70,6 +70,12 @@ def _save(c, data):
     c.save()
 
 
+def clear_repair(c):
+    c.all.update({"repair_sha": "", "repair_num": "", "repair_plan": "", "repair_flow_verified": ""})
+    c.all.pop("repair_add_check", None)
+    c.all.pop("repair_add_check_previous", None)
+
+
 def _pinned(c, data, *, repair=False):
     """Re-read the approved revision and ensure the current checkout still uses its contract."""
     _trusted(c)
@@ -149,12 +155,12 @@ def before_next(c):
         "reason": "\n".join(row["reason"] for row in added), "added": [row["id"] for row in added],
     })
     data["next_action"] = _CONTINUE
-    c.all.update({"repair_sha": "", "repair_num": "", "repair_plan": "", "repair_flow_verified": ""})
+    clear_repair(c)
     _save(c, data)
     c.log("BLOCK-REPAIR %s %s" % (old[:12], head[:12]))
 
 
-def repair_prompt(c, data, consulted):
+def repair_prompt(c, data, consulted, *, check_id=None):
     _trusted(c)
     if not c.all.get("repair_sha"):
         _pinned(c, data)
@@ -165,7 +171,12 @@ def repair_prompt(c, data, consulted):
         if not tree:
             raise Stop("cannot identify the Block Flow repair baseline")
         c.all.update({"repair_sha": head, "repair_num": "", "repair_plan": tree, "repair_flow_verified": ""})
-        data["next_action"] = "Review the added checks with repair-check and commit the approved flow.json."
+        if check_id is not None:
+            c.all["repair_add_check"] = check_id
+            c.all["repair_add_check_previous"] = data["next_action"]
+            data["next_action"] = "Use feature-flow blocks add-check to review, approve or discard the draft."
+        else:
+            data["next_action"] = "Review the added checks with repair-check and commit the approved flow.json."
         _save(c, data)
         c.log("REPAIR-PROMPT")
     text = (

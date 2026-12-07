@@ -69,22 +69,34 @@ For a check tied to ticket `03`, set its inputs to `{"check_id": "compat", "tick
 
 ### Add a check during a run
 
-Use plan repair when you need to add an in-scope check. The run keeps its existing plan revision and evidence until the repair is reviewed and accepted.
+Use `blocks add-check` to schedule a feature-wide check after the tickets finish. Run it from the root of the feature's Git worktree with the trusted runner installed, an active approved Block Flow run, its `FLOW_SESSION` token and the latest `FLOW_TRUST` digest. Start with a clean worktree and finish any busy lanes or conflicting repair before requesting the change.
 
-1. Ask for a repair through the trusted runner and append the new step and its branch entry in `flow.json`. Use a check ID already registered in the approved `commands.md`.
-2. Check the repair against the run's baseline through the same runner.
-3. On approval, commit the plan edits and advance the feature through the runner.
-
-With the current digest and session token, the operator's repair and continuation calls are:
+The check must already have a named `Block check` binding in the approved `commands.md`. In this example, the `export` plan approved the `compat` command above and left it unscheduled in `flow.json`. The interactive command asks why the check belongs in the feature and shows the proposed change.
 
 ```sh
-FLOW_TRUST="$digest" FLOW_SESSION="$token" python3 -I scripts/flow-trust.py export replan-prompt repair
-FLOW_TRUST="$digest" FLOW_SESSION="$token" python3 -I scripts/flow-trust.py export repair-check
-# After the approved repair is committed:
-FLOW_TRUST="$digest" FLOW_SESSION="$token" python3 -I scripts/flow-trust.py export next
+export FLOW_TRUST="$digest" FLOW_SESSION="$token"
+feature-flow blocks add-check export compat --after tickets
 ```
 
-Carry the digest from the latest `TRUST` line to each subsequent call.
+The runner checks that the session owns the run, that the binding can be used at this boundary and that the change is a valid repair of the approved plan. Review the diff for `plans/export/flow.json`. It appends one version 1 `run_check` step with the check ID, reason and `needs: ["tickets"]`. The diff also adds the step ID to `build-approved.inputs.then`.
+
+In a terminal, `y` commits the reviewed change and advances the run. Enter or `n` discards the draft and restores the original flow. If a proposal has changed since review, the command stops so you can inspect it. Follow the conductor handoff and carry the last `TRUST` value into your next command.
+
+From chat or another noninteractive client, supply the reason when preparing a new draft. The preview leaves it unstaged. Show the diff, then use its `APPROVAL` digest and the latest `TRUST` from the preview for the decision:
+
+```sh
+feature-flow blocks add-check export compat --after tickets --reason "Verify that existing readers can open the new exports."
+# Set FLOW_TRUST to the latest TRUST line's value and approval to the APPROVAL line's value.
+feature-flow blocks add-check export compat --after tickets --approve "$approval"
+```
+
+Use `--discard "$approval"` in place of `--approve "$approval"` if the user declines. Approval commits only the flow change. The conductor preserves earlier check evidence and runs the new check when its dependencies finish.
+
+Repeat the preview for the same check to see its pending draft again. If that feature-wide check is already scheduled, a new request reports `ALREADY scheduled Block Flow check compat` and leaves the plan unchanged. Each binding can be used once, so a binding already scheduled for a ticket cannot also be added at the feature boundary.
+
+#### Add a ticket-specific check with plan repair
+
+For a check tied to one ticket, use the trusted runner's manual repair path. Run `replan-prompt repair`, edit `flow.json` as in [Check a single ticket](#check-a-single-ticket), and run `repair-check`. On approval, commit the checked `flow.json` and run `next`. Carry the latest `TRUST` digest between calls. See the [trusted runner commands](commands-and-settings.md#commands).
 
 A flow-only repair preserves prior passing results. A later implementation commit can cause the check to run again against the new revision. If a check fails, review its saved output, commit the implementation fix, then advance the run with `next`.
 
