@@ -59,10 +59,13 @@ def log_rows(path):
     return rows
 
 
-def scripts_folder(top):
+def scripts_folder(top, *, require_package=False):
     """The scripts folder the run uses: the repo's own, else the personal install's."""
     if (top / "scripts" / "flow.py").is_file():
-        return top / "scripts"
+        if not require_package or any(
+            (root / "feature_flow" / "__init__.py").is_file() for root in (top, top / ".feature-flow")
+        ):
+            return top / "scripts"
     return Path(os.environ.get("FEATURE_FLOW_HOME") or os.environ.get("HOME", "") + "/.feature-flow") / "scripts"
 
 

@@ -11,13 +11,14 @@ Every script command and every `FLOW_` setting. The skill runs these for you; yo
 | `feature-flow blocks list` or `feature-flow blocks get TYPE` | Discover block types or get one block's input schema, result schema and scaffold. |
 | `feature-flow blocks mode MODE` | Print the mode as a flow document. |
 | `feature-flow blocks validate FILE` or `feature-flow blocks explain FILE` | Check a draft or inspect its dependency graph. |
+| `feature-flow blocks add-check FEATURE CHECK_ID --after tickets` | Preview a feature-wide check using an approved binding. Confirm the exact draft to commit it and continue the run. [Add a check during a run](block-flow.md#add-a-check-during-a-run). |
 | `feature-flow blocks profiles [FEATURE]` | List specialties by role, including a named plan’s custom profiles. |
 | `feature-flow blocks progress FEATURE` | Read active conductor work, specialist handoffs, verification attempts and the next action. |
 | `feature-flow blocks consultations FEATURE` | Read saved consultation questions, advice and human decisions. |
 | `feature-flow blocks replay FEATURE` | Read check attempts and accepted repairs in order. |
 | `feature-flow blocks mcp --repo PATH` | Expose these read operations to a local MCP client over stdio. |
 
-The trusted conductor runs the approved build. The block commands above inspect definitions and evidence. [Block CLI](block-flow.md) · [MCP configuration](block-integrations.md)
+The trusted conductor runs the approved build. The block CLI also inspects definitions and evidence. [Block CLI](block-flow.md) · [MCP configuration](block-integrations.md)
 
 ## Commands
 

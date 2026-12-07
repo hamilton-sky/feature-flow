@@ -9,7 +9,7 @@ from pathlib import Path
 from feature_flow.infra import git, state, suggest
 from feature_flow.conductor import Conductor, NoPhase, Stop
 from feature_flow.conductor.planning import Planner
-from feature_flow.conductor import block_lock
+from feature_flow.conductor import block_add_check, block_lock
 from feature_flow.conductor import budget as time_budget, repair as run_repair, resume as run_resume
 
 USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt [lane] [file] | verdict <file> [lane] | fast on|off | mode <mode>\n"
@@ -21,10 +21,10 @@ USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt 
          "       python3 scripts/flow.py <feature> plan-prompt <brief> [findings] | plan-review-prompt | plan-accept")
 COMMANDS = ("start", "next", "prompt", "verdict", "plan-prompt", "plan-review-prompt", "plan-accept", "reset", "resume", "fast", "scouts",
             "scout-prompt", "plan-scouts", "plan-scout-prompt", "consult-prompt", "budget", "replan-prompt",
-            "brainstorm-prompt", "asked", "repair-check", "mode")
+            "brainstorm-prompt", "asked", "repair-check", "mode", "add-check")
 ARGS = {"verdict": (3, 4), "plan-prompt": (3, 4), "reset": (2, 3), "resume": (2, 3, 4, 5, 6, 7), "next": (2, 3), "prompt": (2, 3, 4), "fast": (3,), "scouts": (2, 3), "scout-prompt": (3, 4),
         "plan-scouts": (3,), "plan-scout-prompt": (3,), "consult-prompt": (4,), "brainstorm-prompt": (4,), "asked": (3,), "budget": (2, 3),
-        "replan-prompt": (2, 3, 4), "mode": (3,)}
+        "replan-prompt": (2, 3, 4), "mode": (3,), "add-check": (4,)}
 WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file> [lane]"),
          "plan-prompt": ("the brief file", "<brief> [findings]"),
          "fast": ("on or off", "on|off"),
@@ -36,7 +36,8 @@ WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file>
          "asked": ("the stop", "setup|options|plan"),
          "brainstorm-prompt": ("the helper and the question file",
                                "scout|web|architect|designer|po|skeptic <question file>")}
-RUNNER_ONLY = ("next", "prompt", "verdict", "fast", "mode", "scouts", "scout-prompt", "budget", "replan-prompt", "repair-check")
+RUNNER_ONLY = ("next", "prompt", "verdict", "fast", "mode", "scouts", "scout-prompt", "budget", "replan-prompt",
+               "repair-check", "add-check")
 
 
 def main(argv=None, scripts=None):
@@ -170,6 +171,16 @@ def run(args, scripts, trusted):
             line = conductor.budget_cmd(*args[2:])
         elif command == "repair-check":
             line = run_repair.repair_check(conductor)
+        elif command == "add-check":
+            check_id, action = args[2:]
+            if action.startswith("reason="):
+                line = block_add_check.add_check(conductor, check_id, action.removeprefix("reason="))
+            elif action.startswith("approval="):
+                line = block_add_check.add_check(conductor, check_id, approval=action.removeprefix("approval="))
+            elif action.startswith("discard="):
+                line = block_add_check.add_check(conductor, check_id, approval=action.removeprefix("discard="), discard=True)
+            else:
+                raise Stop("use feature-flow blocks add-check to review and approve a check")
         elif command == "replan-prompt":
             line = conductor.replan_prompt(*args[2:])
         elif command == "start":

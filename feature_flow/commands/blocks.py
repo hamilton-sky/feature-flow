@@ -2,6 +2,9 @@
 
 import argparse
 import json
+import os
+import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -15,6 +18,16 @@ _EVIDENCE_HELP = {
     "replay": "Show the recorded execution timeline for a feature.",
     "consultations": "Show recorded consultations for a feature.",
 }
+
+# This is the same loader and runner pin used by the Feature Flow skill.
+_RUNNER_PIN = "f33c5fa40541796dede3fd590b12b08935e7380a3be6d30ca3cb6dedfd25780f"
+_RUNNER_LOADER = (
+    "import hashlib,sys;"
+    "b=open(sys.argv[1],'rb').read().replace(b'\\r\\n',b'\\n');"
+    "sys.exit(exec(compile(b,'flow-trust','exec')) if hashlib.sha256(b).hexdigest()==sys.argv[2] "
+    "else 'flow-trust.py does not match this Feature Flow release')"
+)
+_TRUST_LINE = re.compile(r"TRUST ([0-9a-f]{16}\.[0-9a-f]{16})\n")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -43,6 +56,17 @@ def _parser():
         "feature", nargs="?", help="Include local profiles from this feature's plan.")
     mode = commands.add_parser("mode", help="Print a built-in mode as a flow JSON document.")
     mode.add_argument("mode", metavar="MODE", help="One of fix, small, feature, careful or explore.")
+    add_check = commands.add_parser(
+        "add-check", help="Review an approved check addition and commit it on confirmation.",
+        description="Preview an approved check after tickets. Approve the displayed digest to commit and continue.",
+    )
+    add_check.add_argument("feature", metavar="FEATURE")
+    add_check.add_argument("check_id", metavar="CHECK_ID")
+    add_check.add_argument("--after", choices=("tickets",), required=True)
+    action = add_check.add_mutually_exclusive_group()
+    action.add_argument("--reason", help="Why the check belongs in this feature.")
+    action.add_argument("--approve", metavar="DIGEST", help="Approve the exact draft previously shown for review.")
+    action.add_argument("--discard", metavar="DIGEST", help="Discard the exact uncommitted draft shown for review.")
     for action, help_text in _EVIDENCE_HELP.items():
         commands.add_parser(action, help=help_text).add_argument("feature", metavar="FEATURE")
     mcp = commands.add_parser("mcp", help="Serve the read-only block tools over MCP stdio.")
@@ -97,12 +121,93 @@ def _start_mcp(repo):
         ) from exc
 
 
+def _add_check(args):
+    from feature_flow.commands.doctor import scripts_folder
+    from feature_flow.infra.state import plain_feature
+
+    if not plain_feature(args.feature) or not args.feature.isprintable():
+        raise BlockCommandError("invalid_feature", "The feature must be a plain folder name.")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", args.check_id):
+        raise BlockCommandError("invalid_check_id", "Use a named check ID from the approved commands.md.")
+    digest = args.approve if args.approve is not None else args.discard
+    if digest is not None and not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise BlockCommandError("invalid_approval", "Use the 64-character APPROVAL digest from the reviewed draft.")
+    if args.reason is not None and (not args.reason.strip() or not args.reason.strip().isprintable()):
+        raise BlockCommandError("invalid_reason", "Provide a nonempty, single-line reason.")
+    top = block_api.project_root()
+    if top is None:
+        raise BlockCommandError("not_git_repo", "Run from the feature's Git worktree.")
+    if Path.cwd().resolve() != top:
+        raise BlockCommandError("not_worktree_root", "Run from the top of the feature's Git worktree.")
+    runner = scripts_folder(top, require_package=True) / "flow-trust.py"
+    if not runner.is_file():
+        raise BlockCommandError("runner_unavailable", "Install Feature Flow's trusted runner before adding a check.")
+    if not os.environ.get("FLOW_SESSION") or not os.environ.get("FLOW_TRUST"):
+        raise BlockCommandError("session_required", "Pass FLOW_SESSION and the latest FLOW_TRUST for the active run.")
+
+    command = [sys.executable, "-I", "-c", _RUNNER_LOADER, str(runner.resolve()), _RUNNER_PIN,
+               args.feature, "add-check", args.check_id]
+    if digest is not None:
+        action = "approval=" if args.approve is not None else "discard="
+        return _trusted_check(command, action + digest).returncode
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    reason = args.reason
+    if reason is None and interactive:
+        try:
+            reason = input("Why does this check belong in the feature? ")
+        except EOFError:
+            return 1
+    result = _trusted_check(command, "reason=" + (reason or ""))
+    if result.returncode:
+        return result.returncode
+    trust = _TRUST_LINE.match(result.stdout)
+    approval = re.search(r"\nAPPROVAL ([0-9a-f]{64})\n\Z", result.stdout)
+    if trust and "\nALREADY scheduled Block Flow check " in result.stdout:
+        return 0
+    if not trust or not approval:
+        raise BlockCommandError("missing_review", "The trusted runner did not return a check preview.")
+    if not interactive:
+        print("Use --approve to commit and continue, or --discard to restore the original. Pass the APPROVAL digest and latest TRUST.")
+        return 0
+    while True:
+        try:
+            answer = input("Commit this exact change and continue the run? [y/N] ").strip().lower()
+        except EOFError:
+            return 0
+        if answer in ("y", "yes", "", "n", "no"):
+            action = "approval=" if answer in ("y", "yes") else "discard="
+            env = dict(os.environ, FLOW_TRUST=trust[1])
+            env.pop("FLOW_TRUST_ACCEPT", None)
+            return _trusted_check(command, action + approval[1], env=env).returncode
+
+
+def _trusted_check(command, action, env=None):
+    try:
+        result = subprocess.run(command + [action], capture_output=True, encoding="utf-8", errors="replace", env=env)
+    except (OSError, ValueError) as err:
+        raise BlockCommandError("runner_unavailable", "Cannot run the Feature Flow trusted runner: %s" % err) from err
+    output = result.stdout
+    if result.returncode == 0 and action.startswith("approval="):
+        trust = _TRUST_LINE.match(output)
+        feature, check_id = command[-3], command[-1]
+        committed = "\nCOMMITTED Block Flow check " + check_id + "\n"
+        prefix, separator, continuation = output.rpartition(committed)
+        if trust and separator and re.fullmatch(r"HANDOFF [^\n]+ " + re.escape(feature) + r"\n", continuation):
+            # The trusted runner appends the digest for bare next; this wrapper also prints the commit receipt.
+            output = prefix + separator + continuation.rstrip("\n") + " " + trust[1] + "\n"
+    sys.stdout.write(output)
+    sys.stderr.write(result.stderr)
+    return result
+
+
 def main(argv):
     try:
         args = _parser().parse_args(argv)
         if args.action == "mcp":
             _start_mcp(args.repo)
             return 0
+        if args.action == "add-check":
+            return _add_check(args)
         result = _run(args)
     except SystemExit as exc:
         return exc.code

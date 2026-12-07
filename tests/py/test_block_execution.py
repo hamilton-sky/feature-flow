@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -183,6 +184,308 @@ class BlockExecution(unittest.TestCase):
             "sequence": 2, "old_revision": initial, "new_revision": revised, "reason": boundary["reason"],
             "added": ["boundary-check"],
         }])
+
+    def blocks_cli(self, *args, session=True, input_text=None, pythonpath=(ROOT,)):
+        env = self.env()
+        env.update(PYTHONPATH=os.pathsep.join(map(str, pythonpath)), PYTHONDONTWRITEBYTECODE="1")
+        if not session:
+            env.pop("FLOW_SESSION", None)
+            env.pop("FLOW_TRUST", None)
+        result = subprocess.run(
+            [sys.executable, "-m", "feature_flow", "blocks", *args],
+            cwd=self.repo.dir, env=env, text=True, input=input_text, capture_output=True, timeout=90,
+        )
+        if session:
+            for line in result.stdout.splitlines():
+                token = re.search(r"\bTRUST ([0-9a-f]{16}\.[0-9a-f]{16})$", line)
+                if token:
+                    self.trust = token[1]
+        return result
+
+    def add_check(self, check_id="boundary", *options, session=True):
+        return self.blocks_cli("add-check", "f", check_id, "--after", "tickets", *options, session=session)
+
+    def preview_digest(self, preview):
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        approval = re.search(r"^APPROVAL ([0-9a-f]{64})$", preview.stdout, re.MULTILINE)
+        self.assertIsNotNone(approval, preview.stdout)
+        return approval[1]
+
+    def repair_files(self):
+        paths = (FLOW, COMMANDS, "plans/f/spec.md", TICKET, STATE, ".feature-flow/state/flow-f.trust")
+        return {path: self.repo.path(path).read_bytes() for path in paths}
+
+    def test_add_check_waits_for_the_approved_commit_and_preserves_evidence(self):
+        self.write_flow(extra("compatibility", "compat"))
+        self.start()
+        self.assertIn("DONE f", self.run_flow("next"))
+        saved = self.progress()["checks"][0]
+        self.start()
+        initial = self.repo.head()
+        old = self.repair_files()
+        reason = "Verify exports across the documented version boundary."
+
+        draft = self.add_check("boundary", "--reason", reason)
+        approval = self.preview_digest(draft)
+        self.assertIn("boundary", draft.stdout)
+        self.assertIn(reason, draft.stdout)
+        self.assertIn(FLOW, draft.stdout)
+        self.assertIn("--approve", draft.stdout)
+        self.assertEqual(self.repo.head(), initial)
+        self.assertEqual(self.repo.porcelain(), "M " + FLOW)
+        self.assertEqual(self.repo.git("diff", "--cached", "--name-only"), "")
+        self.assertEqual(self.marks(), ["compat"])
+        paths = self.repair_files()
+        for path in (COMMANDS, "plans/f/spec.md", TICKET):
+            self.assertEqual(paths[path], old[path], path)
+        progress = self.blocks_cli("progress", "f")
+        self.assertEqual(progress.returncode, 0, progress.stderr)
+        data = json.loads(progress.stdout)
+        self.assertEqual(data["state_integrity"], "matched_runner_manifest")
+        self.assertEqual(data["checks"], [saved])
+
+        duplicate = self.add_check("boundary", "--reason", reason)
+        self.assertEqual(duplicate.returncode, 0, duplicate.stdout + duplicate.stderr)
+        self.assertEqual(self.repair_files(), paths)
+        data = json.loads(paths[FLOW])
+        steps = {step["id"]: step for step in data["steps"]}
+        additions = [step for step in data["steps"] if step.get("inputs", {}).get("check_id") == "boundary"]
+        self.assertEqual(len(additions), 1)
+        added = additions[0]
+        self.assertEqual(added["needs"], ["tickets"])
+        self.assertIn(added["id"], steps["build-approved"]["inputs"]["then"])
+
+        self.run_flow("next", want=1)
+        self.assertEqual(self.marks(), ["compat"])
+        self.assertEqual(self.repo.head(), initial)
+        wrong = self.add_check("boundary", "--approve", "0" * 64)
+        self.assertNotEqual(wrong.returncode, 0, wrong.stdout)
+        self.assertEqual(self.repo.head(), initial)
+        self.assertEqual(self.repair_files(), paths)
+        self.assertEqual(self.marks(), ["compat"])
+
+        flow_path = self.repo.path(FLOW)
+        flow_path.write_bytes(paths[FLOW] + b"\n")
+        stale = self.add_check("boundary", "--approve", approval)
+        self.assertNotEqual(stale.returncode, 0, stale.stdout)
+        self.assertEqual(self.repo.head(), initial)
+        self.assertEqual(self.marks(), ["compat"])
+        self.assertEqual(flow_path.read_bytes(), paths[FLOW] + b"\n")
+        flow_path.write_bytes(paths[FLOW])
+
+        accept = self.add_check("boundary", "--approve", approval)
+        self.assertEqual(accept.returncode, 0, accept.stdout + accept.stderr)
+        self.assertIn("DONE f", accept.stdout)
+        approved = self.repo.head()
+        self.assertNotEqual(approved, initial)
+        self.assertEqual(self.repo.git("diff", "--name-only", initial, approved), FLOW)
+        self.assertEqual(self.repo.porcelain(), "")
+        self.assertEqual(self.marks(), ["compat", "boundary"])
+        data = self.progress()
+        self.assertEqual(data["checks"][0], saved)
+        self.assertEqual(data["checks"][1]["status"], "passed")
+        self.assertEqual(data["checks"][1]["evidence"]["head"], approved)
+        self.assertEqual(data["revisions"], [{
+            "sequence": 2, "old_revision": initial, "new_revision": approved, "reason": reason,
+            "added": [added["id"]],
+        }])
+
+        self.start()
+        paths = self.repair_files()
+        duplicate = self.add_check()
+        self.assertEqual(duplicate.returncode, 0, duplicate.stdout + duplicate.stderr)
+        self.assertEqual(self.repair_files(), paths)
+        self.assertEqual(self.repo.head(), approved)
+        self.assertEqual(self.marks(), ["compat", "boundary"])
+
+    def test_add_check_requires_a_trusted_session_and_an_approved_binding(self):
+        self.write_flow()
+        self.start()
+        original = self.repair_files()
+        head = self.repo.head()
+
+        untrusted = self.add_check(session=False)
+        self.assertNotEqual(untrusted.returncode, 0, untrusted.stdout)
+        self.assertEqual(self.repair_files(), original)
+
+        for check_id in ("unregistered", "build"):
+            with self.subTest(check_id=check_id):
+                refused = self.add_check(check_id)
+                self.assertNotEqual(refused.returncode, 0, refused.stdout)
+                self.assertIn(check_id, refused.stdout + refused.stderr)
+                self.assertEqual(self.repair_files(), original)
+
+        self.assertEqual(self.repo.head(), head)
+        self.assertEqual(self.marks(), [])
+        self.assertIn("DONE f", self.run_flow("next"))
+
+    def test_commit_hook_fallback_still_requires_approval_and_preserves_handoff(self):
+        self.environment["FLOW_RELAY"] = "1"
+        self.repo.set_status(TICKET, "open")
+        self.write_flow()
+        self.start()
+        self.assertIn("BUILD %s 01" % TICKET, self.run_flow("next"))
+
+        draft = self.add_check("boundary", "--reason", "Cover the approved version boundary.")
+        approval = self.preview_digest(draft)
+        hooks = Path(self.homes["CLAUDE_HOME"])
+        hook = hooks / "post-commit"
+        hook.write_bytes(b"#!/bin/sh\nprintf 'ran\\n' > .feature-flow/state/commit-hook-ran\n")
+        hook.chmod(0o755)
+        self.repo.git("config", "core.hooksPath", str(hooks))
+        marker = self.repo.path(".feature-flow/state/commit-hook-ran")
+        before = self.repo.head()
+
+        automatic = self.add_check("boundary", "--approve", approval)
+        self.assertNotEqual(automatic.returncode, 0, automatic.stdout)
+        self.assertIn("post-commit hook", automatic.stdout)
+        self.assertIn("git commit --only", automatic.stdout)
+        self.assertEqual(self.repo.head(), before)
+        self.assertFalse(marker.exists())
+
+        self.repo.git("commit", "--only", "-m", "commit the reviewed flow with hooks", "--", FLOW)
+        committed = self.repo.head()
+        self.assertEqual(marker.read_text(encoding="utf-8"), "ran\n")
+
+        stopped = self.run_flow("next", want=1)
+        self.assertIn("--approve", stopped)
+        self.assertEqual(self.progress()["checks"], [])
+        self.assertEqual(self.marks(), [])
+
+        accepted = self.add_check("boundary", "--approve", approval)
+        self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
+        self.assertEqual(self.repo.head(), committed)
+        self.assertRegex(accepted.stdout, r"(?m)^HANDOFF \S+ f " + re.escape(self.trust) + "$")
+        self.assertEqual(self.progress()["checks"][0]["status"], "pending")
+        self.assertEqual(self.marks(), [])
+        self.start()
+
+    def test_index_sync_preserves_a_competing_staged_flow(self):
+        from types import SimpleNamespace
+        from feature_flow.conductor.block_add_check import _sync_index
+        from feature_flow.conductor.errors import Stop
+
+        self.write_flow()
+        parent = self.repo.head()
+        self.write_flow(extra("new-check", "boundary"))
+        self.repo.path(FLOW).write_text("separately staged work", encoding="utf-8")
+        self.repo.git("add", "--", FLOW)
+        with self.assertRaisesRegex(Stop, "cannot update the index"):
+            _sync_index(SimpleNamespace(top=self.repo.dir), parent, self.repo.head())
+        self.assertEqual(self.repo.git("show", ":" + FLOW), "separately staged work")
+
+    def test_approval_respects_required_commit_signing(self):
+        self.write_flow()
+        self.start()
+        draft = self.add_check("boundary", "--reason", "Cover the approved version boundary.")
+        approval = self.preview_digest(draft)
+        before = self.repo.head()
+        files = self.repair_files()
+        self.repo.git("config", "commit.gpgSign", "true")
+        self.repo.git("config", "gpg.format", "openpgp")
+        self.repo.git("config", "gpg.openpgp.program", str(self.repo.path("missing-gpg")))
+
+        failed = self.add_check("boundary", "--approve", approval)
+        self.assertNotEqual(failed.returncode, 0, failed.stdout)
+        self.assertIn("missing-gpg", failed.stdout + failed.stderr)
+        self.assertEqual(self.repo.head(), before)
+        self.assertEqual(self.repair_files(), files)
+        self.assertEqual(self.repo.git("diff", "--cached", "--name-only"), "")
+        self.assertEqual(self.marks(), [])
+
+        self.repo.git("config", "commit.gpgSign", "false")
+        accepted = self.add_check("boundary", "--approve", approval)
+        self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
+        self.assertIn("DONE f", accepted.stdout)
+        self.assertEqual(self.repo.git("diff", "--name-only", before, self.repo.head()), FLOW)
+        self.assertEqual(self.marks(), ["boundary"])
+
+    def test_discard_restores_only_the_exact_unstaged_draft(self):
+        self.write_flow()
+        self.start()
+        path = self.repo.path(FLOW)
+        before = path.read_bytes()
+        next_action = self.progress()["next_action"]
+        draft = self.add_check("boundary", "--reason", "Cover the approved version boundary.")
+        approval = self.preview_digest(draft)
+        reviewed = path.read_bytes()
+
+        self.repo.git("add", "--", FLOW)
+        refused = self.add_check("boundary", "--discard", approval)
+        self.assertNotEqual(refused.returncode, 0, refused.stdout)
+        self.assertEqual(self.repo.git("diff", "--cached", "--name-only"), FLOW)
+        self.assertEqual(path.read_bytes(), reviewed)
+        self.repo.git("reset", "HEAD", "--", FLOW)
+
+        changed = reviewed + b"\n"
+        path.write_bytes(changed)
+        refused = self.add_check("boundary", "--discard", approval)
+        self.assertNotEqual(refused.returncode, 0, refused.stdout)
+        self.assertEqual(path.read_bytes(), changed)
+        path.write_bytes(reviewed)
+
+        script = self.repo.path("verify_feature.py")
+        committed = script.read_bytes() + b"\n# Preserve this intervening commit.\n"
+        script.write_bytes(committed)
+        self.repo.git("commit", "--only", "-m", "document verifier", "--", script.name)
+        head = self.repo.head()
+        work = committed + b"# Preserve these local changes too.\n"
+        script.write_bytes(work)
+        untracked = self.repo.path("notes.txt")
+        untracked.write_text("Keep these notes.\n", encoding="utf-8")
+        staged = self.repo.path("staged.txt")
+        staged.write_text("Keep this file staged.\n", encoding="utf-8")
+        self.repo.git("add", "--", staged.name)
+
+        discarded = self.add_check("boundary", "--discard", approval)
+        self.assertEqual(discarded.returncode, 0, discarded.stdout + discarded.stderr)
+        self.assertIn("DISCARDED", discarded.stdout)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(self.repo.head(), head)
+        self.assertEqual(script.read_bytes(), work)
+        self.assertEqual(untracked.read_text(encoding="utf-8"), "Keep these notes.\n")
+        self.assertEqual(self.repo.git("diff", "--cached", "--name-only"), staged.name)
+        self.assertEqual(self.repo.git("show", ":" + staged.name), "Keep this file staged.")
+        self.assertEqual(self.progress()["next_action"], next_action)
+        self.assertEqual(self.marks(), [])
+
+    def test_interactive_add_check_can_be_declined_or_approved(self):
+        self.write_flow()
+        self.start()
+        initial = self.repo.head()
+        old_flow = self.repo.path(FLOW).read_bytes()
+        reason = "Exercise the approved version boundary."
+        terminal = Path(self.homes["CLAUDE_HOME"])
+        (terminal / "sitecustomize.py").write_text(
+            "import sys\nsys.stdin.isatty = sys.stdout.isatty = lambda: True\n", encoding="utf-8",
+        )
+
+        def interactive(answer):
+            result = self.blocks_cli(
+                "add-check", "f", "boundary", "--after", "tickets",
+                input_text=reason + "\n" + answer + "\n", pythonpath=(terminal, ROOT),
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout
+
+        declined = interactive("n")
+        self.assertIn("Why does this check belong", declined)
+        self.assertIn("Commit this exact change", declined)
+        self.assertIn("APPROVAL ", declined)
+        self.assertIn("DISCARDED", declined)
+        self.assertEqual(self.repo.head(), initial)
+        self.assertEqual(self.repo.path(FLOW).read_bytes(), old_flow)
+        self.assertEqual(self.repo.porcelain(), "")
+        self.assertEqual(self.marks(), [])
+        self.assertIn("DONE f", self.run_flow("next"))
+
+        self.start()
+        accepted = interactive("yes")
+        self.assertIn("Commit this exact change", accepted)
+        self.assertIn("DONE f", accepted)
+        self.assertEqual(self.repo.git("diff", "--name-only", initial, self.repo.head()), FLOW)
+        self.assertEqual(self.marks(), ["boundary"])
+        self.assertEqual(self.progress()["checks"][0]["reason"], reason)
 
     def test_failed_check_stops_and_retains_original_attempt_after_fix(self):
         self.repo.path("failure").write_text("emulate the regression\n", encoding="utf-8")
