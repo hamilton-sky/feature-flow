@@ -93,9 +93,17 @@ def _pinned(c, data, *, repair=False):
     return approved
 
 
+def _restore_checkout(c):
+    # A terminated test-first proof or batch can leave HEAD at a historical ticket commit.
+    if (c.get("restore") or c.get("batch_restore")) and not c.scheduler().lanes:
+        _trusted(c)
+        c.scheduler().put_back()
+
+
 def start(c):
     data = active(c)
     if data is not None:
+        _restore_checkout(c)
         _pinned(c, data, repair=bool(c.all.get("repair_sha")))
         return
     if not _flow_present(c):
@@ -122,6 +130,7 @@ def before_next(c):
         if _flow_present(c):
             raise Stop("start the approved Block Flow through scripts/flow-trust.py before running next")
         return
+    _restore_checkout(c)
     if not c.all.get("repair_sha"):
         _pinned(c, data)
         return
@@ -340,8 +349,9 @@ def _run_check(c, data, row, command, folder):
         exit_code, timed_out, output, truncated = result.code, result.timed_out, result.out, result.output_truncated
     except OSError as err:
         exit_code, timed_out, output, truncated = 1, False, str(err), False
-    if (state.read_bytes(c.state_file) != before or state.read_bytes(c.findings_file) != before_findings
-            or c.flow_code()[0] != own_code):
+    if (c.state_file.parent.resolve() != c.state_file.parent or c.state_file.is_symlink()
+            or c.findings_file.is_symlink() or state.read_bytes(c.state_file) != before
+            or state.read_bytes(c.findings_file) != before_findings or c.flow_code()[0] != own_code):
         raise Stop("Block Flow check %s modified the conductor or its protected state" % row["id"])
     worktree_changed = bool(git.changes(cwd=folder)) or _head(c, folder) != head
     evidence = {

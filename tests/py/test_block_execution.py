@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 from helpers import ROOT, Repo
@@ -41,6 +42,7 @@ class BlockExecution(unittest.TestCase):
         self.token = None
         self.trust = "new"
         self.homes = {}
+        self.environment = {}
         for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
             directory = tempfile.TemporaryDirectory()
             self.addCleanup(directory.cleanup)
@@ -56,9 +58,18 @@ class BlockExecution(unittest.TestCase):
             "import os\n"
             "import sys\n"
             "from pathlib import Path\n"
+            "import time\n"
             "assert 'FLOW_TRUST' not in os.environ and 'FLOW_SESSION' not in os.environ\n"
-            "with open('.feature-flow/state/ran', 'a') as history:\n"
-            "    print(sys.argv[1], file=history)\n"
+            "state = Path('.feature-flow/state')\n"
+            "if state.is_dir():\n"
+            "    with (state / 'ran').open('a') as history:\n"
+            "        print(sys.argv[1], file=history)\n"
+            "if (state / 'interrupt').exists():\n"
+            "    (state / 'running').touch()\n"
+            "    deadline = time.monotonic() + 60\n"
+            "    while not (state / 'release').exists() and time.monotonic() < deadline:\n"
+            "        time.sleep(0.02)\n"
+            "    (state / 'idle').touch()\n"
             "print('stdout from ' + sys.argv[1])\n"
             "print(str(Path.cwd()), file=sys.stderr)\n"
             "sys.exit(int(Path('failure').exists()))\n",
@@ -66,14 +77,18 @@ class BlockExecution(unittest.TestCase):
         )
         self.repo.commit("approve named verification bindings")
 
-    def run_flow(self, *args, want=0, trusted=True):
+    def env(self):
         env = {key: value for key, value in os.environ.items() if not key.startswith("FLOW_")}
         env.update(self.homes, FLOW_TRUST=self.trust)
+        env.update(self.environment)
         if self.token:
             env["FLOW_SESSION"] = self.token
+        return env
+
+    def run_flow(self, *args, want=0, trusted=True):
         file = "scripts/flow-trust.py" if trusted else "scripts/flow.py"
         result = subprocess.run(
-            [sys.executable, "-I", file, "f", *args], cwd=self.repo.dir, env=env,
+            [sys.executable, "-I", file, "f", *args], cwd=self.repo.dir, env=self.env(),
             text=True, capture_output=True, timeout=90,
         )
         self.assertEqual(result.returncode, want, (result.stdout, result.stderr))
@@ -218,6 +233,60 @@ class BlockExecution(unittest.TestCase):
         check = data["checks"][0]
         self.assertEqual((check["boundary"], check["ticket"], check["status"]), ("ticket", "01", "passed"))
         self.assertEqual(check["attempts"][0]["head"], self.repo.head())
+
+    def test_ticket_check_runs_in_its_lane_checkout(self):
+        self.environment["FLOW_LANES"] = "2"
+        self.repo.set_status(TICKET, "open")
+        self.write_flow(extra("lane-compat", "compat", ticket="01"))
+        self.start()
+        handoff = self.run_flow("next")
+        self.assertIn("BUILD %s 01" % TICKET, handoff)
+        lane = self.repo.path(".feature-flow/lanes/f/lane-1")
+        ticket = lane / TICKET
+        ticket.write_text(ticket.read_text(encoding="utf-8").replace("Status: open", "Status: resolved"),
+                          encoding="utf-8")
+        (lane / "build.txt").write_text("done\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=lane, check=True)
+        subprocess.run(["git", "commit", "-qm", "build in the lane"], cwd=lane, check=True)
+        self.assertIn("REVIEW %s 01" % TICKET, self.run_flow("next", "1"))
+        receipt = self.progress()["checks"][0]["evidence"]
+        self.assertIn(lane.resolve().as_posix(), receipt["output"])
+        self.assertEqual(receipt["checkout"], lane.resolve().as_posix())
+
+    def test_explicit_takeover_recovers_interrupted_intent(self):
+        self.write_flow(extra("compatibility", "compat"))
+        self.start()
+        folder = self.repo.path(".feature-flow/state")
+        (folder / "interrupt").touch()
+        env = dict(self.env(), FLOW_TRUSTED="1")
+        with subprocess.Popen([sys.executable, "-I", "scripts/flow.py", "f", "next"], cwd=self.repo.dir,
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as conductor:
+            try:
+                self.wait_for(folder / "running")
+                self.assertEqual(self.progress()["checks"][0]["status"], "running")
+                self.trust = "new"
+                self.environment["FLOW_TAKEOVER"] = "1"
+                result = self.run_flow("start", want=1)
+                self.assertIn("another conductor command", result)
+            finally:
+                if conductor.poll() is None:
+                    conductor.kill()
+                (folder / "release").touch()
+        self.wait_for(folder / "idle")
+        (folder / "interrupt").unlink()
+        self.trust = "new"
+        self.start()
+        self.assertIn("DONE f", self.run_flow("next"))
+        attempts = self.progress()["checks"][0]["attempts"]
+        self.assertEqual([row["status"] for row in attempts], ["interrupted", "passed"])
+        self.assertIsNone(attempts[0]["evidence"])
+        self.assertEqual(self.marks(), ["compat", "compat"])
+
+    def wait_for(self, path):
+        deadline = time.monotonic() + 15
+        while not path.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(path.exists(), str(path))
 
     def test_absent_flow_uses_legacy_conductor(self):
         self.start()

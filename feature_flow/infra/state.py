@@ -6,7 +6,9 @@ The state file is key=value lines. It is parsed as plain text, never run as code
 """
 
 import hashlib
+import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -112,10 +114,14 @@ def load(path, kind=None):
 def save(path, data, kind=None):
     path = Path(path)
     lines = ["%s=%s" % (key, str(value).replace("\n", " ")) for key, value in data.items()]
-    tmp = path.with_name(path.name + ".tmp")
     out = ("\n".join(lines) + "\n").encode("utf-8")
-    tmp.write_bytes(out)
-    tmp.replace(path)
+    handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + "-")
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(out)
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
     _remember(kind, out)
 
 
