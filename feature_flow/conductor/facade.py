@@ -135,9 +135,10 @@ class Conductor(Workspace):
         takeover, wanted, driver = guards.before_start(self)
         # Freeze role selections, including the absence of a specialty, before any builder edits tickets.
         if not self.all.get("specialty_sha"):
-            revision = git.head(cwd=self.top)
-            specialty_plan.validate(self, revision)
-            self.all["specialty_sha"] = revision
+            revision = git.commit_sha("HEAD", cwd=self.top)
+            if revision:
+                specialty_plan.validate(self, revision)
+            self.all["specialty_sha"] = revision or "awaiting-first-commit"
         token = secrets.token_hex(8)
         if driver:
             self.all["driver"] = driver
@@ -161,6 +162,13 @@ class Conductor(Workspace):
 
     def next(self, lane=None):
         self.check_owner()
+        if self.all.get("specialty_sha") == "awaiting-first-commit":
+            revision = git.commit_sha("HEAD", cwd=self.top)
+            if not revision:
+                raise Stop("commit the plan before dispatching the first ticket")
+            specialty_plan.validate(self, revision)
+            self.all["specialty_sha"] = revision
+            self.save()
         block_runtime.before_next(self)
         time_budget.tick(self)
         wide = self.run_wide("next", lane)

@@ -39,14 +39,15 @@ def deferred_reviewers(ws, folder, nums):
         rel = Path(os.path.abspath(folder)).relative_to(ws.top)
     except ValueError:
         return []
-    found = git._git("--no-replace-objects", "ls-tree", "--name-only", "-z", revision,
+    found = git._git("--no-replace-objects", "grep", "-l", "-z", "-a", "--no-textconv", "^Reviewer:", revision,
                      "--", ":(literal)" + rel.as_posix() + "/", cwd=ws.top, check=False)
-    if found.returncode:
+    if found.returncode not in (0, 1):
         raise Stop("cannot read deferred tickets at %s" % revision[:12])
     matches = []
-    for path in found.stdout.split("\0"):
+    for entry in found.stdout.split("\0"):
+        path = Path(entry.partition(":")[2])
         num = tickets.number(path)
-        if num not in nums or not path.endswith(".md"):
+        if num not in nums or path.parent != rel or path.suffix != ".md":
             continue
         path = ws.top / path
         text = specialty_plan.read_text(ws.top, ws.top, revision, path)

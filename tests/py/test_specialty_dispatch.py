@@ -147,3 +147,25 @@ class SpecialtyDispatch(unittest.TestCase):
         self.assertEqual([(row["ticket"], row["profile"]) for row in rows],
                          [("01", "security"), ("02", "accessibility")])
         self.assertEqual(len({row["prompt_sha256"] for row in rows}), 1)
+
+    def test_legacy_builder_notes_come_from_the_approved_tree(self):
+        self.setup([["Builder: frontend"]])
+        self.next("BUILD")
+        self.repo.path("guides/builders/frontend.md").write_text("Changed note", encoding="utf-8")
+        text = self.command("prompt")
+        self.assertIn("# Frontend builder notes", text)
+        self.assertIn("Specialty focus: frontend", text)
+        self.assertNotIn("Changed note", text)
+
+    def test_checkpoint_review_uses_deferred_ticket_specialty(self):
+        self.setup([["Level: 2", "Reviewer: security"]],
+                   "Gate: end\nReviewer default: backend\n")
+        self.next("BUILD")
+        self.repo.resolve(T1)
+        self.next("REVIEW")
+        text = self.command("prompt")
+        self.assertIn("The feature review guide follows.", text)
+        self.assertIn("Specialty focus: backend", text)
+        self.assertIn("Specialty focus: security (ticket 01 only)", text)
+        self.assertEqual([(row["phase"], row["ticket"]) for row in self.history()],
+                         [("review-checkpoint", "all"), ("review-checkpoint", "01")])
