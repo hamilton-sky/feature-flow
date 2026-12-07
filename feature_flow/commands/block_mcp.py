@@ -1,0 +1,99 @@
+"""Local MCP transport for the read-only block operations."""
+
+import json
+from functools import partial
+
+from feature_flow.commands import block_api
+from feature_flow.commands.block_mcp_schemas import OUTPUT_SCHEMAS
+from feature_flow.plan.block_catalog import catalog_list
+
+
+def _server(top):
+    from jsonschema import Draft202012Validator, ValidationError
+    from mcp import types
+    from mcp.server import Server
+
+    def error_result(error):
+        payload = error.as_dict()
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=json.dumps(payload, indent=2, allow_nan=False))],
+            structuredContent=payload,
+            isError=True,
+        )
+
+    server = Server("feature-flow-blocks")
+    text = {"type": "string"}
+    # Let the shared flow validator report invalid JSON document shapes, as the CLI does.
+    flow_input = {"flow": {"description": "The inline JSON value to inspect."}}
+    feature_input = {"feature": {"type": "string", "description": "The project's feature name."}}
+    operations = {
+        "list": ("List the v1 block types.", {}, catalog_list),
+        "get": ("Show the schemas and scaffold for a v1 block type.", {"type": text}, block_api.get_block),
+        "mode": ("Show a built-in mode as a v1 flow definition.", {"mode": text}, block_api.get_mode),
+        "validate": ("Validate an inline v1 flow document.", flow_input, block_api.validate),
+        "explain": ("Preview an inline flow's steps, ownership and dependencies.", flow_input, block_api.explain),
+        "progress": (
+            "Read recorded run progress for a feature.",
+            feature_input,
+            partial(block_api.read_evidence, "progress", top),
+        ),
+        "replay": (
+            "Read a feature's recorded execution timeline.",
+            feature_input,
+            partial(block_api.read_evidence, "replay", top),
+        ),
+        "consultations": (
+            "Read a feature's recorded consultations.",
+            feature_input,
+            partial(block_api.read_evidence, "consultations", top),
+        ),
+    }
+    tools = []
+    calls = {}
+    for action, (description, properties, handler) in operations.items():
+        name = f"blocks_{action}"
+        schema = {
+            "type": "object", "properties": properties, "required": list(properties),
+            "additionalProperties": False,
+        }
+        tools.append(types.Tool(
+            name=name,
+            description=description,
+            inputSchema=schema,
+            outputSchema=OUTPUT_SCHEMAS[action],
+            annotations=types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+        ))
+        calls[name] = (handler, Draft202012Validator(schema))
+
+    @server.list_tools()
+    async def list_tools():
+        return tools
+
+    @server.call_tool(validate_input=False)
+    async def call_tool(name, arguments):
+        try:
+            if name not in calls:
+                raise block_api.BlockCommandError("unknown_tool", f"Unknown block tool: {name}")
+            handler, validator = calls[name]
+            validator.validate(arguments)
+            return handler(**arguments)
+        except ValidationError as exc:
+            return error_result(block_api.BlockCommandError("usage", exc.message))
+        except block_api.BlockCommandError as exc:
+            return error_result(exc)
+
+    return server
+
+
+async def _serve_stdio(top):
+    from mcp.server.stdio import stdio_server
+
+    server = _server(top)
+    async with stdio_server() as (read, write):
+        await server.run(read, write, server.create_initialization_options())
+
+
+def run(top):
+    import asyncio
+
+    asyncio.run(_serve_stdio(top))

@@ -122,7 +122,7 @@ jobs:
         run: bash tests/run.sh
 
   blocks:
-    name: block CLI and installed templates
+    name: block CLI, MCP and installed templates
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -132,9 +132,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Test the block catalog, CLI and conductor comparisons
+      - name: Test the block catalog, CLI, MCP and conductor comparisons
         run: |
-          python -m pip install '.[blocks]'
+          python -m pip install '.[blocks,mcp]'
           python -m unittest discover -s tests/py -p 'test_block*.py' -v
       - name: Inspect installed templates outside the checkout
         working-directory: ${{ runner.temp }}

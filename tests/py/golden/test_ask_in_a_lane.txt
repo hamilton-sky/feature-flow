@@ -155,6 +155,7 @@ DONE f is complete: 2 ticket(s) resolved in this run
 02,MERGED-2
 -,DONE
 === state keys ===
+consultations
 done
 findings_for
 lanes

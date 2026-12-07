@@ -24,7 +24,7 @@ def _files(scripts):
                 found.append(prompts.find_file(scripts, folder, names[phase]).resolve())
             except FileNotFoundError:
                 pass
-    for name in ("flow-scout.md", "flow-web.md", "flow-architect.md", "flow-designer.md", "flow-po.md"):  # also in prompts
+    for name in ("flow-scout.md", "flow-web.md", "flow-architect.md", "flow-advisor.md", "flow-designer.md", "flow-po.md"):  # also in prompts
         try:
             found.append(prompts.find_file(scripts, "agents", name).resolve())
         except FileNotFoundError:

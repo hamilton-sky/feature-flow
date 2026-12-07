@@ -65,6 +65,29 @@ class AskDrive(unittest.TestCase):
         self.assertEqual(repo.porcelain(), "")
         self.assertIn("ASK-ARCHITECT-GIVEN", repo.log())
 
+    def test_tester_and_reviewer_advice_is_handed_back_and_recorded(self):
+        self.addCleanup(sys.path.remove, str(ROOT))
+        sys.path.insert(0, str(ROOT))
+        from feature_flow.infra import consultations, state
+        repo, _ = self.setup()
+        self.assertTrue(self.flow("next")[1].startswith("BUILD"))
+        for number, role in enumerate(("tester", "reviewer"), 1):
+            question = "What evidence should the %s inspect?" % role
+            self.ask_in_ticket(role, question)
+            self.assertEqual(self.flow("next")[1].split()[:2], ["ASK", role])
+            self.assertIn("Give advice as the %s" % role, self.flow("prompt")[1])
+            answer = "Use the original fixture for %s." % role
+            self.reply.write_text("## Answer\n" + answer + "\n## Why\nSee spec.md.\nANSWER: GIVEN\n", encoding="utf-8")
+            self.assertEqual(self.flow("verdict", str(self.reply)), (0, "OK"))
+            for kind in ("question", "answer", "why"):
+                repo.path(".feature-flow/state/ask-f." + kind).write_text("changed outside the run", encoding="utf-8")
+            self.assertTrue(self.flow("next")[1].startswith("BUILD"))
+            saved = state.load(repo.path(".feature-flow/state/flow-f.state"))
+            entry = consultations.entries(saved)[-1]
+            self.assertEqual((entry["id"], entry["role"], entry["status"], entry["question"],
+                              entry["answer"], entry["why"]), (number, role, "advised", question, answer, "See spec.md."))
+            self.assertIn(answer, repo.path(T1).read_text(encoding="utf-8"))
+
     def test_a_question_for_the_user_stops_and_goes_on_once_answered_in_the_ticket(self):
         repo, env = self.setup()
         self.flow("next")
@@ -82,6 +105,20 @@ class AskDrive(unittest.TestCase):
         repo.commit("answer")
         rc, line = self.flow("next")
         self.assertTrue(line.startswith("BUILD"), line)
+        import json
+        state_file = repo.path(".feature-flow/state/flow-f.state")
+        def history():
+            line = next(line for line in state_file.read_text(encoding="utf-8").splitlines()
+                        if line.startswith("consultations="))
+            return json.loads(line.split("=", 1)[1])
+        records = history()
+        self.assertEqual([(r["role"], r["status"]) for r in records],
+                         [("po", "user_required"), ("user", "user_answered")])
+        self.assertEqual(records[-1]["answer"], "CSV.")
+        rc, out = repo.flow("reset", **dict(env, FLOW_TAKEOVER="1"))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(history(), records)
+
 
     def test_a_question_for_the_user_the_po_can_answer_goes_on_and_is_logged_in_decisions(self):
         repo, env = self.setup()

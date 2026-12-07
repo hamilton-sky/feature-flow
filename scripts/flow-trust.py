@@ -61,7 +61,7 @@ LENSES = ("positive.md", "researcher.md", "open-minded.md", "artistic.md", "ux.m
 BUILDERS = ("frontend.md", "backend.md", "docs.md")  # guides/builders/, builders.NAMES
 TEMPLATES = ("brainstorm.md", "commands.md", "learnings.md", "map.md", "spec.md", "ticket.md", "ui-mockup.md")  # guides/templates/
 ROLES = ("ticket-builder.md", "ticket-reviewer.md", "feature-planner.md", "plan-reviewer.md", "flow-scout.md",
-         "flow-web.md", "flow-architect.md", "flow-designer.md", "flow-po.md", "flow-skeptic.md", "flow-tester.md",
+         "flow-web.md", "flow-advisor.md", "flow-architect.md", "flow-designer.md", "flow-po.md", "flow-skeptic.md", "flow-tester.md",
          "flow-lens.md")  # prompts.ROLES
 OWNED = (".feature-flow/feature_flow", ".feature-flow/guides", ".feature-flow/agents",
          ".claude/skills/feature-flow", ".agents/skills/feature-flow", ".agents/flow-roles")

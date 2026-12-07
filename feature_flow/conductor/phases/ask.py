@@ -1,13 +1,14 @@
 """A question from a builder or reviewer to the architect, designer or product owner (or to the user, which
 stops the run): handed out, its answer recorded, then judged, and the build or review goes on with it."""
 
+import json
 import re
 import shlex
 
 from feature_flow.conductor import prompts, scouts
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
-from feature_flow.infra import git, state
+from feature_flow.infra import consultations, git, state
 from feature_flow.infra.block_evidence import KEY
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import build as build_phase
@@ -16,7 +17,7 @@ from feature_flow.conductor.phases.base import Outcome, Phase, lane_runner, read
 from feature_flow.conductor.replies import ANSWER, demote, section_after
 from feature_flow.conductor.store import NOTE_SEP
 
-ASK_HEADING = re.compile(r"^## Ask: (architect|designer|po|user)[ \t]*$", re.MULTILINE)  # a builder's question
+ASK_HEADING = re.compile(r"^## Ask: (architect|designer|po|tester|reviewer|user)[ \t]*$", re.MULTILINE)  # a builder's question
 MAX_ASKS = 2  # questions one ticket may send to a consultant before the next one goes to the user
 RULING = re.compile(r"^RULING: (TEST|CODE) WRONG[ \t\r\f\v]*$")  # the product owner on a disputed acceptance test
 
@@ -28,6 +29,20 @@ class Ask(Phase):
     def ask_file(cls, ws, kind):
         """The question or answer of the pending ask, in the state folder (one pair per lane)."""
         return ws.state_file.parent / ("ask-%s%s.%s" % (ws.feature, "-L%d" % ws.lane if ws.lane else "", kind))
+
+    @classmethod
+    def write_part(cls, ws, kind, text):
+        """Keep canonical handoff text in the same trusted checkpoint as the verdict."""
+        ws.st["consult_" + kind] = json.dumps(text)
+        state.write_text(cls.ask_file(ws, kind), text)
+
+    @classmethod
+    def part(cls, ws, kind):
+        raw = ws.get("consult_" + kind)
+        if raw:
+            return json.loads(raw)
+        # Compatibility with an ask already in progress before checkpointed text.
+        return state.read_text(cls.ask_file(ws, kind)) or ""
 
     @classmethod
     def open_ask(cls, ws):
@@ -52,12 +67,21 @@ class Ask(Phase):
         question for the user goes to the product owner first, once per ticket: the user is kept for scope, cost
         and steps outside the project, which the product owner hands on. A question the product owner handed on,
         or one past MAX_ASKS, goes into the ticket as `## Ask: user` and stops the run."""
-        routed = role == "user" and ws.get("user_routed") != ws.get("num") and ws.num("asks") < MAX_ASKS
+        if KEY in ws.all:
+            # Independent topics can reach different specialists in the same ticket.
+            topic = " ".join(question.casefold().split())
+            repeats = sum(1 for item in consultations.entries(ws.all)
+                          if item["ticket"] == ws.get("num") and item["role"] == role
+                          and " ".join(item["question"].casefold().split()) == topic)
+            escalate = repeats >= MAX_ASKS
+        else:
+            escalate = ws.num("asks") >= MAX_ASKS
+        routed = role == "user" and ws.get("user_routed") != ws.get("num") and not escalate
         if routed:
             ws.st["user_routed"] = ws.get("num")
             ws.log("ASK-USER-TO-PO")
             role = "po"
-        if role == "user" or ws.num("asks") >= MAX_ASKS:
+        if role == "user" or escalate:
             if role != "user":
                 question = "(for the %s, but this ticket asked its consultants %d times already)\n\n%s" % (
                     role, MAX_ASKS, question)
@@ -67,11 +91,12 @@ class Ask(Phase):
         else:
             ws.st["review_attempt"] = ws.num("review_attempt") - 1
         ws.count_run()
-        state.write_text(cls.ask_file(ws, "question"), question.strip("\n") + "\n")
+        cls.write_part(ws, "question", question.strip("\n") + "\n")
         state.remove(cls.ask_file(ws, "answer"))
         ws.st.update({"phase": "ask", "asks": ws.num("asks") + 1, "ask_role": role, "ask_from": source,
                       "ask_attempt": 1, "verdict": "", "ask_sha": git.head(cwd=ws.folder),
                       "ask_routed": "1" if routed else ""})
+        consultations.open_question(ws, source, role, question, ws.get("ask_sha"))
         ws.save()
         return cls.emit_ask(ws)
 
@@ -106,6 +131,10 @@ class Ask(Phase):
                                    cwd=ws.folder):
                 raise Stop("cannot commit the question to %s. this session must be allowed to run git commit"
                            % ws.ticket_name())
+        if not ws.get("consult_user_pending"):
+            consultations.open_question(ws, source, "user", question, git.head(cwd=ws.folder))
+            consultations.answered(ws, "user", "", "A user decision is required.")
+            ws.st["consult_user_pending"] = "1"
         ws.st.update({"phase": "build", "attempt": min(ws.num("attempt"), ws.max_retries - 1)})
         if KEY in ws.all:
             ws.st["block_wait_user"] = "1"
@@ -114,6 +143,22 @@ class Ask(Phase):
         raise Stop("%s asks you: %s. answer it at the end of %s%s under `## Consulted (user)`, commit, and run next%s"
                    % (ws.ticket_name(), " ".join(question.split())[:600], proof.repo_relative(ws.ticket(), cwd=ws.folder), where,
                       " %d" % ws.lane if ws.lane else ""))
+
+    @classmethod
+    def accept_user_reply(cls, ws):
+        """Resolve the saved human question from the committed ticket at resume."""
+        if not ws.get("consult_user_pending"):
+            return
+        path = proof.repo_relative(ws.ticket(), cwd=ws.folder)
+        head = git.head(cwd=ws.folder)
+        ticket = git.show_text("%s:%s" % (head, path), cwd=ws.folder)
+        after = ticket.rpartition("\n## Ask: user")[2]
+        answer = section_after(after, "## Consulted (user)").strip()
+        if not answer:
+            raise Stop("Waiting for a committed answer under `## Consulted (user)` in %s" % ws.ticket())
+        consultations.answered(ws, "human", answer, "Committed user answer at " + head)
+        ws.st["consult_user_pending"] = ""
+        ws.save()
 
     @classmethod
     def record(cls, ws, reply):
@@ -132,11 +177,11 @@ class Ask(Phase):
                 ruling = match.group(1).lower()
         ws.st["ruling"] = ruling
         why = section_after(text, "## Why")
-        state.write_text(cls.ask_file(ws, "why"), " ".join(why.split())[:600] + "\n")
+        cls.write_part(ws, "why", " ".join(why.split())[:600] + "\n")
         if found:
             answer = section_after(text, "## Answer") or "\n".join(l for l in text.splitlines() if not ANSWER.match(l))
             lines = [l for l in demote(answer).strip("\n").splitlines() if not RULING.match(l)]
-            state.write_text(cls.ask_file(ws, "answer"), "\n".join(lines[:60]) + "\n")
+            cls.write_part(ws, "answer", "\n".join(lines[:60]) + "\n")
         ws.st["verdict"] = found or "none"
         ws.save()
         ws.log("ANSWER-%s" % (found or "none").upper())
@@ -164,9 +209,11 @@ class Ask(Phase):
             ws.count_run()
             ws.save()
             return Outcome(cls.emit_ask(ws))
-        question = (state.read_text(cls.ask_file(ws, "question")) or "").strip("\n")
-        answer = (state.read_text(cls.ask_file(ws, "answer")) or "").strip("\n")
+        question = cls.part(ws, "question").strip("\n")
+        answer = cls.part(ws, "answer").strip("\n")
         source = ws.get("ask_from")
+        why = cls.part(ws, "why").strip()
+        consultations.answered(ws, verdict, answer, why)
         ws.log("ASK-%s-%s" % (role.upper(), verdict.upper()))
         if verdict == "user":
             return Outcome(cls.ask_user(ws, source, "%s\n\nThe %s says only you can decide. Its options:\n\n%s"
@@ -180,7 +227,7 @@ class Ask(Phase):
             return Outcome(review_phase.Review.hand_out(ws))
         ruling = ws.get("ruling")
         ws.st["ruling"] = ""
-        if ruling and cls.disputes_tests(ws):
+        if role == "po" and ruling and cls.disputes_tests(ws):
             ws.log("RULING-%s" % ruling.upper())
             if ruling == "test":
                 ws.all["accept_rulings"] = NOTE_SEP.join(
@@ -205,7 +252,7 @@ class Ask(Phase):
         """Append the question, who answered, the answer and why to the plan's decisions.md; its path. The user reads
         it to see what the agents decided for them."""
         path = ws.plan / "decisions.md"
-        why = (state.read_text(cls.ask_file(ws, "why")) or "").strip() or "(the answer gave no reason)"
+        why = cls.part(ws, "why").strip() or "(the answer gave no reason)"
         asker = {"build": "builder", "review": "reviewer"}.get(ws.get("ask_from"), "builder")
         text = "" if ws.at(path).is_file() else (
             "# Decisions: %s\n\nQuestions the builders and reviewers asked during the run, and what the architect, "
@@ -221,7 +268,7 @@ class Ask(Phase):
     @classmethod
     def prompt(cls, ws):
         role = ws.get("ask_role")
-        question = (state.read_text(cls.ask_file(ws, "question")) or "").strip("\n")
+        question = cls.part(ws, "question").strip("\n")
         rel = proof.repo_relative(ws.ticket(), cwd=ws.folder)
         asker = {"build": "builder", "review": "reviewer"}.get(ws.get("ask_from"), "builder")
         task = ("Your question comes from the %s of ticket %s of the feature `%s`. Read the plan in `%s` (`spec.md`, "
@@ -230,6 +277,8 @@ class Ask(Phase):
                 "commit. Your final reply must end with exactly `ANSWER: GIVEN` or `ANSWER: USER`."
                 % (asker, ws.get("num"), ws.feature, ws.plan.as_posix(), ws.get("base"), rel, ws.get("base"),
                    question))
+        if role in ("reviewer", "tester"):
+            task += "\n\nGive advice as the %s. The assigned reviewer owns the verdict and the tester owns the tests." % role
         if role == "po" and cls.disputes_tests(ws):
             task += ("\n\nThe builder disputes an acceptance test. The tester wrote it from spec.md before the build, "
                      "without seeing the code. Rule on it from spec.md alone, not from what was built: put the line "
@@ -259,5 +308,5 @@ class Ask(Phase):
         """The consultants' first attempt at a question."""
         if not ws.scouts_on:
             return []
-        question = (state.read_text(cls.ask_file(ws, "question")) or "").strip("\n")
+        question = cls.part(ws, "question").strip("\n")
         return scouts.consult(ws.get("ask_role"), question) if ws.num("ask_attempt") == 1 else []
