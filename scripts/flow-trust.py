@@ -304,12 +304,12 @@ def write_list(top, feature, each):
     replace_file(trust_path(top, feature), json.dumps(each, sort_keys=True, indent=1) + "\n")
 
 
-def run_conductor(here, feature, command, rest):
+def run_conductor(here, feature, command, rest, trust):
     """Run flow.py isolated, with a fresh empty pycache_prefix so no planted .pyc is loaded."""
     cache = tempfile.mkdtemp(prefix="flow-trust-pycache-")
     try:
         args = [sys.executable, "-I", "-X", "pycache_prefix=" + cache, str(here / "flow.py"), feature, command] + rest
-        return subprocess.run(args, env=dict(os.environ, FLOW_TRUSTED="1"),
+        return subprocess.run(args, env=dict(os.environ, FLOW_TRUSTED="1", FLOW_TRUST=trust),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     finally:
         shutil.rmtree(cache, ignore_errors=True)
@@ -439,11 +439,12 @@ def main():
             kind, why = diagnose(top, feature, trust, before, state)
             if kind == "stale" and os.environ.get("FLOW_TRUST_ACCEPT") == "saved-state":
                 accepted = summary(top, feature)
+                trust = digest(before, state)
             else:
                 print(STALE % why if kind == "stale" else CHANGED % why if kind == "changed" else
                       UNKNOWN % (why, feature))
                 return 1
-    result = run_conductor(here, feature, command, rest)
+    result = run_conductor(here, feature, command, rest, trust)
     code, state = snapshot(here, top, feature)
     err, report = split_report(result.stderr)
     if code != before:
