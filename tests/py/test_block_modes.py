@@ -2,10 +2,13 @@
 
 import importlib.util
 import re
+import sys
 import unittest
 
+from helpers import ROOT
 from test_golden import PASS, PYTHON, Session
 
+sys.path.insert(0, str(ROOT))
 from feature_flow.conductor.settings import Settings
 from feature_flow.pages import brainstorm_page, flow_page
 from feature_flow.plan.block_catalog import validate_flow
