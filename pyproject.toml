@@ -22,6 +22,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+blocks = ["jsonschema>=4.20,<5"]
 # a separate tool the scouts and reviewers ask when it is installed (feature_flow/conductor/codeintel.py); never imported
 codeintel = ["codecortex>=0.29"]
 
@@ -65,6 +66,7 @@ include-package-data = false
 "feature_flow._bundle.scripts" = "scripts"
 
 [tool.setuptools.package-data]
+"feature_flow.plan" = ["block_data/v1/*.json", "block_data/v1/blocks/*.json", "block_data/v1/examples/*.json"]
 "feature_flow._forkboard" = ["assets/*", "themes/*"]
 "feature_flow._bundle.skills" = ["**/*"]
 "feature_flow._bundle.agents" = ["*.md"]

@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v1/flow.schema.json",
+  "type": "object",
+  "properties": {
+    "flow": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+    "version": {"const": 1},
+    "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}, "minItems": 1, "maxItems": 128}
+  },
+  "required": ["flow", "version", "steps"],
+  "additionalProperties": false,
+  "$defs": {
+    "step": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+        "type": {
+          "enum": [
+            "agent",
+            "command",
+            "run_check",
+            "gate",
+            "for_each_ticket",
+            "parallel",
+            "review",
+            "ask_human",
+            "when",
+            "use_flow",
+            "page",
+            "tool"
+          ]
+        },
+        "version": {"const": 1},
+        "inputs": {"type": "object", "maxProperties": 64},
+        "needs": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+          "minItems": 0,
+          "maxItems": 128,
+          "uniqueItems": true
+        },
+        "reason": {"type": "string", "minLength": 1, "maxLength": 4096}
+      },
+      "required": ["id", "type", "version", "inputs", "reason"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"type": {"const": "agent"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/agent.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "command"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/command.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "run_check"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/run_check.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "gate"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/gate.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "for_each_ticket"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/for_each_ticket.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "parallel"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/parallel.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "review"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/review.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "ask_human"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/ask_human.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "when"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/when.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "use_flow"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/use_flow.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "page"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/page.schema.json"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "tool"}}},
+          "then": {"properties": {"inputs": {"$ref": "blocks/tool.schema.json"}}}
+        }
+      ]
+    }
+  }
+}

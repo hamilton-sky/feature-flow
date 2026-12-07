@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v1/blocks/page.schema.json",
+  "title": "page",
+  "description": "Publish a view of plan or run data for the requested tab.",
+  "type": "object",
+  "properties": {
+    "tab": {"enum": ["setup", "options", "plan", "flow", "progress", "review"]},
+    "provider": {"enum": ["local", "claude"]}
+  },
+  "required": ["tab", "provider"],
+  "additionalProperties": false,
+  "examples": [{"tab": "progress", "provider": "local"}, {"tab": "review", "provider": "claude"}],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {"page_ref": {"type": "string", "minLength": 1, "maxLength": 4096}},
+    "required": ["page_ref"],
+    "additionalProperties": false
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v1/blocks/gate.schema.json",
+  "title": "gate",
+  "description": "Enforce a group of commands and checks at the selected ticket cadence.",
+  "type": "object",
+  "properties": {
+    "commands": {
+      "type": "array",
+      "items": {"enum": ["Build", "Test", "Lint", "Smoke", "Quick", "Acceptance"]},
+      "minItems": 1,
+      "maxItems": 6,
+      "uniqueItems": true
+    },
+    "checks": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+      "minItems": 1,
+      "maxItems": 128,
+      "uniqueItems": true
+    },
+    "cadence": {"enum": ["each", "batch", "end"]},
+    "batch_size": {"type": "integer", "minimum": 2, "maximum": 128}
+  },
+  "required": ["cadence"],
+  "additionalProperties": false,
+  "if": {"properties": {"cadence": {"const": "batch"}}},
+  "then": {"required": ["batch_size"]},
+  "else": {"not": {"required": ["batch_size"]}},
+  "examples": [
+    {"commands": ["Test"], "checks": ["floor-guard", "footprint"], "cadence": "each"},
+    {"commands": ["Build", "Test"], "checks": ["done-when"], "cadence": "batch", "batch_size": 3}
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "passed": {"type": "boolean"},
+      "evidence_refs": {
+        "type": "array",
+        "items": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "minItems": 1,
+        "maxItems": 128
+      }
+    },
+    "required": ["passed", "evidence_refs"],
+    "additionalProperties": false
+  },
+  "anyOf": [{"required": ["checks"]}, {"required": ["commands"]}]
+}

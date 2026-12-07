@@ -3,7 +3,8 @@
 usage: python tests/package_smoke.py [dist-dir]
 With a dist dir (holding the wheel and the sdist `python -m build` made), uses those; else builds
 them first, which needs the build module. Checks, in a throwaway folder:
-  - the wheel and the sdist hold the bundled skills, roles, guides and scripts, and no tests or plans
+  - the wheel and the sdist carry the bundled skills, roles, guides, scripts and Block Flow schemas
+  - the wheel, local installs and user install can read the Block Flow catalog and example
   - `feature-flow --version` and `python -m feature_flow --version` print the version
   - `feature-flow install` puts the same files in a repo as `python install.py` from this checkout
   - the installed scripts/flow.py and the `feature-flow status` command both read a plan there
@@ -28,6 +29,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from feature_flow import __version__  # noqa: E402
 
+BLOCK_DATA = "feature_flow/plan/block_data/v1/"
+BLOCK_RESOURCES = {
+    BLOCK_DATA + name
+    for name in (
+        "flow.schema.json", "examples/export.flow.json",
+        "blocks/agent.schema.json", "blocks/ask_human.schema.json", "blocks/command.schema.json",
+        "blocks/for_each_ticket.schema.json", "blocks/gate.schema.json", "blocks/page.schema.json",
+        "blocks/parallel.schema.json", "blocks/review.schema.json", "blocks/run_check.schema.json",
+        "blocks/tool.schema.json", "blocks/use_flow.schema.json", "blocks/when.schema.json",
+    )
+}
 BUNDLED = [
     "feature_flow/_bundle/skills/feature-flow/SKILL.md",
     "feature_flow/_bundle/skills/architect-review/SKILL.md",
@@ -106,6 +118,8 @@ def main(argv):
         names = set(zipfile.ZipFile(str(wheel)).namelist())
         missing = [n for n in BUNDLED if n not in names]
         check("the wheel bundles the skills, roles, guides and scripts", not missing, "missing %s" % missing)
+        missing = sorted(BLOCK_RESOURCES - names)
+        check("the wheel bundles all Block Flow v1 resources", not missing, "missing %s" % missing)
         stray = sorted(n for n in names if n.startswith(("tests/", "plans/", "examples/")) or "/tests/" in n)
         check("the wheel holds no tests, plans or examples", not stray, "%s" % stray[:5])
         with tarfile.open(str(sdist)) as tar:
@@ -117,6 +131,8 @@ def main(argv):
                 "packages/forkboard/forkboard/storage.py"]
         missing = [n for n in need if n not in members]
         check("the sdist holds the files the wheel bundles", not missing, "missing %s" % missing)
+        missing = sorted(BLOCK_RESOURCES.difference(members))
+        check("the sdist bundles all Block Flow v1 resources", not missing, "missing %s" % missing)
 
         env_dir = tmp / "venv"
         venv.create(str(env_dir), with_pip=True)
@@ -142,6 +158,20 @@ def main(argv):
         check("the package is imported from the virtual environment, not the checkout",
               code == 0 and str(ROOT) not in out and str(env_dir.resolve()) in str(Path(out.strip()).resolve()), out)
 
+        browse_blocks = (
+            "from feature_flow.plan.block_catalog import catalog_get, catalog_list, sample_flow; "
+            "assert len(catalog_list()['blocks']) == 12; "
+            "assert catalog_get('review')['result_schema']['required']; assert sample_flow()['flow'] == 'export'"
+        )
+        code, out = run([python, "-c", browse_blocks], cwd=work, env=env)
+        check("the base wheel reads the catalog and example", code == 0, out)
+        code, out = run([
+            python, "-c",
+            "from feature_flow.plan.block_catalog import validate_flow, sample_flow; validate_flow(sample_flow())",
+        ], cwd=work, env=env)
+        check("Block Flow validation in a base install gives the extra's name",
+              code != 0 and "feature-flow-cli[blocks]" in out, out)
+
         from_pkg, from_checkout = tmp / "from-pkg", tmp / "from-checkout"
         new_repo(from_pkg)
         new_repo(from_checkout)
@@ -156,6 +186,25 @@ def main(argv):
         differ = sorted(f for f in a & b if not filecmp.cmp(str(from_pkg / f), str(from_checkout / f), shallow=False))
         check("and the same bytes", not differ, "%s" % differ[:10])
         check("no _bundle folder is installed", not any("_bundle" in f for f in a))
+        browse_copy = (
+            "import sys; from pathlib import Path; from feature_flow.plan import block_catalog; "
+            "assert Path(block_catalog.__file__).resolve().is_relative_to(Path(sys.argv[1]).resolve()); "
+            + browse_blocks
+        )
+        for location in (from_pkg, from_checkout):
+            copy_root = location / ".feature-flow"
+            copy_env = dict(env, PYTHONPATH=str(copy_root))
+            code, out = run([python, "-c", browse_copy, copy_root], cwd=work, env=copy_env)
+            check("the %s local install reads Block Flow resources" % location.name, code == 0, out)
+
+        installed_home = tmp / "user-feature-flow"
+        user_env = dict(env, FEATURE_FLOW_HOME=str(installed_home),
+                        CLAUDE_HOME=str(tmp / "user-claude"), AGENTS_HOME=str(tmp / "user-agents"))
+        code, out = run([command, "install", "--user", "--agent", "all"], cwd=work, env=user_env)
+        check("feature-flow install --user", code == 0, out)
+        user_env["PYTHONPATH"] = str(installed_home)
+        code, out = run([python, "-c", browse_copy, installed_home], cwd=work, env=user_env)
+        check("the user install reads Block Flow resources", code == 0, out)
 
         code, out = run([command, "install", from_pkg, "--agent", "all"], cwd=work, env=env)
         check("installing twice changes nothing", code == 0 and "added 0, updated 0" in out, out)
