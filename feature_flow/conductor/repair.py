@@ -8,6 +8,7 @@ import re
 from feature_flow.verify import proof
 from feature_flow.plan import repaircheck
 from feature_flow.infra import git
+from feature_flow.conductor import block_runtime
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.planning import Planner
 
@@ -40,6 +41,9 @@ def repair_check(c):
     it: the footprint each ticket gains or loses, the problems the plan already had (shown, never blocking) and the
     ones the repair adds (blocking), and whether a resolved ticket changed. Changes nothing."""
     c.check_owner()
+    data = block_runtime.active(c)
+    if data is not None:
+        return block_runtime.repair_check(c, data)
     resolved = resolved_changed(c, c.all["repair_sha"], worktree=True)
     extra = ["resolved ticket changed: %s (put it back: git checkout %s -- %s)"
              % (resolved, c.all["repair_sha"][:12], resolved)] if resolved else []

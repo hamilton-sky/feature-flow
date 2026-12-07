@@ -7,7 +7,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import checkpoint
+from feature_flow.conductor import block_runtime, checkpoint
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.final import Final
 from feature_flow.conductor.phases.test import Test
@@ -125,6 +125,7 @@ class EndOfRun:
         line = self.check_acceptance()
         if line is not None:
             return line
+        block_runtime.finish(c)
         if c.deferred() or Final.round_tickets(c):
             return Final.hand_out(c)
         if self.lanes:
@@ -136,6 +137,7 @@ class EndOfRun:
         else:
             c.st["phase"] = ""
             c.st["owner"] = ""
+        block_runtime.done(c)
         c.save()
         return c.emit("DONE %s is complete: %d ticket(s) resolved in this run%s" % (
             c.feature, done, "; %d passed with follow-ups in %s" % (followups, (c.plan / "followups.md").as_posix())

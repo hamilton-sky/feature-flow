@@ -13,7 +13,7 @@ from feature_flow.conductor import prompts
 from feature_flow.verify import checks, floorguard, gate
 from feature_flow.plan import modes, repaircheck, status, tickets
 from feature_flow.infra import git
-from feature_flow.conductor import budget, planning, repair
+from feature_flow.conductor import block_runtime, budget, planning, repair
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.settings import MAX_LANES, _env_int, mode_ok
 
@@ -60,6 +60,7 @@ def before_start(c):
                    "that, or reset to drop them" % (",".join(map(str, busy)), c.num("lanes")))
     driver = os.environ.get("FLOW_DRIVER", "")
     mode_ok("driver", driver=driver)
+    block_runtime.start(c)
     relaxed(c)
     return takeover, wanted, driver
 
@@ -128,6 +129,13 @@ def replan_prompt(c, mode=None, consulted=None):
         raise Stop("lanes hold tickets. run replan-prompt once no lane is busy")
     if consulted is not None and mode != "repair":
         raise Stop("replan-prompt takes a consultant's answers only with repair: replan-prompt repair <file>")
+    data = block_runtime.active(c)
+    if data is not None:
+        if mode != "repair":
+            raise Stop("Block Flow uses replan-prompt repair to add approved verification")
+        if c.all.get("phase", "") not in ("", "build", "ask"):
+            raise Stop("finish the pending phase before repairing Block Flow")
+        return block_runtime.repair_prompt(c, data, consulted)
     if mode == "repair":
         if c.all.get("phase") not in ("", "build", "ask"):
             raise Stop("a %s is pending. run replan-prompt repair when next stops on a ticket, or between tickets"

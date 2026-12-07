@@ -67,6 +67,12 @@ def file_path(folder, feature, kind):
     return Path(folder) / ("flow-%s.%s" % (feature, kind))
 
 
+def plain_feature(feature):
+    """Whether a feature name can be used as a single path component."""
+    return (isinstance(feature, str) and bool(feature) and not feature.startswith("-")
+            and feature not in (".", "..") and not any(c in feature for c in "/\\:\x00"))
+
+
 def state_path(folder, feature):
     return file_path(folder, feature, "state")
 
@@ -90,16 +96,17 @@ def migrate(old_folder, new_folder, feature):
     return True
 
 
-def load(path, kind=None):
+def parse(text):
     data = {}
-    text = read_text(path, kind)
-    if text is None:
-        return data
-    for line in text.splitlines():
+    for line in (text or "").splitlines():
         key, sep, value = line.partition("=")
         if sep and key.strip():
             data[key.strip()] = value
     return data
+
+
+def load(path, kind=None):
+    return parse(read_text(path, kind))
 
 
 def save(path, data, kind=None):
