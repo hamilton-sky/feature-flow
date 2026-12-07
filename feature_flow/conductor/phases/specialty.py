@@ -91,7 +91,11 @@ def builder_notes(ws, selected):
 
 
 def handoff_id(ws):
-    return "%s:%d:%d" % (ws.phase_key(), ws.num("final_round"), ws.num("test_attempt"))
+    if ws.get("phase") == "test":
+        return "test:%s:%s:%s:%s" % (ws.get("test_base"), ws.get("test_mode"),
+                                     ws.num("test_attempt"), ws.all.get("specialty_reset", 0))
+    return "%s:%d:%d:%s" % (ws.phase_key(), ws.num("final_round"), ws.num("test_attempt"),
+                             ws.all.get("specialty_reset", 0))
 
 
 def stage(ws, phase, specialty, *, ticket=None, part=0, handoff=None):
@@ -147,3 +151,21 @@ def judged(ws, status, evidence, *, revision=None, handoff=None, ticket=None):
         for row in matching:
             row["outcome"] = result
         ws.all["specialty_handoffs"] = json.dumps(rows, separators=(",", ":"))
+
+
+def after_reset(ws, kept):
+    """Close unjudged dispatches before a ticket number or attempt can be reused."""
+    history = ws.all.get("specialty_handoffs")
+    if not history:
+        return
+    rows = json.loads(history)
+    revision = git.head(cwd=ws.top)
+    retained = handoff_id(ws) if ws.get("phase") == "test" and ws.get("test_base") else None
+    for row in rows:
+        if "outcome" not in row and row["handoff"] != retained:
+            row["outcome"] = {"status": "reset", "revision": revision,
+                              "evidence": "Run reset before the conductor recorded a result."}
+    kept["specialty_handoffs"] = json.dumps(rows, separators=(",", ":"))
+    if retained:
+        kept["test_attempt"] = ws.num("test_attempt")
+    kept["specialty_reset"] = int(ws.all.get("specialty_reset", 0)) + (0 if retained else 1)

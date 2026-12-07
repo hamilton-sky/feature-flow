@@ -169,3 +169,17 @@ class SpecialtyDispatch(unittest.TestCase):
         self.assertIn("Specialty focus: security (ticket 01 only)", text)
         self.assertEqual([(row["phase"], row["ticket"]) for row in self.history()],
                          [("review-checkpoint", "all"), ("review-checkpoint", "01")])
+
+    def test_reset_keeps_unjudged_prompts_separate_from_a_new_attempt(self):
+        self.setup([["Builder: security"]])
+        self.next("BUILD")
+        self.command("prompt")
+        self.env["FLOW_TAKEOVER"] = "1"
+        self.command("reset")
+        self.env["FLOW_SESSION"] = self.command("start").split()[1]
+        self.next("BUILD")
+        self.command("prompt")
+        old, new = self.history()
+        self.assertEqual(old["outcome"]["status"], "reset")
+        self.assertNotIn("outcome", new)
+        self.assertNotEqual(old["handoff"], new["handoff"])
