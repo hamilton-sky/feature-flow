@@ -90,6 +90,18 @@ class Specialties(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "regular file"):
                 specialties.load_specialties(root)
 
+    @unittest.skipIf(os.name == "nt", "creating an alias needs Windows symlink privileges")
+    def test_checkout_alias_is_normalized_without_following_plan_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            top = directory / "repo"
+            top.mkdir()
+            alias = directory / "alias"
+            alias.symlink_to(top, target_is_directory=True)
+            (top / "plans").symlink_to(directory, target_is_directory=True)
+            for path in (Path("plans/f/tasks/01-a.md"), alias / "plans/f/tasks/01-a.md"):
+                self.assertEqual(specialty_plan.relative_path(top, alias, path), "plans/f/tasks/01-a.md")
+
     def test_registry_requires_utf8(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

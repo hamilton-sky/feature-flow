@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 from pathlib import Path
 
 from feature_flow.conductor import prompts, specialty_plan
@@ -35,19 +34,18 @@ def deferred_reviewers(ws, folder, nums):
     if not nums:
         return []
     revision = approved_revision(ws, ws.all["final_base"])
-    try:
-        rel = Path(os.path.abspath(folder)).relative_to(ws.top)
-    except ValueError:
+    rel = specialty_plan.relative_path(ws.top, Path.cwd(), folder)
+    if rel is None:
         return []
     found = git._git("--no-replace-objects", "grep", "-l", "-z", "-a", "--no-textconv", "^Reviewer:", revision,
-                     "--", ":(literal)" + rel.as_posix() + "/", cwd=ws.top, check=False)
+                     "--", ":(literal)" + rel + "/", cwd=ws.top, check=False)
     if found.returncode not in (0, 1):
         raise Stop("cannot read deferred tickets at %s" % revision[:12])
     matches = []
     for entry in found.stdout.split("\0"):
         path = Path(entry.partition(":")[2])
         num = tickets.number(path)
-        if num not in nums or path.parent != rel or path.suffix != ".md":
+        if num not in nums or path.parent.as_posix() != rel or path.suffix != ".md":
             continue
         path = ws.top / path
         text = specialty_plan.read_text(ws.top, ws.top, revision, path)

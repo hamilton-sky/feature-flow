@@ -9,10 +9,14 @@ from feature_flow.infra import git
 from feature_flow.plan import specialties
 
 
-def _relative(top, cwd, path):
+def relative_path(top, cwd, path):
     try:
-        # Resolve lexically so an uncommitted symlink cannot redirect a pinned read.
-        return Path(os.path.abspath(cwd / path)).relative_to(top).as_posix()
+        # Normalize the checkout anchor (including Windows short temp paths). Keep the
+        # candidate's components lexical so worktree symlinks cannot redirect a pinned read.
+        path = Path(path)
+        if path.is_absolute() and path.is_relative_to(cwd):
+            path = path.relative_to(cwd)
+        return Path(os.path.abspath(cwd.resolve() / path)).relative_to(top.resolve()).as_posix()
     except ValueError:
         return None
 
@@ -51,7 +55,7 @@ def _text(files, path):
 
 def read_text(top, cwd, revision, path):
     """Read an optional, regular UTF-8 file from a trusted plan tree."""
-    relative = _relative(top, cwd, path)
+    relative = relative_path(top, cwd, path)
     if relative is None:
         return ""
     files = _blobs(top, revision, [relative])
@@ -65,12 +69,12 @@ def read_selection(top, cwd, revision, plan, commands, ticket=None):
     """Resolve approved selections without consulting the worktree's metadata."""
     if top is None:
         return {}
-    plan_path = _relative(top, cwd, plan)
+    plan_path = relative_path(top, cwd, plan)
     if plan_path is None:
         return {}
     registry_path = plan_path + "/" + specialties.REGISTRY_FILE
-    commands_path = _relative(top, cwd, commands)
-    ticket_path = _relative(top, cwd, ticket) if ticket else None
+    commands_path = relative_path(top, cwd, commands)
+    ticket_path = relative_path(top, cwd, ticket) if ticket else None
     paths = [path for path in (registry_path, commands_path, ticket_path) if path is not None]
     files = _blobs(top, revision, paths, registry_path)
     try:
@@ -83,8 +87,8 @@ def read_selection(top, cwd, revision, plan, commands, ticket=None):
 def validate(c, revision):
     """Validate committed specialty metadata prior to a fresh start or re-plan."""
     cwd = Path.cwd()
-    plan = _relative(c.top, cwd, c.plan)
-    commands = _relative(c.top, cwd, c.commands)
+    plan = relative_path(c.top, cwd, c.plan)
+    commands = relative_path(c.top, cwd, c.commands)
     if plan is None or commands is None:
         return
     registry_path = plan + "/" + specialties.REGISTRY_FILE
