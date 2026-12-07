@@ -215,7 +215,7 @@ def main(argv, out=None, err=None):
         doc = compose(old)
         html = fb.page.render(doc, css, name, provider != "local", True, provider=provider, agent_label=agent_label)
         page_path = folder / "index.html"
-        if not force and page_path.is_file() and not page_path.is_symlink() and page_path.read_text(encoding="utf-8") == html:
+        if not force and page_path.is_file() and not page_path.is_symlink() and page_path.read_bytes() == html.encode("utf-8"):
             return old, None
         st = fb.storage._validate(fb.live.state(doc, old))
         st["phase"] = doc["phase"]
