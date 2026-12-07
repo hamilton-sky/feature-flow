@@ -65,6 +65,25 @@ class AskDrive(unittest.TestCase):
         self.assertEqual(repo.porcelain(), "")
         self.assertIn("ASK-ARCHITECT-GIVEN", repo.log())
 
+    def test_tester_and_reviewer_advice_is_handed_back_and_recorded(self):
+        from feature_flow.infra import consultations, state
+        repo, _ = self.setup()
+        self.assertTrue(self.flow("next")[1].startswith("BUILD"))
+        for number, role in enumerate(("tester", "reviewer"), 1):
+            question = "What evidence should the %s inspect?" % role
+            self.ask_in_ticket(role, question)
+            self.assertEqual(self.flow("next")[1].split()[:2], ["ASK", role])
+            self.assertIn("Give advice as the %s" % role, self.flow("prompt")[1])
+            answer = "Use the original fixture for %s." % role
+            self.reply.write_text("## Answer\n" + answer + "\n## Why\nSee spec.md.\nANSWER: GIVEN\n", encoding="utf-8")
+            self.assertEqual(self.flow("verdict", str(self.reply)), (0, "OK"))
+            self.assertTrue(self.flow("next")[1].startswith("BUILD"))
+            saved = state.load(repo.path(".feature-flow/state/flow-f.state"))
+            entry = consultations.entries(saved)[-1]
+            self.assertEqual((entry["id"], entry["role"], entry["status"], entry["question"],
+                              entry["answer"], entry["why"]), (number, role, "advised", question, answer, "See spec.md."))
+            self.assertIn(answer, repo.path(T1).read_text(encoding="utf-8"))
+
     def test_a_question_for_the_user_stops_and_goes_on_once_answered_in_the_ticket(self):
         repo, env = self.setup()
         self.flow("next")

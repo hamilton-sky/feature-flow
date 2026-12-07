@@ -3,7 +3,7 @@
 import hashlib
 import re
 
-VERDICT = re.compile(r"^REVIEW: (PASS|FAIL|ASK (?:architect|designer|po|user))[ \t\r\f\v]*$")
+VERDICT = re.compile(r"^REVIEW: (PASS|FAIL|ASK (?:architect|designer|po|tester|reviewer|user))[ \t\r\f\v]*$")
 ANSWER = re.compile(r"^ANSWER: (GIVEN|USER)[ \t\r\f\v]*$")  # the last line of a consultant's reply
 
 

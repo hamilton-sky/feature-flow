@@ -61,7 +61,7 @@ The conductor's notes say the ticket's level (1 light, 2 standard, 3 boundary). 
 
 ## Asking instead of judging
 
-If you cannot reach a verdict without an answer that is not yours to give (a design choice the spec does not settle: the architect's; how something should look or behave for its user: the designer's; what the feature must do where the spec is silent: the product owner's), do not guess. Write the question under a `## Question` heading (what you need, what you checked, the options you see) and end your reply with exactly `REVIEW: ASK architect`, `REVIEW: ASK designer` or `REVIEW: ASK po` as its last line, in place of the verdict. The flow asks that role and hands you the review again with the answer. A question only the user can answer is `REVIEW: ASK user`.
+If you cannot reach a verdict without an answer that is not yours to give (a design choice the spec does not settle: the architect's; how something should look or behave for its user: the designer's; what the feature must do where the spec is silent: the product owner's), do not guess. Write the question under a `## Question` heading (what you need, what you checked, the options you see) and end your reply with exactly `REVIEW: ASK architect`, `REVIEW: ASK designer`, `REVIEW: ASK tester`, `REVIEW: ASK reviewer` or `REVIEW: ASK po` as its last line, in place of the verdict. The flow asks that role and hands you the review again with the answer. A question only the user can answer is `REVIEW: ASK user`.
 
 ## Output
 

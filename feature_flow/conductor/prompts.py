@@ -14,6 +14,7 @@ ROLES = {"build": "ticket-builder.md", "review": "ticket-reviewer.md", "review-q
          "review-single": "ticket-reviewer.md",
          "review-feature": "ticket-reviewer.md", "plan": "feature-planner.md", "plan-review": "plan-reviewer.md",
          "scout": "flow-scout.md", "web": "flow-web.md", "ask-architect": "flow-architect.md",
+         "ask-reviewer": "flow-advisor.md", "ask-tester": "flow-advisor.md",
          "ask-designer": "flow-designer.md", "ask-po": "flow-po.md", "replan": "feature-planner.md",
          "skeptic": "flow-skeptic.md", "test": "flow-tester.md", "lens": "flow-lens.md"}
 GUIDES = {"build": "build.md", "review": "review.md", "review-quality": "review-quality.md",

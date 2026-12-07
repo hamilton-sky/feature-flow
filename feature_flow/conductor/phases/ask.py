@@ -7,7 +7,7 @@ import shlex
 from feature_flow.conductor import prompts, scouts
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
-from feature_flow.infra import git, state
+from feature_flow.infra import consultations, git, state
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import build as build_phase
 from feature_flow.conductor.phases import review as review_phase
@@ -15,7 +15,7 @@ from feature_flow.conductor.phases.base import Outcome, Phase, lane_runner, read
 from feature_flow.conductor.replies import ANSWER, demote, section_after
 from feature_flow.conductor.store import NOTE_SEP
 
-ASK_HEADING = re.compile(r"^## Ask: (architect|designer|po|user)[ \t]*$", re.MULTILINE)  # a builder's question
+ASK_HEADING = re.compile(r"^## Ask: (architect|designer|po|tester|reviewer|user)[ \t]*$", re.MULTILINE)  # a builder's question
 MAX_ASKS = 2  # questions one ticket may send to a consultant before the next one goes to the user
 RULING = re.compile(r"^RULING: (TEST|CODE) WRONG[ \t\r\f\v]*$")  # the product owner on a disputed acceptance test
 
@@ -51,15 +51,26 @@ class Ask(Phase):
         question for the user goes to the product owner first, once per ticket: the user is kept for scope, cost
         and steps outside the project, which the product owner hands on. A question the product owner handed on,
         or one past MAX_ASKS, goes into the ticket as `## Ask: user` and stops the run."""
-        routed = role == "user" and ws.get("user_routed") != ws.get("num") and ws.num("asks") < MAX_ASKS
+        if ws.all.get("block_run"):
+            # Independent topics can reach different specialists in the same ticket.
+            topic = " ".join(question.casefold().split())
+            repeats = sum(1 for item in consultations.entries(ws.all)
+                          if item["ticket"] == ws.get("num") and item["role"] == role
+                          and " ".join(item["question"].casefold().split()) == topic)
+            escalate = repeats >= MAX_ASKS
+        else:
+            escalate = ws.num("asks") >= MAX_ASKS
+        routed = role == "user" and ws.get("user_routed") != ws.get("num") and not escalate
         if routed:
             ws.st["user_routed"] = ws.get("num")
             ws.log("ASK-USER-TO-PO")
             role = "po"
-        if role == "user" or ws.num("asks") >= MAX_ASKS:
+        if role == "user" or escalate:
             if role != "user":
                 question = "(for the %s, but this ticket asked its consultants %d times already)\n\n%s" % (
                     role, MAX_ASKS, question)
+            consultations.open_question(ws, source, "user", question, git.head(cwd=ws.folder))
+            consultations.answered(ws, "user", "", "A user decision is required.")
             return cls.ask_user(ws, source, question)
         if source == "build":
             ws.st["attempt"] = ws.num("attempt") - 1
@@ -71,6 +82,7 @@ class Ask(Phase):
         ws.st.update({"phase": "ask", "asks": ws.num("asks") + 1, "ask_role": role, "ask_from": source,
                       "ask_attempt": 1, "verdict": "", "ask_sha": git.head(cwd=ws.folder),
                       "ask_routed": "1" if routed else ""})
+        consultations.open_question(ws, source, role, question, ws.get("ask_sha"))
         ws.save()
         return cls.emit_ask(ws)
 
@@ -164,6 +176,8 @@ class Ask(Phase):
         question = (state.read_text(cls.ask_file(ws, "question")) or "").strip("\n")
         answer = (state.read_text(cls.ask_file(ws, "answer")) or "").strip("\n")
         source = ws.get("ask_from")
+        why = (state.read_text(cls.ask_file(ws, "why")) or "").strip()
+        consultations.answered(ws, verdict, answer, why)
         ws.log("ASK-%s-%s" % (role.upper(), verdict.upper()))
         if verdict == "user":
             return Outcome(cls.ask_user(ws, source, "%s\n\nThe %s says only you can decide. Its options:\n\n%s"
@@ -177,7 +191,7 @@ class Ask(Phase):
             return Outcome(review_phase.Review.hand_out(ws))
         ruling = ws.get("ruling")
         ws.st["ruling"] = ""
-        if ruling and cls.disputes_tests(ws):
+        if role == "po" and ruling and cls.disputes_tests(ws):
             ws.log("RULING-%s" % ruling.upper())
             if ruling == "test":
                 ws.all["accept_rulings"] = NOTE_SEP.join(
@@ -227,6 +241,8 @@ class Ask(Phase):
                 "commit. Your final reply must end with exactly `ANSWER: GIVEN` or `ANSWER: USER`."
                 % (asker, ws.get("num"), ws.feature, ws.plan.as_posix(), ws.get("base"), rel, ws.get("base"),
                    question))
+        if role in ("reviewer", "tester"):
+            task += "\n\nGive advice as the %s. The assigned reviewer owns the verdict and the tester owns the tests." % role
         if role == "po" and cls.disputes_tests(ws):
             task += ("\n\nThe builder disputes an acceptance test. The tester wrote it from spec.md before the build, "
                      "without seeing the code. Rule on it from spec.md alone, not from what was built: put the line "
