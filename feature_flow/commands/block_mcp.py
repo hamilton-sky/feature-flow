@@ -4,6 +4,7 @@ import json
 from functools import partial
 
 from feature_flow.commands import block_api
+from feature_flow.commands.block_mcp_schemas import OUTPUT_SCHEMAS
 from feature_flow.plan.block_catalog import catalog_list
 
 
@@ -12,11 +13,12 @@ def _server(top):
     from mcp import types
     from mcp.server import Server
 
-    def result(payload, *, error=False):
+    def error_result(error):
+        payload = error.as_dict()
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=json.dumps(payload, indent=2, allow_nan=False))],
             structuredContent=payload,
-            isError=error,
+            isError=True,
         )
 
     server = Server("feature-flow-blocks")
@@ -58,6 +60,7 @@ def _server(top):
             name=name,
             description=description,
             inputSchema=schema,
+            outputSchema=OUTPUT_SCHEMAS[action],
             annotations=types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
         ))
         calls[name] = (handler, Draft202012Validator(schema))
@@ -73,11 +76,11 @@ def _server(top):
                 raise block_api.BlockCommandError("unknown_tool", f"Unknown block tool: {name}")
             handler, validator = calls[name]
             validator.validate(arguments)
-            return result(handler(**arguments))
+            return handler(**arguments)
         except ValidationError as exc:
-            return result(block_api.BlockCommandError("usage", exc.message).as_dict(), error=True)
+            return error_result(block_api.BlockCommandError("usage", exc.message))
         except block_api.BlockCommandError as exc:
-            return result(exc.as_dict(), error=True)
+            return error_result(exc)
 
     return server
 

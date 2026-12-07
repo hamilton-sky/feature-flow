@@ -1,6 +1,7 @@
 """Use the MCP SDK client to exercise the public block server over stdio."""
 
 import asyncio
+import hashlib
 import importlib.util
 import json
 import os
@@ -115,6 +116,11 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(schema["additionalProperties"])
                 self.assertEqual(list(schema["properties"]), arguments)
                 self.assertEqual(schema["required"], arguments)
+                output_schema = tool.outputSchema
+                self.assertIsNotNone(output_schema)
+                Draft202012Validator.check_schema(output_schema)
+                self.assertEqual(output_schema["type"], "object")
+                self.assertFalse(Draft202012Validator(output_schema).is_valid({}))
                 self.assertTrue(tool.annotations.readOnlyHint)
                 self.assertFalse(tool.annotations.openWorldHint)
             await self.assert_tool(client, "list", {}, await self.cli_result("list"))
@@ -127,9 +133,14 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(list(self.cwd.iterdir()), [])
 
     async def test_structured_errors_match_cli(self):
+        from jsonschema import Draft202012Validator
+
         async with self.client() as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             for operation, key in (("get", "type"), ("mode", "mode")):
                 expected = await self.cli_result(operation, "unknown", return_code=2)
+                output_schema = tools[f"blocks_{operation}"].outputSchema
+                self.assertFalse(Draft202012Validator(output_schema).is_valid(expected))
                 await self.assert_tool(client, operation, {key: "unknown"}, expected, error=True)
             for operation, bad_flow in (("validate", {}), ("explain", []), ("validate", None)):
                 expected = await self.cli_result(operation, "-", stdin=json.dumps(bad_flow).encode(), return_code=1)
@@ -163,3 +174,52 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
                     await self.assert_tool(client, operation, {"feature": "sample"}, expected)
                     expected = await self.cli_result(operation, "../sample", cwd=subdir, return_code=2)
                     await self.assert_tool(client, operation, {"feature": "../sample"}, expected, error=True)
+
+
+            # Add a verified state with an attempt, an approved repair, and a consultation.
+            # The same running server must validate the populated result shapes.
+            def digest(data):
+                return hashlib.sha256(data).hexdigest()
+
+            initial, repaired = "a" * 40, "b" * 40
+            checkout = {
+                "head": repaired, "checkout": str(repo), "command_digest": digest(b"check compat"),
+            }
+            proof = {
+                **checkout, "exit_code": 0, "timed_out": False, "output": "ok",
+                "output_truncated": False, "worktree_changed": False, "output_digest": digest(b"ok"),
+            }
+            attempt = {
+                **checkout, "sequence": 2, "plan_revision": repaired, "status": "passed", "evidence": proof,
+            }
+            check = {
+                "id": "compat", "check_id": "compat", "reason": "Existing readers still work.", "boundary": "ticket",
+                "ticket": "01", "added_in": repaired, "status": "passed", "evidence": proof, "attempts": [attempt],
+            }
+            repair = {
+                "sequence": 1, "old_revision": initial, "new_revision": repaired,
+                "reason": "Add compatibility verification.", "added": ["compat"],
+            }
+            progress = {
+                "version": 1, "mode": "fix", "path": "plans/sample", "initial_revision": initial,
+                "plan_revision": repaired, "flow_digest": digest(b"flow"), "commands_digest": digest(b"commands"),
+                "spec_digest": None, "checks": [check], "revisions": [repair], "next_action": "Continue.",
+            }
+            consultation = {
+                "id": 1, "ticket": "01", "lane": 0, "from": "build", "role": "architect",
+                "question": "Keep the old format?", "status": "advised", "checkout": str(repo),
+                "answer": "Keep the old format.", "why": "Existing readers use it.",
+            }
+            state = f"block_run={json.dumps(progress)}\nconsultations={json.dumps([consultation])}\n".encode()
+            path = repo / ".feature-flow" / "state" / "flow-sample.state"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(state)
+            path.with_suffix(".trust").write_text(
+                json.dumps({path.relative_to(repo).as_posix(): digest(state)}), encoding="utf-8",
+            )
+            for operation, result_key in (("progress", "checks"), ("replay", "events"), ("consultations", "entries")):
+                with self.subTest(operation=operation, status="available"):
+                    expected = await self.cli_result(operation, "sample", cwd=subdir)
+                    self.assertEqual(expected["status"], "available", expected)
+                    self.assertTrue(expected[result_key])
+                    await self.assert_tool(client, operation, {"feature": "sample"}, expected)

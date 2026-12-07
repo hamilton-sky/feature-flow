@@ -1,0 +1,104 @@
+"""JSON Schema for the public block tool results."""
+
+_TEXT = {"type": "string"}
+_NULLABLE_TEXT = {"type": ["string", "null"]}
+_INTEGER = {"type": "integer"}
+_BOOL = {"type": "boolean"}
+_VERSION = {"const": 1}
+_SCHEMA = {"type": "object", "description": "A JSON Schema document."}
+
+
+def _array(items):
+    return {"type": "array", "items": items}
+
+
+def _record(fields, *optional):
+    return {"type": "object", "properties": fields, "required": [key for key in fields if key not in optional]}
+
+
+def _choice(*variants):
+    return {"type": "object", "oneOf": list(variants)}
+
+
+_TEXTS = _array(_TEXT)
+_VALIDATION = _record({
+    "valid": _BOOL,
+    "checks": _TEXTS,
+    "issues": _array(_record({"path": _TEXT, "code": _TEXT, "message": _TEXT})),
+})
+_STEP = _record({
+    "id": _TEXT, "type": _TEXT, "version": _VERSION, "inputs": {"type": "object"},
+    "reason": _TEXT, "needs": _TEXTS,
+}, "needs")
+_PREVIEW = _record({
+    "steps": _array(_record({
+        "id": _TEXT, "type": _TEXT, "owner": _NULLABLE_TEXT, "needs": _TEXTS, "reason": _TEXT,
+    })),
+})
+
+_CHECKOUT = {"head": _TEXT, "checkout": _TEXT, "command_digest": _TEXT}
+_EVIDENCE = _record({
+    **_CHECKOUT, "exit_code": _INTEGER, "timed_out": _BOOL, "output": _TEXT,
+    "output_truncated": _BOOL, "worktree_changed": _BOOL, "output_digest": _TEXT,
+})
+_NULLABLE_EVIDENCE = {"anyOf": [_EVIDENCE, {"type": "null"}]}
+_ATTEMPT_STATUS = ["running", "passed", "failed", "interrupted"]
+_ATTEMPT = {
+    **_CHECKOUT, "sequence": _INTEGER, "plan_revision": _TEXT,
+    "status": {"enum": _ATTEMPT_STATUS}, "evidence": _NULLABLE_EVIDENCE,
+}
+_REPAIR = {"old_revision": _TEXT, "new_revision": _TEXT, "sequence": _INTEGER, "reason": _TEXT, "added": _TEXTS}
+_PLAN = {"mode": _TEXT, "plan_revision": _TEXT, "flow_digest": _TEXT}
+
+_CHECKS = _array(_record({
+    "id": _TEXT, "check_id": _TEXT, "reason": _TEXT, "boundary": {"enum": ["ticket", "feature"]},
+    "ticket": _TEXT, "added_in": _TEXT, "status": {"enum": ["pending", *_ATTEMPT_STATUS]},
+    "attempts": _array(_record(_ATTEMPT)), "evidence": _NULLABLE_EVIDENCE,
+}, "ticket"))
+_CONDUCTOR = _array(_record({
+    "phase": _TEXT, "role": _TEXT, "status": _TEXT, "reason": _TEXT, "next_action": _TEXT,
+    "ticket": _NULLABLE_TEXT, "lane": {"type": ["integer", "null"]},
+}))
+_EVENTS = _array(_choice(
+    _record({"kind": {"const": "repair"}, **_REPAIR}),
+    _record({
+        "kind": {"const": "check"}, **_ATTEMPT, "step": _TEXT, "check_id": _TEXT,
+        "ticket": _NULLABLE_TEXT, "reason": _TEXT,
+    }),
+))
+_CONSULTATIONS = _array(_record({
+    "id": _INTEGER, "ticket": _TEXT, "lane": _INTEGER, "from": {"enum": ["build", "review"]},
+    "role": _TEXT, "question": _TEXT, "status": {"enum": ["pending", "advised", "user_required"]},
+    "checkout": _TEXT, "answer": _TEXT, "why": _TEXT,
+}))
+
+
+def _history(fields, available):
+    common = {"feature": _TEXT, "next_action": _NULLABLE_TEXT, **fields}
+    return _choice(
+        _record({**common, "status": {"const": "available"}, **available}),
+        _record({**common, "status": {"enum": ["unavailable", "unknown"]}, "reason": _TEXT}),
+    )
+
+
+OUTPUT_SCHEMAS = {
+    "list": _record({"blocks": _array(_record({"type": _TEXT, "version": _VERSION, "description": _TEXT}))}),
+    "get": _record({
+        "input_schema": _SCHEMA, "result_schema": _SCHEMA, "scaffold": _STEP, "description": _TEXT,
+    }),
+    "mode": _record({"flow": _TEXT, "version": _VERSION, "steps": _array(_STEP)}),
+    "validate": _VALIDATION,
+    "explain": _choice(_PREVIEW, _record({**_VALIDATION["properties"], "valid": {"const": False}})),
+    "progress": _history(
+        {"state_integrity": _TEXT, "conductor": _CONDUCTOR, "checks": _CHECKS, "revisions": _array(_record(_REPAIR))},
+        {
+            **_PLAN, "version": _VERSION, "path": _TEXT, "initial_revision": _TEXT,
+            "commands_digest": _TEXT, "spec_digest": _NULLABLE_TEXT,
+        },
+    ),
+    "replay": _history({"events": _EVENTS}, _PLAN),
+    "consultations": _record({
+        "feature": _TEXT, "status": {"enum": ["available", "unavailable", "unknown"]},
+        "entries": _CONSULTATIONS, "reason": _TEXT,
+    }, "reason"),
+}
