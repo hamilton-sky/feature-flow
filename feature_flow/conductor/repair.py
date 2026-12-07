@@ -39,7 +39,8 @@ def repair_problems(c, extra=()):
 def repair_check(c):
     """`repair-check`: the repaired plan against its baseline, before the session shows it to the user and commits
     it: the footprint each ticket gains or loses, the problems the plan already had (shown, never blocking) and the
-    ones the repair adds (blocking), and whether a resolved ticket changed. Changes nothing."""
+    ones the repair adds (blocking), and whether a resolved ticket changed.
+    For Block Flow, save the digest of the exact draft presented for approval."""
     c.check_owner()
     data = block_runtime.active(c)
     if data is not None:

@@ -93,9 +93,17 @@ def _pinned(c, data, *, repair=False):
     return approved
 
 
+def _restore_checkout(c):
+    # A terminated test-first proof or batch can leave HEAD at a historical ticket commit.
+    if (c.get("restore") or c.get("batch_restore")) and not c.scheduler().lanes:
+        _trusted(c)
+        c.scheduler().put_back()
+
+
 def start(c):
     data = active(c)
     if data is not None:
+        _restore_checkout(c)
         _pinned(c, data, repair=bool(c.all.get("repair_sha")))
         return
     if not _flow_present(c):
@@ -122,6 +130,7 @@ def before_next(c):
         if _flow_present(c):
             raise Stop("start the approved Block Flow through scripts/flow-trust.py before running next")
         return
+    _restore_checkout(c)
     if not c.all.get("repair_sha"):
         _pinned(c, data)
         return
