@@ -1,13 +1,10 @@
 """Drive the opt-in flow through the existing trusted runner and repository."""
 
-import errno
 import importlib.util
 import json
 import os
 import re
-import select
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -188,24 +185,31 @@ class BlockExecution(unittest.TestCase):
             "added": ["boundary-check"],
         }])
 
-    def blocks_cli(self, *args, session=True):
+    def blocks_cli(self, *args, session=True, input_text=None, pythonpath=(ROOT,)):
         env = self.env()
-        env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
+        env.update(PYTHONPATH=os.pathsep.join(map(str, pythonpath)), PYTHONDONTWRITEBYTECODE="1")
         if not session:
             env.pop("FLOW_SESSION", None)
             env.pop("FLOW_TRUST", None)
         result = subprocess.run(
             [sys.executable, "-m", "feature_flow", "blocks", *args],
-            cwd=self.repo.dir, env=env, text=True, capture_output=True, timeout=90,
+            cwd=self.repo.dir, env=env, text=True, input=input_text, capture_output=True, timeout=90,
         )
         if session:
             for line in result.stdout.splitlines():
-                if line.startswith("TRUST "):
-                    self.trust = line.split()[1]
+                token = re.search(r"\bTRUST ([0-9a-f]{16}\.[0-9a-f]{16})$", line)
+                if token:
+                    self.trust = token[1]
         return result
 
     def add_check(self, check_id="boundary", *options, session=True):
         return self.blocks_cli("add-check", "f", check_id, "--after", "tickets", *options, session=session)
+
+    def preview_digest(self, preview):
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        approval = re.search(r"^APPROVAL ([0-9a-f]{64})$", preview.stdout, re.MULTILINE)
+        self.assertIsNotNone(approval, preview.stdout)
+        return approval[1]
 
     def repair_files(self):
         paths = (FLOW, COMMANDS, "plans/f/spec.md", TICKET, STATE, ".feature-flow/state/flow-f.trust")
@@ -222,13 +226,11 @@ class BlockExecution(unittest.TestCase):
         reason = "Verify exports across the documented version boundary."
 
         draft = self.add_check("boundary", "--reason", reason)
-        self.assertEqual(draft.returncode, 0, draft.stdout + draft.stderr)
+        approval = self.preview_digest(draft)
         self.assertIn("boundary", draft.stdout)
         self.assertIn(reason, draft.stdout)
         self.assertIn(FLOW, draft.stdout)
         self.assertIn("--approve", draft.stdout)
-        approval = re.search(r"^APPROVAL ([0-9a-f]{64})$", draft.stdout, re.MULTILINE)
-        self.assertIsNotNone(approval, draft.stdout)
         self.assertEqual(self.repo.head(), initial)
         self.assertEqual(self.repo.porcelain(), "M " + FLOW)
         self.assertEqual(self.repo.git("diff", "--cached", "--name-only"), "")
@@ -264,14 +266,14 @@ class BlockExecution(unittest.TestCase):
 
         flow_path = self.repo.path(FLOW)
         flow_path.write_bytes(paths[FLOW] + b"\n")
-        stale = self.add_check("boundary", "--approve", approval[1])
+        stale = self.add_check("boundary", "--approve", approval)
         self.assertNotEqual(stale.returncode, 0, stale.stdout)
         self.assertEqual(self.repo.head(), initial)
         self.assertEqual(self.marks(), ["compat"])
         self.assertEqual(flow_path.read_bytes(), paths[FLOW] + b"\n")
         flow_path.write_bytes(paths[FLOW])
 
-        accept = self.add_check("boundary", "--approve", approval[1])
+        accept = self.add_check("boundary", "--approve", approval)
         self.assertEqual(accept.returncode, 0, accept.stdout + accept.stderr)
         self.assertIn("DONE f", accept.stdout)
         approved = self.repo.head()
@@ -317,66 +319,100 @@ class BlockExecution(unittest.TestCase):
         self.assertEqual(self.marks(), [])
         self.assertIn("DONE f", self.run_flow("next"))
 
-    def interactive_add_check(self, reason, answer):
-        master, terminal = os.openpty()
-        argv = [sys.executable, "-m", "feature_flow", "blocks", "add-check", "f", "boundary",
-                "--after", "tickets"]
-        env = dict(self.env(), PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
-        try:
-            try:
-                child = subprocess.Popen(
-                    argv, stdin=terminal, stdout=terminal, stderr=terminal, cwd=self.repo.dir, env=env,
-                    start_new_session=True,
-                )
-            finally:
-                os.close(terminal)
-            with child:
-                try:
-                    prompts = iter((
-                        (b"Why does this check belong", reason),
-                        (b"Commit this exact change", answer),
-                    ))
-                    prompt = next(prompts)
-                    output = bytearray()
-                    deadline = time.monotonic() + 90
-                    while True:
-                        timeout = max(0, deadline - time.monotonic())
-                        readable, _, _ = select.select([master], [], [], timeout)
-                        self.assertTrue(readable, output.decode("utf-8"))
-                        try:
-                            chunk = os.read(master, 4096)
-                        except OSError as error:
-                            if error.errno != errno.EIO:
-                                raise
-                            break  # Linux reports EIO when the child closes the terminal.
-                        if not chunk:
-                            break
-                        output.extend(chunk)
-                        if prompt is not None and prompt[0] in output:
-                            os.write(master, (prompt[1] + "\n").encode("utf-8"))
-                            prompt = next(prompts, None)
-                            deadline = time.monotonic() + 90
-                    result = child.wait(timeout=5)
-                finally:
-                    if child.poll() is None:
-                        os.killpg(child.pid, signal.SIGKILL)
-        finally:
-            os.close(master)
-        output = output.decode("utf-8").replace("\r\n", "\n")
-        for token in re.findall(r"\bTRUST ([0-9a-f]{16}\.[0-9a-f]{16})$", output, re.MULTILINE):
-            self.trust = token
-        self.assertEqual(result, 0, output)
-        return output
+    def test_manually_committed_draft_still_requires_approval_and_preserves_handoff(self):
+        self.environment["FLOW_RELAY"] = "1"
+        self.repo.set_status(TICKET, "open")
+        self.write_flow()
+        self.start()
+        self.assertIn("BUILD %s 01" % TICKET, self.run_flow("next"))
 
-    @unittest.skipUnless(hasattr(os, "openpty"), "requires a terminal for interactive approval")
+        draft = self.add_check("boundary", "--reason", "Cover the approved version boundary.")
+        approval = self.preview_digest(draft)
+        self.repo.commit("stage the reviewed flow as a Git commit")
+        committed = self.repo.head()
+
+        stopped = self.run_flow("next", want=1)
+        self.assertIn("--approve", stopped)
+        self.assertEqual(self.progress()["checks"], [])
+        self.assertEqual(self.marks(), [])
+
+        accepted = self.add_check("boundary", "--approve", approval)
+        self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
+        self.assertEqual(self.repo.head(), committed)
+        self.assertRegex(accepted.stdout, r"(?m)^HANDOFF \S+ f " + re.escape(self.trust) + "$")
+        self.assertEqual(self.progress()["checks"][0]["status"], "pending")
+        self.assertEqual(self.marks(), [])
+        self.start()
+
+    def test_discard_restores_only_the_exact_unstaged_draft(self):
+        self.write_flow()
+        self.start()
+        path = self.repo.path(FLOW)
+        before = path.read_bytes()
+        next_action = self.progress()["next_action"]
+        draft = self.add_check("boundary", "--reason", "Cover the approved version boundary.")
+        approval = self.preview_digest(draft)
+        reviewed = path.read_bytes()
+
+        self.repo.git("add", "--", FLOW)
+        refused = self.add_check("boundary", "--discard", approval)
+        self.assertNotEqual(refused.returncode, 0, refused.stdout)
+        self.assertEqual(self.repo.git("diff", "--cached", "--name-only"), FLOW)
+        self.assertEqual(path.read_bytes(), reviewed)
+        self.repo.git("reset", "HEAD", "--", FLOW)
+
+        changed = reviewed + b"\n"
+        path.write_bytes(changed)
+        refused = self.add_check("boundary", "--discard", approval)
+        self.assertNotEqual(refused.returncode, 0, refused.stdout)
+        self.assertEqual(path.read_bytes(), changed)
+        path.write_bytes(reviewed)
+
+        script = self.repo.path("verify_feature.py")
+        committed = script.read_bytes() + b"\n# Preserve this intervening commit.\n"
+        script.write_bytes(committed)
+        self.repo.git("commit", "--only", "-m", "document verifier", "--", script.name)
+        head = self.repo.head()
+        work = committed + b"# Preserve these local changes too.\n"
+        script.write_bytes(work)
+        untracked = self.repo.path("notes.txt")
+        untracked.write_text("Keep these notes.\n", encoding="utf-8")
+        staged = self.repo.path("staged.txt")
+        staged.write_text("Keep this file staged.\n", encoding="utf-8")
+        self.repo.git("add", "--", staged.name)
+
+        discarded = self.add_check("boundary", "--discard", approval)
+        self.assertEqual(discarded.returncode, 0, discarded.stdout + discarded.stderr)
+        self.assertIn("DISCARDED", discarded.stdout)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(self.repo.head(), head)
+        self.assertEqual(script.read_bytes(), work)
+        self.assertEqual(untracked.read_text(encoding="utf-8"), "Keep these notes.\n")
+        self.assertEqual(self.repo.git("diff", "--cached", "--name-only"), staged.name)
+        self.assertEqual(self.repo.git("show", ":" + staged.name), "Keep this file staged.")
+        self.assertEqual(self.progress()["next_action"], next_action)
+        self.assertEqual(self.marks(), [])
+
     def test_interactive_add_check_can_be_declined_or_approved(self):
         self.write_flow()
         self.start()
         initial = self.repo.head()
         old_flow = self.repo.path(FLOW).read_bytes()
         reason = "Exercise the approved version boundary."
+        terminal = Path(self.homes["CLAUDE_HOME"])
+        (terminal / "sitecustomize.py").write_text(
+            "import sys\nsys.stdin.isatty = sys.stdout.isatty = lambda: True\n", encoding="utf-8",
+        )
 
-        declined = self.interactive_add_check(reason, "n")
+        def interactive(answer):
+            result = self.blocks_cli(
+                "add-check", "f", "boundary", "--after", "tickets",
+                input_text=reason + "\n" + answer + "\n", pythonpath=(terminal, ROOT),
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout
+
+        declined = interactive("n")
         self.assertIn("Why does this check belong", declined)
         self.assertIn("Commit this exact change", declined)
         self.assertIn("APPROVAL ", declined)
@@ -388,7 +424,7 @@ class BlockExecution(unittest.TestCase):
         self.assertIn("DONE f", self.run_flow("next"))
 
         self.start()
-        accepted = self.interactive_add_check(reason, "yes")
+        accepted = interactive("yes")
         self.assertIn("Commit this exact change", accepted)
         self.assertIn("DONE f", accepted)
         self.assertEqual(self.repo.git("diff", "--name-only", initial, self.repo.head()), FLOW)

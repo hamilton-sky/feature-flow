@@ -72,8 +72,9 @@ def _save(c, data):
 
 def clear_repair(c):
     c.all.update({"repair_sha": "", "repair_num": "", "repair_plan": "", "repair_flow_verified": ""})
-    c.all.pop("repair_add_check", None)
-    c.all.pop("repair_add_check_previous", None)
+    for key in ("repair_add_check", "repair_add_check_previous", "repair_add_check_draft",
+                "repair_add_check_approved", "repair_add_check_commit"):
+        c.all.pop(key, None)
 
 
 def _pinned(c, data, *, repair=False):
@@ -140,11 +141,21 @@ def before_next(c):
     if not c.all.get("repair_sha"):
         _pinned(c, data)
         return
+    managed = c.all.get("repair_add_check")
+    if managed and not c.all.get("repair_add_check_approved"):
+        raise Stop("approve the reviewed Block Flow draft with feature-flow blocks add-check --approve before next")
     head, files, added = _repair_candidate(c, data, draft=False)
     if not added:
         raise Stop("commit the reviewed flow.json addition, then run next")
     old = data["plan_revision"]
     candidate_digest = admission.pins(files)["flow_digest"]
+    if managed and c.all["repair_add_check_approved"] != candidate_digest:
+        raise Stop("the committed Block Flow draft does not match the explicit add-check approval")
+    if managed:
+        mode = admission._git(c, "diff", "--summary", c.all["repair_sha"], head,
+                              "--", ":(literal)" + data["path"] + "/flow.json")
+        if mode.returncode or mode.stdout:
+            raise Stop("the committed Block Flow draft must preserve the original file mode")
     if c.all.get("repair_flow_verified") != candidate_digest:
         raise Stop("run repair-check on the exact flow.json you want to approve before next")
     data["plan_revision"] = head
@@ -160,8 +171,10 @@ def before_next(c):
     c.log("BLOCK-REPAIR %s %s" % (old[:12], head[:12]))
 
 
-def repair_prompt(c, data, consulted, *, check_id=None):
+def repair_prompt(c, data, consulted, *, check_id=None, draft_digest=None):
     _trusted(c)
+    if c.all.get("repair_add_check") and c.all["repair_add_check"] != check_id:
+        raise Stop("use feature-flow blocks add-check to manage the pending Block Flow draft")
     if not c.all.get("repair_sha"):
         _pinned(c, data)
         if git.changes(cwd=c.top):
@@ -174,6 +187,7 @@ def repair_prompt(c, data, consulted, *, check_id=None):
         if check_id is not None:
             c.all["repair_add_check"] = check_id
             c.all["repair_add_check_previous"] = data["next_action"]
+            c.all["repair_add_check_draft"] = draft_digest
             data["next_action"] = "Use feature-flow blocks add-check to review, approve or discard the draft."
         else:
             data["next_action"] = "Review the added checks with repair-check and commit the approved flow.json."
@@ -231,7 +245,9 @@ def _repair_candidate(c, data, *, draft):
     return head, files, added
 
 
-def repair_check(c, data):
+def repair_check(c, data, *, check_id=None):
+    if c.all.get("repair_add_check") and c.all["repair_add_check"] != check_id:
+        raise Stop("use feature-flow blocks add-check to review the pending Block Flow draft")
     _, files, added = _repair_candidate(c, data, draft=True)
     c.all["repair_flow_verified"] = admission.pins(files)["flow_digest"]
     c.save()

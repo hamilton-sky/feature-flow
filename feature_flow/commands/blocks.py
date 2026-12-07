@@ -27,6 +27,7 @@ _RUNNER_LOADER = (
     "sys.exit(exec(compile(b,'flow-trust','exec')) if hashlib.sha256(b).hexdigest()==sys.argv[2] "
     "else 'flow-trust.py does not match this Feature Flow release')"
 )
+_TRUST_LINE = re.compile(r"TRUST ([0-9a-f]{16}\.[0-9a-f]{16})\n")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -159,7 +160,7 @@ def _add_check(args):
     result = _trusted_check(command, "reason=" + (reason or ""))
     if result.returncode:
         return result.returncode
-    trust = re.match(r"TRUST ([0-9a-f]{16}\.[0-9a-f]{16})\n", result.stdout)
+    trust = _TRUST_LINE.match(result.stdout)
     approval = re.search(r"\nAPPROVAL ([0-9a-f]{64})\n\Z", result.stdout)
     if trust and "\nALREADY scheduled Block Flow check " in result.stdout:
         return 0
@@ -185,7 +186,16 @@ def _trusted_check(command, action, env=None):
         result = subprocess.run(command + [action], capture_output=True, encoding="utf-8", errors="replace", env=env)
     except (OSError, ValueError) as err:
         raise BlockCommandError("runner_unavailable", "Cannot run the Feature Flow trusted runner: %s" % err) from err
-    sys.stdout.write(result.stdout)
+    output = result.stdout
+    if result.returncode == 0 and action.startswith("approval="):
+        trust = _TRUST_LINE.match(output)
+        feature, check_id = command[-3], command[-1]
+        committed = "\nCOMMITTED Block Flow check " + check_id + "\n"
+        prefix, separator, continuation = output.rpartition(committed)
+        if trust and separator and re.fullmatch(r"HANDOFF [^\n]+ " + re.escape(feature) + r"\n", continuation):
+            # The trusted runner appends the digest for bare next; this wrapper also prints the commit receipt.
+            output = prefix + separator + continuation.rstrip("\n") + " " + trust[1] + "\n"
+    sys.stdout.write(output)
     sys.stderr.write(result.stderr)
     return result
 
