@@ -26,6 +26,8 @@ feature-flow eval <feature> --later  # a week or two later: fixes and reverts on
 
 It reads `.feature-flow/state/flow-<feature>.log` and prints, per ticket, how many times it was built and reviewed, which checks failed, and the run's STOPs with their reasons, resets and handoffs. A ticket built more than once was reworked; a STOP is where the flow wanted you.
 
+The report's **Acceptance decisions** section follows the run in order. For each ticket it shows the mapped command that passed, blocked progress, was skipped, or went to a reviewer after a product-owner ruling. When a mapped file is missing, the report names it and shows the advisory result from the feature suite if it ran. The final feature acceptance result has its own entry. Older logs show only the evidence they recorded.
+
 It does not see the trust runner's own STOPs (`flow-trust.py does not match this skill`, `flow files changed since the last step`), because the runner stops before the conductor logs anything. Count those from the session by hand: they are how you tell whether the session copied the long loader line correctly.
 
 Fill in `eval-verdict.md`, above all whether each catch was real or a false alarm: that count is the only way to tell whether the checks earn their cost. Then answer five questions:

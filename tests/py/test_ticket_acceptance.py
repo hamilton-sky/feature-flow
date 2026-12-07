@@ -11,6 +11,8 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
+from feature_flow.commands import report
+from feature_flow.infra import state
 from feature_flow.verify import proof  # noqa: E402
 from test_phases import ACCEPT, PASSES_WHEN_BUILT, PYTHON, T1, Session, ticket  # noqa: E402
 
@@ -77,7 +79,7 @@ class Gate(unittest.TestCase):
         self.assertIn("ACCEPT-GATE-SKIP", self.log(s.repo))
 
     def test_a_mapped_file_the_tester_never_wrote_blocks_nothing(self):
-        missing = "Acceptance: `%s plans/f/acceptance/test_story_9.py`" % PYTHON
+        missing = "Acceptance: `%s %s plans/f/acceptance/test_story_9.py`" % (PYTHON, ACCEPT)
         s = Session(self, [(T1, ticket("A", "—", ["Level: 2", missing]))], COMMANDS)
         repo = s.repo
         self.assertTrue(s.next().startswith("TEST plans/f "))
@@ -86,7 +88,12 @@ class Gate(unittest.TestCase):
         repo.resolve(T1)
         self.assertTrue(s.next().startswith("REVIEW %s 01 " % T1))
         self.assertIn("ACCEPT-GATE-SKIP", self.log(repo))
-        self.assertIn("test_story_9.py", repo.state().get("review_notes", ""))
+        notes = repo.state().get("review_notes", "")
+        self.assertIn("test_story_9.py", notes)
+        self.assertIn("they fail", notes)
+        rendered = report.render("f", state.parse_log(repo.log()))
+        self.assertIn("because these paths are missing: plans/f/acceptance/test_story_9.py", rendered)
+        self.assertIn("Feature suite failed in an advisory run", rendered)
 
     def test_a_test_the_product_owner_rules_wrong_stops_blocking_the_ticket(self):
         s = Session(self, [(T1, ticket("A", "—", ["Level: 2", MAPPED]))], COMMANDS)
@@ -106,6 +113,9 @@ class Gate(unittest.TestCase):
         self.assertTrue(s.next().startswith("REVIEW %s 01 " % T1))  # shown to the reviewer, not blocking
         self.assertIn("ruled at least one of them wrong", repo.state().get("review_notes", ""))
         self.assertIn("RULING-TEST", self.log(repo))
+        rendered = report.render("f", state.parse_log(repo.log()))
+        self.assertIn("Reviewer must assess failures outside the product owner's ruling", rendered)
+        self.assertIn("ACCEPT-GATE-FAIL x1", rendered)
 
     @staticmethod
     def log(repo):

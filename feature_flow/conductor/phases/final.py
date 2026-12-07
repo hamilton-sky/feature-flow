@@ -8,6 +8,7 @@ from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.store import NOTE_SEP
 from feature_flow.conductor.phases.base import Outcome, Phase
 from feature_flow.conductor.phases.review import record_verdict, take_verdict
 
@@ -67,7 +68,7 @@ class Final(Phase):
             for key in ("phase", "deferred", "reviewed", "final_base", "final_round", "review_attempt", "review_sha",
                         "scout_key"):
                 ws.all[key] = ""
-            for key in ("checkpoint_sha", "checkpoint_round", "checkpoint_wait", "checkpoint_mid"):
+            for key in ("checkpoint_sha", "checkpoint_round", "checkpoint_wait", "checkpoint_mid", "checkpoint_acceptance"):
                 if key in ws.all:
                     ws.all[key] = ""
             ws.save()
@@ -141,6 +142,8 @@ class Final(Phase):
         if ws.all.get("checkpoint_mid"):
             note += (". this is a checkpoint, not the end: tickets not built yet are not part of this review, so do "
                      "not report what they will add")
+        if ws.all.get("checkpoint_acceptance"):
+            note += "\n" + ws.all["checkpoint_acceptance"].replace(NOTE_SEP, "\n")
         return note
 
     @classmethod

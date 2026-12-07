@@ -67,11 +67,11 @@ class EndOfRun:
             return None
         result = self.run_acceptance()
         if result.ok:
-            c.log("ACCEPT-PASS")
+            c.log("ACCEPT-PASS " + self.acceptance_command())
             c.all["accept_sha"] = head
             c.save()
             return None
-        c.log("ACCEPT-FAIL")
+        c.log("ACCEPT-FAIL " + self.acceptance_command())
         round_no = c.num_all("accept_round") + 1
         if round_no > c.max_rounds:
             raise Stop("the acceptance tests of %s still fail after %d round(s) of fixes. the user decides what happens "

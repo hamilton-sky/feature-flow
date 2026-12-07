@@ -62,6 +62,7 @@ class Test(Phase):
                 note = ("the acceptance tests pass before anything is built, so they cannot fail. each one must fail "
                         "now, on an assertion about what spec.md promises, and pass once the feature is built")
         if note:
+            ws.log("TEST-REWORK " + note.partition(". the last lines:")[0])
             if ws.num_all("test_attempt") >= ws.max_retries:
                 raise Stop("the tester of %s did not finish after %d attempt(s): %s"
                            % (ws.feature, ws.num_all("test_attempt"), note))
