@@ -5,16 +5,19 @@ from feature_flow.infra import consultations as journal
 
 def consultations(top, feature):
     """Return recorded consultant questions and adjudicated advice in handoff order."""
-    from feature_flow.plan.block_progress import evidence_path, load_evidence
+    from feature_flow.plan.block_progress import evidence_path, load_snapshot
 
     evidence_path(top, feature)  # name errors are invocation errors
     try:
-        run = load_evidence(top, feature)
+        run, integrity = load_snapshot(top, feature)
+        if "consultations" in run and integrity != "matched_runner_manifest":
+            raise ValueError("Consultation history requires the recorded runner manifest")
         records = journal.entries(run)
     except (OSError, ValueError, RuntimeError, RecursionError):
         return {"feature": feature, "status": "unknown", "entries": [],
                 "reason": "Consultation evidence could not be verified."}
-    return {"feature": feature, "status": "available" if run else "unavailable", "entries": records}
+    return {"feature": feature, "status": "available" if integrity == "matched_runner_manifest" else "unavailable",
+            "entries": records}
 
 
 def replay(top, feature):
