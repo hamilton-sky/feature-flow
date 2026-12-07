@@ -66,6 +66,8 @@ class AskDrive(unittest.TestCase):
         self.assertIn("ASK-ARCHITECT-GIVEN", repo.log())
 
     def test_tester_and_reviewer_advice_is_handed_back_and_recorded(self):
+        self.addCleanup(sys.path.remove, str(ROOT))
+        sys.path.insert(0, str(ROOT))
         from feature_flow.infra import consultations, state
         repo, _ = self.setup()
         self.assertTrue(self.flow("next")[1].startswith("BUILD"))
