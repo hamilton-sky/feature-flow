@@ -12,7 +12,7 @@ feature-flow blocks validate small.json
 feature-flow blocks explain small.json
 ```
 
-The five commands print JSON. `get` returns the input schema, result schema and a scaffold. To try adding verification, give the scaffold a unique step ID, fill in the check identifier and reason, and add it to the flow's steps. Use `validate` to check its input shape, references and graph. Use `explain` to inspect the declared dependencies and the parent of a nested step. Both commands can read standard input with `-`.
+The five commands print JSON. `get` returns the input schema, result schema and a scaffold. To try adding verification, give the scaffold a unique step ID, fill in the check identifier and reason, and add it to the flow's steps. Use `validate` to check its input shape, references and graph. Use `explain` to inspect the declared dependencies and the parent of a nested step. Both commands can read standard input with `-`. A successful command exits with status 0. A well-formed document that fails validation produces findings on stdout and exits with status 1. Input errors such as malformed JSON produce a diagnostic on stderr and exit with status 2.
 
 ### Reading a mode
 
