@@ -1,4 +1,4 @@
-"""Read-only CLI for the version-one block catalog and flow definitions."""
+"""CLI for the version-one block catalog, flow definitions and recorded progress."""
 
 import argparse
 import json
@@ -36,6 +36,8 @@ def _parser():
         command.add_argument("file", metavar="FILE|-", help="Read the named file or use - for standard input.")
     mode = commands.add_parser("mode", help="Print a built-in mode as a flow JSON document.")
     mode.add_argument("mode", metavar="MODE", help="One of fix, small, feature, careful or explore.")
+    progress = commands.add_parser("progress", help="Show the recorded blocks, results and next action for a feature.")
+    progress.add_argument("feature", metavar="FEATURE")
     return parser
 
 
@@ -62,6 +64,15 @@ def _lookup(load, name, code):
 
 
 def _run(args):
+    if args.action == "progress":
+        from feature_flow.infra import git
+        from feature_flow.plan.block_progress import collect
+
+        top = git.toplevel()
+        if top is None:
+            raise _BlockCommandError("not_git_repo", "Run this command inside a git repository.")
+        return _lookup(lambda feature: collect(top, feature), args.feature, "invalid_feature")
+
     if args.action == "mode":
         from feature_flow.plan.block_modes import mode_flow
 

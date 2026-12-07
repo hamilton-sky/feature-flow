@@ -28,7 +28,7 @@ usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [-
        feature-flow report <feature>
        feature-flow eval <feature> [--later] [--out DIR] [--claude-home DIR]
        feature-flow import <spec-kit or openspec folder, or its tasks.md> <feature> [--dry-run]
-       feature-flow blocks list | get TYPE | validate FILE|- | explain FILE|- | mode MODE
+       feature-flow blocks list | get TYPE | validate FILE|- | explain FILE|- | mode MODE | progress FEATURE
        feature-flow brainstorm-page <feature> [--style NAME] [--fragment] [--out FILE]
        feature-flow brainstorm-page <feature> --live DIR | --asks STATE | --answer STATE <n> <text> | --apply STATE <figure> <version> | --picks STATE
        feature-flow brainstorm-page <feature> --serve DIR [--port N] [--agent-label NAME] | --answer-graph STATE <n> <graph.json>
@@ -46,7 +46,7 @@ config prints the mode and every setting a run of <feature> will use, its value 
 feature, what a new plan gets); --all adds the internal ones. Read-only.
 report prints what a run did (builds, reviews, failed checks, stops) from its log in .feature-flow/state/. Read-only.
 given a Spec Kit or OpenSpec task list, `import` starts plans/<feature>/ with one ticket per phase or section.
-blocks lists and inspects block types, validates or explains flow JSON, and prints built-in mode flow definitions.
+blocks lists and inspects block types, validates or explains flow JSON, prints built-in mode flow definitions, and shows recorded flow progress.
 brainstorm-page writes the feature's brainstorm as a review page beside it: a section sidebar, a theme switch, diagrams you can edit. --live writes a page and its state.json to publish as an artifact that people save versions in and ask Claude through; --asks, --answer and --apply are the session's side of it.
 eval records a field run in plans/<feature>/eval.json: cost, tokens, what each check caught, where it needed you, and your verdict from eval-verdict.md.
 """
