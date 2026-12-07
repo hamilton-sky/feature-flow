@@ -150,13 +150,14 @@ def _write_commit(c, check_id, head, path, raw, approval):
     result = admission._git(c, "update-ref", "-m", message, "HEAD", commit, head)
     if result.returncode:
         raise Stop("cannot publish the approved Block Flow commit at the expected HEAD")
-    _sync_index(c, path, commit)
+    _sync_index(c, head, commit)
 
 
-def _sync_index(c, path, commit):
+def _sync_index(c, parent, commit):
     if block_runtime._head(c) != commit:
         raise Stop("HEAD moved after the approved Block Flow commit; inspect the checkout before continuing")
-    result = admission._git(c, "reset", "--quiet", commit, "--", ":(literal)" + path)
+    # Git locks the index and carries independent edits forward. A competing edit to the same entry conflicts.
+    result = admission._git(c, "read-tree", "-m", parent, commit)
     if result.returncode:
         raise Stop("cannot update the index for the approved Block Flow commit; retry --approve")
 
@@ -169,7 +170,7 @@ def _recover_index(c, head, baseline, path, approval):
             admission._git(c, "diff", "--cached", "--quiet", baseline, "--", literal).returncode or
             admission._git(c, "diff", "--cached", "--quiet", "HEAD", "--", ".", ":(exclude,literal)" + path).returncode):
         return False
-    _sync_index(c, path, head)
+    _sync_index(c, baseline, head)
     return True
 
 

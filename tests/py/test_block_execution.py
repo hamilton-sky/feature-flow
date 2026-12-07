@@ -360,6 +360,20 @@ class BlockExecution(unittest.TestCase):
         self.assertEqual(self.marks(), [])
         self.start()
 
+    def test_index_sync_preserves_a_competing_staged_flow(self):
+        from types import SimpleNamespace
+        from feature_flow.conductor.block_add_check import _sync_index
+        from feature_flow.conductor.errors import Stop
+
+        self.write_flow()
+        parent = self.repo.head()
+        self.write_flow(extra("new-check", "boundary"))
+        self.repo.path(FLOW).write_text("separately staged work", encoding="utf-8")
+        self.repo.git("add", "--", FLOW)
+        with self.assertRaisesRegex(Stop, "cannot update the index"):
+            _sync_index(SimpleNamespace(top=self.repo.dir), parent, self.repo.head())
+        self.assertEqual(self.repo.git("show", ":" + FLOW), "separately staged work")
+
     def test_approval_respects_required_commit_signing(self):
         self.write_flow()
         self.start()
