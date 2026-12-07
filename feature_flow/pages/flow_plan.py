@@ -313,6 +313,7 @@ def flow_markdown(flow):
         parts.append(literal([("Specialist", row["role"] + " / " + row["profile"]),
                               ("Phase", row["phase"]), ("Ticket", row["ticket"]),
                               ("Lane", row["lane"] or None), ("Selection", row["reason"]),
+                              ("Focus", ", ".join(row.get("focus", [])) or None),
                               ("Plan revision", row["plan_revision"]), ("Prompt SHA-256", row["prompt_sha256"]),
                               ("Outcome", result.get("status", "No judged result recorded")),
                               ("Evidence", result.get("evidence")), ("Result revision", result.get("revision"))]))

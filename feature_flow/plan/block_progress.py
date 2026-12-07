@@ -112,11 +112,14 @@ def _specialty_handoffs(run):
         raise ValueError("Invalid specialty history")
     required = ("phase", "ticket", "role", "profile", "source", "reason", "plan_revision", "handoff", "prompt_sha256")
     for row in rows:
-        if (not isinstance(row, dict) or set(row) - {*required, "lane", "outcome"}
+        if (not isinstance(row, dict) or set(row) - {*required, "lane", "outcome", "focus"}
                 or not all(isinstance(row.get(key), str) for key in required)
                 or type(row.get("lane")) is not int or row["lane"] < 0
                 or not re.fullmatch("[0-9a-f]{64}", row["prompt_sha256"])):
             raise ValueError("Invalid specialty handoff")
+        if "focus" in row and (not isinstance(row["focus"], list) or
+                               not all(isinstance(topic, str) for topic in row["focus"])):
+            raise ValueError("Invalid specialty focus")
         if "outcome" in row:
             result = row["outcome"]
             if (not isinstance(result, dict) or set(result) != {"status", "revision", "evidence"}

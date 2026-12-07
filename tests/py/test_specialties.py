@@ -80,7 +80,8 @@ class Specialties(unittest.TestCase):
             self.assertEqual(status.run(["payments", "--check"], out, err, cwd=tmp), 1)
             self.assertIn("commands.md: Tester default must be", out.getvalue())
 
-    def test_registry_requires_a_regular_utf8_file(self):
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name != "nt", "symlinks need privileges on Windows")
+    def test_registry_rejects_a_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             registry = root / specialties.REGISTRY_FILE
@@ -88,7 +89,11 @@ class Specialties(unittest.TestCase):
             registry.symlink_to(root / "other.json")
             with self.assertRaisesRegex(ValueError, "regular file"):
                 specialties.load_specialties(root)
-            registry.unlink()
+
+    def test_registry_requires_utf8(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            registry = root / specialties.REGISTRY_FILE
             registry.write_bytes(b"\xff")
             with self.assertRaisesRegex(ValueError, "UTF-8"):
                 specialties.load_specialties(root)
@@ -145,7 +150,8 @@ class ApprovedSpecialties(unittest.TestCase):
         with self.assertRaisesRegex(Stop, "01-a.md: Designer must be"):
             specialty_plan.validate(self.approval, revision)
 
-    def test_approved_registry_must_be_regular_and_valid(self):
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name != "nt", "symlinks need privileges on Windows")
+    def test_approved_registry_must_be_regular(self):
         self.commands.write_text("Test: true\n", encoding="utf-8")
         self.ticket.write_text("# A\n", encoding="utf-8")
         self.registry.symlink_to("commands.md")
@@ -154,7 +160,10 @@ class ApprovedSpecialties(unittest.TestCase):
             specialty_plan.validate(self.approval, revision)
         with self.assertRaisesRegex(Stop, "regular committed file"):
             self.selections(revision)
-        self.registry.unlink()
+
+    def test_approved_registry_rejects_an_empty_blob(self):
+        self.commands.write_text("Test: true\n", encoding="utf-8")
+        self.ticket.write_text("# A\n", encoding="utf-8")
         self.registry.write_bytes(b"")
         with self.assertRaisesRegex(Stop, "invalid specialty configuration"):
             specialty_plan.validate(self.approval, self.commit())

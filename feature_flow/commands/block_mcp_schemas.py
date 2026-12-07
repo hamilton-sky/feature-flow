@@ -62,8 +62,8 @@ _CONDUCTOR = _array(_record({
 _HANDOFFS = _array(_record({
     **dict.fromkeys(("phase", "ticket", "role", "profile", "source", "reason", "plan_revision",
                      "handoff", "prompt_sha256"), _TEXT),
-    "lane": _INTEGER, "outcome": _record({"status": _TEXT, "evidence": _TEXT, "revision": _TEXT}),
-}, "outcome"))
+    "lane": _INTEGER, "focus": _TEXTS, "outcome": _record({"status": _TEXT, "evidence": _TEXT, "revision": _TEXT}),
+}, "focus", "outcome"))
 _EVENTS = _array(_choice(
     _record({"kind": {"const": "repair"}, **_REPAIR}),
     _record({

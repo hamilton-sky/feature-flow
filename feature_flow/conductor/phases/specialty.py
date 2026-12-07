@@ -21,9 +21,8 @@ def select(ws, role, *, ticket=None, baseline=""):
     revision = approved_revision(ws, baseline)
     if not revision:
         return None
-    cwd = ws.folder if ws.folder is not None else Path.cwd()
-    top = ws.folder if ws.lane else ws.top
-    chosen = specialty_plan.read_selection(top, cwd, revision, ws.plan, ws.commands, ticket).get(role)
+    # Lanes share the main worktree's Git objects and use its plan paths.
+    chosen = specialty_plan.read_selection(ws.top, Path.cwd(), revision, ws.plan, ws.commands, ticket).get(role)
     return (chosen, revision) if chosen else None
 
 
@@ -47,7 +46,7 @@ def deferred_reviewers(ws, folder, nums):
     matches = []
     for path in found.stdout.split("\0"):
         num = tickets.number(path)
-        if num not in nums:
+        if num not in nums or not path.endswith(".md"):
             continue
         path = ws.top / path
         text = specialty_plan.read_text(ws.top, ws.top, revision, path)
@@ -76,10 +75,11 @@ def builder_notes(ws, selected):
         path = root / guide
         note = ""
         if path.is_relative_to(ws.top):
-            note = prompts._guide_body(specialty_plan.read_text(ws.top, ws.top, revision, path))
+            body = specialty_plan.read_text(ws.top, ws.top, revision, path)
+            note = prompts._guide_body(body.replace("\r\n", "\n"))
         if not note and (root == installed or not root.is_relative_to(ws.top)):
             # The trusted runner fingerprints both the user and repository installations.
-            if path.resolve().is_relative_to(root.resolve()):
+            if (root != installed or installed.resolve() == installed) and path.resolve().is_relative_to(root.resolve()):
                 try:
                     note = prompts._body(path)
                 except FileNotFoundError:
@@ -102,7 +102,7 @@ def stage(ws, phase, specialty, *, ticket=None, part=0, handoff=None):
     pending.append((part, {
         "phase": phase, "ticket": str(ticket or ws.get("num")), "lane": ws.lane,
         "role": chosen.role, "profile": chosen.profile, "source": chosen.source,
-        "reason": chosen.reason, "plan_revision": revision, "handoff": handoff or handoff_id(ws),
+        "reason": chosen.reason, "focus": list(chosen.focus), "plan_revision": revision, "handoff": handoff or handoff_id(ws),
     }))
 
 
