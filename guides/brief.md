@@ -6,7 +6,9 @@ The conductor commands below are `python3 scripts/flow.py <feature> <command>`. 
 
 ## Step 0: Brainstorm, when it helps
 
-When the user asked for `brainstorm` or `careful`, or the idea is fuzzy (no bar yet, two real ways to build it, more than two Unsure lines), follow the brainstorm guide ([brainstorm.md](brainstorm.md)) first: it ends with the user's pick and comes back here to write the brief from it, with the brainstorm's `Mode:` header line as the brief's `Mode:`. Skip it with `fast`, for an import, and with `auto` when no one can pick.
+A clear routine `small` or `feature` request has a settled approach and an observable bar and goes straight to the brief in chat. Use the [brainstorm guide](brainstorm.md) for an explicit `brainstorm` request or when the mode is `careful` or `explore`. For a fuzzy idea (no bar yet, two real ways to build it, more than two Unsure lines), offer a brainstorm as that guide describes. With `small` (including `fast`), skip the offer and go to the brief. Imports skip this step. Follow the brainstorm guide's rules for `auto` and `agent`.
+
+After a brainstorm, write the brief from the user's pick and take its `Mode:` from the brainstorm's header.
 
 ## Step 1: Write the brief
 
@@ -19,15 +21,16 @@ Why: <the problem, in the user's words where you can>
 In scope: <what this covers>
 Out: <what it does not cover, and anything the conversation set aside>
 The bar: <one command and what it should print, or the observable outcome that proves the whole feature>
+Mode: <the chosen or suggested build mode>
 Unsure: <each thing you assumed, marked as an assumption>
 Brainstorm: <.feature-flow/state/brainstorm-<feature>.md, only when Step 0 ran>
 ```
 
-Every line comes from the conversation or is marked as an assumption under Unsure. Never fill a gap with a guess. If there is no bar, ask for one: the brief is not ready without it. If `plans/<feature>/` already exists, say so and ask for another name; adding tickets to an existing plan is a hand edit that follows the ticket rules in the plan guide, not this flow.
+Use the named or inferred build mode, or take it from the brainstorm when Step 0 ran. Base the scope and bar on the conversation and mark assumptions under Unsure. Never fill a gap with a guess. If there is no bar, ask for one: the brief is not ready without it. If `plans/<feature>/` already exists, say so and ask for another name; adding tickets to an existing plan is a hand edit that follows the ticket rules in the plan guide, not this flow.
 
 ## Step 2: Approval 1
 
-Show the brief and ask: plan this? yes, edit, or cancel. On an edit, change the brief and show it again. On cancel, stop. Skip the question only in auto mode. After a brainstorm, show the brief right after the user's pick: this one yes covers the pick too.
+For a routine request, put the suggested mode and one short reason next to the brief in chat. Use any mode the user named. The same yes approves the brief and mode. Show the brief and ask: plan this? yes, edit, or cancel. On an edit, change the brief and show it again. On cancel, stop. Skip the question only in auto mode. After a brainstorm, show the brief right after the user's pick: this one yes covers the pick too.
 
 On yes, save the brief with the shell, not a file tool:
 
@@ -45,7 +48,7 @@ On `PLAN: QUESTIONS`, ask the user the questions, add the answers to the brief u
 
 ## Step 4: The plan reviewer
 
-Run `plan-review-prompt`. Start a fresh `plan-reviewer` subagent with the whole output, never with the planner's reply, and wait for its final reply. Save the whole reply with the shell into `.feature-flow/state/plan-review-<feature>.txt`.
+With `Mode: small` (including `fast`), skip the plan reviewer and go to approval 2. Otherwise, run `plan-review-prompt`. Start a fresh `plan-reviewer` subagent with the whole output, never with the planner's reply, and wait for its final reply. Save the whole reply with the shell into `.feature-flow/state/plan-review-<feature>.txt`.
 
 If it ends `PLAN-REVIEW: FAIL`, run the planner once more with the findings, `plan-prompt .feature-flow/state/brief-<feature>.md .feature-flow/state/plan-review-<feature>.txt`, then review again. A second FAIL is not retried: show its findings to the user at approval 2.
 
@@ -55,12 +58,18 @@ Show, from the planner's reply and the draft:
 
 - the goal and the bar
 - the build, test and smoke commands it found (they are frozen once approved)
-- the tickets as a compact graph, for example `02 Build the service   after 01`
+- the tickets and their dependencies in a compact text list, for example `02 Build the service   after 01`
 - what it dropped, so the user can overrule it
 - what it assumed, its open questions, and any outside sources it relied on
-- the plan review result, and its findings if it failed
+- the plan review result and findings if it failed, or that it was skipped in `small` mode
 
-This is the guided flow's last stop (3 of 3), the plan-yes card. It also sets up the build: say in one line the mode, how many tickets can build at once and the checks, from `python3 scripts/flow-status.py <feature> --width` run with `FLOW_DIR=.feature-flow/state/draft` (for example "feature, up to 3 at once, gate + typecheck"). When you can publish an artifact, make the page again (`--page --live`, the brainstorm guide's live page) and publish it to the same link: its Plan tab shows the tickets, their order, the build flow and the checks, with the mode, the lanes, when the gate runs (`each`, `batch N`, `end`), the full reviews and each ticket's builder notes as choices, each saying what it means, and an Approve button. When the user approves the Plan tab, run `--page --picks <live folder>`, which writes their picks into the draft's `commands.md` and tickets, say what it wrote, and take the approval as the yes below (without stopping after the commit). When the user asks for a check, add its line to the draft's `commands.md` with the shell (`Typecheck:`, `Security:`, or `Check <path>:` for one part of the repo); to relax one, write `Floor: allow <category>, reason: <their reason>`, and add the reason to the draft's `decisions.md`; the gate goes off only as `Gate: off unsafe`, and say plainly that the run is then unsafe. Run `asked plan` (through `flow-trust.py`, unless auto mode skips the question), then ask: write this plan, commit it and start building? yes, edit, or cancel (say if you want it to stop after the commit). One yes approves the plan and its build flow together: they are frozen with it. On an edit, add it to the brief under `Decided:`, save, and go back to Step 3. On cancel, stop: the draft stays in the state folder and nothing in the repo changed. Skip the question only in auto mode.
+After a brainstorm this is the guided flow's last stop, the plan-yes card. It also sets up the build. Say in one line the mode, how many tickets can build at once and the checks, from `python3 scripts/flow-status.py <feature> --width` run with `FLOW_DIR=.feature-flow/state/draft` (for example "feature, up to 3 at once, gate + typecheck").
+
+Use chat for routine approval. If the user asks for a diagram, show it with the plan. Use the Plan tab when there is already a live brainstorm page, including a local page, or when the user asks for a live plan page or artifact. Keep the existing link. For a published artifact, generate and publish the live page (`--page --live` in the brainstorm guide). For a new local page, follow the brainstorm guide's local live page instructions. The Plan tab shows the tickets, their order, the build flow and the checks, with the mode, the lanes, when the gate runs (`each`, `batch N`, `end`), the full reviews and each ticket's builder notes as choices, each saying what it means, and an Approve button. If the user requests a static page, show the page and use chat for approval.
+
+When the user asks for a check, add its line to the draft's `commands.md` with the shell (`Typecheck:`, `Security:`, or `Check <path>:` for one part of the repo); to relax one, write `Floor: allow <category>, reason: <their reason>`, and add the reason to the draft's `decisions.md`; the gate goes off only as `Gate: off unsafe`, and say plainly that the run is then unsafe.
+
+Record `asked plan` through `flow-trust.py` before requesting approval on the active surface. Ask once per draft. In chat, ask whether to write the plan, commit it and start building. The user can say yes, edit or cancel, or ask to stop after the commit. On a live page, present the Plan tab for approval. When the user approves it, run `--page --picks <live folder>` to apply their picks to the draft's `commands.md` and tickets, say what it wrote, and take that approval as the yes. One yes approves the plan and its build flow together, and they are frozen with it. On an edit, add it to the brief under `Decided:`, save, and go back to Step 3. On cancel, stop: the draft stays in the state folder and nothing in the repo changed. In auto mode, skip the approval request and its `asked plan` call.
 
 ## Step 6: Accept
 
