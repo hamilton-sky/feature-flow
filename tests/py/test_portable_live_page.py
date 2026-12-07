@@ -143,6 +143,35 @@ class PortablePage(unittest.TestCase):
                     self.assertTrue(read()['_document']['frozen'])
                     self.assertEqual(source.exists() if with_brainstorm else (plan / 'brainstorm.md').exists(), with_brainstorm)
 
+    def test_unchanged_crlf_asset_preserves_page_bytes_and_revision(self):
+        from feature_flow.pages import studio
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / '.feature-flow/state/brainstorm-demo.md'
+            source.parent.mkdir(parents=True)
+            source.write_text('# Demo\n\n## Idea\nHello.\n', encoding='utf-8')
+            fb = studio.load()
+            import importlib
+            importlib.import_module('forkboard.server')
+            rendered = '<html>\r\n<!-- checked-out asset -->\r\n</html>\n'
+            folder = root / 'live'
+
+            def serve(folder, port, out, refresh, prepare, guard):
+                folder = Path(folder)
+                path = folder / 'state.json'
+                before = fb.storage.read(path)
+                self.assertEqual((folder / 'index.html').read_bytes(), rendered.encode())
+                self.assertEqual(refresh()['round'], before['round'])
+                updated, page = prepare(before)
+                self.assertIsNone(page)
+                self.assertEqual(fb.storage.revision(updated), fb.storage.revision(before))
+
+            with mock.patch.object(brainstorm_page.git, 'toplevel', return_value=str(root)), \
+                    mock.patch.object(fb.page, 'render', return_value=rendered), \
+                    mock.patch.object(fb.server, 'serve', side_effect=serve):
+                self.assertEqual(brainstorm_page.main(['demo', '--serve', str(folder)],
+                                                      io.StringIO(), io.StringIO()), 0)
+
     def test_accepted_plan_is_refreshed_before_http_post_without_poll(self):
         import json
         import shutil

@@ -148,7 +148,7 @@ def replace(path, text):
     path = _safe(path)
     name = None
     try:
-        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=str(path.parent), prefix=path.name + '.', suffix='.tmp', delete=False) as stream:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', newline='', dir=str(path.parent), prefix=path.name + '.', suffix='.tmp', delete=False) as stream:
             name = stream.name
             stream.write(text)
             stream.flush()
