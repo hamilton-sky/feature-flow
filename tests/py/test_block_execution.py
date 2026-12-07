@@ -319,7 +319,7 @@ class BlockExecution(unittest.TestCase):
         self.assertEqual(self.marks(), [])
         self.assertIn("DONE f", self.run_flow("next"))
 
-    def test_manually_committed_draft_still_requires_approval_and_preserves_handoff(self):
+    def test_commit_hook_fallback_still_requires_approval_and_preserves_handoff(self):
         self.environment["FLOW_RELAY"] = "1"
         self.repo.set_status(TICKET, "open")
         self.write_flow()
@@ -328,8 +328,24 @@ class BlockExecution(unittest.TestCase):
 
         draft = self.add_check("boundary", "--reason", "Cover the approved version boundary.")
         approval = self.preview_digest(draft)
-        self.repo.commit("stage the reviewed flow as a Git commit")
+        hooks = Path(self.homes["CLAUDE_HOME"])
+        hook = hooks / "post-commit"
+        hook.write_bytes(b"#!/bin/sh\nprintf 'ran\\n' > .feature-flow/state/commit-hook-ran\n")
+        hook.chmod(0o755)
+        self.repo.git("config", "core.hooksPath", str(hooks))
+        marker = self.repo.path(".feature-flow/state/commit-hook-ran")
+        before = self.repo.head()
+
+        automatic = self.add_check("boundary", "--approve", approval)
+        self.assertNotEqual(automatic.returncode, 0, automatic.stdout)
+        self.assertIn("post-commit hook", automatic.stdout)
+        self.assertIn("git commit --only", automatic.stdout)
+        self.assertEqual(self.repo.head(), before)
+        self.assertFalse(marker.exists())
+
+        self.repo.git("commit", "--only", "-m", "commit the reviewed flow with hooks", "--", FLOW)
         committed = self.repo.head()
+        self.assertEqual(marker.read_text(encoding="utf-8"), "ran\n")
 
         stopped = self.run_flow("next", want=1)
         self.assertIn("--approve", stopped)
@@ -343,6 +359,32 @@ class BlockExecution(unittest.TestCase):
         self.assertEqual(self.progress()["checks"][0]["status"], "pending")
         self.assertEqual(self.marks(), [])
         self.start()
+
+    def test_approval_respects_required_commit_signing(self):
+        self.write_flow()
+        self.start()
+        draft = self.add_check("boundary", "--reason", "Cover the approved version boundary.")
+        approval = self.preview_digest(draft)
+        before = self.repo.head()
+        files = self.repair_files()
+        self.repo.git("config", "commit.gpgSign", "true")
+        self.repo.git("config", "gpg.format", "openpgp")
+        self.repo.git("config", "gpg.openpgp.program", str(self.repo.path("missing-gpg")))
+
+        failed = self.add_check("boundary", "--approve", approval)
+        self.assertNotEqual(failed.returncode, 0, failed.stdout)
+        self.assertIn("missing-gpg", failed.stdout + failed.stderr)
+        self.assertEqual(self.repo.head(), before)
+        self.assertEqual(self.repair_files(), files)
+        self.assertEqual(self.repo.git("diff", "--cached", "--name-only"), "")
+        self.assertEqual(self.marks(), [])
+
+        self.repo.git("config", "commit.gpgSign", "false")
+        accepted = self.add_check("boundary", "--approve", approval)
+        self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
+        self.assertIn("DONE f", accepted.stdout)
+        self.assertEqual(self.repo.git("diff", "--name-only", before, self.repo.head()), FLOW)
+        self.assertEqual(self.marks(), ["boundary"])
 
     def test_discard_restores_only_the_exact_unstaged_draft(self):
         self.write_flow()
