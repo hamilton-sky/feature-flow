@@ -209,9 +209,14 @@ def build_section(folder, top, feature):
         out.append({"title": "Plan vs reality", "kind": "text", "markdown": reality.markdown(items, run), "items": [],
                     "step": "Build"})
     flow = block_progress.collect(top, feature, plan_folder=folder)
+    if flow["conductor"]:
+        state = "current"
     if any(check["status"] != "passed" for check in flow["checks"]):
         state = "current"
         summary += ", block verification open"
+    elif flow["status"] != "available" and (Path(folder) / "flow.json").exists():
+        state = "current"
+        summary += ", block evidence " + flow["status"]
     out.append({"title": "Flow", "kind": "text", "markdown": flow_markdown(flow), "items": [], "step": "Build"})
     return state, summary, out
 
@@ -231,8 +236,14 @@ def flow_markdown(flow):
 
     fields = [("Plan revision", flow.get("plan_revision")), ("Mode", flow.get("mode")),
               ("Flow digest", flow.get("flow_digest")), ("Evidence", flow["status"].capitalize()),
+              ("State integrity", flow["state_integrity"].replace("_", " ").capitalize()),
               ("Reason", flow.get("reason")), ("Next action", flow.get("next_action") or "Not recorded")]
     parts = [literal(fields)]
+    for active in flow["conductor"]:
+        fields = [("Conductor phase", active["phase"]), ("Role", active["role"]), ("Ticket", active["ticket"]),
+                  ("Lane", active["lane"]), ("Status", active["status"].replace("_", " ")),
+                  ("Reason", active["reason"]), ("Next action", active["next_action"])]
+        parts.append(literal(fields))
     for check in flow["checks"]:
         evidence = check.get("evidence") or {}
         attempts = check["attempts"]

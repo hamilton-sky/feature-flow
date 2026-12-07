@@ -69,11 +69,14 @@ class BlockProgress(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(json.loads(result.stderr)["error"]["code"], "invalid_feature")
         self.assertEqual(self.progress()["status"], "unavailable")
+        self.assertEqual(self.progress()["state_integrity"], "unavailable")
         self.assertFalse(self.path.parent.exists())
 
         self.record({"phase": "build", "num": "01"}, manifest=False)
         result = self.progress()
-        self.assertEqual((result["status"], result["checks"], result["next_action"]), ("unavailable", [], None))
+        self.assertEqual((result["status"], result["checks"], result["state_integrity"]),
+                         ("unavailable", [], "unverified"))
+        self.assertEqual((result["conductor"][0]["role"], result["conductor"][0]["ticket"]), ("builder", "01"))
         self.assertIn("Evidence  Unavailable", self.page())
 
     def test_cli_and_build_tab_use_the_same_saved_proof_and_render_literal_text(self):
@@ -82,7 +85,8 @@ class BlockProgress(unittest.TestCase):
         before = self.path.read_bytes()
 
         result = self.progress()
-        self.assertEqual(result, {**checkpoint, "feature": "f", "status": "available"})
+        self.assertEqual(result, {**checkpoint, "feature": "f", "status": "available",
+                                  "conductor": [], "state_integrity": "matched_runner_manifest"})
         page = self.page()
         self.assertIn('data-step="Build"', page)
         self.assertIn('id="flow"', page)
@@ -106,10 +110,48 @@ class BlockProgress(unittest.TestCase):
         self.assertIn("Result  pending", page)
         self.assertNotIn("Exit code", page)
 
+    def test_missing_or_corrupt_opt_in_evidence_keeps_the_build_tab_current(self):
+        for ticket in ("01-a", "02-b"):
+            self.repo.set_status(f"plans/f/tasks/{ticket}.md", "resolved")
+        self.assertIn('class="step done" role="tabpanel" id="step-5"', self.page())
+        self.repo.path("plans/f/flow.json").write_text("{}", encoding="utf-8")
+        for want in ("unavailable", "unknown"):
+            with self.subTest(want=want):
+                if want == "unknown":
+                    self.record({KEY: "{"})
+                page = self.page()
+                self.assertIn('class="step current" role="tabpanel" id="step-5"', page)
+                self.assertIn("2 of 2 tickets done, block evidence " + want, page)
+
+    def test_templates_without_added_checks_explain_review_and_human_waits(self):
+        checkpoint = self.checkpoint()
+        checkpoint["checks"] = []
+        run = {KEY: encode(checkpoint), "phase": "review", "num": "02", "review_pass": "quality",
+               "owner": "never exposed", "L1.phase": "build", "L1.num": "03", "L1.block_wait_user": "1"}
+        self.record(run)
+        result = self.progress()
+        self.assertEqual(result["checks"], [])
+        self.assertEqual([(item["role"], item["status"], item["ticket"], item["lane"]) for item in result["conductor"]],
+                         [("quality reviewer", "waiting_for_review", "02", None),
+                          ("user", "waiting_for_human", "03", 1)])
+        self.assertIn("Answer under Consulted (user)", result["next_action"])
+        self.assertNotIn("never exposed", json.dumps(result))
+        page = self.page()
+        self.assertIn("Status  waiting for human", page)
+        self.assertIn("Status  waiting for review", page)
+
+        run.pop("L1.block_wait_user")
+        run["verdict"] = "pass"
+        self.record(run)
+        result = self.progress()
+        self.assertEqual(result["conductor"][0]["status"], "waiting_for_conductor")
+        self.assertIn("process the recorded reply", result["next_action"])
+
     def test_missing_manifest_stale_manifest_and_corrupt_records_show_no_result(self):
         checkpoint = self.checkpoint()
         self.record({KEY: encode(checkpoint)}, manifest=False)
         self.assertEqual(self.progress()["status"], "unknown")
+        self.assertEqual(self.progress()["state_integrity"], "unknown")
 
         self.record({KEY: encode(checkpoint)})
         state.save(self.path, {KEY: encode({**checkpoint, "next_action": "changed outside the runner"})})

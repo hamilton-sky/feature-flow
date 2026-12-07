@@ -2,11 +2,30 @@
 
 import json
 import os
+import re
 import stat
 from pathlib import Path
 
 from feature_flow.infra import state
-from feature_flow.infra.block_evidence import KEY, digest, read_progress, unique_object
+from feature_flow.infra.block_evidence import KEY, digest, read_progress, reject_constant, unique_object
+
+_PHASES = {
+    "build": ("builder", "in_progress", "The build has been handed to the builder.",
+              "Finish the build and advance the conductor."),
+    "test": ("tester", "in_progress", "The acceptance tests have been handed to the tester.",
+             "Finish the tester's task and advance the conductor."),
+    "review": ("reviewer", "waiting_for_review", "The ticket is awaiting its review.",
+               "Record the review verdict and advance the conductor."),
+    "final": ("feature reviewer", "waiting_for_review", "The feature is awaiting its final review.",
+              "Record the review verdict and advance the conductor."),
+    "ask": ("consultant", "waiting_for_consultant", "The ticket is awaiting a consultant's answer.",
+            "Record the consultant's answer and advance the conductor."),
+    "merge": ("conductor", "waiting_for_merge", "The lane is awaiting a merge.",
+              "Advance the conductor to merge the lane."),
+}
+_LANE_PHASE = re.compile(r"L([1-9][0-9]{0,2})\.phase")
+_ASK_ROLES = {"architect", "designer", "po"}
+_REVIEW_PASSES = {"spec", "quality", "single", "pair"}
 
 
 def evidence_path(top, feature):
@@ -32,6 +51,10 @@ def _read_regular(path):
 
 def load_evidence(top, feature):
     """Read the exact state bytes named by the last runner manifest, when present."""
+    return _load(top, feature)[0]
+
+
+def _load(top, feature):
     top = Path(top)
     path = evidence_path(top, feature)
     for directory in (path.parent.parent, path.parent):
@@ -39,7 +62,7 @@ def load_evidence(top, feature):
             if not stat.S_ISDIR(directory.lstat().st_mode):
                 raise OSError("Run state directory is not a regular directory")
         except FileNotFoundError:
-            return {}
+            return {}, "unavailable"
     data = _read_regular(path)
     run = state.parse(data.decode("utf-8")) if data is not None else {}
     if data and not run:
@@ -49,31 +72,67 @@ def load_evidence(top, feature):
     if saved is None:
         if KEY in run:
             raise ValueError("The runner manifest for the block evidence is missing")
-        return run
+        return run, "unverified" if data is not None else "unavailable"
 
-    manifest = json.loads(saved, object_pairs_hook=unique_object)
+    manifest = json.loads(saved, object_pairs_hook=unique_object, parse_constant=reject_constant)
     actual = digest(data) if data is not None else None
     if not isinstance(manifest, dict) or manifest.get(path.relative_to(top).as_posix()) != actual:
         raise ValueError("Run state differs from the last runner manifest")
-    return run
+    return run, "matched_runner_manifest"
+
+
+def _active_conductor(run):
+    lanes = sorted(int(match[1]) for key in run if (match := _LANE_PHASE.fullmatch(key)))
+    active = []
+    for lane in [None, *lanes]:
+        prefix = "" if lane is None else f"L{lane}."
+        phase = run.get(prefix + "phase")
+        if phase not in _PHASES:
+            continue
+        role, status, reason, next_action = _PHASES[phase]
+        review_pass = run.get(prefix + "review_pass")
+        verdict = run.get(prefix + "verdict")
+        if phase == "review" and review_pass in _REVIEW_PASSES:
+            role = f"{review_pass} reviewer"
+        if phase == "ask" and run.get(prefix + "ask_role") in _ASK_ROLES:
+            role = run[prefix + "ask_role"]
+        if (phase in ("review", "final") and verdict and verdict != "none") or (phase == "ask" and verdict in ("given", "user")):
+            reason = "The reply has been recorded and is awaiting the conductor."
+            status = "waiting_for_conductor"
+            next_action = "Advance the conductor to process the recorded reply."
+        if run.get(prefix + "block_wait_user") == "1":
+            role, status = "user", "waiting_for_human"
+            reason = "The ticket has an open question for the user."
+            next_action = "Answer under Consulted (user) in the ticket, commit the answer, and run next."
+        ticket = run.get(prefix + "num", "")
+        active.append(dict(phase=phase, role=role, status=status, reason=reason, next_action=next_action,
+                           ticket=ticket if re.fullmatch(r"[0-9]+", ticket) else None, lane=lane))
+    return active
 
 
 def collect(top, feature, *, plan_folder=None):
     """Project saved evidence for the CLI and page, distinguishing missing and damaged records."""
     if not state.plain_feature(feature):
         raise ValueError("The feature must be a plain folder name.")
-    empty = {"feature": feature, "checks": [], "revisions": []}
+    empty = {"feature": feature, "checks": [], "revisions": [], "conductor": []}
     try:
-        run = load_evidence(top, feature)
+        run, integrity = _load(top, feature)
         progress = read_progress(run)
     except (OSError, ValueError, RecursionError):
         return {
-            **empty, "status": "unknown",
+            **empty, "status": "unknown", "state_integrity": "unknown",
             "reason": "The saved run state or block evidence could not be verified.",
             "next_action": "Inspect the feature's run state and runner manifest before relying on any check result.",
         }
+    conductor = _active_conductor(run)
+    context = {"feature": feature, "state_integrity": integrity, "conductor": conductor}
+    human = next((item for item in conductor if item["status"] == "waiting_for_human"), None)
+    next_action = (human or (conductor[0] if conductor else {})).get("next_action")
     if progress is not None:
-        return {**progress, "feature": feature, "status": "available"}
+        if not human and (run.get("repair_sha") or not next_action or
+                          any(check["status"] == "failed" for check in progress["checks"])):
+            next_action = progress["next_action"]
+        return {**progress, **context, "status": "available", "next_action": next_action}
 
     plan = Path(plan_folder) if plan_folder is not None else Path(top) / (os.environ.get("FLOW_DIR") or "plans") / feature
     if (plan / "flow.json").is_file():
@@ -82,4 +141,4 @@ def collect(top, feature, *, plan_folder=None):
         reason = "The run state has no saved block evidence."
     else:
         reason = "There is no saved block evidence for this feature."
-    return {**empty, "status": "unavailable", "reason": reason, "next_action": None}
+    return {**empty, **context, "status": "unavailable", "reason": reason, "next_action": next_action}

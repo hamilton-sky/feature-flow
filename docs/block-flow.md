@@ -95,7 +95,9 @@ feature-flow brainstorm-page export --out /tmp/export.html
 
 Progress prints the recorded plan revision, check ID, ticket when applicable, reason, result, evidence and next action as JSON. Open **Flow** in the page's **Build** tab to read the same record. A recorded check includes its checked revision, exit status and saved output. A repair records the previous and accepted plan revisions with the reason and the added checks.
 
-`available` means a block record could be read. Read the individual check results to tell whether each check is pending, running, passed, failed or interrupted. `unavailable` means no block record has been saved for this feature, including older runs. `unknown` means the saved record could not be read or did not match the last runner manifest. Both the CLI and page read saved progress without running any checks.
+`available` means a block record could be read. Read the individual check results to tell whether each check is pending, running, passed, failed or interrupted. `unavailable` means no block record has been saved for this feature, including older runs. `unknown` means the saved record could not be read or did not match the last runner manifest. The CLI and page also show the active conductor phase, role, ticket and next action when recorded, including waits for a reviewer or a user answer.
+
+The Git revision and command and output digests identify an attempt. The readout checks the run state's exact bytes against the local runner manifest and reports whether they match. Legacy state without a manifest is marked `unverified`. Both readouts operate on saved progress.
 
 ### Delivery order
 
