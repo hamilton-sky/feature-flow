@@ -69,7 +69,7 @@ def main(argv=None, scripts=None):
 def peek(args):
     """Read the feature's state and findings files before anything can return early, so the report
     names the files that are there even after a usage error. Creates nothing."""
-    if not args or not plain(args[0]):
+    if not args or not state.plain_feature(args[0]):
         return
     feature = args[0]
     top = git.toplevel()
@@ -77,12 +77,6 @@ def peek(args):
         folder = top / state.STATE_DIR
         state.read_bytes(state.state_path(folder, feature), "state")
         state.read_bytes(state.file_path(folder, feature, "findings"), "findings")
-
-
-def plain(feature):
-    """True when feature is a plain folder name: not empty, no leading -, no path parts."""
-    return (bool(feature) and not feature.startswith("-") and feature not in (".", "..")
-            and not any(c in feature for c in "/\\:"))
 
 
 def run(args, scripts, trusted):
@@ -94,7 +88,7 @@ def run(args, scripts, trusted):
             sys.stderr.write(suggest.hint(args[1], COMMANDS))
         return 2
     feature, command = args[0], args[1]
-    if not plain(feature):
+    if not state.plain_feature(feature):
         print("the feature must be a plain folder name, not %s" % feature, file=sys.stderr)
         return 2
     if len(args) not in ARGS.get(command, (2,)):
