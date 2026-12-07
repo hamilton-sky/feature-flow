@@ -1,0 +1,148 @@
+"""Read approved specialty metadata and capture the prompts that used it."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+
+from feature_flow.conductor import prompts, specialty_plan
+from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.replies import SECOND
+from feature_flow.infra import git
+from feature_flow.plan import builders, specialties, tickets
+
+
+def select(ws, role, *, ticket=None, baseline=""):
+    """Return the selection and its immutable plan revision for one handoff.
+
+    Callers that predate the feature pin use their existing phase baseline.
+    A generated fix ticket absent from the approval can inherit a feature default.
+    """
+    revision = approved_revision(ws, baseline)
+    if not revision:
+        return None
+    cwd = ws.folder if ws.folder is not None else Path.cwd()
+    top = ws.folder if ws.lane else ws.top
+    chosen = specialty_plan.read_selection(top, cwd, revision, ws.plan, ws.commands, ticket).get(role)
+    return (chosen, revision) if chosen else None
+
+
+def approved_revision(ws, baseline):
+    return ws.all.get("specialty_sha") or baseline
+
+
+def deferred_reviewers(ws, folder, nums):
+    """Find approved ticket-level reviewer overrides for a combined review."""
+    if not nums:
+        return []
+    revision = approved_revision(ws, ws.all["final_base"])
+    try:
+        rel = Path(os.path.abspath(folder)).relative_to(ws.top)
+    except ValueError:
+        return []
+    found = git._git("--no-replace-objects", "ls-tree", "--name-only", "-z", revision,
+                     "--", ":(literal)" + rel.as_posix() + "/", cwd=ws.top, check=False)
+    if found.returncode:
+        raise Stop("cannot read deferred tickets at %s" % revision[:12])
+    matches = []
+    for path in found.stdout.split("\0"):
+        num = tickets.number(path)
+        if num not in nums:
+            continue
+        path = ws.top / path
+        text = specialty_plan.read_text(ws.top, ws.top, revision, path)
+        try:
+            override = specialties.ticket_fields(text).get("reviewer")
+        except ValueError as err:
+            raise Stop("invalid reviewer specialty on ticket %s at %s: %s" % (num, revision[:12], err)) from err
+        if override is not None:
+            matches.append((num, None if override == "none" else select(ws, "reviewer", ticket=path,
+                                                                        baseline=revision)))
+    return matches
+
+
+def builder_notes(ws, selected):
+    """Keep the shipped legacy builder notes for explicit legacy selections."""
+    if selected is None:
+        return []
+    chosen, revision = selected
+    if chosen.source != "ticket" or chosen.profile not in builders.NAMES:
+        return []
+    name = chosen.profile
+    guide = "guides/builders/%s.md" % name
+    checkout = Path(ws.scripts).absolute().parent
+    installed = ws.top / ".feature-flow"
+    for root in (checkout, installed):
+        path = root / guide
+        note = ""
+        if path.is_relative_to(ws.top):
+            note = prompts._guide_body(specialty_plan.read_text(ws.top, ws.top, revision, path))
+        if not note and (root == installed or not root.is_relative_to(ws.top)):
+            # The trusted runner fingerprints both the user and repository installations.
+            if path.resolve().is_relative_to(root.resolve()):
+                try:
+                    note = prompts._body(path)
+                except FileNotFoundError:
+                    pass
+        if note:
+            return prompts.legacy_builder_note(name, note)
+    return []
+
+
+def handoff_id(ws):
+    return "%s:%d:%d" % (ws.phase_key(), ws.num("final_round"), ws.num("test_attempt"))
+
+
+def stage(ws, phase, specialty, *, ticket=None, part=0, handoff=None):
+    """Stage a selected profile until the caller has prepared the whole prompt."""
+    if specialty is None:
+        return
+    chosen, revision = specialty
+    pending = vars(ws).setdefault("_specialty_handoffs", [])
+    pending.append((part, {
+        "phase": phase, "ticket": str(ticket or ws.get("num")), "lane": ws.lane,
+        "role": chosen.role, "profile": chosen.profile, "source": chosen.source,
+        "reason": chosen.reason, "plan_revision": revision, "handoff": handoff or handoff_id(ws),
+    }))
+
+
+def record(ws, text, *, to_file=False):
+    """Record selected specialties against the actual handoff, preserving pair review boundaries."""
+    pending = vars(ws).pop("_specialty_handoffs", [])
+    if not pending:
+        return
+    try:
+        rows = json.loads(ws.all.get("specialty_handoffs", "[]"))
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise ValueError
+    except ValueError as err:
+        raise Stop("the specialty handoff history is damaged") from err
+    parts = text.split("\n%s\n" % SECOND)
+    changed = False
+    for part, row in pending:
+        body = parts[part]
+        if to_file or len(parts) > 1:
+            body = body.strip("\n") + "\n"
+        row["prompt_sha256"] = hashlib.sha256(body.encode("utf-8")).hexdigest()
+        if not any(all(previous.get(key) == value for key, value in row.items()) for previous in rows):
+            rows.append(row)
+            changed = True
+    if changed:
+        ws.all["specialty_handoffs"] = json.dumps(rows, separators=(",", ":"))
+        ws.save()
+
+
+def judged(ws, status, evidence, *, revision=None, handoff=None, ticket=None):
+    """Associate the conductor's observed result with the prompts for this dispatch."""
+    if "specialty_handoffs" not in ws.all:
+        return
+    rows = json.loads(ws.all["specialty_handoffs"])
+    key = handoff or handoff_id(ws)
+    matching = [row for row in rows if row["handoff"] == key and row["lane"] == ws.lane
+                and "outcome" not in row and (ticket is None or row["ticket"] == ticket)]
+    if matching:
+        result = {"status": status, "evidence": evidence,
+                  "revision": revision or git.head(cwd=ws.folder)}
+        for row in matching:
+            row["outcome"] = result
+        ws.all["specialty_handoffs"] = json.dumps(rows, separators=(",", ":"))

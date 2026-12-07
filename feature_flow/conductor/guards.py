@@ -13,7 +13,7 @@ from feature_flow.conductor import prompts
 from feature_flow.verify import checks, floorguard, gate
 from feature_flow.plan import modes, repaircheck, status, tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, budget, planning, repair
+from feature_flow.conductor import block_runtime, budget, planning, repair, specialty_plan
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.settings import MAX_LANES, _env_int, mode_ok
 
@@ -182,6 +182,10 @@ def check_replan(c, key="replan_sha"):
     if path:
         raise Stop("the re-plan changed %s, which was resolved before it. put it back with `git checkout %s "
                    "-- %s` and commit" % (path, sha[:12], path))
+    revision = git.head()
+    if revision != sha:
+        specialty_plan.validate(c, revision)
+        c.all["specialty_sha"] = revision
     c.all[key] = ""
     if changed:
         c.log("REPLAN")

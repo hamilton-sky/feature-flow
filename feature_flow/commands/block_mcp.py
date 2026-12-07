@@ -29,6 +29,8 @@ def _server(top):
     operations = {
         "list": ("List the v1 block types.", {}, catalog_list),
         "get": ("Show the schemas and scaffold for a v1 block type.", {"type": text}, block_api.get_block),
+        "profiles": ("Discover built-in specialties or a feature plan's local profiles.", feature_input,
+                     partial(block_api.profiles, top)),
         "mode": ("Show a built-in mode as a v1 flow definition.", {"mode": text}, block_api.get_mode),
         "validate": ("Validate an inline v1 flow document.", flow_input, block_api.validate),
         "explain": ("Preview an inline flow's steps, ownership and dependencies.", flow_input, block_api.explain),
@@ -53,7 +55,7 @@ def _server(top):
     for action, (description, properties, handler) in operations.items():
         name = f"blocks_{action}"
         schema = {
-            "type": "object", "properties": properties, "required": list(properties),
+            "type": "object", "properties": properties, "required": [] if action == "profiles" else list(properties),
             "additionalProperties": False,
         }
         tools.append(types.Tool(

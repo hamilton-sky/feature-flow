@@ -12,6 +12,7 @@ from feature_flow.verify import checks
 from feature_flow.plan import brainstorm_mode
 from feature_flow.infra import git, plan_lock, state
 from feature_flow.conductor.errors import NoPhase, Stop
+from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import lane_runner
 
 
@@ -39,6 +40,7 @@ def one_scout(c, found, k, workdir=None, top="."):
 class Planner:
     def __init__(self, conductor):
         """The paths and settings the plan commands read, taken from the conductor; log stays its own."""
+        self.conductor = conductor
         self.feature = conductor.feature
         self.scripts = conductor.scripts
         self.plan = conductor.plan
@@ -85,7 +87,16 @@ class Planner:
         except FileNotFoundError as err:
             raise Stop(str(err))
         self.log("CONSULT-%s%s" % (role.upper(), "-REPAIR" if repair is not None else ""))
-        return "%s\n\n---\n\n%s\n" % (role_text, task)
+        selected = None
+        if repair is not None:
+            selected = specialty.select(self.conductor, role, ticket=repair,
+                                        baseline=self.conductor.all.get("repair_sha", ""))
+        text = "\n\n".join([role_text, "---", *prompts.specialty_parts(selected[0] if selected else None), task]) + "\n"
+        if selected:
+            specialty.stage(self.conductor, "consult-" + role, selected, ticket=self.conductor.get("num") or "all",
+                            handoff="repair:" + self.conductor.all.get("repair_sha", ""))
+            specialty.record(self.conductor, text)
+        return text
 
     def asked(self, stop):
         """Logs that the session stopped to ask the user at one of the guided flow's three stops, for eval."""

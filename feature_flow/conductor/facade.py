@@ -10,12 +10,12 @@ import secrets
 import time
 from pathlib import Path
 
-from feature_flow.conductor import codehash
+from feature_flow.conductor import codehash, specialty_plan
 from feature_flow.infra import git, state
 from feature_flow.conductor import block_runtime, budget as time_budget, guards, repair, reset as run_reset
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.guards import owner_hash  # the package exports it
-from feature_flow.conductor.phases import REGISTRY
+from feature_flow.conductor.phases import REGISTRY, specialty
 from feature_flow.conductor.planning import Planner, one_scout
 from feature_flow.conductor.policy.review import followups_only
 from feature_flow.conductor.replies import demote, prompt_files, section_after  # the package exports them
@@ -133,6 +133,11 @@ class Conductor(Workspace):
         if not self.plan.is_dir():
             return self.emit("PLAN")
         takeover, wanted, driver = guards.before_start(self)
+        # Freeze role selections, including the absence of a specialty, before any builder edits tickets.
+        if not self.all.get("specialty_sha"):
+            revision = git.head(cwd=self.top)
+            specialty_plan.validate(self, revision)
+            self.all["specialty_sha"] = revision
         token = secrets.token_hex(8)
         if driver:
             self.all["driver"] = driver
@@ -213,7 +218,9 @@ class Conductor(Workspace):
         wide = self.run_wide("prompt", lane)
         with self.pending_phase("prompt", lane) as ws:
             text = wide.prompt(self) if wide is not None else ws.prompt_text()
-        return prompt_files(self.state_file, self.feature, lane, text) if to_file else text
+            result = prompt_files(self.state_file, self.feature, lane, text) if to_file else text
+            specialty.record(ws, text, to_file=to_file)
+        return result
 
     def consult_prompt(self, role, question_file):
         """A consultant's prompt for the planner's question: before the plan exists, or during a repair of it."""

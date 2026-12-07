@@ -13,6 +13,7 @@ from feature_flow.infra.block_evidence import KEY
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import build as build_phase
 from feature_flow.conductor.phases import review as review_phase
+from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase, lane_runner, read_reply
 from feature_flow.conductor.replies import ANSWER, demote, section_after
 from feature_flow.conductor.store import NOTE_SEP
@@ -214,6 +215,8 @@ class Ask(Phase):
         source = ws.get("ask_from")
         why = cls.part(ws, "why").strip()
         consultations.answered(ws, verdict, answer, why)
+        specialty.judged(ws, "advised" if verdict == "given" else "user_required",
+                         "Consultation " + ws.get("consultation_id", "") + ": " + why, revision=ws.get("ask_sha"))
         ws.log("ASK-%s-%s" % (role.upper(), verdict.upper()))
         if verdict == "user":
             return Outcome(cls.ask_user(ws, source, "%s\n\nThe %s says only you can decide. Its options:\n\n%s"
@@ -301,7 +304,12 @@ class Ask(Phase):
             raise Stop(str(err))
         if ws.lane:
             role_text = lane_runner(role_text, ws.scripts)
-        return "%s\n\n---\n\n%s\n" % (role_text, task) + ws.scout_findings()
+        selected = specialty.select(ws, role, ticket=ws.ticket(), baseline=ws.plan_rev())
+        focus = prompts.specialty_parts(selected[0] if selected else None,
+                                       spec_only=role == "po" and cls.disputes_tests(ws))
+        text = "\n\n".join([role_text, "---", *focus, task]) + "\n" + ws.scout_findings()
+        specialty.stage(ws, "ask-" + role, selected)
+        return text
 
     @classmethod
     def scout_questions(cls, ws):

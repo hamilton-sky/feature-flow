@@ -56,7 +56,10 @@ def serialized(feature, command, trusted):
     folder = top / state.STATE_DIR
     saved = state.read_bytes(state.state_path(folder, feature))
     has_pin = any(line.startswith((KEY + "=").encode()) for line in (saved or b"").splitlines())
-    if not (path.exists() or path.is_symlink() or has_pin):
+    # Legacy-mode sessions can also write a specialty handoff when reading a prompt.
+    # Serialize newly pinned runs (and their initial start) against peer state updates.
+    specialty_run = any(line.startswith(b"specialty_sha=") for line in (saved or b"").splitlines())
+    if not (command == "start" or specialty_run or path.exists() or path.is_symlink() or has_pin):
         yield
         return
     if folder.resolve() != folder:

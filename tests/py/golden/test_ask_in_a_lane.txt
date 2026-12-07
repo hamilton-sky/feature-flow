@@ -166,4 +166,5 @@ runs
 seen
 session_done
 slowest
+specialty_sha
 spent

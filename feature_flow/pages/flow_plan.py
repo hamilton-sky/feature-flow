@@ -14,7 +14,7 @@ from pathlib import Path
 from feature_flow.conductor import lanes
 from feature_flow.verify import gate
 from feature_flow.plan import status
-from feature_flow.plan import block_progress, builders, modes, reality, tickets
+from feature_flow.plan import block_progress, builders, modes, reality, specialties, tickets
 
 PLAN_KEYS = ("profile", "lanes", "gate", "full_review")
 GATE_CHOICES = ("each", "batch 2", "batch 3", "batch 5", "end")
@@ -24,11 +24,19 @@ GATE_NOTES = {"each": "the full gate, Done when and a review after every ticket"
 BUILDER_NOTES = {"frontend": "user interface code: reuse the folder's components and styles",
                  "backend": "server, library or command line code: check every outside input where it enters",
                  "docs": "documentation: every command, flag and path named must exist in the code"}
-BUILDER_KEY = "builder-"  # builder-<NN>: one pick per ticket, its Builder: line
+DEFAULT_PREFIX = "specialty-default-"
+TICKET_PREFIX = "specialty-ticket-"
+BUILDER_KEY = "builder-"
+INHERIT = "@inherit"
+# The existing Builder pick sends "none" to clear the ticket's field.
+BUILDER_NO_OVERRIDE = "none"
+BUILDER_DISABLED = "@none"
 
 
 def is_plan_key(key):
-    return key in PLAN_KEYS or key.startswith(BUILDER_KEY)
+    return key in PLAN_KEYS or key.startswith((BUILDER_KEY, DEFAULT_PREFIX, TICKET_PREFIX))
+
+
 MODE_NOTES = {"small": "one builder takes small tickets in batches, and one review of the whole feature at the end",
               "feature": "two reviewers side by side on each ticket, and one review of the whole round",
               "careful": "the full gate and two reviewers on every ticket, and at most 2 lanes",
@@ -132,6 +140,52 @@ def checks_text(plan):
     return "\n".join(out)
 
 
+def profile_options(profiles, selected):
+    options = [{"value": name, "label": name.capitalize()} for name in profiles]
+    if selected is not None and selected not in profiles and selected != "none":
+        options.append({"value": selected, "label": "Unregistered profile (%s)" % selected})
+    return options
+
+
+def specialty_section(graph, registry, defaults, fields, draft):
+    choices = []
+    roles = [role for role in specialties.ROLES if role != "builder"]
+    default_group = "Feature defaults"
+    for role, label in specialties.LABELS.items():
+        selected = defaults.get(role)
+        choices.append({"key": DEFAULT_PREFIX + role, "label": label, "group": default_group,
+                        "kind": "one", "value": selected if selected is not None else "none",
+                        "options": [{"value": "none", "label": "None"}] +
+                        profile_options(registry[role], selected)})
+    rows = []
+    default_labels = ["%s: `%s`" % (specialties.LABELS[r], p) for r, p in defaults.items() if p != "none"]
+    if default_labels:
+        rows.append("**Feature defaults** · " + ", ".join(default_labels))
+    for t in graph.order:
+        group = "%s %s" % (graph.lab[t], graph.title[t])
+        for role in roles:
+            selected = fields[t].get(role)
+            choices.append({"key": TICKET_PREFIX + role + "-" + graph.lab[t], "label": specialties.LABELS[role],
+                            "group": group, "kind": "one", "value": selected if selected is not None else INHERIT,
+                            "options": [{"value": INHERIT, "label": "Use feature default"},
+                                        {"value": "none", "label": "None"}] +
+                            profile_options(registry[role], selected)})
+        overrides = []
+        for role, profile in fields[t].items():
+            if profile == "none" and defaults.get(role, "none") == "none":
+                continue
+            overrides.append("%s: %s" % (specialties.LABELS[role], "None" if profile == "none" else "`%s`" % profile))
+        if overrides:
+            rows.append("**Ticket %s** · %s" % (graph.lab[t], ", ".join(overrides)))
+    if draft:
+        rows.insert(0, "Tickets use the feature defaults unless you choose a profile or select None. "
+                        "The Tester default also guides feature acceptance. A ticket’s Tester choice guides its own consultation.")
+    if rows:
+        return {"title": "Specialist profiles", "kind": "text", "markdown": "\n\n".join(rows), "items": [],
+                "step": "Plan", "choices": choices if draft else []}
+    return None
+
+
 def sections(folder, draft, environ=None):
     """(the Plan step's summary, its sections) for the plan in folder; draft says whether its picks can be written."""
     plan = Plan(folder)
@@ -175,12 +229,19 @@ def sections(folder, draft, environ=None):
          "value": plan.full_review(), "options": [{"value": g.lab[t], "label": "%s %s" % (g.lab[t], g.title[t])}
                                                   for t in g.order]},
     ]
+    registry = specialties.load_specialties(plan.folder)
+    commands_text = plan.commands.read_text(encoding="utf-8") if plan.commands.is_file() else ""
+    defaults = specialties.feature_defaults(commands_text)
+    fields = {t: specialties.ticket_fields(Path(g.path[t]).read_text(encoding="utf-8")) for t in g.order}
     for t in g.order:
+        selected = fields[t].get("builder")
         hint = builders.suggest(g.touches.get(t))
         choices.append({"key": BUILDER_KEY + g.lab[t], "label": "Builder notes for %s %s" % (g.lab[t], g.title[t]),
-                        "kind": "one", "value": g.builder.get(t, "none") if g.builder.get(t) in builders.NAMES else "none",
-                        "options": [{"value": "none", "label": "None"}] + [
-                            {"value": n, "label": n.capitalize()} for n in builders.NAMES],
+                        "kind": "one", "value": BUILDER_NO_OVERRIDE if selected is None else
+                        BUILDER_DISABLED if selected == "none" else selected,
+                        "options": [{"value": BUILDER_NO_OVERRIDE, "label": "Use feature default"},
+                                    {"value": BUILDER_DISABLED, "label": "None"}] +
+                        profile_options(registry["builder"], selected),
                         "note": "Its paths suggest %s." % hint if hint else "Its paths suggest none."})
     build_md = checks_text(plan) + ("\n\nAdd a check by asking in the chat: a `Typecheck:`, `Security:` or `Check <path>:` "
                                     "line goes into commands.md. Relaxing one needs a reason, and turning the gate off is "
@@ -191,6 +252,9 @@ def sections(folder, draft, environ=None):
             "ask_about": ["%s %s" % (g.lab[t], g.title[t]) for t in g.order]},
            {"title": "Build flow", "kind": "text", "markdown": build_md, "items": [], "step": "Plan",
             "choices": choices if draft else []}]
+    specialization = specialty_section(g, registry, defaults, fields, draft)
+    if specialization:
+        out.append(specialization)
     lanes_said = "lanes auto (%d)" % max(1, cap) if lanes_value == "auto" else "%s lane%s" % (lanes_value, "" if lanes_value == "1" else "s")
     return "%d tickets, %s, %s" % (len(g.order), mode, lanes_said), out
 
@@ -244,6 +308,14 @@ def flow_markdown(flow):
                   ("Lane", active["lane"]), ("Status", active["status"].replace("_", " ")),
                   ("Reason", active["reason"]), ("Next action", active["next_action"])]
         parts.append(literal(fields))
+    for row in flow.get("specialty_handoffs", []):
+        result = row.get("outcome", {})
+        parts.append(literal([("Specialist", row["role"] + " / " + row["profile"]),
+                              ("Phase", row["phase"]), ("Ticket", row["ticket"]),
+                              ("Lane", row["lane"] or None), ("Selection", row["reason"]),
+                              ("Plan revision", row["plan_revision"]), ("Prompt SHA-256", row["prompt_sha256"]),
+                              ("Outcome", result.get("status", "No judged result recorded")),
+                              ("Evidence", result.get("evidence")), ("Result revision", result.get("revision"))]))
     for check in flow["checks"]:
         evidence = check.get("evidence") or {}
         attempts = check["attempts"]
@@ -263,9 +335,9 @@ def flow_markdown(flow):
     return "\n\n".join(parts)
 
 
-def set_header(text, key, value):
+def set_header(text, key, value, *, after_metadata=False):
     """A ticket's or commands.md's `Key: value` line set (added after the title block when missing), or removed
-    when value is None."""
+    when value is None. Use after_metadata to avoid shifting positional ticket fields down."""
     lines = text.split("\n")
     for i, line in enumerate(lines):
         if line.startswith("## "):
@@ -279,12 +351,50 @@ def set_header(text, key, value):
     if value is None:
         return text
     at = next((i for i, l in enumerate(lines) if l.startswith("Status:")), None)
-    if at is None:
+    if at is None or after_metadata:
         at = next((i for i, l in enumerate(lines) if l.startswith("## ")), len(lines)) - 1
         while at > 0 and lines[at] == "":
             at -= 1
     lines.insert(at + 1, "%s: %s" % (key, value))
     return "\n".join(lines)
+
+
+def write_specialty_picks(plan, picks, writes, said):
+    """Merge all role picks into staged file writes, including any staged Review change."""
+    registry = specialties.load_specialties(plan.folder)
+    labels = {plan.graph.lab[t]: Path(plan.graph.path[t]) for t in plan.graph.order}
+    for key, value in sorted(picks.items()):
+        if key.startswith(DEFAULT_PREFIX):
+            role = key[len(DEFAULT_PREFIX):]
+            path, suffix, description = plan.commands, " default", ""
+            clear = "none"
+        elif key.startswith(TICKET_PREFIX):
+            role, _, label = key[len(TICKET_PREFIX):].partition("-")
+            path, suffix, description = labels.get(label), "", " on " + label
+            clear = INHERIT
+        elif key.startswith(BUILDER_KEY):
+            role, label = "builder", key[len(BUILDER_KEY):]
+            path, suffix, description = labels.get(label), "", " on " + label
+            clear = BUILDER_NO_OVERRIDE
+            if value == BUILDER_DISABLED:
+                value, clear = "none", INHERIT
+        else:
+            continue
+        if role not in registry or (key.startswith(TICKET_PREFIX) and role == "builder"):
+            raise ValueError("the Plan step has no pick %s" % key)
+        if path is None:
+            raise ValueError("the plan has no ticket %s for %s" % (label, key))
+        if not isinstance(value, str) or (value not in registry[role] and value not in (clear, "none")):
+            raise ValueError("a %s must be %s or %s, not %r" % (
+                role, clear, ", ".join(registry[role]), value))
+        header = specialties.LABELS[role] + suffix
+        old = writes[path] if path in writes else path.read_text(encoding="utf-8")
+        new = set_header(old, header, None if value == clear else value, after_metadata=role != "builder")
+        if new != old:
+            writes[path] = new
+        if new != old or key.startswith(BUILDER_KEY):
+            display = "feature default" if value == INHERIT else value
+            said.append("%s: %s%s" % (header, display, description))
 
 
 def apply_picks(folder, picks):
@@ -349,19 +459,7 @@ def apply_picks(folder, picks):
             if new != old:
                 writes[path] = new
         said.append("Review: full on %s" % (", ".join(wanted) or "no ticket"))
-    labels = {g.lab[t]: t for t in g.order}
-    for key in sorted(k for k in picks if k.startswith(BUILDER_KEY)):
-        label, name = key[len(BUILDER_KEY):], picks[key]
-        if label not in labels:
-            raise ValueError("the plan has no ticket %s for %s" % (label, key))
-        if name not in builders.NAMES + ("none",):
-            raise ValueError("a builder must be none or %s, not %r" % (", ".join(builders.NAMES), name))
-        path = Path(g.path[labels[label]])
-        old = writes.get(path, path.read_text(encoding="utf-8"))
-        new = set_header(old, "Builder", None if name == "none" else name)
-        if new != old:
-            writes[path] = new
-        said.append("Builder: %s on %s" % (name, label))
+    write_specialty_picks(plan, picks, writes, said)
     unknown = sorted(k for k in picks if not is_plan_key(k))
     if unknown:
         raise ValueError("the Plan step has no pick %s" % ", ".join(unknown))

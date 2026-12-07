@@ -9,6 +9,7 @@ from feature_flow.infra import git, state
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.store import NOTE_SEP
+from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase
 from feature_flow.conductor.phases.review import record_verdict, take_verdict
 
@@ -116,13 +117,23 @@ class Final(Phase):
     @classmethod
     def prompt(cls, ws):
         nums = [num for num, _ in ws.deferred()]
+        tasks = os.environ.get("FLOW_TICKETS") or "tasks"
+        selected = specialty.select(ws, "reviewer", baseline=ws.all["final_base"])
+        deferred = specialty.deferred_reviewers(ws, ws.plan / tasks, nums)
+        word = "review-checkpoint" if ws.checkpointing() else "review-feature"
         try:
-            return prompts.feature_review(ws.scripts, ws.feature, ws.plan.as_posix(), ws.all["final_base"], nums,
-                                          [n for n in [cls.checkpoint_note(ws), cls.final_note(ws), ws.all.get("edit_note", "")] if n],
-                                          os.environ.get("FLOW_TICKETS") or "tasks", ws.prompts_top
-                                          ) + ws.scout_findings()
+            text = prompts.feature_review(
+                ws.scripts, ws.feature, ws.plan.as_posix(), ws.all["final_base"], nums,
+                [n for n in [cls.checkpoint_note(ws), cls.final_note(ws), ws.all.get("edit_note", "")] if n],
+                tasks, ws.prompts_top, specialty=selected[0] if selected else None,
+                deferred=[(num, pick[0] if pick else None) for num, pick in deferred])
+            text += ws.scout_findings()
         except FileNotFoundError as err:
             raise Stop(str(err))
+        specialty.stage(ws, word, selected)
+        for num, pick in deferred:
+            specialty.stage(ws, word, pick, ticket=num)
+        return text
 
     @classmethod
     def tickets_left(cls, ws):

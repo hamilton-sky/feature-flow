@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from pathlib import Path
 
 from helpers import ROOT, Repo
 
@@ -119,6 +120,38 @@ class BlockExecution(unittest.TestCase):
 
     def progress(self):
         return read_progress(self.repo.state())
+
+    def test_specialist_handoffs_and_judged_evidence_through_trusted_runner(self):
+        from feature_flow.plan.block_progress import collect
+        for folder in ("agents", "guides"):
+            shutil.copytree(ROOT / folder, self.repo.path(folder), dirs_exist_ok=True)
+        self.repo.set_status(TICKET, "open")
+        ticket = self.repo.path(TICKET)
+        ticket.write_text(ticket.read_text(encoding="utf-8").replace("Status: open",
+                          "Status: open\nBuilder: frontend\nReviewer: security"), encoding="utf-8")
+        self.write_flow(extra("compat-check", "compat"))
+        self.start()
+        self.assertIn("BUILD ", self.run_flow("next"))
+        self.assertIn("Specialty focus: frontend", self.run_flow("prompt"))
+        self.repo.resolve(TICKET)
+        built = self.repo.head()
+        self.assertIn("REVIEW ", self.run_flow("next"))
+        self.assertIn("Specialty focus: security", self.run_flow("prompt"))
+        with tempfile.TemporaryDirectory() as tmp:
+            reply = Path(tmp) / "reply.md"
+            reply.write_text("REVIEW: PASS\n", encoding="utf-8")
+            self.run_flow("verdict", str(reply))
+            self.assertIn("REVIEW", self.run_flow("next"))
+            self.assertIn("Specialty focus: security", self.run_flow("prompt"))
+            self.run_flow("verdict", str(reply))
+            self.assertIn("DONE", self.run_flow("next"))
+        progress = collect(self.repo.dir, "f")
+        self.assertEqual(progress["state_integrity"], "matched_runner_manifest")
+        builder, spec, quality = progress["specialty_handoffs"]
+        self.assertEqual([row["phase"] for row in (builder, spec, quality)], ["build", "review", "review-quality"])
+        self.assertEqual([row["outcome"]["status"] for row in (builder, spec, quality)], ["verified", "pass", "pass"])
+        self.assertEqual(builder["outcome"]["revision"], built)
+        self.assertEqual(progress["checks"][0]["status"], "passed")
 
     def test_feature_check_and_real_repair_reuse_prior_success(self):
         compat = extra("compatibility", "compat")

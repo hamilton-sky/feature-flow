@@ -27,6 +27,6 @@ Use Python 3.10 or newer and install this checkout with `python -m pip install '
 }
 ```
 
-A client discovers eight tools. Use `blocks_list` and `blocks_get` for block definitions and scaffolds, `blocks_mode` for templates, and `blocks_validate` and `blocks_explain` for flow documents. The three evidence tools are `blocks_progress`, `blocks_replay` and `blocks_consultations`. The server's project is chosen at startup. Clients pass a feature name or JSON flow document. To start with a working example, fetch the small template, validate it, and ask the server to explain it.
+A client discovers nine tools. Use `blocks_profiles` to list the specialties available to each role, optionally including a named feature’s custom profiles. Use `blocks_list` and `blocks_get` for block definitions and scaffolds, `blocks_mode` for templates, and `blocks_validate` and `blocks_explain` for flow documents. The three evidence tools are `blocks_progress`, `blocks_replay` and `blocks_consultations`. The server's project is chosen at startup. Clients pass a feature name or JSON flow document. To start with a working example, fetch the small template, validate it, and ask the server to explain it.
 
 The MCP adapter exposes read operations. Launching agents, changing acceptance criteria and dispatching external writes are separate capabilities. No external write integration is configured by these commands.

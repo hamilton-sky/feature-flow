@@ -120,6 +120,7 @@ runs
 seen
 session_done
 slowest
+specialty_sha
 spent
 test_attempt
 test_base

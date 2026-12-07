@@ -89,6 +89,7 @@ seen
 session_done
 slowest
 spec_ok
+specialty_sha
 spent
 ticket
 ticket_clock

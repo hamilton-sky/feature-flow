@@ -10,6 +10,7 @@ from feature_flow.plan import tickets
 from feature_flow.infra import git
 from feature_flow.conductor import block_runtime, buildchecks
 from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.ask import Ask
 from feature_flow.conductor.phases.build import Build
 from feature_flow.conductor.schedulers.serial import SerialScheduler
@@ -99,6 +100,7 @@ class BatchScheduler(SerialScheduler):
         review; one that fails is reopened with its findings, to be built again alone."""
         c = self.c
         paths = [c.ticket()] + c.get("batch").split()
+        handoff = specialty.handoff_id(c) if c.all.get("specialty_handoffs") else None
         c.st["batch"] = ""
         if not git.is_clean():
             raise Stop("working tree is dirty after the batch of %s, it should have been committed" % c.ticket_name())
@@ -144,7 +146,12 @@ class BatchScheduler(SerialScheduler):
         if gate is not None and not gate.ok and broke is None:  # it fails at HEAD but at no ticket's end: blame the last one
             path, base, _, due = results[-1]
             results[-1] = (path, base, ("gate", gate.out), due)
+        revisions = dict(ends)
         for path, base, failure, due in results:
+            if handoff:
+                specialty.judged(c, "rework" if failure else "verified",
+                                 "Verification failed: " + failure[0] if failure else "Passed the batch checks.",
+                                 revision=revisions[path], handoff=handoff, ticket=tickets.number(path))
             c.st.update({"ticket": path, "num": tickets.number(path), "base": base, "due_checks": due,
                          "due_minors": ""})
             if failure:

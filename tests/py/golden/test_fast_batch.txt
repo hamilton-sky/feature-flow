@@ -104,6 +104,7 @@ scout_key
 seen
 session_done
 spec_ok
+specialty_sha
 spent
 ticket
 ticket_clock

@@ -36,3 +36,4 @@ lanes
 owner
 seen
 session_done
+specialty_sha

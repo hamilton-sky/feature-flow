@@ -15,6 +15,7 @@ from typing import Optional
 
 from feature_flow.conductor import lanes, prompts
 from feature_flow.conductor.errors import NoPhase, Stop
+from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.store import NOTE_SEP
 
 
@@ -79,18 +80,26 @@ def lane_runner(text, scripts):
 
 def ticket_prompt(ws, word, notes=()):
     """The build or review prompt of the ticket: word is build, review, review-quality or review-single."""
+    selected = specialty.select(ws, "builder" if word == "build" else "reviewer", ticket=ws.ticket(),
+                                baseline=ws.plan_rev())
+
+    approved_notes = specialty.builder_notes(ws, selected) if word == "build" else ()
+
     def build(notes, retry):
         return prompts.build(word, ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
                              notes,
                              retry=retry,
                              workdir=(str(ws.folder.resolve()), lanes.branch(ws.feature, ws.get("num"))) if ws.lane else None,
-                             top=ws.prompts_top, gate_on=bool(ws.gate_on))
+                             top=ws.prompts_top, gate_on=bool(ws.gate_on),
+                             specialty=selected[0] if selected else None, approved_builder_notes=approved_notes)
     try:
         text = build(notes, ws.num("round") > 0 or ws.num("attempt") > 1)  # sent back, or an attempt left it unresolved
         if ws.lane:  # the role, the guide and the task get the rewrite; the notes and the debugging guide never did
             head = build((), False)[:-1]
             text = lane_runner(head, ws.scripts) + text[len(head):]
-        return text + ws.scout_findings()
+        text += ws.scout_findings()
+        specialty.stage(ws, word, selected, part=int(ws.get("review_pass") == "pair" and word == "review"))
+        return text
     except FileNotFoundError as err:
         raise Stop(str(err))
 

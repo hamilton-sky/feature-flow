@@ -42,7 +42,7 @@ def reset(c, num=None):
                        % nums)
     dropped = c.lane_sched().drop_lanes()
     had_run = c.state_file.is_file()
-    keys = (KEY, run_resume.STARTS, run_resume.FORGOT, "deferred", "reviewed", "fast", "accept_round", "accept_num", "accept_rulings", "accept_ruled") + (("budget", "spent", "budget_offer") if c.all.get("budget") else ())
+    keys = (KEY, "specialty_sha", "specialty_handoffs", run_resume.STARTS, run_resume.FORGOT, "deferred", "reviewed", "fast", "accept_round", "accept_num", "accept_rulings", "accept_ruled") + (("budget", "spent", "budget_offer") if c.all.get("budget") else ())
     kept = {k: c.all[k] for k in keys if c.all.get(k)}  # a deferred ticket still owes its review,
     # and a budget's time stays spent
     if "consultations" in c.all:

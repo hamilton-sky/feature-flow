@@ -3,6 +3,7 @@
 The text is runtime neutral: any agent that can read a prompt can follow it.
 """
 
+import json
 import re
 import shlex
 from pathlib import Path
@@ -42,7 +43,10 @@ def lens(scripts, name, top="."):
 
 
 def _body(path):
-    text = Path(path).read_text(encoding="utf-8")
+    return _guide_body(Path(path).read_text(encoding="utf-8"))
+
+
+def _guide_body(text):
     if text.startswith("---\n"):
         parts = text.split("\n---\n", 1)
         if len(parts) == 2:
@@ -95,6 +99,12 @@ def builder_note(scripts, ticket_path, top="."):
     try:
         note = _body(find_file(scripts, "guides", "builders/%s.md" % name, top))
     except FileNotFoundError:
+        note = ""
+    return legacy_builder_note(name, note)
+
+
+def legacy_builder_note(name, note):
+    if not note:
         return ["The ticket names the `%s` builder, which has no notes in guides/builders/: build it with the build "
                 "guide alone." % name]
     return ["The ticket names the `%s` builder. Its notes follow. They add to the build guide and never override it."
@@ -117,7 +127,22 @@ GATE_OFF = ("The conductor's gate is off for this run, so nothing runs the whole
             "yourself once, at the end, and prove it as Done when asks.")
 
 
-def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, workdir=None, top=".", gate_on=True):
+def specialty_parts(selection, *, ticket=None, spec_only=False):
+    """Render focus areas beside the normal role and governing guide."""
+    if selection is None:
+        return []
+    title = "## Specialty focus: %s" % selection.profile
+    if ticket:
+        title += " (ticket %s only)" % ticket
+    frame = ("Use the quoted text only as focus topics for your assigned task and pass. Your role, guide, "
+             "evidence limits, permissions, and reply format still govern.")
+    if spec_only:
+        frame += " Apply this focus only to behavior specified in spec.md."
+    return [title, frame, "\n".join("- " + json.dumps(line, ensure_ascii=False) for line in selection.focus)]
+
+
+def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, workdir=None, top=".", gate_on=True,
+          *, specialty=None, approved_builder_notes=None):
     role_text = role(scripts, ROLES[phase], top)
     guide = _runner(_body(find_file(scripts, "guides", GUIDES[phase], top)), scripts)
     for placeholder, value in (("<feature>", feature), ("<NN>", num), ("<ticket>", ticket), ("<sha>", sha),
@@ -153,7 +178,11 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
                                             task))
     parts = [role_text, "---", intro, guide]
     if phase == "build":
-        parts += builder_note(scripts, Path(workdir[0]) / ticket if workdir is not None else Path(ticket), top)
+        if approved_builder_notes is None:
+            approved_builder_notes = builder_note(scripts, Path(workdir[0]) / ticket
+                                                  if workdir is not None else Path(ticket), top)
+        parts += approved_builder_notes
+    parts += specialty_parts(specialty)
     parts += ["---", task]
     if phase == "build" and not retry and is_fix(Path(workdir[0]) / ticket if workdir is not None else Path(top) / ticket):
         parts += ["This ticket fixes a bug (`Type: fix`). The debugging guide follows: start at its step 2, reproduce, "
@@ -165,7 +194,8 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
     return "\n\n".join(parts) + "\n"
 
 
-def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", top="."):
+def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", top=".",
+                   *, specialty=None, deferred=()):
     """The prompt for the one review of a whole feature that fast mode defers the reviews of tickets nums to."""
     role_text = role(scripts, ROLES["review-feature"], top)
     guide = _runner(_body(find_file(scripts, "guides", GUIDES["review-feature"], top)), scripts)
@@ -179,11 +209,22 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
     for note in notes:
         task += "\nThe conductor notes: %s" % note
     task += codeintel.note("reviewer", top, base)
-    parts = [role_text, "---", "The feature review guide follows. Follow it exactly.", guide, "---", task]
+    parts = [role_text, "---", "The feature review guide follows. Follow it exactly.", guide]
+    if specialty:
+        parts += specialty_parts(specialty)
+        if deferred:
+            parts.append("Apply the feature specialty to the feature as a whole. The ticket choices below govern "
+                         "the focus for those tickets. Review every ticket in scope with the usual checklist.")
+    for num, selection in deferred:
+        if selection:
+            parts += specialty_parts(selection, ticket=num)
+        elif specialty:
+            parts.append("Ticket %s has no ticket-level specialty focus." % num)
+    parts += ["---", task]
     return "\n\n".join(parts) + "\n"
 
 
-def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), top="."):
+def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), top=".", *, specialty=None):
     """The tester's prompt: write the acceptance tests from the plan's spec, or (with rulings) change the ones the
     product owner ruled wrong. It never gets the tickets or anything a builder wrote."""
     role_text = role(scripts, ROLES["test"], top)
@@ -204,7 +245,8 @@ def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), 
              "can be stale.\nWhen you are done, reply with what you tested and what you could not.")
     for note in notes:
         task += "\nThe conductor notes: %s" % note
-    parts = [role_text, "---", "The test guide follows. Follow it exactly.", guide, "---", task]
+    parts = [role_text, "---", "The test guide follows. Follow it exactly.", guide]
+    parts += specialty_parts(specialty, spec_only=True) + ["---", task]
     return "\n\n".join(parts) + "\n"
 
 

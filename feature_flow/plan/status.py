@@ -8,7 +8,7 @@ Exit codes for --next: 0 a ready ticket path is printed, 10 all done, 11 unfinis
 import os
 
 from feature_flow.plan import tickets
-from feature_flow.plan.lint import _check, _env, _under, lint
+from feature_flow.plan.lint import _check, _env, _under, lint, specialty_problems
 from feature_flow.infra import suggest
 
 USAGE = "usage: python3 scripts/flow-status.py <feature> [--next | --ready | --counts | --check | --lint [--baseline <commit>] | --doctor [--trust <digest>] | --mermaid [plain] | --json | --width | --clean [--yes] | --eval [--later] | --import <tasks.md or folder> [--dry-run] | --fix <diagnosis.md> [--dry-run] | --page (or --brainstorm-page) [--style NAME] [--fragment | --live DIR | --asks STATE | --answer STATE N TEXT | --apply STATE FIGURE VERSION | --picks STATE]]"
@@ -149,8 +149,10 @@ def _report(g, mode, opt, feature, out, err, root="plans", cwd=None):
         return 0
 
     if mode in ("--check", "--lint"):
-        extra = lint(g, "%s/%s" % (root, feature), cwd) if mode == "--lint" else ([], [])
-        return _check(g, ready, nready, unfinished, out, extra)
+        plan_dir = "%s/%s" % (root, feature)
+        errors, warnings = lint(g, plan_dir, cwd) if mode == "--lint" else ([], [])
+        errors.extend(specialty_problems(g, plan_dir, cwd))
+        return _check(g, ready, nready, unfinished, out, (errors, warnings))
 
     for t in g.order:
         bl = ",".join("%02d" % d for d in g.blk[t])

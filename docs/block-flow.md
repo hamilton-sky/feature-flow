@@ -1,5 +1,7 @@
 # Inspect and run a block flow
 
+[Full lifecycle diagram and specialist profiles](block-flow-lifecycle.md)
+
 A flow describes the work as named steps. Each step has a block type, version, inputs and a reason. Its dependencies say what must finish before it becomes eligible. Use the block CLI to inspect the built-in modes or check a draft before proposing it to someone.
 
 From this checkout, install the validator with `python -m pip install '.[blocks]'`. Listing blocks, getting a scaffold and printing a mode also work with the base installation.

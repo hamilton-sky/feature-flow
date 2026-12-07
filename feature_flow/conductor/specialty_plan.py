@@ -1,0 +1,110 @@
+"""Read specialty metadata directly from the approved plan commit."""
+
+import os
+from pathlib import Path
+
+from feature_flow.conductor.block_admission import _git_blobs
+from feature_flow.conductor.errors import Stop
+from feature_flow.infra import git
+from feature_flow.plan import specialties
+
+
+def _relative(top, cwd, path):
+    try:
+        # Resolve lexically so an uncommitted symlink cannot redirect a pinned read.
+        return Path(os.path.abspath(cwd / path)).relative_to(top).as_posix()
+    except ValueError:
+        return None
+
+
+def _blobs(top, revision, paths, registry_path=None):
+    result = git._git("--no-replace-objects", "ls-tree", "-l", "-z", revision, "--",
+                      *(":(literal)" + path for path in paths), cwd=top, check=False)
+    if result.returncode:
+        raise Stop("cannot read role specialties at %s" % revision[:12])
+    objects = {}
+    for entry in result.stdout.split("\0"):
+        if not entry:
+            continue
+        meta, _, path = entry.partition("\t")
+        mode, kind, obj, size = meta.split()
+        if mode not in ("100644", "100755") or kind != "blob":
+            raise Stop("role specialties require a regular committed file at %s" % path)
+        if path == registry_path and int(size) > specialties.MAX_REGISTRY_BYTES:
+            raise Stop("%s exceeds %d bytes" % (specialties.REGISTRY_FILE, specialties.MAX_REGISTRY_BYTES))
+        objects[path] = obj
+    try:
+        return _git_blobs(objects, cwd=top)
+    except Stop as err:
+        raise Stop("cannot read committed role specialty files at %s" % revision[:12]) from err
+
+
+def _registry(files, path):
+    if path not in files:
+        return specialties.BUILTIN_SPECIALTIES
+    return specialties.parse_registry(files[path].decode("utf-8"))
+
+
+def _text(files, path):
+    return files.get(path, b"").decode("utf-8", "surrogateescape")
+
+
+def read_text(top, cwd, revision, path):
+    """Read an optional, regular UTF-8 file from a trusted plan tree."""
+    relative = _relative(top, cwd, path)
+    if relative is None:
+        return ""
+    files = _blobs(top, revision, [relative])
+    try:
+        return files.get(relative, b"").decode("utf-8")
+    except UnicodeDecodeError as err:
+        raise Stop("committed role specialty file %s must be UTF-8" % relative) from err
+
+
+def read_selection(top, cwd, revision, plan, commands, ticket=None):
+    """Resolve approved selections without consulting the worktree's metadata."""
+    if top is None:
+        return {}
+    plan_path = _relative(top, cwd, plan)
+    if plan_path is None:
+        return {}
+    registry_path = plan_path + "/" + specialties.REGISTRY_FILE
+    commands_path = _relative(top, cwd, commands)
+    ticket_path = _relative(top, cwd, ticket) if ticket else None
+    paths = [path for path in (registry_path, commands_path, ticket_path) if path is not None]
+    files = _blobs(top, revision, paths, registry_path)
+    try:
+        return specialties.resolve_specialties(_text(files, ticket_path), commands_text=_text(files, commands_path),
+                                               registry=_registry(files, registry_path))
+    except ValueError as err:
+        raise Stop("invalid specialty configuration at %s: %s" % (revision[:12], err)) from err
+
+
+def validate(c, revision):
+    """Validate committed specialty metadata prior to a fresh start or re-plan."""
+    cwd = Path.cwd()
+    plan = _relative(c.top, cwd, c.plan)
+    commands = _relative(c.top, cwd, c.commands)
+    if plan is None or commands is None:
+        return
+    registry_path = plan + "/" + specialties.REGISTRY_FILE
+    folder = plan + "/" + (os.environ.get("FLOW_TICKETS") or "tasks")
+    labels = "|".join(specialties.LABELS.values())
+    # Find candidates in one Git call. A legacy plan usually needs no ticket blob reads.
+    result = git._git("--no-replace-objects", "grep", "-l", "-z", "-a", "--no-textconv", "-E",
+                      "^(%s)( default)?:" % labels, revision, "--", ":(literal)" + commands,
+                      ":(glob)" + folder + "/[0-9][0-9]*-*.md", cwd=c.top, check=False)
+    if result.returncode not in (0, 1):
+        raise Stop("cannot scan the committed plan for role specialties at %s" % revision[:12])
+    matches = [entry.split(":", 1)[1] for entry in result.stdout.split("\0") if entry]
+    files = _blobs(c.top, revision, [registry_path] + matches, registry_path)
+    path = registry_path
+    try:
+        registry = _registry(files, path)
+        path = commands
+        specialties.validate_fields(specialties.feature_defaults(_text(files, commands)), registry, defaults=True)
+        for path in matches:
+            if path != commands:
+                specialties.validate_fields(specialties.ticket_fields(_text(files, path)), registry)
+    except ValueError as err:
+        raise Stop("invalid specialty configuration at %s in %s: %s" % (revision[:12], path, err)) from err

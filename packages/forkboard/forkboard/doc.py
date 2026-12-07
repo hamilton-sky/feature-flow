@@ -14,6 +14,7 @@ Two parts are optional, and a page without them looks as before:
      "steps": [{"name": "Setup", "state": "done|current|later", "summary": "type learn, scouts web=deep"}],
      a section's "ask_about": ["01 Export button"]   # subjects people can ask the tool about, one at a time
      a section's "step": "Setup"     # the step it belongs to: a done step folds into its summary and a Change button
+     a choice's "group": "Feature defaults"  # optional labels group choices under a disclosure
      a section's "choices": [{"key": "type", "label": "Type", "kind": "one|some", "max": 2, "about": "what it sets",
                               "options": [{"value": "learn", "label": "Learn", "note": "new to the domain"}],
                               "value": "learn"}]   # one: a string; some: a list. What people pick lands in the
@@ -69,6 +70,8 @@ def check(doc):
 def check_choice(choice):
     if not isinstance(choice, dict) or not choice.get("key") or choice.get("kind", "one") not in CHOICE_KINDS:
         raise ValueError("each choice is an object with a key and a kind of %s" % ", ".join(CHOICE_KINDS))
+    if "group" in choice and not isinstance(choice["group"], str):
+        raise ValueError("the choice %s needs a text group label" % choice["key"])
     options = choice.get("options")
     if not isinstance(options, list) or not options or not all(isinstance(o, dict) and "value" in o for o in options):
         raise ValueError("the choice %s needs options, each an object with a value" % choice["key"])

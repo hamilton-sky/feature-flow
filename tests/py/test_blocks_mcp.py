@@ -92,7 +92,7 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
         from jsonschema import Draft202012Validator
 
         fields = {
-            "list": [], "get": ["type"], "mode": ["mode"],
+            "list": [], "profiles": ["feature"], "get": ["type"], "mode": ["mode"],
             "validate": ["flow"], "explain": ["flow"],
             "progress": ["feature"], "replay": ["feature"], "consultations": ["feature"],
         }
@@ -115,7 +115,7 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(schema["type"], "object")
                 self.assertFalse(schema["additionalProperties"])
                 self.assertEqual(list(schema["properties"]), arguments)
-                self.assertEqual(schema["required"], arguments)
+                self.assertEqual(schema["required"], [] if name == "profiles" else arguments)
                 output_schema = tool.outputSchema
                 self.assertIsNotNone(output_schema)
                 Draft202012Validator.check_schema(output_schema)
@@ -123,6 +123,7 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(Draft202012Validator(output_schema).is_valid({}))
                 self.assertTrue(tool.annotations.readOnlyHint)
                 self.assertFalse(tool.annotations.openWorldHint)
+            await self.assert_tool(client, "profiles", {}, await self.cli_result("profiles"))
             await self.assert_tool(client, "list", {}, await self.cli_result("list"))
             await self.assert_tool(client, "get", {"type": "run_check"}, await self.cli_result("get", "run_check"))
             await self.assert_tool(client, "mode", {"mode": "fix"}, template)

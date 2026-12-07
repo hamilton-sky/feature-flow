@@ -96,6 +96,7 @@ seen
 session_done
 slowest
 spec_ok
+specialty_sha
 spent
 test_attempt
 test_base
