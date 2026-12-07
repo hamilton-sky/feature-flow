@@ -1,12 +1,43 @@
 """Public replay of actual runner output across a repair and a process restart."""
+import hashlib
 import importlib.util
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from helpers import ROOT
+
+
+class ConsultationHistory(unittest.TestCase):
+    def test_manifest_checked_history_omits_private_state_fields(self):
+        sys.path.insert(0, str(ROOT))
+        self.addCleanup(sys.path.remove, str(ROOT))
+        from feature_flow.plan.block_history import consultations
+
+        with tempfile.TemporaryDirectory() as directory:
+            top = Path(directory)
+            self.assertEqual(consultations(top, "f")["status"], "unavailable")
+            path = top / ".feature-flow/state/flow-f.state"
+            path.parent.mkdir(parents=True)
+            entry = {"id": 1, "from": "review", "role": "tester", "lane": 0,
+                     "ticket": "01", "question": "Which fixture?", "why": "See the spec",
+                     "answer": "The empty export", "checkout": "a" * 40, "status": "advised"}
+            path.write_text("owner=private-owner-token\nconsultations=" + json.dumps([entry]) + "\n",
+                            encoding="utf-8")
+            self.assertEqual(consultations(top, "f")["status"], "unknown")
+            manifest = {path.relative_to(top).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()}
+            path.with_suffix(".trust").write_text(json.dumps(manifest), encoding="utf-8")
+            result = consultations(top, "f")
+            self.assertEqual(result["entries"], [entry])
+            self.assertNotIn("private-owner-token", json.dumps(result))
+            path.write_bytes(path.read_bytes().replace(b"empty export", b"invalid proof"))
+            self.assertEqual(consultations(top, "f")["entries"], [])
+            with self.assertRaises(ValueError):
+                consultations(top, "../f")
 
 
 @unittest.skipUnless(importlib.util.find_spec("jsonschema"), "requires the optional blocks extra")
