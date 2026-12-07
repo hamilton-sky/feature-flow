@@ -20,17 +20,13 @@ Three rules hold in every mode:
 
 ## Picking one
 
-Name it in the command, `/feature-flow csv-export small`, and nothing is asked. Otherwise the session guesses from your words and says so in one line, with the reason:
-
-> Mode: careful (it touches src/auth/, a Sensitive: path). ok, or say fix / small / feature / explore.
-
-"ok" takes it. With `auto` or `agent` the guess is taken and said. On the guided page the plan-yes card shows the mode too, as its first choice.
+You can name a mode in the command, for example `/feature-flow csv-export small`. For a clear feature, you can leave it out and the session will suggest a mode with the brief. It gives one concrete reason, for example, “I suggest `small` because this change only updates the empty-state copy.” Approve the brief or correct the mode in the same reply. A bug follows the diagnosis workflow. With `auto` or `agent`, the session reports its choice and proceeds.
 
 The mode is written into the plan's `commands.md` as a `Mode:` line, approved and frozen with the plan. `FLOW_MODE=<mode>` on `start` overrides the line for one run.
 
 ## On the guided page
 
-For `feature`, `careful` and `explore`, a brainstorm's start card (the Style tab of the [guided page](guided-flow.md#stop-1-the-start-card)) has the mode as its first row: `feature` or `careful`, how the plan is built once the brainstorm ends. The session's guess is picked already, and `explore` shows as `feature`, since that is how it is built. The pick goes into the brainstorm's `Mode:` line, the brief takes it from there, and the plan's yes can still change it. A `careful` brainstorm may ask more helpers (the careful limits). `fix` and `small` never open a page: the one line in the chat is the whole question.
+For `feature`, `careful` and `explore`, a brainstorm's start card (the Style tab of the [guided page](guided-flow.md#stop-1-the-start-card)) has the mode as its first row: `feature` or `careful`, how the plan is built once the brainstorm ends. The session's guess is picked already, and `explore` shows as `feature`, since that is how it is built. The pick goes into the brainstorm's `Mode:` line, the brief takes it from there, and the plan's yes can still change it. A `careful` brainstorm may ask more helpers (the careful limits). Routine runs use chat. You can ask to see the plan on a page.
 
 ## Older names
 

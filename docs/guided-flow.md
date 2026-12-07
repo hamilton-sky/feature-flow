@@ -1,12 +1,12 @@
 # A guided run, from your side of the chat
 
-This page walks through the guided flow: the path from an idea to a running build with three stops. The rules the session follows are in [guides/brainstorm.md](../guides/brainstorm.md) and [guides/brief.md](../guides/brief.md); the [README](../README.md#what-a-run-looks-like) has the summary and [the guided flow in full](#the-guided-flow-in-full) below has every detail.
+A clear feature goes from brief approval to plan approval in chat. You can ask for the plan as a page at any point once a draft exists. This walkthrough shows the longer route for a feature that starts with a brainstorm. The rules the session follows are in [guides/brainstorm.md](../guides/brainstorm.md) and [guides/brief.md](../guides/brief.md); the [README](../README.md#what-a-run-looks-like) has the summary and [the guided flow in full](#the-guided-flow-in-full) below has every detail.
 
 ![The guided flow: Setup, Options, Plan and Build on one page, with a stop before each of the first three steps](images/guided-flow.svg)
 
 The pictures below are the page for a sample `csv-export` feature, taken at each stop.
 
-Every stop is skippable. Say "ok" and the session takes its pick. With `auto`, `agent` or `fast` it asks nothing and takes the defaults. No stop has a timer, so a stop waits for you.
+Every stop is skippable. Say "ok" and the session takes its pick. With `auto` or `agent` the session takes the defaults. `fast` skips the brainstorm and keeps the usual brief and plan approvals. No stop has a timer, so a stop waits for you.
 
 ## Stop 1: the start card
 
@@ -33,7 +33,7 @@ Then it shows the setup in one line, for example:
 
 "ok" takes it. To change it, say so ("careful", "no skeptic", "code=deep"), or, on the live page, pick in the Style tab (the mode, the type and the scout levels) and press Approve, then in the Team tab (the helpers) and press Approve. You start in a style, and the team comes after it, from that style's defaults. The setup is written into the brainstorm's header (`Mode:`, `Type:`, `Scouts:`, `Helpers:`), and later the plan's scouts and the build's scouts follow the same levels.
 
-The Style tab's first row is the **mode** the plan will be built in once the brainstorm ends: `feature` (the default) or `careful`. A brainstorm is already the `explore` mode, so the row only picks what comes after it, and `fix` and `small` never open a page. `careful` also lets the brainstorm ask more helpers. The brief takes the mode from the brainstorm, and you can still change it on the plan's yes ([modes](modes.md)).
+The Style tab's first row is the **mode** the plan will be built in once the brainstorm ends: `feature` (the default) or `careful`. A brainstorm is already the `explore` mode, so the row only picks what comes after it, and `fix` and `small` skip the brainstorm. `careful` also lets the brainstorm ask more helpers. The brief takes the mode from the brainstorm, and you can still change it on the plan's yes ([modes](modes.md)).
 
 ![The page at stop 1: the steps bar with Setup current, and the Setup step's choices for the type, the code scouts and the web scouts](images/guided-setup.png)
 
@@ -106,7 +106,7 @@ On Codex, use the local live server below or the plain HTML page beside the brai
 
 ## The guided flow in full
 
-The guided flow is the path from an idea to a running build with as few questions as possible. It stops **three times**, and you can skip each stop by saying "ok" (or let `auto`, `agent` or `fast` take the defaults and ask nothing). There is no timer: a stop waits for you.
+A guided brainstorm has **three stops**, including plan approval. Say "ok" to accept a suggestion, or use `auto` or `agent` for unattended planning. There is no timer: a stop waits for you.
 
 ![The guided flow: Setup, Options, Plan and Build on one page. Stop 1, the start card, sets the brainstorm type, scouts and helpers; stop 2 picks an option; stop 3, the plan's yes, sets the profile, lanes, reviews, builder notes and checks; the build then runs with nothing to pick](images/guided-flow.svg)
 

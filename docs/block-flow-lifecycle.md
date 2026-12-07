@@ -4,7 +4,7 @@ Read the solid arrows as execution paths. The dotted arrows lead to saved eviden
 
 ```mermaid
 flowchart TD
-    intent["User describes the outcome"] --> mode{"Choose mode"}
+    intent["User describes the outcome"] --> mode{"Use requested or suggested mode"}
     mode -->|"fix, small, feature, careful"| plan["Draft the plan and tickets"]
     mode -->|explore| explore{"Brainstorm and decide"}
     explore -->|Stop| stop["Record the decision and finish exploration"]
