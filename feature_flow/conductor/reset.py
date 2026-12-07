@@ -8,6 +8,7 @@ from feature_flow.infra import consultations, git, state, suggest
 from feature_flow.infra.block_evidence import KEY
 from feature_flow.conductor import block_runtime, resume as run_resume
 from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.store import RunState
 from feature_flow.conductor.workspace import Workspace
 
@@ -45,10 +46,13 @@ def reset(c, num=None):
     keys = (KEY, run_resume.STARTS, run_resume.FORGOT, "deferred", "reviewed", "fast", "accept_round", "accept_num", "accept_rulings", "accept_ruled") + (("budget", "spent", "budget_offer") if c.all.get("budget") else ())
     kept = {k: c.all[k] for k in keys if c.all.get(k)}  # a deferred ticket still owes its review,
     # and a budget's time stays spent
+    specialty.after_reset(c, kept)
     if "consultations" in c.all:
         kept["consultations"] = consultations.after_reset(c.all)
     if c.all.get("phase") == "test" and c.all.get("test_base"):  # the tester's tests are judged after the reset
         kept.update({k: c.all[k] for k in ("phase", "num", "test_base", "test_mode", "test_note") if c.all.get(k)})
+    if kept and c.all.get("specialty_sha"):
+        kept["specialty_sha"] = c.all["specialty_sha"]
     for path, kind in ((c.state_file, "state"), (c.findings_file, "findings")):
         state.remove(path, kind)
     for pattern in ("ask-%s.*" % c.feature, "ask-%s-L*" % c.feature, "scout-%s-*" % c.feature,

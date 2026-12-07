@@ -35,3 +35,6 @@
 .choice .about{font-size:.88rem;margin:0}
 .choice .explain{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:.84rem;color:var(--muted)}
 .choice .explain b{color:var(--fg);font-weight:600;margin-right:4px}
+.choice-group{border:1px solid var(--line);border-radius:var(--radius,12px);padding:0 14px}
+.choice-group summary{cursor:pointer;padding:10px 0;font-family:var(--f-display);font-size:.9rem}
+.choice-group-fields{display:grid;gap:10px;padding-bottom:14px}

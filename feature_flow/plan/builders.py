@@ -37,5 +37,10 @@ def ticket_builder(path):
         return None
     for line in lines:
         if line.startswith("Builder:"):
-            return (line[len("Builder:"):].strip().split() or [""])[0].strip("`").lower() or None
+            return builder_name(line[len("Builder:"):]) or None
     return None
+
+
+def builder_name(value):
+    """Legacy Builder metadata accepts a quoted name, optional trailing words and mixed case."""
+    return (value.strip().split() or [""])[0].strip("`").lower()

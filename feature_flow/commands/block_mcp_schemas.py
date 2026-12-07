@@ -59,6 +59,11 @@ _CONDUCTOR = _array(_record({
     "phase": _TEXT, "role": _TEXT, "status": _TEXT, "reason": _TEXT, "next_action": _TEXT,
     "ticket": _NULLABLE_TEXT, "lane": {"type": ["integer", "null"]},
 }))
+_HANDOFFS = _array(_record({
+    **dict.fromkeys(("phase", "ticket", "role", "profile", "source", "reason", "plan_revision",
+                     "handoff", "prompt_sha256"), _TEXT),
+    "lane": _INTEGER, "focus": _TEXTS, "outcome": _record({"status": _TEXT, "evidence": _TEXT, "revision": _TEXT}),
+}, "focus", "outcome"))
 _EVENTS = _array(_choice(
     _record({"kind": {"const": "repair"}, **_REPAIR}),
     _record({
@@ -83,6 +88,9 @@ def _history(fields, available):
 
 OUTPUT_SCHEMAS = {
     "list": _record({"blocks": _array(_record({"type": _TEXT, "version": _VERSION, "description": _TEXT}))}),
+    "profiles": _record({"profiles": _array(_record({
+        "role": _TEXT, "profile": _TEXT, "focus": _TEXTS, "source": {"enum": ["builtin", "plan"]},
+    }))}),
     "get": _record({
         "input_schema": _SCHEMA, "result_schema": _SCHEMA, "scaffold": _STEP, "description": _TEXT,
     }),
@@ -90,7 +98,7 @@ OUTPUT_SCHEMAS = {
     "validate": _VALIDATION,
     "explain": _choice(_PREVIEW, _record({**_VALIDATION["properties"], "valid": {"const": False}})),
     "progress": _history(
-        {"state_integrity": _TEXT, "conductor": _CONDUCTOR, "checks": _CHECKS, "revisions": _array(_record(_REPAIR))},
+        {"state_integrity": _TEXT, "conductor": _CONDUCTOR, "specialty_handoffs": _HANDOFFS, "checks": _CHECKS, "revisions": _array(_record(_REPAIR))},
         {
             **_PLAN, "version": _VERSION, "path": _TEXT, "initial_revision": _TEXT,
             "commands_digest": _TEXT, "spec_digest": _NULLABLE_TEXT,

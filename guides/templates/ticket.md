@@ -5,7 +5,12 @@ Status: open
 Blocked by: —
 Test first: yes
 Level: 2
-Builder: <optional: frontend, backend or docs, when every non-test path is that kind; delete this line otherwise>
+Builder: <optional builder specialty, e.g. frontend; delete unneeded role lines or use none to override a feature default>
+Reviewer: <optional reviewer specialty>
+Tester: <optional tester specialty>
+Architect: <optional architect specialty>
+Designer: <optional designer specialty>
+PO: <optional product-owner specialty>
 Acceptance: <optional: the command that runs the acceptance tests of the spec story this ticket completes, e.g. python -m pytest plans/<feature>/acceptance/test_story_2_export_to_csv.py -q; delete this line otherwise>
 Touches: <the paths this ticket changes, comma separated: a folder ends with /, a * glob crosses folders. e.g. src/export/, tests/test_export.py>
 

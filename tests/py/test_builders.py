@@ -116,7 +116,8 @@ class OnThePage(unittest.TestCase):
         self.assertEqual(choices["builder-04"]["note"], "Its paths suggest frontend.")
         self.assertEqual(choices["builder-05"]["note"], "Its paths suggest docs.")
         self.assertEqual(choices["builder-01"]["value"], "none")
-        self.assertEqual([o["value"] for o in choices["builder-01"]["options"]], ["none", "frontend", "backend", "docs"])
+        self.assertEqual([o["value"] for o in choices["builder-01"]["options"]], ["none", "@none", "frontend", "backend", "docs",
+                          "security", "accessibility", "api-compatibility"])
 
     def test_a_pick_writes_and_none_removes_the_line(self):
         said = flow_plan.apply_picks(self.draft, {"builder-04": "frontend"})

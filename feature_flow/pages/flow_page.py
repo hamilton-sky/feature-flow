@@ -44,11 +44,12 @@ BUILD_MODES = {  # the start card's Mode row: a brainstorm is explore, so the ro
     "careful": "auth, money, data or shared code: the full tests and two reviewers on every ticket, and more "
                "helpers for this brainstorm"}
 OPTION_KEY = "option"  # the Options step's pick: the session writes it as Chosen (brainstorm guide, Step 4)
-PLAN_KEYS = ("profile", "lanes", "gate", "full_review")  # flow_plan.PLAN_KEYS
 
 
-def is_plan_key(key):  # flow_plan.is_plan_key: builder-<NN> is the Plan step's too
-    return key in PLAN_KEYS or key.startswith("builder-")
+def is_plan_key(key):
+    from feature_flow.pages import flow_plan
+
+    return flow_plan.is_plan_key(key)
 
 
 def profile(environ=None, mode=None):

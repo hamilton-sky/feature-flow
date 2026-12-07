@@ -12,10 +12,10 @@ from pathlib import Path
 
 from feature_flow.conductor import codehash
 from feature_flow.infra import git, state
-from feature_flow.conductor import block_runtime, budget as time_budget, guards, repair, reset as run_reset
+from feature_flow.conductor import budget as time_budget, guards, repair, reset as run_reset
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.guards import owner_hash  # the package exports it
-from feature_flow.conductor.phases import REGISTRY
+from feature_flow.conductor.phases import REGISTRY, specialty
 from feature_flow.conductor.planning import Planner, one_scout
 from feature_flow.conductor.policy.review import followups_only
 from feature_flow.conductor.replies import demote, prompt_files, section_after  # the package exports them
@@ -156,7 +156,7 @@ class Conductor(Workspace):
 
     def next(self, lane=None):
         self.check_owner()
-        block_runtime.before_next(self)
+        guards.before_next(self)
         time_budget.tick(self)
         wide = self.run_wide("next", lane)
         if wide is not None:
@@ -213,7 +213,7 @@ class Conductor(Workspace):
         wide = self.run_wide("prompt", lane)
         with self.pending_phase("prompt", lane) as ws:
             text = wide.prompt(self) if wide is not None else ws.prompt_text()
-        return prompt_files(self.state_file, self.feature, lane, text) if to_file else text
+            return specialty.deliver(ws, text, lane=lane, to_file=to_file)
 
     def consult_prompt(self, role, question_file):
         """A consultant's prompt for the planner's question: before the plan exists, or during a repair of it."""

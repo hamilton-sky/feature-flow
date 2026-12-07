@@ -6,6 +6,7 @@ from feature_flow.verify import checks, gate
 from feature_flow.infra import git
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
+from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase
 from feature_flow.conductor.store import NOTE_SEP
 
@@ -62,12 +63,14 @@ class Test(Phase):
                 note = ("the acceptance tests pass before anything is built, so they cannot fail. each one must fail "
                         "now, on an assertion about what spec.md promises, and pass once the feature is built")
         if note:
+            specialty.judged(ws, "rework", note)
             ws.log("TEST-REWORK " + note.partition(". the last lines:")[0])
             if ws.num_all("test_attempt") >= ws.max_retries:
                 raise Stop("the tester of %s did not finish after %d attempt(s): %s"
                            % (ws.feature, ws.num_all("test_attempt"), note))
             ws.all["test_note"] = note
             return Outcome(cls.hand_out(ws, retry=True))
+        specialty.judged(ws, "tests_accepted", "Conductor accepted the test changes in " + folder)
         ws.log("TEST-FIXED" if ws.all.get("test_mode") == "fix" else "TEST-WRITTEN")
         for key in ("phase", "test_base", "test_attempt", "test_note", "test_mode", "accept_rulings", "accept_sha"):
             ws.all[key] = ""
@@ -78,13 +81,17 @@ class Test(Phase):
     def prompt(cls, ws):
         rulings = [r for r in ws.all.get("accept_rulings", "").split(NOTE_SEP) if r]
         end = ws.scheduler().end
+        selected = specialty.select(ws, "tester", baseline=ws.all.get("test_base", ""))
         try:
-            return prompts.tester(ws.scripts, ws.feature, ws.plan.as_posix(), ws.all.get("test_base", ""),
+            text = prompts.tester(ws.scripts, ws.feature, ws.plan.as_posix(), ws.all.get("test_base", ""),
                                   end.acceptance_command(), end.acceptance_folder(),
                                   rulings if ws.all.get("test_mode") == "fix" else (),
-                                  [n for n in (ws.all.get("test_note", ""),) if n], ws.prompts_top)
+                                  [n for n in (ws.all.get("test_note", ""),) if n], ws.prompts_top,
+                                  specialty=selected[0] if selected else None)
         except FileNotFoundError as err:
             raise Stop(str(err))
+        specialty.stage(ws, "test", selected)
+        return text
 
     @classmethod
     def record(cls, ws, reply):

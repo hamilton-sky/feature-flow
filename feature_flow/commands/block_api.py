@@ -54,6 +54,33 @@ def project_root(directory=None):
         return None
 
 
+def profiles(top, feature=None):
+    """Discover built-in or feature-local profile definitions for plan authoring."""
+    import os
+    from pathlib import Path
+    from feature_flow.infra import state
+    from feature_flow.plan import specialties
+
+    registry = specialties.BUILTIN_SPECIALTIES
+    if feature is not None:
+        if not state.plain_feature(feature):
+            raise BlockCommandError("invalid_feature", "The feature must be a plain folder name.")
+        if top is None:
+            raise BlockCommandError("not_git_repo", "Choose a Git project to inspect its feature profiles.")
+        root = Path(top).resolve()
+        folder = root / (os.environ.get("FLOW_DIR") or "plans") / feature
+        if (folder.resolve() != folder or not folder.is_relative_to(root)
+                or not folder.is_dir()):
+            raise BlockCommandError("invalid_feature", "Choose an existing feature plan inside the project.")
+        try:
+            registry = specialties.load_specialties(folder)
+        except (ValueError, OSError) as exc:
+            raise BlockCommandError("invalid_profiles", str(exc)) from exc
+    return {"profiles": [{"role": role, "profile": name, "focus": list(topics),
+                          "source": "builtin" if name in specialties.BUILTIN_SPECIALTIES[role] else "plan"}
+                         for role, entries in registry.items() for name, topics in sorted(entries.items())]}
+
+
 def read_evidence(action, top, feature):
     if top is None:
         raise BlockCommandError("not_git_repo", "Run from a Git project or supply its directory at startup.")

@@ -8,6 +8,7 @@ from feature_flow.infra import git, state
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import ask as ask_phase
+from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase, read_reply, review_notes, ticket_prompt
 from feature_flow.conductor.policy import levels, review
 from feature_flow.conductor.policy.review import FINDING
@@ -24,6 +25,11 @@ def take_verdict(ws, what):
     if not verdict:
         raise NoPhase("no verdict recorded for the review of %s: save the reviewer's whole reply to a file and "
                       "run verdict <that file>%s, then next" % (what, ws.lane_word()))
+    if verdict != "none":
+        pair = ws.get("phase") == "review" and ws.get("review_pass") == "pair"
+        label = "Combined verdict of the review pair" if pair else "Recorded review verdict"
+        specialty.judged(ws, "pair_" + verdict if pair else verdict, label + " for " + what,
+                         revision=ws.get("review_sha"))
     if verdict == "pass":
         ws.add_due("due_minors", ws.get("reply_minors").split(NOTE_SEP))
     ws.st["verdict"] = ws.st["reply_minors"] = ""

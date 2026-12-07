@@ -15,6 +15,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.pages import brainstorm_page, flow_page, flow_plan, studio  # the modules under test, from this checkout
+from feature_flow.plan import specialties
 from test_brainstorm_page import BRAINSTORM
 from test_lanes_width import CSV, write_plan
 
@@ -56,7 +57,8 @@ class Draft(unittest.TestCase):
                          [("Style", "done"), ("Team", "done"), ("Options", "done"), ("Plan", "current"),
                           ("Build", "later")])
         self.assertEqual(doc["steps"][3]["summary"], "6 tickets, feature, lanes auto (4)")
-        plan, flow = [s for s in doc["sections"] if s.get("step") == "Plan"]
+        plan, flow, specialists = [s for s in doc["sections"] if s.get("step") == "Plan"]
+        self.assertEqual(specialists["title"], "Specialist profiles")
         self.assertIn("Up to 4 tickets can build at once. 04 waits for 03: level 3 shares the folder app/", plan["markdown"])
         self.assertIn('T01["01 model"]', plan["markdown"])
         self.assertIn("- **Gate**: `Test`, `Typecheck`", flow["markdown"])
@@ -97,6 +99,59 @@ class Draft(unittest.TestCase):
             with self.assertRaises(ValueError) as caught:
                 flow_plan.apply_picks(self.draft, {"gate": value})
             self.assertIn(says, str(caught.exception))
+
+    def test_specialty_picks_use_feature_defaults_and_persist_ticket_overrides(self):
+        (self.draft / "specialties.json").write_text(json.dumps({"profiles": [
+            {"role": "tester", "profile": "csv-roundtrip", "focus": ["Escaped delimiters"]},
+            {"role": "builder", "profile": "csv-streaming", "focus": ["Streaming parsers"]},
+        ]}), encoding="utf-8")
+        folder = self.dir / "live"
+        rc, _, err = self.run_page("csv", "--live", str(folder))
+        self.assertEqual(rc, 0, err)
+        html = (folder / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<details class="choice-group"><summary>Feature defaults</summary>', html)
+        self.assertIn('data-value="csv-roundtrip"', html)
+        state_path = folder / "state.json"
+        st = json.loads(state_path.read_text(encoding="utf-8"))
+        picks = {"specialty-default-tester": "csv-roundtrip", "specialty-default-builder": "csv-streaming",
+                 "specialty-ticket-tester-01": "none", "specialty-ticket-reviewer-01": "security",
+                 "specialty-ticket-architect-01": "backend", "specialty-ticket-designer-01": "accessibility",
+                 "specialty-ticket-po-01": "frontend", "builder-01": "frontend", "full_review": ["01"]}
+        approval = {"picks": [{"key": key, "entry": {"value": picks.get(key, choice["value"])}}
+                              for key, choice in st["_document"]["choices"].items() if choice["step"] == "Plan"],
+                    "approve": {"step": "Plan"},
+                    "ask": {"step": "Plan", "approve": True, "text": "Approved Plan"}}
+        saved = fb.storage.change(state_path, {"id": "approve-specialties", "change": approval}, fb.storage.revision(st))
+        self.assertIn("Plan", saved["approved"])
+        rc, _, err = self.run_page("csv", "--picks", str(folder))
+        self.assertEqual(rc, 0, err)
+        commands = self.draft / "commands.md"
+        task = next((self.draft / "tasks").glob("01-*.md"))
+        self.assertIn("Review: full", task.read_text(encoding="utf-8"))
+        self.assertEqual(specialties.ticket_fields(task.read_text(encoding="utf-8")), {
+            "builder": "frontend", "tester": "none", "reviewer": "security", "architect": "backend",
+            "designer": "accessibility", "po": "frontend",
+        })
+        before = commands.read_bytes()
+        with self.assertRaisesRegex(ValueError, "reviewer must be"):
+            flow_plan.apply_picks(self.draft, {"specialty-default-tester": "frontend",
+                                              "specialty-ticket-reviewer-01": "csv-roundtrip"})
+        self.assertEqual(commands.read_bytes(), before)
+        flow_plan.apply_picks(self.draft, {"specialty-ticket-tester-01": "@inherit", "builder-01": "none",
+                                          "specialty-ticket-reviewer-01": "backend"})
+        registry = specialties.load_specialties(self.draft)
+        selections = specialties.resolve_ticket_specialties(task, commands_text=commands.read_text(encoding="utf-8"),
+                                                             registry=registry)
+        self.assertEqual((selections["tester"].profile, selections["tester"].source), ("csv-roundtrip", "feature"))
+        self.assertEqual((selections["builder"].profile, selections["builder"].source), ("csv-streaming", "feature"))
+        self.assertEqual(selections["reviewer"].profile, "backend")
+        flow_plan.apply_picks(self.draft, {"builder-01": "@none"})
+        self.assertNotIn("builder", specialties.resolve_ticket_specialties(
+            task, commands_text=commands.read_text(encoding="utf-8"), registry=registry))
+        approved_specialists = flow_plan.sections(self.draft, draft=False)[1][-1]
+        self.assertEqual(approved_specialists["choices"], [])
+        self.assertIn("**Feature defaults**", approved_specialists["markdown"])
+        self.assertIn("Tester: `csv-roundtrip`", approved_specialists["markdown"])
 
     def test_lanes_past_the_width_are_refused(self):
         tasks = self.draft / "tasks"

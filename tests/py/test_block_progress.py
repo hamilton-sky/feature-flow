@@ -86,7 +86,7 @@ class BlockProgress(unittest.TestCase):
 
         result = self.progress()
         self.assertEqual(result, {**checkpoint, "feature": "f", "status": "available",
-                                  "conductor": [], "state_integrity": "matched_runner_manifest"})
+                                  "conductor": [], "specialty_handoffs": [], "state_integrity": "matched_runner_manifest"})
         page = self.page()
         self.assertIn('data-step="Build"', page)
         self.assertIn('id="flow"', page)
@@ -97,6 +97,19 @@ class BlockProgress(unittest.TestCase):
         self.assertNotIn("<script id=unexpected>", page)
         self.assertNotIn('href="https://example.com"', page)
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_specialist_outcome_and_selection_are_bound_to_the_runner_manifest(self):
+        chosen = {"ticket": "01", "role": "reviewer", "phase": "review", "lane": 0,
+                  "profile": "security", "source": "ticket", "reason": "Selected in the ticket's Reviewer field.",
+                  "plan_revision": "a" * 40, "handoff": "review:01", "prompt_sha256": "b" * 64,
+                  "outcome": {"status": "fail", "revision": "c" * 40, "evidence": "Recorded review verdict for 01"}}
+        self.record({"specialty_handoffs": json.dumps([chosen])})
+        self.assertEqual(self.progress()["specialty_handoffs"], [chosen])
+        self.assertIn("Specialist  reviewer / security", self.page())
+        self.assertIn("Outcome  fail", self.page())
+        self.path.write_bytes(self.path.read_bytes().replace(b"security", b"frontend"))
+        self.assertEqual(self.progress()["specialty_handoffs"], [])
+        self.assertEqual(self.progress()["status"], "unknown")
 
     def test_pending_block_verification_keeps_the_build_tab_current_after_tickets_close(self):
         for ticket in ("01-a", "02-b"):

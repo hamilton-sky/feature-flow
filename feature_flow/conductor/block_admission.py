@@ -53,7 +53,7 @@ def blobs(c, path, revision, *, match_worktree=False, repair_draft=False):
             raise Stop("Block Flow requires a regular committed file at %s" % rel)
         objects[paths[rel]] = obj
     files = dict.fromkeys(names)
-    files.update(_git_blobs(c, objects))
+    files.update(_git_blobs(objects, cwd=c.top))
     if match_worktree:
         for rel, name in paths.items():
             worktree = _worktree_file(c.top / rel)
@@ -64,11 +64,11 @@ def blobs(c, path, revision, *, match_worktree=False, repair_draft=False):
     return files
 
 
-def _git_blobs(c, objects):
+def _git_blobs(objects, *, cwd):
     if not objects:
         return {}
     result = subprocess.run(
-        ["git", "--no-replace-objects", "cat-file", "--batch"], cwd=c.top,
+        ["git", "--no-replace-objects", "cat-file", "--batch"], cwd=cwd,
         input=("".join(obj + "\n" for obj in objects.values())).encode("ascii"),
         capture_output=True, check=False,
     )

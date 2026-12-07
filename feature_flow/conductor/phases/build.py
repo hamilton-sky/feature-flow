@@ -8,6 +8,7 @@ from feature_flow.conductor import block_runtime, buildchecks, guards
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import ask as ask_phase
 from feature_flow.conductor.phases import review as review_phase
+from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase, ticket_prompt
 from feature_flow.conductor.policy import review
 from feature_flow.conductor.store import NOTE_SEP
@@ -53,7 +54,9 @@ class Build(Phase):
             cls.keep_note(ws)
             role, question = ask_phase.Ask.open_ask(ws)
             if role:
+                specialty.judged(ws, "consultation_requested", "Builder requested advice from " + role)
                 return Outcome(ask_phase.Ask.hand_out(ws, "build", role, question))
+            specialty.judged(ws, "unresolved", "The ticket is still open after the build attempt.")
             if ws.num("attempt") >= ws.max_retries:
                 raise Stop("%s is still unresolved after %d attempt(s)" % (ws.ticket_name(), ws.max_retries))
             return Outcome(cls.hand_out(ws))
@@ -63,15 +66,18 @@ class Build(Phase):
             ws.st.root.pop(ws.st.key("block_wait_user"), None)
         source, report, notes = buildchecks.run(ws, buildchecks.pipeline(ws))
         if source:
+            specialty.judged(ws, "rework", "Verification failed: " + source)
             return Outcome(ws.send_back(source, report, kind="check"))
         level = ws.measure_level()
         if ws.checkpointing() and level >= 3:  # it keeps its own review, so the full gate and Done when run now too
             source, report, own = buildchecks.run(ws, [buildchecks.Gate(quick=False), buildchecks.DoneWhen(),
                                                        buildchecks.TicketAcceptance()])
             if source:
+                specialty.judged(ws, "rework", "Verification failed: " + source)
                 return Outcome(ws.send_back(source, report, kind="check"))
             notes += own
         block_runtime.ticket(ws)
+        specialty.judged(ws, "verified", "The ticket passed its configured build checks.")
         decision, review_pass, more, events = review.after_checks(
             level, ws.fast(), ws.gate_on, ws.checks_ran, ws.small_note() if level == 0 else "",
             proof.review_mode(ws.ticket_at_base()), ws.get("spec_ok"), ws.num("round"), ws.get("level_note"),
@@ -104,9 +110,17 @@ class Build(Phase):
     def prompt(cls, ws):
         if ws.get("batch"):
             try:
-                return prompts.build("build", ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
-                                     top=ws.prompts_top, gate_on=bool(ws.gate_on)
-                                     ) + "\n" + ws.scheduler().batch_note() + "\n" + ws.scout_findings()
+                text = prompts.build("build", ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
+                                     top=ws.prompts_top, gate_on=bool(ws.gate_on), approved_builder_notes=())
+                text += "\n" + ws.scheduler().batch_note() + "\n" + ws.scout_findings()
+                for path in [ws.ticket()] + ws.get("batch").split():
+                    selected = specialty.select(ws, "builder", ticket=path, baseline=ws.plan_rev())
+                    if selected:
+                        num = tickets.number(path)
+                        focus = prompts.specialty_parts(selected[0], ticket=num) + specialty.builder_notes(ws, selected)
+                        text += "\n" + "\n\n".join(focus) + "\n"
+                        specialty.stage(ws, "build", selected, ticket=num)
+                return text
             except FileNotFoundError as err:
                 raise Stop(str(err))
         return ticket_prompt(ws, "build")

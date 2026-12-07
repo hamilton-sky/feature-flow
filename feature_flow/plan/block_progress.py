@@ -66,7 +66,7 @@ def load_snapshot(top, feature):
 
     saved = _read_regular(state.file_path(path.parent, feature, "trust"))
     if saved is None:
-        if KEY in run:
+        if KEY in run or "specialty_handoffs" in run:
             raise ValueError("The runner manifest for the block evidence is missing")
         return run, "unverified" if data is not None else "unavailable"
 
@@ -106,14 +106,37 @@ def _active_conductor(run):
     return active
 
 
+def _specialty_handoffs(run):
+    rows = json.loads(run.get("specialty_handoffs", "[]"), object_pairs_hook=unique_object)
+    if not isinstance(rows, list):
+        raise ValueError("Invalid specialty history")
+    required = ("phase", "ticket", "role", "profile", "source", "reason", "plan_revision", "handoff", "prompt_sha256")
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) - {*required, "lane", "outcome", "focus"}
+                or not all(isinstance(row.get(key), str) for key in required)
+                or type(row.get("lane")) is not int or row["lane"] < 0
+                or not re.fullmatch("[0-9a-f]{64}", row["prompt_sha256"])):
+            raise ValueError("Invalid specialty handoff")
+        if "focus" in row and (not isinstance(row["focus"], list) or
+                               not all(isinstance(topic, str) for topic in row["focus"])):
+            raise ValueError("Invalid specialty focus")
+        if "outcome" in row:
+            result = row["outcome"]
+            if (not isinstance(result, dict) or set(result) != {"status", "revision", "evidence"}
+                    or not all(isinstance(value, str) for value in result.values())):
+                raise ValueError("Invalid specialty result")
+    return rows
+
+
 def collect(top, feature, *, plan_folder=None):
     """Project saved evidence for the CLI and page, distinguishing missing and damaged records."""
     if not state.plain_feature(feature):
         raise ValueError("The feature must be a plain folder name.")
-    empty = {"feature": feature, "checks": [], "revisions": [], "conductor": []}
+    empty = {"feature": feature, "checks": [], "revisions": [], "conductor": [], "specialty_handoffs": []}
     try:
         run, integrity = load_snapshot(top, feature)
         progress = read_progress(run)
+        handoffs = _specialty_handoffs(run)
     except (OSError, ValueError, RecursionError):
         return {
             **empty, "status": "unknown", "state_integrity": "unknown",
@@ -121,7 +144,8 @@ def collect(top, feature, *, plan_folder=None):
             "next_action": "Inspect the feature's run state and runner manifest before relying on any check result.",
         }
     conductor = _active_conductor(run)
-    context = {"feature": feature, "state_integrity": integrity, "conductor": conductor}
+    context = {"feature": feature, "state_integrity": integrity, "conductor": conductor,
+               "specialty_handoffs": handoffs}
     human = next((item for item in conductor if item["status"] == "waiting_for_human"), None)
     next_action = (human or (conductor[0] if conductor else {})).get("next_action")
     if progress is not None:

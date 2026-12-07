@@ -6,7 +6,7 @@ import re
 import shlex
 import shutil
 
-from feature_flow.plan import builders, tickets
+from feature_flow.plan import specialties, tickets
 
 
 def _env(name, default):
@@ -61,6 +61,29 @@ def lint(g, plan_dir, cwd=None):
     return errors, list(dict.fromkeys(warnings))
 
 
+def specialty_problems(g, plan_dir, cwd=None):
+    """Errors in the plan's specialty registry, defaults and ticket selectors."""
+    try:
+        registry = specialties.load_specialties(_under(cwd, plan_dir))
+    except ValueError as err:
+        return [str(err)]
+    errors = []
+    commands = _under(cwd, os.path.join(plan_dir, "commands.md"))
+    if os.path.isfile(commands):
+        try:
+            defaults = specialties.feature_defaults("\n".join(tickets.records(commands)))
+            specialties.validate_fields(defaults, registry, defaults=True)
+        except ValueError as err:
+            errors.append("commands.md: %s" % err)
+    for t in g.order:
+        try:
+            fields = specialties.ticket_fields("\n".join(tickets.records(_under(cwd, g.path[t]))))
+            specialties.validate_fields(fields, registry)
+        except ValueError as err:
+            errors.append("%s: %s" % (g.lab[t], err))
+    return errors
+
+
 def _check(g, ready, nready, unfinished, out, extra=([], [])):
     errors, warnings = problems(g, nready, unfinished, extra)
     for w in warnings:
@@ -97,8 +120,9 @@ def plan_problems(plan_dir, cwd=None, strict=True):
             first.append("learnings.md has %d lines. every session reads it, so a human should prune it" % lines)
     g = tickets.Graph(paths)
     ready, nready, unfinished = readiness(g)
-    extra = lint(g, plan_dir, cwd) if strict else ([], [])
-    errors, warnings = problems(g, nready, unfinished, extra)
+    errors, warnings = lint(g, plan_dir, cwd) if strict else ([], [])
+    errors.extend(specialty_problems(g, plan_dir))
+    errors, warnings = problems(g, nready, unfinished, (errors, warnings))
     return errors, first + warnings
 
 
@@ -120,8 +144,6 @@ def problems(g, nready, unfinished, extra=([], [])):
             errors.append(lab + ": Test first must be yes or no")
         if t in g.hasreview and g.review[t] not in ("full", "auto"):
             errors.append(lab + ": Review must be full or auto")
-        if t in g.hasbuilder and g.builder[t] not in builders.NAMES:
-            errors.append(lab + ": Builder must be %s" % ", ".join(builders.NAMES))
         if t in g.haslevel and g.level[t] not in ("1", "2", "3"):
             errors.append(lab + ": Level must be 1, 2 or 3")
         if t in g.hastouches and not g.touches[t]:

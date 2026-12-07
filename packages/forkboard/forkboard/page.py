@@ -258,7 +258,7 @@ def choices(items):
     disabled until the live layer finds people who can save; without it, people answer in the chat."""
     if not items:
         return ""
-    out = []
+    out, groups = [], {}
     for choice in items:
         kind, key = choice.get("kind") or "one", str(choice["key"])
         value = choice.get("value")
@@ -275,7 +275,9 @@ def choices(items):
                     html.escape(v), str(v in picked).lower(), title, inline(label)))
         top = choice.get("max")
         explain = [(o.get("label") or str(o["value"]), o["note"]) for o in choice["options"] if o.get("note")]
-        out.append('<fieldset class="choice" data-key="%s" data-kind="%s"%s><legend>%s%s</legend>%s<div class="pick">%s</div>'
+        group = choice.get("group")
+        rows = groups.setdefault(group, []) if group else out
+        rows.append('<fieldset class="choice" data-key="%s" data-kind="%s"%s><legend>%s%s</legend>%s<div class="pick">%s</div>'
                    '%s%s</fieldset>' % (
                        html.escape(key), kind, ' data-max="%d"' % top if isinstance(top, int) else "",
                        inline(choice.get("label") or key),
@@ -285,6 +287,8 @@ def choices(items):
                        '<ul class="explain">%s</ul>' % "".join('<li><b>%s</b> %s</li>' % (inline(label), inline(note))
                                                                for label, note in explain) if explain else "",
                        '<p class="note">%s</p>' % inline(choice["note"]) if choice.get("note") else ""))
+    out.extend('<details class="choice-group"><summary>%s</summary><div class="choice-group-fields">%s</div></details>'
+               % (inline(group), "".join(rows)) for group, rows in groups.items())
     return '<div class="choices">%s%s</div>' % ("".join(out), CHOICE_HINT)
 
 

@@ -39,6 +39,8 @@ def _parser():
     ):
         command = commands.add_parser(action, help=help_text)
         command.add_argument("file", metavar="FILE|-", help="Read the named file or use - for standard input.")
+    commands.add_parser("profiles", help="List role specialties and focus topics.").add_argument(
+        "feature", nargs="?", help="Include local profiles from this feature's plan.")
     mode = commands.add_parser("mode", help="Print a built-in mode as a flow JSON document.")
     mode.add_argument("mode", metavar="MODE", help="One of fix, small, feature, careful or explore.")
     for action, help_text in _EVIDENCE_HELP.items():
@@ -66,6 +68,8 @@ def _read_flow(filename):
 def _run(args):
     if args.action in _EVIDENCE_HELP:
         return block_api.read_evidence(args.action, block_api.project_root(), args.feature)
+    if args.action == "profiles":
+        return block_api.profiles(block_api.project_root(), args.feature)
     if args.action == "mode":
         return block_api.get_mode(args.mode)
     if args.action == "list":

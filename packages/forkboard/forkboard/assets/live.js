@@ -297,7 +297,15 @@
         var name = btn.dataset.approve, at = new Date().toISOString();
         var mine = sets.filter(function (x) { return x.panel && x.panel.dataset.step === name; });
         var picks = mine.map(function (x) { return { key: x.key, entry: { by: me, at: at, value: x.value() } }; });
-        var said = mine.map(function (x) { var v = x.value(); return x.label() + ': ' + (Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : (v === null ? 'none' : v)); });
+        var said = mine.filter(function (x) {
+          return !x.set.closest('.choice-group') || x.key in pending;
+        }).map(function (x) {
+          var v = x.value(), group = x.set.closest('.choice-group');
+          var button = x.set.querySelector('button[aria-pressed=true]');
+          var subject = group ? group.querySelector('summary').textContent + ' / ' + x.label() : x.label();
+          var valueText = Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : (group && button ? button.textContent : v === null ? 'none' : v);
+          return subject + ': ' + valueText;
+        });
         btn.disabled = true;
         save({ picks: picks, approve: { step: name, by: me, at: at },
                ask: { by: me, at: at, figure: null, version: null, step: name, approve: true, text: 'Approved ' + name + (said.length ? ': ' + said.join('; ') : '') } },

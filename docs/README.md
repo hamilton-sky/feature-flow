@@ -15,6 +15,7 @@ The README covers what feature-flow is and how to start. These pages hold the re
 | | [Files are the truth](source-of-truth.md) | you want to know what the page can and cannot change, and what Plan vs reality shows |
 | | [Plans and tickets](plans-and-tickets.md) | you are reading or editing a plan, or importing one from Spec Kit or OpenSpec |
 | | [Consultations, replay and MCP](block-integrations.md) | you want to inspect advisor decisions, replay check evidence or connect an MCP client |
+| | [Block flow diagram and specialist roles](block-flow-lifecycle.md) | follow a feature from intent through implementation, consultation, verification and acceptance |
 | | [Block flow CLI](block-flow.md) | you want to inspect a mode, discover block inputs or validate a proposed flow |
 | | [Modes](modes.md) | you want to pick fix, small, feature, careful or explore, and know what each sets |
 | | [Speed and long runs](speed.md) | you want the profiles behind the modes, side-by-side lanes, the fast path, checkpoints, a time budget, handoffs, or a run that stopped (`doctor`, `resume`, plan repairs) |
