@@ -235,8 +235,11 @@ def flow_markdown(flow):
     parts = [literal(fields)]
     for check in flow["checks"]:
         evidence = check.get("evidence") or {}
+        attempts = check["attempts"]
+        attempt_revision = attempts[-1]["plan_revision"] if attempts else None
         fields = [("Block", check["id"]), ("Check ID", check["check_id"]), ("Ticket", check.get("ticket") or "Feature-wide"),
                   ("Reason", check["reason"]), ("Boundary", check.get("boundary")), ("Result", check["status"]),
+                  ("Added in plan revision", check.get("added_in")), ("Last attempt's plan revision", attempt_revision),
                   ("Checked revision", evidence.get("head")), ("Checkout", evidence.get("checkout")),
                   ("Command digest", evidence.get("command_digest")), ("Exit code", evidence.get("exit_code")),
                   ("Timed out", evidence.get("timed_out")), ("Worktree changed", evidence.get("worktree_changed")),

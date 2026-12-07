@@ -94,6 +94,18 @@ class BlockProgress(unittest.TestCase):
         self.assertNotIn('href="https://example.com"', page)
         self.assertEqual(self.path.read_bytes(), before)
 
+    def test_pending_block_verification_keeps_the_build_tab_current_after_tickets_close(self):
+        for ticket in ("01-a", "02-b"):
+            self.repo.set_status(f"plans/f/tasks/{ticket}.md", "resolved")
+        checkpoint = self.checkpoint()
+        checkpoint["checks"][0].update(status="pending", evidence=None, attempts=[])
+        self.record({KEY: encode(checkpoint)})
+        page = self.page()
+        self.assertIn('class="step current" role="tabpanel" id="step-5"', page)
+        self.assertIn("2 of 2 tickets done, block verification open", page)
+        self.assertIn("Result  pending", page)
+        self.assertNotIn("Exit code", page)
+
     def test_missing_manifest_stale_manifest_and_corrupt_records_show_no_result(self):
         checkpoint = self.checkpoint()
         self.record({KEY: encode(checkpoint)}, manifest=False)

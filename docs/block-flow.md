@@ -61,6 +61,10 @@ Block check compat: `python3 check_compat.py`
 
 Run `feature-flow blocks validate plans/export/flow.json`, then approve and commit the plan with the flow definition and its command. Start and advance the feature through the usual trusted conductor. A plan without `flow.json` follows the default conductor path. The runtime uses the supported steps in the committed template and approved check commands. See [commands and settings](commands-and-settings.md#commands) for the trusted runner setup and options.
 
+### Check a single ticket
+
+For a check tied to ticket `03`, set its inputs to `{"check_id": "compat", "ticket": "03"}` and its dependencies to `["build"]`. Append its step ID to `tickets.inputs.steps`. The check runs after that ticket's build checks. Keep the named command in the approved `commands.md`.
+
 ### Add a check during a run
 
 Use plan repair when you need to add an in-scope check. The run keeps its existing plan revision and evidence until the repair is reviewed and accepted.
