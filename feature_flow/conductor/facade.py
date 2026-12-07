@@ -12,7 +12,7 @@ from pathlib import Path
 
 from feature_flow.conductor import codehash
 from feature_flow.infra import git, state
-from feature_flow.conductor import budget as time_budget, guards, repair, reset as run_reset
+from feature_flow.conductor import block_runtime, budget as time_budget, guards, repair, reset as run_reset
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.guards import owner_hash  # the package exports it
 from feature_flow.conductor.phases import REGISTRY
@@ -73,7 +73,6 @@ class Conductor(Workspace):
         self.per_session = settings.session_limit(self.driver())  # an agent driver: no handoffs
         self.sched = None  # the scheduler, picked once per call by scheduler()
 
-    # ---- small helpers -------------------------------------------------
 
     def driver(self):
         """Who drives the run: "agent" (an orchestrating agent, FLOW_DRIVER=agent on start) or "person"."""
@@ -157,6 +156,7 @@ class Conductor(Workspace):
 
     def next(self, lane=None):
         self.check_owner()
+        block_runtime.before_next(self)
         time_budget.tick(self)
         wide = self.run_wide("next", lane)
         if wide is not None:

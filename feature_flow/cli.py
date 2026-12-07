@@ -1,5 +1,6 @@
 """python3 scripts/flow.py <feature> <command>: the conductor's command line."""
 
+import contextlib
 import os
 import sys
 import traceback
@@ -8,6 +9,7 @@ from pathlib import Path
 from feature_flow.infra import git, state, suggest
 from feature_flow.conductor import Conductor, NoPhase, Stop
 from feature_flow.conductor.planning import Planner
+from feature_flow.conductor import block_lock
 from feature_flow.conductor import budget as time_budget, repair as run_repair, resume as run_resume
 
 USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt [lane] [file] | verdict <file> [lane] | fast on|off | mode <mode>\n"
@@ -104,7 +106,9 @@ def run(args, scripts, trusted):
         return 1
     scripts = Path(scripts) if scripts else Path.cwd() / "scripts"
     conductor = None
+    stack = contextlib.ExitStack()
     try:
+        stack.enter_context(block_lock.serialized(feature, command, trusted))
         conductor = Conductor(feature, scripts)
         if command == "verdict":
             line = conductor.verdict(*args[2:])
@@ -176,6 +180,8 @@ def run(args, scripts, trusted):
             conductor.log("STOP " + " ".join(str(stop).split())[:200])
         print(line)
         return 1
+    finally:
+        stack.close()
     out = sys.stdout
     if command in ("plan-prompt", "plan-review-prompt", "plan-scout-prompt", "consult-prompt", "replan-prompt") and hasattr(out, "reconfigure"):
         # the plan guides hold non-ASCII text, which a Windows console code page cannot print

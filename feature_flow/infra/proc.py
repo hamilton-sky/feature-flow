@@ -19,13 +19,13 @@ def kill_tree(proc):
             proc.kill()
 
 
-def run(args, use_shell, log, minutes, cwd=None, tick=None, every=60):
+def run(args, use_shell, log, minutes, cwd=None, tick=None, every=60, env=None):
     """Run args (from gate.shell) with stdout and stderr to the open file log. minutes is a float, 0 or None for
     no limit. cwd is the folder it runs in, None for the working folder. tick, when given, is called with the
     seconds so far every `every` seconds while the command runs. Returns (exit code, False), or
     (None, True) when the limit ran out and the tree was killed."""
     extra = {} if sys.platform == "win32" else {"start_new_session": True}
-    proc = subprocess.Popen(args, shell=use_shell, stdout=log, stderr=subprocess.STDOUT, cwd=cwd, **extra)
+    proc = subprocess.Popen(args, shell=use_shell, stdout=log, stderr=subprocess.STDOUT, cwd=cwd, env=env, **extra)
     started = time.monotonic()
     limit = minutes * 60 if minutes else None
     try:

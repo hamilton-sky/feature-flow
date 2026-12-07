@@ -85,23 +85,26 @@ def gate(scripts, feature, timeout=None, quick=False, cwd=None, changed=None, lo
     return result
 
 
-def floor_guard(scripts, feature, num, base, cwd=None, plan=""):
+def floor_guard(scripts, feature, num, base, cwd=None, plan="", *, approved_flow=""):
     """feature_flow.floorguard in-process; stdout and stderr are folded together in order. cwd: see floorguard.run.
     plan: the commit the plan is read at, when not base."""
     chunks = []
-    code = floorguard.run([str(feature), str(num), str(base), str(plan or "")], chunks.append, chunks.append, cwd=cwd)
+    code = floorguard.run([str(feature), str(num), str(base), str(plan or "")], chunks.append, chunks.append, cwd=cwd,
+                          approved_flow=approved_flow)
     out = "".join(chunks).encode("utf-8", "surrogateescape").decode("utf-8", "replace")
     return Result(code, out)
 
 
-def smoke(command, timeout=None, cwd=None):
+def smoke(command, timeout=None, cwd=None, *, env=None, max_output=None):
     """The smoke command, run in cwd (None: the working folder). timeout is minutes, 0 or None for none.
     Result.timed_out is set when it ran out."""
     args, use_shell = gate_module.shell(command)
     with tempfile.TemporaryFile() as log:
-        code, timed_out = proc.run(args, use_shell, log, timeout, cwd=cwd)
+        code, timed_out = proc.run(args, use_shell, log, timeout, cwd=cwd, env=env)
         log.seek(0)
-        out = log.read().decode("utf-8", "replace").replace("\r\n", "\n")
+        data = log.read(max_output + 1) if max_output is not None else log.read()
+    out = data[:max_output].decode("utf-8", "replace").replace("\r\n", "\n")
     result = Result(1 if timed_out else code, out)
     result.timed_out = timed_out
+    result.output_truncated = max_output is not None and len(data) > max_output
     return result

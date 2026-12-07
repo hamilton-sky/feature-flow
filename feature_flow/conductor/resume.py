@@ -11,7 +11,7 @@ the user names, else the one the run (or the last reset) remembered, else the pa
 import os
 import re
 
-from feature_flow.conductor import codehash
+from feature_flow.conductor import block_runtime, codehash
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git, suggest
@@ -116,6 +116,7 @@ def resume(c, num=None, chosen=None, accept_code=False, dry=False):
     if not c.plan.is_dir():
         hint = suggest.hint(c.feature, suggest.features(c.root)).strip()
         raise Stop("no plan folder %s%s" % (c.plan, ". " + hint if hint else ""))
+    block_runtime.verify_before_reset_or_resume(c)
     if c.num_all("lanes") > 1:
         raise Stop("resume works on one ticket at a time, and this run has lanes. run `feature-flow reset %s` "
                    "first (it remembers where each ticket started), then resume" % c.feature)

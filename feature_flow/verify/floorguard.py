@@ -220,7 +220,7 @@ class _Guard:
         return result.returncode, stdout
 
 
-def run(argv, out, err, environ=None, cwd=None):
+def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
     """Run the guard. out and err take text; returns the exit code. cwd is the repo folder its git runs in and
     the plan folder is read under, None for the working folder; the paths it prints stay relative."""
     environ = os.environ if environ is None else environ
@@ -300,6 +300,8 @@ def run(argv, out, err, environ=None, cwd=None):
         added.append("%s: %s: %s" % (cat, path, text))
 
     for st, path in _name_status(g.git("diff", "--name-status", "--no-renames", plan, "HEAD", "--", root)[1]):
+        if approved_flow and path == approved_flow:
+            continue
         if path == t_rel:
             if allows("ticket-edit"):
                 continue

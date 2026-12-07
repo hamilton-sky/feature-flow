@@ -5,7 +5,8 @@ import os
 
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state, suggest
-from feature_flow.conductor import resume as run_resume
+from feature_flow.infra.block_evidence import KEY
+from feature_flow.conductor import block_runtime, resume as run_resume
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.store import RunState
 from feature_flow.conductor.workspace import Workspace
@@ -20,6 +21,7 @@ def reset(c, num=None):
     if owner and os.environ.get("FLOW_TAKEOVER", "0") != "1":
         raise Stop("%s is owned by session %s. if that session is closed or dead, run reset with FLOW_TAKEOVER=1"
                    % (c.feature, owner[:8]))
+    block_runtime.verify_before_reset_or_resume(c)
     paths = tickets.ticket_files(str(c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")))
     bases = run_resume.ticket_bases(c)  # where the tickets in progress started, before the state goes
     if num is not None:
@@ -40,7 +42,7 @@ def reset(c, num=None):
                        % nums)
     dropped = c.lane_sched().drop_lanes()
     had_run = c.state_file.is_file()
-    keys = (run_resume.STARTS, run_resume.FORGOT, "deferred", "reviewed", "fast", "accept_round", "accept_num", "accept_rulings", "accept_ruled") + (("budget", "spent", "budget_offer") if c.all.get("budget") else ())
+    keys = (KEY, run_resume.STARTS, run_resume.FORGOT, "deferred", "reviewed", "fast", "accept_round", "accept_num", "accept_rulings", "accept_ruled") + (("budget", "spent", "budget_offer") if c.all.get("budget") else ())
     kept = {k: c.all[k] for k in keys if c.all.get(k)}  # a deferred ticket still owes its review,
     # and a budget's time stays spent
     if c.all.get("phase") == "test" and c.all.get("test_base"):  # the tester's tests are judged after the reset
