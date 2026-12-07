@@ -92,6 +92,8 @@ feature-flow blocks add-check export compat --after tickets --approve "$approval
 
 Use `--discard "$approval"` in place of `--approve "$approval"` if the user declines. Approval commits only the flow change. The conductor preserves earlier check evidence and runs the new check when its dependencies finish.
 
+If the repository uses commit hooks, the command shows a scoped Git commit command so those hooks run normally. Commit the reviewed file, then submit the same approval digest with the latest trust digest. A changed draft requires a new review. Automatic commits honor Git's signing setting.
+
 Repeat the preview for the same check to see its pending draft again. If that feature-wide check is already scheduled, a new request reports `ALREADY scheduled Block Flow check compat` and leaves the plan unchanged. Each binding can be used once, so a binding already scheduled for a ticket cannot also be added at the feature boundary.
 
 #### Add a ticket-specific check with plan repair

@@ -4,6 +4,10 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.47.1 — Add a check during a run
+
+Use `feature-flow blocks add-check FEATURE CHECK_ID --after tickets` to add a feature-wide check from the approved plan. The command shows the exact change, asks for a decision, and continues the run on approval. Noninteractive clients can approve or discard the reviewed draft by digest. [Operator guide](block-flow.md#add-a-check-during-a-run)
+
 ## 0.47.0 — Block Flow
 
 - Inspect the five built-in modes as block templates. An approved plan can use `flow.json` to run named checks at a ticket or feature boundary. The conductor records the checkout, result and reason for each check. [Block Flow guide](block-flow.md)
