@@ -157,7 +157,7 @@ def _sync_index(c, parent, commit):
     if block_runtime._head(c) != commit:
         raise Stop("HEAD moved after the approved Block Flow commit; inspect the checkout before continuing")
     # Git locks the index and carries independent edits forward. A competing edit to the same entry conflicts.
-    result = admission._git(c, "read-tree", "-m", parent, commit)
+    result = admission._git(c, "read-tree", "-i", "-m", parent, commit)
     if result.returncode:
         raise Stop("cannot update the index for the approved Block Flow commit; retry --approve")
 
