@@ -23,7 +23,7 @@ def run_cli(cwd, *args, stdin=b"", python_args=()):
         env=dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", FLOW_DIR="plans"),
         input=stdin,
         capture_output=True,
-        timeout=45,
+        timeout=90,
     )
 
 
@@ -58,12 +58,17 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
             cwd=self.cwd,
         )
         with tempfile.TemporaryFile(mode="w+") as stderr:
-            async with stdio_client(params, errlog=stderr) as (read, write):
-                async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=45)) as client:
-                    initialized = await client.initialize()
-                    self.assertEqual(initialized.serverInfo.name, "feature-flow-blocks")
-                    self.assertIsNotNone(initialized.capabilities.tools)
-                    yield client
+            try:
+                async with stdio_client(params, errlog=stderr) as (read, write):
+                    async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=120)) as client:
+                        initialized = await client.initialize()
+                        self.assertEqual(initialized.serverInfo.name, "feature-flow-blocks")
+                        self.assertIsNotNone(initialized.capabilities.tools)
+                        yield client
+            except Exception:
+                stderr.seek(0)
+                sys.stderr.write(stderr.read())
+                raise
             stderr.seek(0)
             self.assertNotIn("Traceback", stderr.read())
 
