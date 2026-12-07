@@ -4,12 +4,16 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from helpers import ROOT
 import test_trust_runner
+
+sys.path.insert(0, str(ROOT))
 
 from feature_flow.conductor import specialty_plan
 from feature_flow.conductor.errors import Stop
