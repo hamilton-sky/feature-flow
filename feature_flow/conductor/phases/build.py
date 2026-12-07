@@ -1,7 +1,7 @@
 """The build of a ticket: handed to a builder, then judged by the check pipeline and the review policy."""
 
 from feature_flow.conductor import lanes, prompts, scouts
-from feature_flow.verify import checks, gate, proof
+from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
 from feature_flow.conductor import buildchecks, guards
@@ -91,16 +91,7 @@ class Build(Phase):
         command = end.acceptance_command()
         if not command or end.tests_due() or (ws.gate_on and proof.acceptance_line(ws.ticket_at_base())):
             return []
-        result = checks.smoke(command, ws.gate_timeout, cwd=ws.folder)
-        dirty = git.changes(cwd=ws.folder)
-        if dirty:
-            raise Stop("the Acceptance command of %s changed the working tree: %s. it must not change it"
-                       % (ws.feature, " ".join(dirty[:5])))
-        ws.log("ACCEPT-TICKET-%s" % ("PASS" if result.ok else "FAIL"))
-        return ["the conductor ran the acceptance tests (`%s`) after this ticket: they %s. tests for tickets not built "
-                "yet may fail; a test for what this ticket delivers that fails is NOT MET. the last lines: %s"
-                % (command, "pass" if result.ok else "fail",
-                   " ".join(gate.tail(result.out, 20).split())[:1500])]
+        return buildchecks.acceptance_advice(ws, command)
 
     @classmethod
     def prompt(cls, ws):

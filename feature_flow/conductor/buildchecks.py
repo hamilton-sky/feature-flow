@@ -147,6 +147,20 @@ class DoneWhen:
                "; ".join("`%s` (needs %s)" % (d.command, d.needs) for d, _ in deferred))]
 
 
+def acceptance_advice(c, command):
+    """Run the feature suite as evidence for a ticket reviewer."""
+    result = checks.smoke(command, c.gate_timeout, cwd=_folder(c))
+    dirty = git.changes(cwd=_folder(c))
+    if dirty:
+        raise Stop("the Acceptance command of %s changed the working tree: %s. it must not change it"
+                   % (c.feature, " ".join(dirty[:5])))
+    c.log("ACCEPT-TICKET-%s %s" % ("PASS" if result.ok else "FAIL", command))
+    return ["the conductor ran the acceptance tests (`%s`) after this ticket: they %s. tests for tickets not built "
+            "yet may fail; a test for what this ticket delivers that fails is NOT MET. the last lines: %s"
+            % (command, "pass" if result.ok else "fail",
+               " ".join(gate.tail(result.out, 20).split())[:1500])]
+
+
 class TicketAcceptance:
     """Run the acceptance tests the ticket's `Acceptance:` line maps to it, once the tester has committed them.
 
@@ -164,30 +178,33 @@ class TicketAcceptance:
         if not command:
             return None, "", []
         end = c.scheduler().end
-        if not end.acceptance_command() or end.tests_due():
-            c.log("ACCEPT-GATE-SKIP")
-            return None, "", ["the ticket maps acceptance tests (`%s`), but the tester has not committed any yet, so "
-                              "the conductor did not run them" % command]
+        suite = end.acceptance_command()
+        if not suite or end.tests_due():
+            reason = ("the plan has no Acceptance command" if not suite else "the tester has no committed tests")
+            note = "skipped mapped command `%s` because %s" % (command, reason)
+            c.log("ACCEPT-GATE-SKIP " + note)
+            return None, "", [note]
         missing = self.missing_files(c, command, end.acceptance_folder())
         if missing:
-            c.log("ACCEPT-GATE-SKIP")
-            return None, "", ["the ticket maps acceptance tests (`%s`), but the tester wrote no %s, so the conductor "
-                              "did not run them: judge the story from its Done when and the acceptance run below"
-                              % (command, " or ".join("`%s`" % m for m in missing))]
+            note = "skipped mapped command `%s` because these paths are missing: %s" % (command, ", ".join(missing))
+            c.log("ACCEPT-GATE-SKIP " + note)
+            return None, "", [note] + acceptance_advice(c, suite)
         result = checks.smoke(command, c.gate_timeout, cwd=_folder(c))
         dirty = git.changes(cwd=_folder(c))
         if dirty:
             raise Stop("the Acceptance line of %s changed the working tree: %s. it must not change it"
                        % (c.ticket_name(), " ".join(dirty[:5])))
-        c.log("ACCEPT-GATE-%s" % ("PASS" if result.ok else "FAIL"))
         if result.ok:
+            c.log("ACCEPT-GATE-PASS " + command)
             return None, "", ["the conductor ran this ticket's acceptance tests (`%s`) and they pass" % command]
         tail = gate.tail(result.out, 40)
         if c.get("num") in c.all.get("accept_ruled", "").split():
+            c.log("ACCEPT-GATE-REFERRED " + command)
             return None, "", ["this ticket's acceptance tests (`%s`) still fail, and the product owner ruled at least "
                               "one of them wrong in this ticket (see its Consulted section): the tester changes those "
                               "at the end of the run. a failure the ruling does not cover is NOT MET. the last lines: %s"
                               % (command, " ".join(tail.split())[:1500])]
+        c.log("ACCEPT-GATE-FAIL Blocking failure in `%s`. See the ticket findings." % command)
         report = ("the acceptance tests this ticket's `Acceptance:` line maps to it fail: `%s`. the tester wrote "
                   "them from spec.md, so make them pass; you cannot change them. if one asks for something "
                   "spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last "

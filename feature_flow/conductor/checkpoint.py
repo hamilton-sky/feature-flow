@@ -16,6 +16,7 @@ from feature_flow.plan import tickets
 from feature_flow.infra import git
 from feature_flow.conductor import buildchecks
 from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.store import NOTE_SEP
 
 PASSED, REOPENED = "passed", "reopened"
 
@@ -141,6 +142,7 @@ def run(c):
         reopen(c, culprit, source, "the full gate failed at the checkpoint after this ticket (it passed before "
                "it), so this ticket broke it. fix it on top of the code as it is now.\n\n" + report)
         return REOPENED
+    acceptance_notes = []
     for item in ends:
         num, start, path, _ = item
         if path is None:
@@ -151,12 +153,17 @@ def run(c):
             reopen(c, item, failed, "its Done when checks failed at the checkpoint, with every ticket since the "
                    "last one built.\n\n" + report)
             return REOPENED
-        failed, report, _ = buildchecks.TicketAcceptance().run(c)
+        failed, report, notes = buildchecks.TicketAcceptance().run(c)
         if failed:
             reopen(c, item, failed, "the acceptance tests its `Acceptance:` line maps to it fail at the checkpoint, "
                    "with every ticket since the last one built.\n\n" + report)
             return REOPENED
+        acceptance_notes.extend("Ticket %s: %s" % (num, note) for note in notes)
         c.write_due("%s (left for later)" % tickets.name(path))
+    if acceptance_notes:
+        c.all["checkpoint_acceptance"] = NOTE_SEP.join(acceptance_notes)
+    else:
+        c.all.pop("checkpoint_acceptance", None)
     c.all.update({"num": "all", "ticket": "", "base": base, "checkpoint_sha": git.head(), "checkpoint_wait": ""})
     c.save()
     c.log("CHECKPOINT-PASS")

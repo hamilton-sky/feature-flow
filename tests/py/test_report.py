@@ -51,6 +51,11 @@ class ReportTests(unittest.TestCase):
         self.assertIn("GATE-FAIL x1", text)
         self.assertIn("trust-runner STOPs are not in this log", text)
 
+    def test_old_acceptance_log_does_not_invent_a_command_or_reason(self):
+        text = report.render("f", [("01", "ACCEPT-GATE-SKIP", ""), ("accept", "ACCEPT-PASS", "")])
+        self.assertIn("Ticket 01 — Mapped ticket check skipped.\n", text)
+        self.assertIn("Feature — Final feature acceptance suite passed.\n", text)
+
     def test_an_empty_log_says_so(self):
         self.assertIn("no ticket events yet", report.render("f", []))
 
