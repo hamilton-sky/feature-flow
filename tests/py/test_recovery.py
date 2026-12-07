@@ -145,7 +145,7 @@ class Trust(test_trust_runner.Base):
 
     def test_doctor_names_a_stale_digest_and_the_way_on(self):
         older, latest = self.stale()
-        rc, out = doctor(self.repo, "--trust", older, scripts=True)
+        rc, out = doctor(self.repo, "--trust", older, env=self.env())
         self.assertEqual(rc, 0, out)
         self.assertIn("trust        stale:", out)
         self.assertIn("next         the digest from the last TRUST line", out)
@@ -160,12 +160,13 @@ def tree_bytes(folder):
     return found
 
 
-def doctor(repo, *args, scripts=False):
+def doctor(repo, *args, env=None):
     """`flow-status.py f --doctor` in repo (its own copy of the package); returns (exit code, stdout)."""
     folder = repo.path("scripts")
     if not (folder / "flow-status.py").is_file():
         shutil.copy(str(helpers.ROOT / "scripts" / "flow-status.py"), str(folder))
-    env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+    if env is None:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
     result = subprocess.run([sys.executable, "scripts/flow-status.py", "f", "--doctor"] + list(args),
                             cwd=str(repo.dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             universal_newlines=True, env=env)
