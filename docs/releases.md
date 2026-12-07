@@ -4,6 +4,13 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.47.0 — Block Flow
+
+- Inspect the five built-in modes as block templates. An approved plan can use `flow.json` to run named checks at a ticket or feature boundary. The conductor records the checkout, result and reason for each check. [Block Flow guide](block-flow.md)
+- Inspect progress, replay check attempts and repairs, and read consultation history through the CLI or the read-only MCP tools. [CLI and MCP guide](block-integrations.md)
+- Select a builder, reviewer, tester or consultant specialty for a feature or ticket. [Role assignments and full flow diagram](block-flow-lifecycle.md)
+- Approve a routine feature in chat. The brief includes the suggested mode and its reason. The plan shows ticket dependencies, checks and review status. Ask for a Forkboard page when you want a visual review. [Routine planning](../README.md#what-a-run-looks-like)
+
 ## 0.46: a ticket's own acceptance tests
 
 | Version | Added |
