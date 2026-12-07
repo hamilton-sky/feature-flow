@@ -6,7 +6,9 @@
 
 [Quick start](#quick-start) · [How it works](docs/how-it-works.md) · [Commands](#commands) · [Docs](docs/README.md) · [Limits](#limits-and-status) · [What's new](docs/releases.md)
 
-You describe a feature in the chat. feature-flow turns it into a plan of small **tickets** (one reviewable change each, with its own "Done when" checks), and you approve the plan. Then, in the session you are already in, each ticket is built by one fresh subagent and checked by another that never saw how it was built. A Python script runs your build and tests itself, refuses work that weakens the checks, and decides what happens next. One command, `/feature-flow`, does all of it.
+You describe a feature in the chat. feature-flow turns it into a plan of small **tickets** (one reviewable change each, with its own "Done when" checks), and you approve the plan. In the same session, the conductor hands ready tickets to fresh builders. Independent review can happen on a ticket, at a checkpoint, or on the completed feature, depending on mode and risk. A Python script runs your build and tests itself, refuses work that weakens the checks, and decides what happens next. One command, `/feature-flow`, does all of it.
+
+The five modes can also be inspected as typed block templates. An approved plan can add named checks and select different specialties for its builder, reviewer, tester, architect, designer and product owner. During a run the Build tab shows which specialist received the work and what the conductor accepted. [Full flow diagram and example](docs/block-flow-lifecycle.md)
 
 ![The guided flow: Setup, Options, Plan and Build on one page. Stop 1, the start card, sets the brainstorm type, scouts and helpers; stop 2 picks an option; stop 3, the plan's yes, sets the profile, lanes, reviews, builder notes and checks; the build then runs with nothing to pick](docs/images/guided-flow.svg)
 
@@ -14,10 +16,10 @@ You describe a feature in the chat. feature-flow turns it into a plan of small *
 
 ## Why use it
 
-- **A second pair of eyes that was not in the room.** Every ticket is reviewed by a fresh agent that sees the ticket and the diff, never the builder's reasoning. In one field run on a separate application repo (two features), all 7 problems the reviews flagged were real.
+- **A second pair of eyes that was not in the room.** A fresh reviewer checks the ticket or the changes grouped for review using the approved scope and the diff. In one field run on a separate application repo (two features), all 7 problems the reviews flagged were real.
 - **Done means your tests pass when the script runs them,** not when the agent says so. The script reads the repo, runs your build, test and lint commands, and runs each ticket's own checks.
 - **It catches shortcuts.** Skipped or deleted tests, silenced lint, lowered thresholds, assertions that cannot fail, and edits outside the files a ticket said it would change all send the ticket back.
-- **You approve three times, then it runs by itself.** The idea, the option, and the plan; each stop can be skipped with "ok".
+- **Approve the direction, then let the work proceed.** Builders and reviewers can consult specialists mid-run. A decision that changes what you asked for comes back to you.
 - **One word says what kind of work it is.** The mode, `fix`, `small`, `feature`, `careful` or `explore`, sets how much review each ticket gets, and the session guesses it from your words. Tickets that touch different files can build side by side.
 - **Every run leaves a record** of what it cost and what each check caught, so a trial on your repo gives you numbers, not an impression.
 
@@ -56,7 +58,7 @@ feature-flow install --user          # once, for every repo (Claude Code; add --
 3. The build runs ticket by ticket: build, checks, review, one commit per ticket. A ticket that fails goes back to its builder with the findings.
 4. When every ticket passes, the run is done and you are asked a few questions for its record.
 
-**What it costs.** Each ticket starts at least two subagents. The two-ticket demo used about 23k output tokens and 2M cached input tokens on Sonnet. For a first try, pick a feature of 2 or 3 tickets.
+**What it costs.** Agent dispatches depend on the mode, review cadence and consultations. The two-ticket demo used about 23k output tokens and 2M cached input tokens on Sonnet. For a first try, pick a feature of 2 or 3 tickets.
 
 **Where next:** [what a run looks like](#what-a-run-looks-like) · [choosing a mode](#modes) · [trying it on your own repo](docs/field-run.md) · [all commands and settings](docs/commands-and-settings.md)
 
