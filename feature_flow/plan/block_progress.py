@@ -49,12 +49,8 @@ def _read_regular(path):
         return record.read()
 
 
-def load_evidence(top, feature):
-    """Read the exact state bytes named by the last runner manifest, when present."""
-    return _load(top, feature)[0]
-
-
-def _load(top, feature):
+def load_snapshot(top, feature):
+    """Return (saved state, integrity) after checking the last runner manifest, when present."""
     top = Path(top)
     path = evidence_path(top, feature)
     for directory in (path.parent.parent, path.parent):
@@ -116,7 +112,7 @@ def collect(top, feature, *, plan_folder=None):
         raise ValueError("The feature must be a plain folder name.")
     empty = {"feature": feature, "checks": [], "revisions": [], "conductor": []}
     try:
-        run, integrity = _load(top, feature)
+        run, integrity = load_snapshot(top, feature)
         progress = read_progress(run)
     except (OSError, ValueError, RecursionError):
         return {
