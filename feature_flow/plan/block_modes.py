@@ -147,18 +147,28 @@ def _build_steps(mode):
         finalize = []
 
     end = []
-    if checkpointed:
-        end.append(_gate("checkpoint", "Run the approved full gate and deferred ticket checks at HEAD when due. "
-                         "The conductor skips an empty checkpoint and checks any remainder at the end.",
-                         "tickets", cadence="batch" if mode == "feature" else "end",
-                         checks=("done-when", "ticket-acceptance")))
+    checkpoint_checks = ("done-when", "ticket-acceptance")
+    if mode == "feature":
+        work += [
+            _gate("checkpoint", "After three deferred tickets, run their full gate and checks at HEAD before "
+                  "selecting another ready ticket.", "boundary", cadence="batch", checks=checkpoint_checks),
+            _agent("checkpoint-review", "ticket-reviewer", "review-feature",
+                   "When the batch checkpoint completes, one reviewer reads the round before another ready ticket "
+                   "starts. A failure opens a new fix ticket for the next checkpoint.", "checkpoint"),
+        ]
+        end.append(_gate("remainder-checkpoint", "Run the full gate and deferred checks for any remaining tickets "
+                         "at HEAD. Skip when no tickets are deferred.", "tickets", cadence="end",
+                         checks=checkpoint_checks))
+    elif mode == "small":
+        end.append(_gate("checkpoint", "Run the full gate and deferred checks at HEAD after the last ticket. "
+                         "Skip when no tickets are deferred.", "tickets", cadence="end", checks=checkpoint_checks))
     if checkpointed or paired:
         note = ("Review the deferred tickets at the end when there are any." if mode == "small" else
                 "Review the completed round when it contains deferred or already reviewed tickets.")
         end.append(_step("feature-review", "review", {
             "reviewers": 1, "rounds": 3, "scope": "feature", "on_fail": "tickets",
         }, note + " On failure the conductor opens a fix ticket and schedules it before reviewing again.",
-            "checkpoint" if checkpointed else "tickets"))
+            end[-1]["id"] if end else "tickets"))
 
     settings["steps"] = [step["id"] for step in work]
     prerequisites = ("base-gate",) if base else ()

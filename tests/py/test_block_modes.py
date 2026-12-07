@@ -103,12 +103,24 @@ class ModeEquivalence(unittest.TestCase):
         session = self.scenario(mode, cases, command)
         actual = self.drive(session, cases)
         flow = index(mode)
-        future = flow.get("checkpoint", {}).get("inputs", {})
-        checkpoint_size = future.get("batch_size")
+        ticket_steps = [flow[name] for name in flow["tickets"]["inputs"]["steps"]]
+        batch = next((step for step in ticket_steps if step["type"] == "gate"
+                      and step["inputs"]["cadence"] == "batch"), None)
+        if batch:
+            self.assertIn("boundary", batch["needs"])
+        batch_reviewers = [step for step in ticket_steps if step["type"] == "agent"
+                           and step["inputs"]["role"] == "ticket-reviewer"
+                           and batch and batch["id"] in step.get("needs", [])]
+        feature_review = flow.get("feature-review")
+        final_gate = next((flow[name] for name in feature_review["needs"] if flow[name]["type"] == "gate"),
+                          None) if feature_review else None
+        if final_gate:
+            self.assertEqual(final_gate["inputs"]["cadence"], "end")
+            self.assertIn("tickets", final_gate["needs"])
+            self.assertNotIn(final_gate, ticket_steps)
         reviewed = deferred = 0
         expected = []
         full_gates = []
-        review = flow.get("feature-review", {}).get("inputs")
         handoff_after = int(re.search(r"hand off after (\d+) tickets", flow["tickets"]["reason"])[1])
         for i, (level, full, sensitive) in enumerate(cases, 1):
             if i > 1 and (i - 1) % handoff_after == 0:
@@ -122,14 +134,15 @@ class ModeEquivalence(unittest.TestCase):
                 expected.extend(("review", number, size) for size in passes)
             else:
                 deferred += 1
-            if deferred and deferred == checkpoint_size:
+            if batch and deferred == batch["inputs"]["batch_size"]:
                 full_gates.append("all")
-                expected.append(("review", "all", review["reviewers"]))
+                if batch_reviewers:
+                    expected.append(("review", "all", len(batch_reviewers)))
                 reviewed = deferred = 0
-        if deferred:
+        if deferred and final_gate:
             full_gates.append("all")
-        if review and (deferred or reviewed and "base-gate" in flow):
-            expected.append(("review", "all", review["reviewers"]))
+        if feature_review and (deferred or reviewed and "base-gate" in flow):
+            expected.append(("review", "all", feature_review["inputs"]["reviewers"]))
 
         self.assertEqual(actual, expected)
         log = events(session.repo)
@@ -140,7 +153,7 @@ class ModeEquivalence(unittest.TestCase):
         self.assertEqual(sum(event == "BASE-GATE-PASS" for _, event in log), int("base-gate" in flow))
         checks = {"floor-guard": "GUARD-PASS", "footprint": "FOOTPRINT-PASS", "done-when": "DONEWHEN-PASS"}
         for name, event in checks.items():
-            projected = name in flow or name in future.get("checks", [])
+            projected = name in flow or any(name in gate["inputs"]["checks"] for gate in (batch, final_gate) if gate)
             self.assertCountEqual([num for num, seen in log if seen == event], ticket_ids if projected else [])
         return log
 
@@ -153,8 +166,8 @@ class ModeEquivalence(unittest.TestCase):
         self.assertIn(("03", "LEVEL-3"), log)
 
     def test_feature_checkpoints_three_deferred_tickets_and_reviews_the_rest_at_the_end(self):
-        self.check_projection("feature", [(2, False, True), (2, False, False), (1, False, False),
-                                          (2, False, False), (2, False, False)])
+        self.check_projection("feature", [(2, False, False), (1, False, False), (2, False, False),
+                                          (2, False, True), (2, False, False)])
 
     def test_careful_pairs_serial_review_preserves_full_review_and_hands_off_after_three(self):
         self.check_projection("careful", [(2, False, False), (2, True, False), (3, False, False),
