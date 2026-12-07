@@ -2,7 +2,7 @@
 
 [← README](../../README.md) · [Docs index](../README.md)
 
-Research from 2026-11-24, written against feature-flow 0.46.0 (3674409). This is a design proposal, not a feature: nothing here is built yet.
+Research from 2026-11-24, written against feature-flow 0.46.0 (3674409). This is the original design proposal. The [current lifecycle diagram](../block-flow-lifecycle.md) shows what shipped, including approved mode execution, specialist profiles, and the supported mid-run repair.
 
 The question: each repo needs its own flow. Could an agent build that flow from typed blocks (in the spirit of Blockly, without its UI), served by an API it can query, guided by a "book" that teaches how to compose them, show the flow to you, and have a runner execute the file?
 

@@ -11,6 +11,8 @@ plans/
 └── csv-export/
     ├── spec.md          what and why
     ├── map.md           destination, the bar, decisions so far     (workers append only)
+    ├── flow.json        optional approved block mode template and named check steps
+    ├── specialties.json  optional extra profiles and focus topics for this plan
     ├── commands.md      build, test, lint, smoke commands           (frozen once approved)
     ├── learnings.md     traps workers found                         (workers append only)
     ├── brainstorm.md    the options weighed and the one picked      (only after a brainstorm)
@@ -19,6 +21,9 @@ plans/
         ├── 02-service.md
         └── 03-acceptance.md
 ```
+
+Set a feature-wide role specialty in `commands.md`, for example `Tester default: accessibility`. Set a ticket override in the ticket header, such as `Reviewer: security`. Check the available role and profile combinations with `feature-flow blocks profiles <feature>`. A named check is bound in `commands.md` and scheduled in `flow.json`. The conductor reads approved selections from Git, including when a ticket is retried or reviewed at a checkpoint. [Plan and dispatch example](block-flow-lifecycle.md)
+
 
 `commands.md` and `learnings.md` are separate from the map because they follow different rules. Commands are approved by a human and read by the scripts, so they are frozen. Learnings grow with every ticket, so they are append only and a human prunes them (`--check` warns past 40 lines). The map stays short.
 

@@ -26,6 +26,9 @@ The package puts a `feature-flow` command on your PATH with `install`, `uninstal
 
 You need `git` and `python3` (3.9 or later, standard library only), and Claude Code or Codex. No `bash` or `awk` is needed to run feature-flow: every script is Python. On Windows use `python` where this page says `python3`.
 
+For block validation and execution, install this checkout with `python -m pip install '.[blocks]'`. For the MCP server, use Python 3.10 or newer and `python -m pip install '.[mcp]'`. The basic catalog and built-in profile listing work with the base installation. [MCP client setup](block-integrations.md)
+
+
 ```bash
 git clone https://github.com/hamilton-sky/feature-flow.git
 cd feature-flow

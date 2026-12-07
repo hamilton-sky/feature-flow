@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
-feature-flow keeps every decision in files, in git. The guided flow's page and the brainstorm's review page (Forkboard) only show those files and collect your picks. They are never a second place where the plan lives. This page sets out that contract. A change to the page that breaks it is a bug.
+Feature Flow keeps approved plan files in Git and observed execution evidence in the local run checkpoint. The guided flow's page and the brainstorm's review page (Forkboard) only show those files and collect your picks. They are never a second place where the plan lives. This page sets out that contract. A change to the page that breaks it is a bug.
 
 ## Where each thing lives
 
@@ -11,6 +11,9 @@ feature-flow keeps every decision in files, in git. The guided flow's page and t
 | The brainstorm: its type, scouts and team, the options, the pick | `.feature-flow/state/brainstorm-<feature>.md` (git ignored), copied into `plans/<feature>/brainstorm.md` when the plan is accepted |
 | The plan: spec, tickets, levels, `Touches:`, Done when | `plans/<feature>/spec.md`, `plans/<feature>/tasks/*.md` |
 | The build setup: commands, mode, lanes, gate, checks | `plans/<feature>/commands.md` |
+| Optional executable template, dependencies and check placement | `plans/<feature>/flow.json` |
+| Specialty defaults, ticket overrides and custom focus topics | `commands.md`, ticket headers and optional `specialties.json` in the approved plan |
+| Dispatched specialties and judged outcomes, named-check attempts and repairs | `.feature-flow/state/flow-<feature>.state`, checked against the trusted runner’s local manifest when read as evidence |
 | What the roles decided during the run, and why | `plans/<feature>/decisions.md` |
 | What the run left for later | `plans/<feature>/followups.md` |
 | Traps the builders found | `plans/<feature>/learnings.md` |

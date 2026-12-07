@@ -4,6 +4,21 @@
 
 Every script command and every `FLOW_` setting. The skill runs these for you; you need them only to run a step by hand or change a default. Most runs need none of the settings: the [mode](modes.md) sets them.
 
+## Block and specialist commands
+
+| Command | Result |
+|---|---|
+| `feature-flow blocks list` or `feature-flow blocks get TYPE` | Discover block types or get one block's input schema, result schema and scaffold. |
+| `feature-flow blocks mode MODE` | Print the mode as a flow document. |
+| `feature-flow blocks validate FILE` or `feature-flow blocks explain FILE` | Check a draft or inspect its dependency graph. |
+| `feature-flow blocks profiles [FEATURE]` | List specialties by role, including a named plan’s custom profiles. |
+| `feature-flow blocks progress FEATURE` | Read active conductor work, specialist handoffs, verification attempts and the next action. |
+| `feature-flow blocks consultations FEATURE` | Read saved consultation questions, advice and human decisions. |
+| `feature-flow blocks replay FEATURE` | Read check attempts and accepted repairs in order. |
+| `feature-flow blocks mcp --repo PATH` | Expose these read operations to a local MCP client over stdio. |
+
+The trusted conductor runs the approved build. The block commands above inspect definitions and evidence. [Block CLI](block-flow.md) · [MCP configuration](block-integrations.md)
+
 ## Commands
 
 ```bash
