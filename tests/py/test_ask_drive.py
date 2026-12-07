@@ -79,6 +79,8 @@ class AskDrive(unittest.TestCase):
             answer = "Use the original fixture for %s." % role
             self.reply.write_text("## Answer\n" + answer + "\n## Why\nSee spec.md.\nANSWER: GIVEN\n", encoding="utf-8")
             self.assertEqual(self.flow("verdict", str(self.reply)), (0, "OK"))
+            for kind in ("question", "answer", "why"):
+                repo.path(".feature-flow/state/ask-f." + kind).write_text("changed outside the run", encoding="utf-8")
             self.assertTrue(self.flow("next")[1].startswith("BUILD"))
             saved = state.load(repo.path(".feature-flow/state/flow-f.state"))
             entry = consultations.entries(saved)[-1]

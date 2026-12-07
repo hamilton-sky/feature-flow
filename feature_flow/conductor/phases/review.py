@@ -77,7 +77,7 @@ def record_verdict(ws, reply, final=False):
             text = ("The feature reviewer could not judge this without an answer from the %s:\n\n%s\n\nAsk it in "
                     "this ticket with `## Ask: %s`." % (role, question, role))
         else:
-            state.write_text(ask_phase.Ask.ask_file(ws, "question"), question + "\n")
+            ask_phase.Ask.write_part(ws, "question", question + "\n")
             found = "ask:" + role
     if found == "fail":
         state.write_text(ws.findings_file, "\n".join(text.splitlines()[:120]) + "\n", "findings")
@@ -127,7 +127,7 @@ class Review(Phase):
             return Outcome(ws.pass_ticket(), True)
         if verdict.startswith("ask:"):
             return Outcome(ask_phase.Ask.hand_out(ws, "review", verdict[4:],
-                                                  state.read_text(ask_phase.Ask.ask_file(ws, "question")) or ""))
+                                                  ask_phase.Ask.part(ws, "question")))
         if verdict == "fail":
             if ws.lane and ws.get("findings_for") != str(ws.lane):
                 raise Stop("the review findings on file are not lane %d's: run verdict for this lane, then next %d"

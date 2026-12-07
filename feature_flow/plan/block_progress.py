@@ -24,7 +24,7 @@ _PHASES = {
               "Advance the conductor to merge the lane."),
 }
 _LANE_PHASE = re.compile(r"L([1-9][0-9]{0,2})\.phase")
-_ASK_ROLES = {"architect", "designer", "po"}
+_ASK_ROLES = {"architect", "designer", "po", "tester", "reviewer"}
 _REVIEW_PASSES = {"spec", "quality", "single", "pair"}
 
 

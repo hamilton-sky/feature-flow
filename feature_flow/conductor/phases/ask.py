@@ -1,6 +1,7 @@
 """A question from a builder or reviewer to the architect, designer or product owner (or to the user, which
 stops the run): handed out, its answer recorded, then judged, and the build or review goes on with it."""
 
+import json
 import re
 import shlex
 
@@ -28,6 +29,20 @@ class Ask(Phase):
     def ask_file(cls, ws, kind):
         """The question or answer of the pending ask, in the state folder (one pair per lane)."""
         return ws.state_file.parent / ("ask-%s%s.%s" % (ws.feature, "-L%d" % ws.lane if ws.lane else "", kind))
+
+    @classmethod
+    def write_part(cls, ws, kind, text):
+        """Keep canonical handoff text in the same trusted checkpoint as the verdict."""
+        ws.st["consult_" + kind] = json.dumps(text)
+        state.write_text(cls.ask_file(ws, kind), text)
+
+    @classmethod
+    def part(cls, ws, kind):
+        raw = ws.get("consult_" + kind)
+        if raw:
+            return json.loads(raw)
+        # Compatibility with an ask already in progress before checkpointed text.
+        return state.read_text(cls.ask_file(ws, kind)) or ""
 
     @classmethod
     def open_ask(cls, ws):
@@ -78,7 +93,7 @@ class Ask(Phase):
         else:
             ws.st["review_attempt"] = ws.num("review_attempt") - 1
         ws.count_run()
-        state.write_text(cls.ask_file(ws, "question"), question.strip("\n") + "\n")
+        cls.write_part(ws, "question", question.strip("\n") + "\n")
         state.remove(cls.ask_file(ws, "answer"))
         ws.st.update({"phase": "ask", "asks": ws.num("asks") + 1, "ask_role": role, "ask_from": source,
                       "ask_attempt": 1, "verdict": "", "ask_sha": git.head(cwd=ws.folder),
@@ -144,11 +159,11 @@ class Ask(Phase):
                 ruling = match.group(1).lower()
         ws.st["ruling"] = ruling
         why = section_after(text, "## Why")
-        state.write_text(cls.ask_file(ws, "why"), " ".join(why.split())[:600] + "\n")
+        cls.write_part(ws, "why", " ".join(why.split())[:600] + "\n")
         if found:
             answer = section_after(text, "## Answer") or "\n".join(l for l in text.splitlines() if not ANSWER.match(l))
             lines = [l for l in demote(answer).strip("\n").splitlines() if not RULING.match(l)]
-            state.write_text(cls.ask_file(ws, "answer"), "\n".join(lines[:60]) + "\n")
+            cls.write_part(ws, "answer", "\n".join(lines[:60]) + "\n")
         ws.st["verdict"] = found or "none"
         ws.save()
         ws.log("ANSWER-%s" % (found or "none").upper())
@@ -176,10 +191,10 @@ class Ask(Phase):
             ws.count_run()
             ws.save()
             return Outcome(cls.emit_ask(ws))
-        question = (state.read_text(cls.ask_file(ws, "question")) or "").strip("\n")
-        answer = (state.read_text(cls.ask_file(ws, "answer")) or "").strip("\n")
+        question = cls.part(ws, "question").strip("\n")
+        answer = cls.part(ws, "answer").strip("\n")
         source = ws.get("ask_from")
-        why = (state.read_text(cls.ask_file(ws, "why")) or "").strip()
+        why = cls.part(ws, "why").strip()
         consultations.answered(ws, verdict, answer, why)
         ws.log("ASK-%s-%s" % (role.upper(), verdict.upper()))
         if verdict == "user":
@@ -219,7 +234,7 @@ class Ask(Phase):
         """Append the question, who answered, the answer and why to the plan's decisions.md; its path. The user reads
         it to see what the agents decided for them."""
         path = ws.plan / "decisions.md"
-        why = (state.read_text(cls.ask_file(ws, "why")) or "").strip() or "(the answer gave no reason)"
+        why = cls.part(ws, "why").strip() or "(the answer gave no reason)"
         asker = {"build": "builder", "review": "reviewer"}.get(ws.get("ask_from"), "builder")
         text = "" if ws.at(path).is_file() else (
             "# Decisions: %s\n\nQuestions the builders and reviewers asked during the run, and what the architect, "
@@ -235,7 +250,7 @@ class Ask(Phase):
     @classmethod
     def prompt(cls, ws):
         role = ws.get("ask_role")
-        question = (state.read_text(cls.ask_file(ws, "question")) or "").strip("\n")
+        question = cls.part(ws, "question").strip("\n")
         rel = proof.repo_relative(ws.ticket(), cwd=ws.folder)
         asker = {"build": "builder", "review": "reviewer"}.get(ws.get("ask_from"), "builder")
         task = ("Your question comes from the %s of ticket %s of the feature `%s`. Read the plan in `%s` (`spec.md`, "
@@ -275,5 +290,5 @@ class Ask(Phase):
         """The consultants' first attempt at a question."""
         if not ws.scouts_on:
             return []
-        question = (state.read_text(cls.ask_file(ws, "question")) or "").strip("\n")
+        question = cls.part(ws, "question").strip("\n")
         return scouts.consult(ws.get("ask_role"), question) if ws.num("ask_attempt") == 1 else []
