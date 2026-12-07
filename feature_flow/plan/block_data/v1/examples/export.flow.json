@@ -1,0 +1,36 @@
+{
+  "flow": "export",
+  "version": 1,
+  "steps": [
+    {
+      "id": "tickets",
+      "type": "for_each_ticket",
+      "version": 1,
+      "inputs": {"lanes": 1, "steps": ["build", "verify", "review"]},
+      "reason": "Process ready export tickets."
+    },
+    {
+      "id": "build",
+      "type": "agent",
+      "version": 1,
+      "inputs": {"role": "ticket-builder", "access": "workspace"},
+      "reason": "Implement the approved ticket."
+    },
+    {
+      "id": "verify",
+      "type": "run_check",
+      "version": 1,
+      "inputs": {"check_id": "export_compatibility"},
+      "reason": "An existing consumer reads the old format.",
+      "needs": ["build"]
+    },
+    {
+      "id": "review",
+      "type": "review",
+      "version": 1,
+      "inputs": {"reviewers": 1, "rounds": 2, "on_fail": "build", "scope": "ticket"},
+      "reason": "Review the checked change.",
+      "needs": ["verify"]
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v1/blocks/when.schema.json",
+  "title": "when",
+  "description": "Select a branch using recorded evidence. Record the reason for skipping the other branch.",
+  "type": "object",
+  "properties": {
+    "condition": {"$ref": "#/$defs/condition"},
+    "then": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+      "minItems": 1,
+      "maxItems": 128,
+      "uniqueItems": true
+    },
+    "otherwise": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+      "minItems": 1,
+      "maxItems": 128,
+      "uniqueItems": true
+    }
+  },
+  "required": ["condition", "then"],
+  "additionalProperties": false,
+  "$defs": {
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"mode": {"enum": ["fix", "small", "feature", "careful", "explore"]}},
+          "required": ["mode"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"level": {"type": "integer", "minimum": 1, "maximum": 3}},
+          "required": ["level"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"touches": {"type": "string", "minLength": 1, "maxLength": 4096}},
+          "required": ["touches"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ticket_field": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+            "equals": {"type": "string", "minLength": 1, "maxLength": 4096}
+          },
+          "required": ["ticket_field", "equals"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "decision": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+            "choice": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"}
+          },
+          "required": ["decision", "choice"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "review": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+            "verdict": {"enum": ["pass", "fail", "ask"]}
+          },
+          "required": ["review", "verdict"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "all": {"type": "array", "items": {"$ref": "#/$defs/condition"}, "minItems": 1, "maxItems": 16}
+          },
+          "required": ["all"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "any": {"type": "array", "items": {"$ref": "#/$defs/condition"}, "minItems": 1, "maxItems": 16}
+          },
+          "required": ["any"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"not": {"$ref": "#/$defs/condition"}},
+          "required": ["not"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "examples": [
+    {"condition": {"touches": "migrations/**"}, "then": ["migration_review"]},
+    {
+      "condition": {"all": [{"level": 3}, {"not": {"mode": "explore"}}]},
+      "then": ["extra_review"],
+      "otherwise": ["record_skip"]
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "selected": {"enum": ["then", "otherwise", "skipped"]},
+      "reason": {"type": "string", "minLength": 1, "maxLength": 4096}
+    },
+    "required": ["selected", "reason"],
+    "additionalProperties": false
+  }
+}

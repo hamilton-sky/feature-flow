@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v1/blocks/command.schema.json",
+  "title": "command",
+  "description": "Run an approved repository command or a shell line frozen in the approved flow.",
+  "type": "object",
+  "properties": {
+    "name": {"enum": ["Build", "Test", "Lint", "Smoke", "Quick", "Acceptance"]},
+    "shell": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+    "network": {"type": "boolean"}
+  },
+  "required": ["timeout_seconds"],
+  "additionalProperties": false,
+  "oneOf": [{"required": ["name"]}, {"required": ["shell"]}],
+  "examples": [
+    {"name": "Test", "timeout_seconds": 120},
+    {"shell": "python -m unittest discover", "timeout_seconds": 90, "network": false}
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "exit_code": {"type": "integer"},
+      "timed_out": {"type": "boolean"},
+      "log_ref": {"type": "string", "minLength": 1, "maxLength": 4096}
+    },
+    "required": ["exit_code", "timed_out", "log_ref"],
+    "additionalProperties": false
+  }
+}

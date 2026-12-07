@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v1/blocks/use_flow.schema.json",
+  "title": "use_flow",
+  "description": "Expand a registered subflow at its exact revision with validated bindings.",
+  "type": "object",
+  "properties": {
+    "flow_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+    "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "bindings": {"type": "object", "maxProperties": 64}
+  },
+  "required": ["flow_id", "revision", "bindings"],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "flow_id": "plan-with-brief",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "bindings": {}
+    },
+    {
+      "flow_id": "release_checks",
+      "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "bindings": {"component": "export"}
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "flow_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+      "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+      "child_run": {"type": "string", "minLength": 1, "maxLength": 4096}
+    },
+    "required": ["flow_id", "revision", "child_run"],
+    "additionalProperties": false
+  }
+}

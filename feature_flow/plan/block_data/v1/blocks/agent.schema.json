@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v1/blocks/agent.schema.json",
+  "title": "agent",
+  "description": "Dispatch a registered role with its allowed tools and collect its work reference.",
+  "type": "object",
+  "properties": {
+    "role": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+    "model": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "guide": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "access": {"enum": ["read", "workspace"]},
+    "tools": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+      "minItems": 0,
+      "maxItems": 64,
+      "uniqueItems": true
+    }
+  },
+  "required": ["role", "access"],
+  "additionalProperties": false,
+  "examples": [
+    {"role": "ticket-builder", "access": "workspace"},
+    {"role": "ticket-reviewer", "access": "read", "guide": "review", "model": "sonnet"}
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "role": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+      "artifact": {"type": "string", "minLength": 1, "maxLength": 4096}
+    },
+    "required": ["role", "artifact"],
+    "additionalProperties": false
+  }
+}

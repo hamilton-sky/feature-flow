@@ -103,7 +103,8 @@ class Session:
         self.repo.commit("plan")
         self.reply = Path(str(self.dir) + "-reply.txt")
         test.addCleanup(lambda: self.reply.unlink() if self.reply.exists() else None)
-        self.env = dict(env)
+        # The recordings use the prompts without optional host codeintel.
+        self.env = dict(env, FLOW_CODEINTEL="off")
         self.tokens = []
         self.lines = ["# scenario %s" % test._testMethodName,
                       " ".join(["# env"] + ["%s=%s" % kv for kv in sorted(env.items())])]

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v1/blocks/tool.schema.json",
+  "title": "tool",
+  "description": "Invoke an approved registered MCP tool with arguments checked against its installed schema.",
+  "type": "object",
+  "properties": {
+    "server": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+    "tool": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$"},
+    "arguments": {"type": "object", "maxProperties": 64},
+    "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 3600}
+  },
+  "required": ["server", "tool", "arguments", "timeout_seconds"],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "server": "codeintel",
+      "tool": "code_query",
+      "arguments": {"op": "overview"},
+      "timeout_seconds": 30
+    },
+    {
+      "server": "codeintel",
+      "tool": "code_query",
+      "arguments": {"op": "symbol", "target": "export_csv"},
+      "timeout_seconds": 15
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {"result_ref": {"type": "string", "minLength": 1, "maxLength": 4096}},
+    "required": ["result_ref"],
+    "additionalProperties": false
+  }
+}

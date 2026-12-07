@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v1/blocks/run_check.schema.json",
+  "title": "run_check",
+  "description": "Run a registered verification check against the ticket being evaluated.",
+  "type": "object",
+  "properties": {
+    "check_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+    "ticket": {"type": "string", "pattern": "^[0-9]{2,}$"}
+  },
+  "required": ["check_id"],
+  "additionalProperties": false,
+  "examples": [{"check_id": "export_compatibility", "ticket": "03"}, {"check_id": "footprint"}],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "check_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+      "outcome": {"enum": ["passed", "failed", "skipped", "referred"]},
+      "evidence_ref": {"type": "string", "minLength": 1, "maxLength": 4096}
+    },
+    "required": ["check_id", "outcome", "evidence_ref"],
+    "additionalProperties": false
+  }
+}
