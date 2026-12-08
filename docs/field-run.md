@@ -12,6 +12,16 @@ The reviewer passed the guide on its first attempt with no findings. This run de
 
 The 0.47.1 release was installed from the project's GitHub marketplace into a fresh local Claude Code configuration. Claude Code listed the plugin as enabled at the published version. This trial covered installation and discovery. A complete feature built through that plugin remains an open field check.
 
+## Release-candidate interruption drill
+
+A separate checkout of a Python application on macOS upgraded from the published 0.47.1 Codex install to the 0.48.0 candidate. The installer updated 21 files and kept 178 current. The installed CLI validated the small-mode template.
+
+The operator interrupted the calling process group while the trusted conductor was waiting inside a gate. The supervisor finished the application's packaging check against all 17 declared entry points. Diagnosis moved from `running` to `completed-step`. Recovery returned the original `REVIEW` handoff. A separate counter recorded one gate execution, the saved attempt contained its output, and the conductor log was byte-for-byte unchanged by recovery. This drill exercised a caller disconnect on macOS. Loss of the whole host and independent human onboarding remain separate checks.
+
+## Git access during a Codex run
+
+A separate 0.47.1 trial on macOS reached plan acceptance in a Codex CLI workspace that could write project files. A fresh plan reviewer found two issues and passed the revision. The approved plan then stopped at its first commit because the session could not create `.git/index.lock`. For a field trial, use a disposable branch in a session that can commit there. Keep the approved plan when switching sessions. Record this intervention in the evaluation.
+
 ## Independent rollout pilot
 
 Ask a developer outside the Feature Flow project to try a disposable branch in a repository they maintain. Have them install the published package, record the package version, OS and agent, and choose a small code change with at least two dependent tickets. Use their normal branch protection and CI. The reviewer verdict is relayed by the driving session, so keep merge approval with the team.
