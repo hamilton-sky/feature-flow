@@ -484,11 +484,21 @@ def pinned_receipt(top, feature, step):
 
 
 def checkout(top):
-    """Bind the reply to the worktree, branch and commit that the checked command left."""
-    args = ["git", "rev-parse", "HEAD", "--symbolic-full-name", "HEAD"]
-    result = subprocess.run(args, cwd=top, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    head = result.stdout.decode("utf-8", "surrogateescape").splitlines() if result.returncode == 0 else []
-    return [str(top), *head]
+    """Fingerprint a clean worktree, ignoring edits to Git-ignored run artifacts."""
+    args = ["git", "status", "--porcelain=v2", "--branch", "--untracked-files=normal", "-z"]
+    # Recovery needs only the small branch header. Large or dirty status output is ineligible.
+    with tempfile.TemporaryFile() as out:
+        result = subprocess.run(args, cwd=top, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"), stdout=out,
+                                stderr=subprocess.DEVNULL)
+        if result.returncode != 0 or out.tell() > 4096:
+            return None
+        out.seek(0)
+        entries = out.read().split(b"\0")
+    if any(entry and not entry.startswith(b"# ") for entry in entries):
+        return None
+    head = [entry.decode("utf-8", "surrogateescape") for entry in entries
+            if entry.startswith((b"# branch.oid ", b"# branch.head "))]
+    return [str(top), *head] if len(head) == 2 else None
 
 
 def invocation(top, feature, command, rest, after):
@@ -558,7 +568,8 @@ def recovery(top, feature, step, trust, code, state, after=None):
         code_matches = (isinstance(before, str) and before.split(".")[1:] == trust.split(".")[1:]
                         and allows_flow_edit(top, *after))
     if (code_matches and step.get("trust") == trust and step.get("after") == current
-            and step.get("worktree") == checkout(top) and step.get("result") is not None
+            and step.get("worktree") is not None and step["worktree"] == checkout(top)
+            and step.get("result") is not None
             and isinstance(step.get("command"), str) and step["command"].isprintable()
             and pinned_receipt(top, feature, step)):
         try:

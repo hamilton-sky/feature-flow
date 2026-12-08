@@ -706,14 +706,18 @@ class InterruptedCalls(Base):
         self.assertIn("no verifiable reply", out)
         self.assertNotIn("OK forged reply", out)
         receipt.write_bytes(original)
-        for path in (STATE, "feature_flow/conductor/__init__.py"):
+        # Check edits outside the pinned flow code, including a new untracked source file.
+        for path in (STATE, "feature_flow/conductor/__init__.py", "plans/f/spec.md", "untracked.py"):
             file = self.repo.path(path)
-            before = file.read_bytes()
+            before = file.read_bytes() if file.exists() else None
             self.append(file)
             rc, out, err = self.recover("save", "+7")
             self.assertEqual(rc, 1, (out, err))
             self.assertIn("no verifiable reply", out)
-            file.write_bytes(before)
+            if before is None:
+                file.unlink()
+            else:
+                file.write_bytes(before)
         self.repo.git("commit", "-q", "--allow-empty", "-m", "new HEAD after conductor")
         rc, out, err = self.recover("save", "+7")
         self.assertEqual(rc, 1, (out, err))
