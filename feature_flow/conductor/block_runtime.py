@@ -361,8 +361,8 @@ def _run_check(c, data, row, command, folder):
     attempts.append(attempt)
     row.update(status="running", evidence=None)
     data["next_action"] = (
-        "Verification is running. If the conductor was interrupted, confirm it is idle, then take over with "
-        "FLOW_TRUST=new FLOW_TAKEOVER=1 and start. Use the new TRUST and session token to run next."
+        "Verification is running. If the trusted call was interrupted, check its status with "
+        "doctor. Keep the original TRUST digest and session token."
     )
     _save(c, data)
     before = c.state_file.read_bytes()
