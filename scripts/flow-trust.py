@@ -583,38 +583,38 @@ def recovery(top, feature, step, trust, code, state, after=None):
 
 def diagnosis(here, top, feature, trust, after):
     """Write no state, even when an earlier call is still in flight."""
+    try:
+        # On Windows, even a read handle can block the writer's atomic replacement.
+        with locked(top, feature, "supervisor-lock", create=False), locked(top, feature, "lock", create=False):
+            kind, why = diagnose_locked(here, top, feature, trust, after)
+    except Busy:
+        kind, why = "running", STEP_RUNNING % feature
+    except OSError:
+        kind, why = "interrupted", STEP_UNKNOWN % feature
+    sys.stdout.write("TRUST-DIAGNOSIS %s %s\n" % (kind, why))
+    return 0
+
+
+def diagnose_locked(here, top, feature, trust, after):
     step = read_step(top, feature)
     code, state = snapshot(here, top, feature)
     if step is not None:
-        try:
-            with locked(top, feature, "supervisor-lock", create=False), locked(top, feature, "lock", create=False):
-                step = read_step(top, feature) or {}
-                code, state = snapshot(here, top, feature)
-                saved_after = step.get("flow_edit")
-                if after is None and isinstance(saved_after, list) and len(saved_after) == 2 and all(
-                    isinstance(value, str) for value in saved_after
-                ):
-                    after = saved_after
-                kind, why = recovery(top, feature, step, trust, code, state, after)
-        except Busy:
-            kind, why = "running", STEP_RUNNING % feature
-        except OSError:
-            kind, why = "interrupted", STEP_UNKNOWN % feature
-    elif trust and trust != "new" and digest(code, state) == trust:
-        kind, why = "ok", "the digest matches the flow's files and the run state now"
-    elif trust and trust != "new":
-        kind, why = diagnose(top, feature, trust, code, state)
-    else:
-        saved = saved_list(top, feature)
-        if saved is None:
-            kind, why = "nodigest", "no digest given, and no saved list from an earlier call to compare with"
-        else:
-            names = changed(saved, dict(code, **state))
-            kind = "nodigest"
-            why = ("no digest given. against the saved list (not proof): %s" %
-                   ("nothing changed since the last call" if not names else "changed " + ", ".join(names)))
-    sys.stdout.write("TRUST-DIAGNOSIS %s %s\n" % (kind, why))
-    return 0
+        saved_after = step.get("flow_edit")
+        if after is None and isinstance(saved_after, list) and len(saved_after) == 2 and all(
+            isinstance(value, str) for value in saved_after
+        ):
+            after = saved_after
+        return recovery(top, feature, step, trust, code, state, after)
+    if trust and trust != "new":
+        if digest(code, state) == trust:
+            return "ok", "the digest matches the flow's files and the run state now"
+        return diagnose(top, feature, trust, code, state)
+    saved = saved_list(top, feature)
+    if saved is None:
+        return "nodigest", "no digest given, and no saved list from an earlier call to compare with"
+    names = changed(saved, dict(code, **state))
+    return "nodigest", ("no digest given. against the saved list (not proof): %s" %
+                        ("nothing changed since the last call" if not names else "changed " + ", ".join(names)))
 
 
 def refusal(message):

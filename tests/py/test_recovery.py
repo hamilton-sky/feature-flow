@@ -31,6 +31,7 @@ from test_proof import T1
 
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow import cli
+from feature_flow.commands import doctor as doctor_command
 from feature_flow.commands import evaluate  # the package under test, from this checkout
 from feature_flow.conductor import repair
 
@@ -192,6 +193,21 @@ class Trust(test_trust_runner.Base):
                         out.startswith("TRUST-DIAGNOSIS nodigest no digest given"), out)
         after = {p: p.read_bytes() for p in self.repo.path(".feature-flow/state").iterdir() if p.is_file()}
         self.assertEqual(before, after)
+
+    def test_doctor_skips_run_details_while_trusted_conductor_is_running(self):
+        self.write(self.repo.path(STATE), "phase=build\n")
+        top = self.repo.dir.resolve()
+        with mock.patch.dict(os.environ), \
+                mock.patch.object(doctor_command, "trust_check", return_value=("running", "step is still running")) as trust, \
+                mock.patch.object(doctor_command.state, "load") as load, \
+                mock.patch.object(doctor_command, "log_rows") as log_rows:
+            rows = doctor_command.diagnose("f", top)
+        trust.assert_called_once()
+        load.assert_not_called()
+        log_rows.assert_not_called()
+        self.assertEqual([key for key, _ in rows], ["trust", "next"])
+        self.assertIn("running: step is still running", rows[0][1])
+        self.assertIn("wait and run doctor again", rows[1][1])
 
     def test_doctor_names_a_stale_digest_and_the_way_on(self):
         older, latest = self.stale()
