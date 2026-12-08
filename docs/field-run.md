@@ -18,6 +18,8 @@ On macOS a Codex session used the published 0.47.1 installer and `small` mode to
 
 A fresh tester wrote five acceptance tests that failed on the original code. Each ticket had a separate Sol builder and a failing-test commit. One fresh reviewer inspected the completed feature. The conductor recorded a pass with zero review findings and reached `DONE`. A separate run verified all 11 parser and CLI tests, all five acceptance tests, and the repository's existing check of 17 commands. The feature stayed on a local branch. The operator was an agent, so first-time human usability and team merge approval remain unmeasured.
 
+The 0.47.1 evaluation counted the acceptance-test stage and the final-review stage as tickets, reporting four for a two-ticket plan. The 0.48.0 correction keeps those stages in the run history and reports two tickets for the same log. Token usage was unavailable for the Codex session. The operator recorded the Git permission stop in the evaluation notes because it occurred outside the conductor.
+
 ## Release-candidate interruption drill
 
 A separate checkout of a Python application on macOS upgraded from the published 0.47.1 Codex install to the 0.48.0 candidate. The installer updated 21 files and kept 178 current. The installed CLI validated the small-mode template.
