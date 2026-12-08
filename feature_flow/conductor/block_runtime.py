@@ -361,8 +361,8 @@ def _run_check(c, data, row, command, folder):
     attempts.append(attempt)
     row.update(status="running", evidence=None)
     data["next_action"] = (
-        "Verification is running. If the conductor was interrupted, confirm it is idle, then take over with "
-        "FLOW_TRUST=new FLOW_TAKEOVER=1 and start. Use the new TRUST and session token to run next."
+        "Verification is running. If the trusted call was interrupted, check its status with "
+        "doctor. Keep the original TRUST digest and session token."
     )
     _save(c, data)
     before = c.state_file.read_bytes()
@@ -370,6 +370,7 @@ def _run_check(c, data, row, command, folder):
     own_code = c.flow_code()[0]
     env = {key: value for key, value in os.environ.items() if key not in (
         "FLOW_SESSION", "FLOW_TRUST", "FLOW_TRUST_ACCEPT", "FLOW_TRUSTED", "FLOW_TAKEOVER",
+        "FLOW_TRUST_STEP", "FLOW_TRUST_STEP_STATE",
     )}
     try:
         result = checks.smoke(command, c.gate_timeout or 30, cwd=folder, env=env, max_output=_OUTPUT_LIMIT)

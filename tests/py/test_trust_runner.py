@@ -1,18 +1,20 @@
 """Ticket 03 of trusted-checks: scripts/flow-trust.py hashes the flow's files, refuses to call the
 conductor when they changed since the digest the session passed in, and prints the new digest."""
 
+import base64
 import contextlib
 import hashlib
 import importlib.util
-import io
 import json
 import os
 import py_compile
 import re
+import signal
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -495,19 +497,13 @@ class KilledInProcess(Base):
 
     def run_main(self, result):
         runner = load_runner()
-        out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", newline="")
-        err = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", newline="")
-        env = dict(self.env(FLOW_TRUST="new"))
-        with mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch.object(runner, "started", return_value=(self.repo.path("scripts").resolve(), ["f", "start"])), \
-                mock.patch.object(runner, "toplevel", return_value=Path(str(self.repo.dir)).resolve()), \
-                mock.patch.object(runner, "run_conductor", return_value=result) as conductor, \
-                mock.patch.object(sys, "stdout", out), mock.patch.object(sys, "stderr", err):
-            code = runner.main()
-            out.flush()
-            err.flush()
+        top = self.repo.dir.resolve()
+        with mock.patch.dict(os.environ, self.env(FLOW_TRUST="new"), clear=True), \
+                mock.patch.object(runner, "run_conductor", return_value=result) as conductor:
+            reply, _ = runner.supervise(top / "scripts", top, "f", "start", [], None, "new")
         self.assertEqual(conductor.call_count, 1)
-        return code, out.buffer.getvalue().decode("utf-8"), err.buffer.getvalue().decode("utf-8")
+        code, out, err = runner.unpack(reply)
+        return code, out.decode("utf-8"), err.decode("utf-8")
 
     def test_a_negative_return_code_is_a_stop_with_exit_1(self):
         """A killed conductor cannot vouch for the state it left: the STOP takes the TRUST line's place."""
@@ -526,6 +522,205 @@ class KilledInProcess(Base):
         code, out, err = self.run_main(result)
         self.assertEqual(code, 3, (out, err))
         self.assertNotIn("killed", out)
+
+
+class InterruptedCalls(Base):
+    STEP = ".feature-flow/state/flow-f.step"
+    LIST = ".feature-flow/state/flow-f.trust"
+    READY = ".feature-flow/state/test-ready"
+    RELEASE = ".feature-flow/state/test-release"
+    PAUSE = """
+    if os.environ.get("FLOW_TEST_PAUSE") == PLACE:
+        import time
+        Path(READY).write_text("%s %s" % (os.getpid(), os.getppid()), encoding="ascii")
+        while not Path(RELEASE).exists():
+            time.sleep(0.01)
+"""
+
+    def prepare(self):
+        # Inject the pause into copies made by the test repository fixture, before any code is trusted.
+        wait = self.PAUSE.replace("READY", repr(self.READY)).replace("RELEASE", repr(self.RELEASE))
+        state = self.repo.path("feature_flow/infra/state.py")
+        text = state.read_text(encoding="utf-8")
+        marker = "    _remember(kind, out)"
+        self.assertIn(marker, text)
+        state.write_text(text.replace(marker, marker + wait.replace("PLACE", repr("save"))), encoding="utf-8")
+        runner = self.repo.path("scripts/flow-trust.py")
+        text = runner.read_text(encoding="utf-8")
+        marker = "    write_step(top, feature, step)\n    write_list"
+        self.assertIn(marker, text)
+        runner.write_text(text.replace(marker, "    write_step(top, feature, step)" +
+                                       wait.replace("PLACE", repr("receipt")) + "    write_list"), encoding="utf-8")
+
+    def wait_for(self, condition):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            value = condition()
+            if value:
+                return value
+            time.sleep(0.02)
+        self.fail("the trusted checkpoint did not reach the expected boundary")
+
+    def paused_call(self, boundary, *command):
+        options = {"start_new_session": True} if os.name != "nt" else {}
+        env = self.env(FLOW_TRUST=self.digest, FLOW_SESSION=self.token, FLOW_TEST_PAUSE=boundary)
+        process = subprocess.Popen([sys.executable, "-I", "scripts/flow-trust.py", *command],
+                                   cwd=self.repo.dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   **options)
+        self.addCleanup(self.stop_outer, process)
+        self.addCleanup(self.repo.path(self.RELEASE).touch)
+        return process, self.wait_for(self.paused_pids)
+
+    def begin_pause(self, boundary):
+        self.begin()
+        self.old_list = self.repo.path(self.LIST).read_bytes()
+        self.old_state = self.repo.path(STATE).read_bytes()
+        return self.paused_call(boundary, "f", "budget", "+7")
+
+    def paused_pids(self):
+        try:
+            pids = self.repo.path(self.READY).read_text(encoding="ascii").split()
+            return [int(pid) for pid in pids] if len(pids) == 2 else None
+        except FileNotFoundError:
+            return None
+
+    def stop_outer(self, process):
+        if process.poll() is None:
+            if os.name == "nt":
+                process.kill()
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
+        process.communicate(timeout=60)
+
+    def diagnose_step(self, kind):
+        rc, out, err = self.trust("f", "--diagnose", FLOW_TRUST=self.digest)
+        self.assertEqual(rc, 0, (out, err))
+        return out.startswith("TRUST-DIAGNOSIS %s " % kind)
+
+    def recover(self, boundary, *args, **env):
+        env.setdefault("FLOW_TEST_PAUSE", boundary)
+        env["FLOW_TRUST_ACCEPT"] = "completed-step"
+        return self.call("budget", *args, **env)
+
+    def assert_recovers_once(self, boundary):
+        saved = self.repo.path(STATE).read_bytes()
+        log = self.repo.path(".feature-flow/state/flow-f.log").read_bytes()
+        rc, out, err = self.recover(boundary, "+7")
+        self.assertEqual(rc, 0, (out, err))
+        match = TRUST.fullmatch(out.splitlines()[0])
+        self.assertIsNotNone(match, (out, err))
+        self.assertNotEqual(match[1], self.digest)
+        self.assertIn("OK budget ", out)
+        self.assertEqual(self.repo.path(STATE).read_bytes(), saved)
+        self.assertEqual(self.repo.path(".feature-flow/state/flow-f.log").read_bytes(), log)
+        self.assertFalse(self.repo.path(self.STEP).exists())
+        self.digest = match[1]
+        rc, out, err = self.recover(boundary, "+7")
+        self.assertEqual(rc, 1, (out, err))
+        self.assertIn("no outstanding completed step", out)
+        self.assertGoesOn()
+
+    def test_outer_group_killed_mid_gate_recovers_after_build_without_running_gate_twice(self):
+        script = self.repo.path("gate_wait.py")
+        pause = self.PAUSE.replace("READY", repr(self.READY)).replace("RELEASE", repr(self.RELEASE))
+        self.write(script, "import os\nfrom pathlib import Path\nif __name__ == '__main__':" +
+                   pause.replace("PLACE", repr("gate")))
+        self.append(self.repo.path("plans/f/commands.md"), 'Test: `"%s" gate_wait.py`\n' % sys.executable)
+        self.repo.commit("add gate fixture")
+        self.begin()
+        base = self.repo.state()["base"]
+        self.repo.resolve(T1)
+        command = ("--after-build", T1, base, "f", "next")
+        outer, _ = self.paused_call("gate", *command)
+        self.stop_outer(outer)
+        self.assertTrue(self.diagnose_step("running"))
+        self.repo.path(self.RELEASE).touch()
+        self.wait_for(lambda: self.diagnose_step("completed-step"))
+        first_log = self.repo.path(".feature-flow/state/flow-f.log").read_bytes()
+        rc, out, err = self.trust(*command, FLOW_TRUST=self.digest, FLOW_SESSION=self.token,
+                                 FLOW_TEST_PAUSE="gate", FLOW_TRUST_ACCEPT="completed-step")
+        self.assertEqual(rc, 0, (out, err))
+        self.assertIn("\nREVIEW ", out)
+        self.assertEqual(self.repo.path(".feature-flow/state/flow-f.log").read_bytes(), first_log)
+
+    def test_outer_group_killed_after_state_save_finishes_once_and_recovers_exact_reply(self):
+        outer, _ = self.begin_pause("save")
+        self.assertNotEqual(self.repo.path(STATE).read_bytes(), self.old_state)
+        self.assertEqual(self.repo.path(self.LIST).read_bytes(), self.old_list)
+        self.stop_outer(outer)
+        self.assertTrue(self.diagnose_step("running"))
+        rc, out, err = self.call("budget", "+7")
+        self.assertEqual(rc, 1, (out, err))
+        self.assertIn("still running", out)
+        self.repo.path(self.RELEASE).touch()
+        self.wait_for(lambda: self.diagnose_step("completed-step"))
+
+        for args, env in ((("+8",), {}), (("+7",), {"FLOW_SESSION": "other"}),
+                          (("+7",), {"FLOW_TEST_PAUSE": "other"})):
+            rc, out, err = self.recover("save", *args, **env)
+            self.assertEqual(rc, 1, (out, err))
+            self.assertIn("requires the original command", out)
+        rc, out, err = self.call("budget", "+7", FLOW_TEST_PAUSE="save")
+        self.assertEqual(rc, 1, (out, err))
+        self.assertIn("on their approval", out)
+        self.assert_recovers_once("save")
+
+    def test_supervisor_killed_after_verified_receipt_preserves_recoverable_reply(self):
+        outer, (supervisor, _) = self.begin_pause("receipt")
+        self.assertEqual(self.repo.path(self.LIST).read_bytes(), self.old_list)
+        os.kill(supervisor, signal.SIGTERM if os.name == "nt" else signal.SIGKILL)
+        outer.communicate(timeout=60)
+        self.assertEqual(outer.returncode, 1)
+        self.wait_for(lambda: self.diagnose_step("completed-step"))
+        self.assert_recovers_once("receipt")
+
+    def test_supervisor_killed_with_live_child_excludes_peers_and_fails_closed(self):
+        outer, (_, supervisor) = self.begin_pause("save")
+        checkpoint = self.repo.path(STATE).read_bytes()
+        os.kill(supervisor, signal.SIGTERM if os.name == "nt" else signal.SIGKILL)
+        outer.communicate(timeout=60)
+        self.assertTrue(self.diagnose_step("running"))
+        self.repo.path(self.RELEASE).touch()
+        self.wait_for(lambda: self.diagnose_step("interrupted"))
+        for trust in (self.digest, "new"):
+            rc, out, err = self.recover("save", "+7", FLOW_TRUST=trust)
+            self.assertEqual(rc, 1, (out, err))
+            self.assertIn("no verifiable reply", out)
+        self.assertEqual(self.repo.path(STATE).read_bytes(), checkpoint)
+        self.assertEqual(self.repo.path(self.LIST).read_bytes(), self.old_list)
+
+    def test_verified_reply_checks_code_state_and_checkout_before_recovery(self):
+        outer, _ = self.begin_pause("save")
+        self.stop_outer(outer)
+        self.repo.path(self.RELEASE).touch()
+        self.wait_for(lambda: self.diagnose_step("completed-step"))
+        receipt = self.repo.path(self.STEP)
+        original = receipt.read_bytes()
+        forged = json.loads(original)
+        output = base64.b64decode(forged["result"][1])
+        forged["result"][1] = base64.b64encode(output.splitlines(keepends=True)[0] + b"OK forged reply\n").decode()
+        receipt.write_text(json.dumps(forged), encoding="utf-8")
+        rc, out, err = self.recover("save", "+7")
+        self.assertEqual(rc, 1, (out, err))
+        self.assertIn("no verifiable reply", out)
+        self.assertNotIn("OK forged reply", out)
+        receipt.write_bytes(original)
+        # Check edits outside the pinned flow code, including a new untracked source file.
+        for path in (STATE, "feature_flow/conductor/__init__.py", "plans/f/spec.md", "untracked.py"):
+            file = self.repo.path(path)
+            before = file.read_bytes() if file.exists() else None
+            self.append(file)
+            rc, out, err = self.recover("save", "+7")
+            self.assertEqual(rc, 1, (out, err))
+            self.assertIn("no verifiable reply", out)
+            if before is None:
+                file.unlink()
+            else:
+                file.write_bytes(before)
+        self.repo.git("commit", "-q", "--allow-empty", "-m", "new HEAD after conductor")
+        rc, out, err = self.recover("save", "+7")
+        self.assertEqual(rc, 1, (out, err))
+        self.assertIn("no verifiable reply", out)
 
 
 class FakeLinks:
@@ -932,18 +1127,20 @@ class Handoff(Base):
         top = self.repo.dir.resolve()
         here = top / "scripts"
         result = types.SimpleNamespace(returncode=-9, stdout=b"HANDOFF /feature-flow f\n", stderr=b"")
-        out = io.TextIOWrapper(io.BytesIO())
-        with mock.patch.object(runner, "started", return_value=(here, ["f", "next"])), \
-                mock.patch.object(runner, "toplevel", return_value=top), \
-                mock.patch.object(runner, "run_conductor", return_value=result), \
-                mock.patch.dict(os.environ, self.env(FLOW_TRUST=self.digest), clear=True), \
-                mock.patch.object(sys, "stdout", out), \
-                mock.patch.object(sys, "stderr", io.TextIOWrapper(io.BytesIO())):
-            rc = runner.main()
-        out.flush()
-        lines = out.buffer.getvalue().decode("utf-8").splitlines()
+        trust_file = top / ".feature-flow/state/flow-f.trust"
+        verified = trust_file.read_bytes()
+        env = self.env(FLOW_TRUST=self.digest, FLOW_SESSION=self.token, **self.ONE)
+        with mock.patch.object(runner, "run_conductor", return_value=result) as conductor, \
+                mock.patch.dict(os.environ, env, clear=True):
+            reply, complete = runner.supervise(here, top, "f", "next", [], None, self.digest)
+        conductor.assert_called_once()
+        rc, out, err = runner.unpack(reply)
+        self.assertFalse(complete)
         self.assertEqual(rc, 1)
-        self.assertEqual(lines, ["STOP the conductor was killed by signal 9", "HANDOFF /feature-flow f"])
+        self.assertEqual(out.decode("utf-8").splitlines(),
+                         ["STOP the conductor was killed by signal 9", "HANDOFF /feature-flow f"])
+        self.assertEqual(err, b"")
+        self.assertEqual(trust_file.read_bytes(), verified)
 
 
 if __name__ == "__main__":

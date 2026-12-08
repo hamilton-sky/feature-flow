@@ -1,6 +1,7 @@
-"""Serialize the trusted CLI's edits to an opt-in feature checkpoint."""
+"""Serialize trusted conductor edits in the feature worktree."""
 
 import hashlib
+import json
 import os
 import re
 from contextlib import contextmanager
@@ -59,7 +60,8 @@ def serialized(feature, command, trusted):
     # Legacy-mode sessions can also write a specialty handoff when reading a prompt.
     # Serialize newly pinned runs (and their initial start) against peer state updates.
     specialty_run = any(line.startswith(b"specialty_sha=") for line in (saved or b"").splitlines())
-    if not (command == "start" or specialty_run or path.exists() or path.is_symlink() or has_pin):
+    step = os.environ.get("FLOW_TRUST_STEP")
+    if not (step or command == "start" or specialty_run or path.exists() or path.is_symlink() or has_pin):
         yield
         return
     if folder.resolve() != folder:
@@ -80,13 +82,25 @@ def serialized(feature, command, trusted):
         try:
             _acquire(handle)
         except OSError as err:
-            raise Stop("another conductor command is handling this Block Flow feature") from err
+            raise CheckpointChanged("another conductor command is handling this feature") from err
         trust = os.environ.get("FLOW_TRUST", "")
         match = _TRUST.fullmatch(trust)
         actual = _state_half(top, folder, feature)
-        if match and actual != match[1]:
+        expected = match[1] if match else None
+        if step:
+            # A child that started late after losing its supervisor must still own this invocation.
+            record = state.file_path(folder, feature, "step")
+            try:
+                with record.open(encoding="utf-8") as saved_step:
+                    active = json.loads(saved_step.read(8192))
+            except (OSError, ValueError):
+                active = None
+            if not isinstance(active, dict) or active.get("id") != step or "after" in active:
+                raise CheckpointChanged("the supervisor no longer owns this conductor command")
+            expected = os.environ.get("FLOW_TRUST_STEP_STATE")
+        if expected is not None and actual != expected:
             raise CheckpointChanged(
-                "the Block Flow state changed while acquiring the feature lock; use the latest TRUST digest"
+                "the trusted state changed while acquiring the feature lock; use the latest TRUST digest"
             )
         if trust == "new" and command != "start" and has_pin:
             raise Stop("use the last TRUST digest for this Block Flow, or explicitly take over with start")

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import helpers
 
@@ -140,6 +141,73 @@ class GateTests(unittest.TestCase):
         self.run_gate()
         text = (self.dir / ".feature-flow" / "state" / "gate-f.log").read_text(encoding="utf-8")
         self.assertEqual(text, "==== gate: Test: echo second\nsecond\n")
+
+    def test_interrupted_attempt_is_kept_when_retried(self):
+        self.git_init()
+        self.commands(b"Test: `echo retry`\n")
+        progress = []
+
+        def interrupt(args, use_shell, log, timeout, **kwargs):
+            os.write(log.fileno(), b"partial output\n")
+            raise KeyboardInterrupt
+
+        with patch.object(proc, "run", side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
+            gate.run("f", [].append, [].append, progress=progress.append, announce=True)
+        first = Path(progress[0].split(" (output in ")[1].rstrip(")\n"))
+        self.assertTrue(first.is_file())
+        self.assertIn(b"partial output", first.read_bytes())
+        self.assertEqual(self.run_gate()[0], 0)
+        self.assertIn(b"partial output", first.read_bytes())
+        self.assertEqual(gate.log_path("f").read_bytes(), b"==== gate: Test: echo retry\nretry\n")
+
+    def test_overlapping_attempts_keep_independent_logs(self):
+        self.git_init()
+        latest, first, one = gate._open_log("f", self.dir, None)
+        with one:
+            latest_again, second, two = gate._open_log("f", self.dir, None)
+            with two:
+                two.write(b"second")
+                two.flush()
+                one.write(b"first")
+        self.assertEqual(latest, latest_again)
+        self.assertEqual((first.read_bytes(), second.read_bytes()), (b"first", b"second"))
+        self.assertEqual(latest.read_bytes(), b"second")
+
+    def test_lane_attempt_survives_worktree_removal(self):
+        self.git_init()
+        self.commands(b"Test: `echo lane`\n")
+        subprocess.run(["git", "add", "plans"], check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                        "commit", "-qm", "plan"], check=True)
+        lane = self.dir / "lane"
+        subprocess.run(["git", "worktree", "add", "-q", "--detach", str(lane)], check=True)
+        result = checks.gate("scripts", "f", cwd=lane, archive_cwd=self.dir)
+        self.assertTrue(result.ok)
+        archived = Path(next(line.removeprefix("gate: attempt output in ") for line in result.out.splitlines()
+                             if line.startswith("gate: attempt output in ")))
+        latest = gate.log_path("f", lane)
+        self.assertEqual(latest.read_bytes(), archived.read_bytes())
+        subprocess.run(["git", "worktree", "remove", "--force", str(lane)], check=True)
+        self.assertFalse(latest.exists())
+        self.assertEqual(archived.read_bytes(), b"==== gate: Test: echo lane\nlane\n")
+
+    def test_attempt_log_survives_when_links_are_unsupported(self):
+        self.git_init()
+        self.commands(b"Test: `echo fallback`\n")
+        with patch.object(os, "link", side_effect=OSError), patch.object(Path, "symlink_to", side_effect=OSError):
+            code, out, _ = self.run_gate()
+        self.assertEqual(code, 0)
+        attempt = Path(out.splitlines()[0].removeprefix("gate: attempt output in "))
+        self.assertEqual(attempt.read_bytes(), b"==== gate: Test: echo fallback\nfallback\n")
+
+    def test_attempt_log_does_not_follow_a_symlinked_archive_directory(self):
+        self.git_init()
+        self.commands(b"Test: `echo safe`\n")
+        outside = self.dir / "outside"
+        outside.mkdir()
+        (gate.log_path("f").parent / "gate-attempts").symlink_to(outside, target_is_directory=True)
+        self.assertEqual(self.run_gate()[0], 0)
+        self.assertEqual(list(outside.iterdir()), [])
 
     def test_timings_get_each_command_and_its_seconds(self):
         self.commands(b"Build: `echo b`\nTest: `sleep 1`\n")
