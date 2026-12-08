@@ -120,7 +120,7 @@ def _open_log(feature, cwd, archive_cwd):
         if location is None:
             continue
         attempts = location.parent / "gate-attempts"
-        folder = attempts / location.name
+        folder = attempts / (location.name + ".d")
         try:
             if attempts.is_symlink() or folder.is_symlink():
                 continue
