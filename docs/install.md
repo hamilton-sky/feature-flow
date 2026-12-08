@@ -49,7 +49,7 @@ As a Claude Code plugin, with nothing written into your repo (this repo is its o
 /plugin install feature-flow@feature-flow
 ```
 
-The plugin carries the skills, the roles (named `feature-flow:ticket-builder` and so on), the conductor, the scripts and the guides, and the skill runs the conductor from the plugin's folder. A repo with its own install still uses that one. Claude Code cloud sessions (claude.ai/code) do not install plugins, so for them install into the repo and commit `.claude/`, `scripts/` and `.feature-flow/` as below. The plugin path is new and has not had a real run yet.
+The plugin carries the skills, the roles (named `feature-flow:ticket-builder` and so on), the conductor, the scripts and the guides, and the skill runs the conductor from the plugin's folder. A repo with its own install still uses that one. Claude Code cloud sessions (claude.ai/code) do not install plugins, so for them install into the repo and commit `.claude/`, `scripts/` and `.feature-flow/` as below. A macOS install from the GitHub marketplace was verified with Claude Code at version 0.47.1 of the plugin. See the [field-run record](field-run.md) for the scope of the trial.
 
 ## Two ways to install
 
