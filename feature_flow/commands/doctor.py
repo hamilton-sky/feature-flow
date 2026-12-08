@@ -112,12 +112,17 @@ def diagnose(feature, top, digest=None, root=None):
     """The doctor's lines for feature in the worktree top: [(label, text)], the last one `next`."""
     os.environ["GIT_OPTIONAL_LOCKS"] = "0"  # read-only: git status must not refresh the index
     top = Path(top)
+    scripts = scripts_folder(top)
+    trust_kind, trust_text = trust_check(top, scripts, feature, digest)
+    trust_row = ("trust", "%s: %s (by %s, a copy the skill's pin does not check)" %
+                 (trust_kind, trust_text, scripts / "flow-trust.py"))
+    if trust_kind == "running":
+        return [trust_row, ("next", "wait and run doctor again (the trusted conductor still holds the feature lock)")]
     root = Path(root or os.environ.get("FLOW_DIR") or "plans")
     plan = top / root / feature
     folder = top / state.STATE_DIR
     run = state.load(folder / ("flow-%s.state" % feature)) if (folder / ("flow-%s.state" % feature)).is_file() else {}
     rows = log_rows(folder / ("flow-%s.log" % feature))
-    scripts = scripts_folder(top)
     out = []
     nexts = []  # (the command, why), most urgent first
 
@@ -242,23 +247,20 @@ def diagnose(feature, top, digest=None, root=None):
         if kind == "changed":
             nexts.append(("feature-flow resume %s --dry-run, then --accept-code on the user's yes" % feature,
                           "the flow code changed; resume shows exactly what it accepts"))
-    kind, text = trust_check(top, scripts, feature, digest)
-    out.append(("trust", "%s: %s (by %s, a copy the skill's pin does not check)" % (kind, text, scripts / "flow-trust.py")))
-    if kind == "stale":
+    out.append(trust_row)
+    if trust_kind == "stale":
         nexts.insert(0, ("the digest from the last TRUST line", "the digest passed was an older one; if it is lost, "
                          "the same command with FLOW_TRUST_ACCEPT=saved-state on the user's yes"))
-    elif kind == "running":
-        nexts.insert(0, ("wait and run doctor again", "the trusted conductor still holds the feature lock"))
-    elif kind == "completed-step":
+    elif trust_kind == "completed-step":
         nexts.insert(0, ("show the user the run state", "on their approval, repeat the original command with "
                          "FLOW_TRUST_ACCEPT=completed-step to retrieve the checked reply"))
-    elif kind == "interrupted":
+    elif trust_kind == "interrupted":
         nexts.insert(0, ("show the user the state, findings and Git changes",
                          "the interrupted command has no verified reply to recover"))
-    elif kind == "changed":
+    elif trust_kind == "changed":
         nexts.insert(0, ("show the user", "flow files really changed since that digest: find out what changed them "
                          "before anything runs"))
-    elif kind == "unknown" and digest:
+    elif trust_kind == "unknown" and digest:
         nexts.insert(0, ("show the user", "the trust check cannot tell why the digest does not match: do not carry on"))
 
     if not nexts and plan.is_dir():

@@ -8,7 +8,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, buildchecks
+from feature_flow.conductor import block_runtime, buildchecks, repair
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.ask import Ask
@@ -21,6 +21,8 @@ class BatchScheduler(SerialScheduler):
     def begin(self, first):
         """Start the ticket at first, give its builder the tickets it may build with it, hand out the build."""
         c = self.c
+        if tickets.number(first) in repair.suspended(c):
+            return super().begin(first)
         self.start_ticket(first)
         more = self.batch_for(first)
         if more:
@@ -46,7 +48,7 @@ class BatchScheduler(SerialScheduler):
         sensitive = tickets.sensitive_patterns(c.show_head(c.commands))
         shared = lanes.touches("Touches: " + tickets.commands_text_value(c.show_head(c.commands), "Shared")) or []
         chosen = []
-        alone = c.all.get("no_batch", "").split()
+        alone = set(c.all.get("no_batch", "").split()) | repair.suspended(c).keys()
         for path in [first] + [p for p in checks.flow_status(c.scripts, c.feature, "--ready").out.split()
                                if p != first and tickets.number(p) not in standalone_checks]:
             touched, level = self.footprint(path)

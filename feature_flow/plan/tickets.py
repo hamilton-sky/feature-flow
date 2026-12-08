@@ -154,6 +154,10 @@ class Graph:
             self._read(p)
         self.order = sorted(self.seen)
 
+    def blockers(self, ticket):
+        """The ticket's dependencies that the scheduler still treats as unresolved."""
+        return [dep for dep in self.blk[ticket] if self.stat.get(dep) != "resolved"]
+
     def _read(self, filename):
         lines = records(filename)
         if not lines:

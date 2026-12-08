@@ -11,7 +11,9 @@
 - timing: the test-first check's time is logged, and eval reports gate runs and finding-to-fix minutes.
 """
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -19,7 +21,7 @@ import subprocess
 import sys
 import types
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 import helpers
@@ -28,7 +30,10 @@ import test_trust_runner
 from test_proof import T1
 
 sys.path.insert(0, str(helpers.ROOT))
+from feature_flow import cli
+from feature_flow.commands import doctor as doctor_command
 from feature_flow.commands import evaluate  # the package under test, from this checkout
+from feature_flow.conductor import repair
 
 STATE = test_trust_runner.STATE
 LIST = ".feature-flow/state/flow-f.trust"
@@ -188,6 +193,21 @@ class Trust(test_trust_runner.Base):
                         out.startswith("TRUST-DIAGNOSIS nodigest no digest given"), out)
         after = {p: p.read_bytes() for p in self.repo.path(".feature-flow/state").iterdir() if p.is_file()}
         self.assertEqual(before, after)
+
+    def test_doctor_skips_run_details_while_trusted_conductor_is_running(self):
+        self.write(self.repo.path(STATE), "phase=build\n")
+        top = self.repo.dir.resolve()
+        with mock.patch.dict(os.environ), \
+                mock.patch.object(doctor_command, "trust_check", return_value=("running", "step is still running")) as trust, \
+                mock.patch.object(doctor_command.state, "load") as load, \
+                mock.patch.object(doctor_command, "log_rows") as log_rows:
+            rows = doctor_command.diagnose("f", top)
+        trust.assert_called_once()
+        load.assert_not_called()
+        log_rows.assert_not_called()
+        self.assertEqual([key for key, _ in rows], ["trust", "next"])
+        self.assertIn("running: step is still running", rows[0][1])
+        self.assertIn("wait and run doctor again", rows[1][1])
 
     def test_doctor_names_a_stale_digest_and_the_way_on(self):
         older, latest = self.stale()
@@ -484,6 +504,211 @@ class Repair(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("a consult on an existing plan is for repairing it: run replan-prompt repair first", out)
         self.assertNotIn("pick another name", out)
+
+
+class RepairPaths(unittest.TestCase):
+    def test_repair_returns_a_canonical_ticket_path_with_windows_separators(self):
+        saved = {"repair_num": "01", "num": "01", "phase": "build"}
+        conductor = mock.Mock(all=saved, plan=PureWindowsPath("plans/f"))
+        conductor.get.side_effect = saved.get
+        with mock.patch.dict(os.environ, {"FLOW_TICKETS": "custom-tasks"}), \
+                mock.patch.object(os, "listdir", return_value=["01-t.md"]), \
+                mock.patch.object(repair.tickets, "records", return_value=["# Test", "Status: open"]):
+            self.assertEqual(repair.pending_ticket(conductor), ("plans/f/custom-tasks/01-t.md", []))
+
+
+class RepairPrerequisite(unittest.TestCase):
+    ORIGINAL = "plans/f/tasks/03-phase-integration.md"
+    PREREQUISITE = "plans/f/tasks/06-transaction-seam.md"
+    PHASE_CODE = "src/phase.py"
+    TEST = "tests/test_phase.py"
+    PREREQUISITE_CODE = ("src/server.py", "src/storage.py")
+
+    def prepare(self, *, batched=False):
+        self.repo = helpers.Repo(tickets=(("01-backend", "Backend", "—"), ("02-ui", "UI", "01"),
+                                          ("03-phase-integration", "Phase integration", "01, 02"),
+                                          ("04-docs", "Docs", "—" if batched else "03"),
+                                          ("05-acceptance", "Acceptance", "03, 04")))
+        self.addCleanup(self.repo.close)
+        self.env = {"FLOW_FAST": "1"} if batched else {}
+        self.repo.set_status("plans/f/tasks/01-backend.md", "resolved")
+        self.repo.set_status("plans/f/tasks/02-ui.md", "resolved")
+        for folder in ("agents", "guides"):
+            shutil.copytree(helpers.ROOT / folder, self.repo.path(folder))
+        self.repo.path("src").mkdir()
+        self.repo.path("tests").mkdir()
+        for path in (self.PHASE_CODE, "src/docs.py", *self.PREREQUISITE_CODE):
+            self.repo.path(path).write_text("state = 'base'\n", encoding="utf-8")
+        self.repo.path("run_tests.py").write_text(
+            "from pathlib import Path\np = Path('tests/test_phase.py')\nif p.exists():\n    exec(p.read_text())\n",
+            encoding="utf-8")
+        self.repo.path("plans/f/commands.md").write_text(
+            '# Commands: f\n\nTest: `"%s" run_tests.py`\n' % sys.executable, encoding="utf-8")
+        self.change(self.ORIGINAL, "Test first: no", "Test first: yes\nLevel: %d\nTouches: %s %s (new)" %
+                    (2 if batched else 3, self.PHASE_CODE, self.TEST))
+        self.change("plans/f/tasks/04-docs.md", "Test first: no", "Test first: no\nLevel: 1\nTouches: src/docs.py")
+        self.repo.commit("plan: portable phase integration")
+        if batched:
+            self.env["FLOW_SESSION"] = self.flow("start").split()[-1]
+
+    def change(self, path, old, new):
+        file = self.repo.path(path)
+        file.write_text(file.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+
+    def flow(self, *args, code=0, **env):
+        out, err = io.StringIO(), io.StringIO()
+        settings = {key: value for key, value in os.environ.items() if not key.startswith("FLOW_")}
+        settings.update(FLOW_TRUSTED="1", FLOW_INTERNAL="1", **dict(self.env, **env))
+        previous = Path.cwd()
+        try:
+            os.chdir(self.repo.dir)
+            with mock.patch.dict(os.environ, settings, clear=True), contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(err):
+                actual = cli.main(["f", *args], scripts=self.repo.path("scripts"))
+        finally:
+            os.chdir(previous)
+        self.assertEqual(actual, code, out.getvalue() + err.getvalue())
+        return out.getvalue().strip()
+
+    def repair(self, *, level=3, widen=False):
+        self.flow("replan-prompt", "repair")
+        self.change(self.ORIGINAL, "Blocked by: 01, 02", "Blocked by: 01, 02, 06")
+        if widen:
+            self.change(self.ORIGINAL, self.PHASE_CODE, self.PHASE_CODE + " src/server.py")
+        text = helpers.ticket_text("Separate the server and storage transaction seam", "open", "01, 02")
+        text = text.replace("Test first: no", "Test first: no\nCheck: none verified by the gate\nLevel: %d\nTouches: %s" %
+                            (level, " ".join(self.PREREQUISITE_CODE)))
+        if level == 3:
+            text = text.replace("Level: 3", "Level: 3\nReview: full")
+        self.repo.path(self.PREREQUISITE).write_text(text, encoding="utf-8")
+        report = self.flow("repair-check")
+        self.assertTrue(report.startswith("OK repair check"), report)
+        self.repo.commit("plan: add the transaction seam prerequisite")
+
+    def partial_work(self):
+        self.repo.path(self.TEST).write_text(
+            "from pathlib import Path\nassert \"'done'\" in Path('src/phase.py').read_text()\n", encoding="utf-8")
+        self.repo.commit("test(f): 03 failing test")
+        self.repo.path(self.PHASE_CODE).write_text("state = 'partial'\n", encoding="utf-8")
+        self.repo.commit("feat(f): start phase integration")
+        return self.repo.head()
+
+    def resolve_prerequisite(self):
+        for path in self.PREREQUISITE_CODE:
+            self.repo.path(path).write_text("state = 'prerequisite'\n", encoding="utf-8")
+        self.repo.set_status(self.PREREQUISITE, "resolved")
+        self.repo.commit("feat(f): 06 build the transaction seam")
+
+    def pass_reviews(self):
+        reply = self.repo.path(".feature-flow/state/pass.txt")
+        reply.write_text("REVIEW: PASS\n", encoding="utf-8")
+        while self.repo.state()["phase"] == "review":
+            self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
+            line = self.flow("next")
+        return line
+
+    def changed(self, base, tip="HEAD"):
+        return set(self.repo.git("diff", "--name-only", base, tip).splitlines())
+
+    def test_prerequisite_build_and_review_exclude_original_partial_work_and_vice_versa(self):
+        self.prepare()
+        self.assertIn("BUILD %s 03 " % self.ORIGINAL, self.flow("next"))
+        old_tip = self.partial_work()
+        self.repair()
+        self.assertIn("BUILD %s 06 " % self.PREREQUISITE, self.flow("next"))
+        prerequisite_base = self.repo.head()
+        self.assertFalse(self.repo.path(self.TEST).exists())
+        self.assertEqual(self.repo.path(self.PHASE_CODE).read_text(encoding="utf-8"), "state = 'base'\n")
+        self.resolve_prerequisite()
+        self.assertIn("REVIEW %s 06 " % self.PREREQUISITE, self.flow("next"))
+        self.assertEqual(self.changed(prerequisite_base), {self.PREREQUISITE, *self.PREREQUISITE_CODE})
+        post_prerequisite = self.repo.head()
+        self.assertIn("BUILD %s 03 %s" % (self.ORIGINAL, post_prerequisite), self.pass_reviews())
+        self.assertEqual(self.changed(post_prerequisite), {self.TEST, self.PHASE_CODE})
+        self.assertEqual(self.repo.path(self.PHASE_CODE).read_text(encoding="utf-8"), "state = 'partial'\n")
+        self.repo.git("merge-base", "--is-ancestor", old_tip, "HEAD")
+        self.repo.path(self.PHASE_CODE).write_text("state = 'done'\n", encoding="utf-8")
+        self.repo.set_status(self.ORIGINAL, "resolved")
+        self.repo.commit("feat(f): 03 finish the phase integration")
+        self.assertIn("REVIEW %s 03 %s" % (self.ORIGINAL, post_prerequisite), self.flow("next"))
+        self.assertEqual(self.changed(post_prerequisite), {self.ORIGINAL, self.TEST, self.PHASE_CODE})
+        test = self.repo.git("log", "-1", "--format=%H", "--grep=03 failing test")
+        self.assertIn("the conductor saw %s fail" % test[:10], self.flow("prompt"))
+        self.assertIn("BUILD plans/f/tasks/04-docs.md 04 ", self.pass_reviews())
+
+    def test_fast_batch_drops_the_old_batch_and_schedules_only_ready_members(self):
+        self.prepare(batched=True)
+        self.assertIn("BUILD %s 03 " % self.ORIGINAL, self.flow("next"))
+        self.assertIn("04-docs.md", self.repo.state()["batch"])
+        self.partial_work()
+        self.repair(level=2)
+        self.assertIn("BUILD plans/f/tasks/04-docs.md 04 ", self.flow("next"))
+        self.assertEqual(self.repo.state()["batch"], self.PREREQUISITE)
+        self.assertFalse(self.repo.path(self.TEST).exists())
+        self.repo.path("src/docs.py").write_text("state = 'docs'\n", encoding="utf-8")
+        self.repo.set_status("plans/f/tasks/04-docs.md", "resolved")
+        self.repo.commit("feat(f): 04 build the docs")
+        self.resolve_prerequisite()
+        post_prerequisite = self.repo.head()
+        self.assertIn("BUILD %s 03 %s" % (self.ORIGINAL, post_prerequisite), self.flow("next"))
+        self.assertEqual(self.changed(post_prerequisite), {self.TEST, self.PHASE_CODE})
+
+    def test_reset_keeps_the_parked_work_between_tickets(self):
+        self.prepare()
+        self.flow("next")
+        self.partial_work()
+        self.repair()
+        self.assertIn("run next to finish", self.flow("resume", code=1))
+        self.assertIn("run next to finish", self.flow("reset", code=1))
+        self.flow("next")
+        self.assertIn("kept the partial work on ticket(s) 03", self.flow("reset"))
+        self.assertIn("waiting for its repaired dependencies", self.flow("resume", "03", code=1))
+        self.assertIn("BUILD %s 06 " % self.PREREQUISITE, self.flow("next"))
+        self.resolve_prerequisite()
+        self.flow("next")
+        self.assertIn("BUILD %s 03 " % self.ORIGINAL, self.pass_reviews())
+        self.assertTrue(self.repo.path(self.TEST).exists())
+
+    def test_replay_conflict_keeps_the_branch_clean_and_saved_work_recoverable(self):
+        self.prepare()
+        self.flow("next")
+        self.partial_work()
+        self.repo.path("src/server.py").write_text("state = 'original'\n", encoding="utf-8")
+        self.repo.commit("feat(f): 03 start the server integration")
+        old_tip = self.repo.head()
+        self.repair(widen=True)
+        self.flow("next")
+        self.resolve_prerequisite()
+        target = self.repo.head()
+        self.flow("next")
+        reply = self.repo.path(".feature-flow/state/pass.txt")
+        reply.write_text("REVIEW: PASS\n", encoding="utf-8")
+        self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
+        self.flow("next")
+        self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
+        out = self.flow("next", code=1)
+        self.assertIn("cannot replay ticket 03", out)
+        self.assertIn("resume f 03 --from %s" % target[:12], out)
+        self.assertEqual(self.repo.head(), target)
+        self.assertEqual(self.repo.porcelain(), "")
+        self.assertTrue(self.repo.state().get("repair_suspended"))
+        self.repo.git("checkout", old_tip, "--", self.TEST)
+        self.repo.commit("test(f): 03 failing test")
+        self.repo.git("checkout", old_tip, "--", self.PHASE_CODE)
+        self.repo.path("src/server.py").write_text("state = 'prerequisite + original'\n", encoding="utf-8")
+        self.repo.commit("feat(f): restore resolved 03 changes")
+        self.assertIn("starts again when it is picked", self.flow("resume", "03", "--from", target))
+        self.assertIn("BUILD %s 03 %s" % (self.ORIGINAL, target), self.flow("next"))
+        self.assertEqual(self.changed(target), {"src/server.py", self.TEST, self.PHASE_CODE})
+
+    def test_between_lanes_repair_is_accepted_before_a_ready_ticket_is_leased(self):
+        self.prepare()
+        output = self.flow("start", FLOW_LANES="2")
+        self.env["FLOW_SESSION"] = output.split()[-1]
+        self.repair()
+        self.assertIn("BUILD %s 06 " % self.PREREQUISITE, self.flow("next"))
+        self.assertFalse(self.repo.state().get("repair_sha"))
+        self.assertIn(",REPAIR\n", self.repo.log())
 
 
 class Timing(unittest.TestCase):

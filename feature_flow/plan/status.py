@@ -84,7 +84,7 @@ def _report(g, mode, opt, feature, out, err, root="plans", cwd=None):
         ready[t] = False
         count[g.stat[t]] += 1
         if g.stat[t] == "open":
-            if all(d in g.seen and g.stat[d] == "resolved" for d in g.blk[t]):
+            if not g.blockers(t):
                 ready[t] = True
                 if first is None:
                     first = t

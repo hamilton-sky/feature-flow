@@ -6,11 +6,17 @@ import os
 import re
 
 from feature_flow.verify import proof
-from feature_flow.plan import repaircheck
+from feature_flow.plan import repaircheck, tickets
 from feature_flow.infra import git
 from feature_flow.conductor import block_runtime
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.planning import Planner
+
+
+SUSPENDED = "repair_suspended"  # NN:base:tip of work parked while dependencies are built
+PARKING = "repair_parking"  # parent:target of a prepared forward change to the branch
+REPLAYING = "repair_replaying"  # parent:target, and the regular per-ticket state saved at parent
+CONFLICT = "repair_conflict"  # NN:base for a manual replay after a conflict
 
 
 def plan_rel(c):
@@ -93,3 +99,187 @@ def consult_prompt(c, role, question_file):
         raise Stop("%s exists, and a consult on an existing plan is for repairing it: run replan-prompt repair "
                    "first, then consult-prompt with the planner's question" % c.plan.as_posix())
     return Planner(c).consult_prompt(role, question_file, repair=c.ticket() if c.all.get("phase") else "")
+
+
+def pending_ticket(c):
+    """The stopped ticket in the repaired graph and the dependencies still blocking it."""
+    num = c.all.get("repair_num")
+    if not num or num != c.get("num") or c.all.get("phase") not in ("build", "ask"):
+        return None, []
+    graph = _graph(c)
+    ticket = int(num)
+    if ticket not in graph.seen:
+        raise Stop("the plan repair removed the active ticket %s. restore it in the plan before running next" % num)
+    return graph.path[ticket], [graph.lab.get(dep, str(dep)) for dep in graph.blockers(ticket)]
+
+
+def _graph(c):
+    folder = c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+    return tickets.Graph(tickets.ticket_files(folder.as_posix()))
+
+
+def suspended(c):
+    """The saved ranges by number, each pinned by the feature branch's own history."""
+    saved = (item.split(":", 1) for item in c.all.get(SUSPENDED, "").split())
+    return dict(saved)
+
+
+def _set_suspended(c, entries):
+    if entries:
+        c.all[SUSPENDED] = " ".join("%s:%s" % item for item in sorted(entries.items()))
+    else:
+        c.all.pop(SUSPENDED, None)
+
+
+def _finish_move(c, key):
+    parent, target = c.all[key].split(":")
+    head = git.head()
+    if head not in (parent, target) or not git.is_clean():
+        raise Stop("cannot finish the repair's branch update from %s to %s. return to that clean branch and "
+                   "run next" % (parent[:12], target[:12]))
+    if head != target:
+        try:
+            git._git("merge", "-q", "--ff-only", target)
+        except RuntimeError as err:
+            raise Stop("cannot finish the repair's branch update: %s" % err)
+    del c.all[key]
+
+
+def finish_parking(c):
+    """Complete a pending branch move before letting the scheduler choose another ticket."""
+    if c.all.get(PARKING):
+        _finish_move(c, PARKING)
+        c.save()
+
+
+def park(c, path, blockers, tip):
+    """Back out the active ticket's code by a forward commit, preserving its old work and the repaired plan."""
+    before = c.get("base")
+    head, plan = git.head(), plan_rel(c)
+    if not git._git("symbolic-ref", "-q", "HEAD", check=False).stdout.strip():
+        raise Stop("check out the feature branch before applying the prerequisite repair")
+    if not before or not git.is_ancestor(tip, head) or _first_parent_commits(before, tip) is None:
+        raise Stop("cannot preserve ticket %s's partial work because its start and repair baseline do not match "
+                   "the current history" % c.get("num"))
+    try:
+        outside_plan = git.binary_diff(tip, head, plan, cwd=c.top)
+        patch = git.binary_diff(tip, before, plan, cwd=c.top)
+    except RuntimeError as err:
+        raise Stop("cannot read the prerequisite repair's changes: %s" % err)
+    if outside_plan:
+        raise Stop("the repair committed changes outside its plan. return those paths to their value at %s in a "
+                   "new commit before running next" % tip[:12])
+    # Batch work before the first unresolved ticket has to be accounted for separately by the batch judge.
+    check_batch(c)
+    if tickets.status(path) != "open":
+        tickets.set_open(path)
+        if not git.commit_paths([path], "chore(%s): %s open again after the plan repair" % (c.feature, c.get("num"))):
+            raise Stop("cannot commit %s reopened after the plan repair" % path)
+        head = git.head()
+    try:
+        target = git.commit_patch(head, patch, "chore(%s): park partial work on %s" % (c.feature, c.get("num")),
+                                  cwd=c.top)
+    except RuntimeError as err:
+        raise Stop("cannot park partial work on %s: %s" % (c.get("num"), err))
+    num = c.get("num")
+    if target != head:
+        entries = suspended(c)
+        entries[num] = "%s:%s" % (before, tip)
+        _set_suspended(c, entries)
+        c.all[PARKING] = "%s:%s" % (head, target)
+    keep_alone(c, num)
+    c.st["phase"] = ""
+    c.all.pop("batch", None)
+    c.log("REPAIR-BLOCKED-BY " + ",".join(blockers))
+
+
+def check_batch(c):
+    """Only the batch judge can assign completed batch members their individual ranges."""
+    if c.get("batch") and any(tickets.status(path) != "open" for path in [c.ticket()] + c.get("batch").split()):
+        raise Stop("this batch has ticket status changes. run next to judge the batch before repairing a ticket")
+
+
+def _first_parent_commits(before, tip):
+    if before == tip:
+        return []
+    result = git._git("rev-list", "--reverse", "--first-parent", "%s..%s" % (before, tip), check=False)
+    commits = result.stdout.split()
+    if result.returncode == 0 and commits and git.commit_sha(commits[0] + "^") == before:
+        return commits
+    return None
+
+
+def prepare_replay(c):
+    """Prepare a replay in a temporary index, after the scheduler has started the now-ready ticket."""
+    num = c.get("num")
+    saved = suspended(c).get(num)
+    if not saved:
+        return
+    before, tip = saved.split(":")
+    parent = target = c.get("base")
+    plan = plan_rel(c)
+    commits = _first_parent_commits(before, tip)
+    if commits is None:
+        raise Stop("cannot replay ticket %s: its saved base %s is no longer on its recorded first-parent history"
+                   % (num, before[:12]))
+    try:
+        for commit in commits:
+            patch = git.binary_diff(commit + "^", commit, plan, cwd=c.top)
+            if patch:
+                message = git._git("show", "-s", "--format=%B", commit).stdout
+                target = git.commit_patch(target, patch, message, cwd=c.top)
+    except RuntimeError as err:
+        c.all[CONFLICT] = "%s:%s" % (num, parent)
+        c.save()
+        details = " ".join(str(err).split())
+        raise Stop("cannot replay ticket %s's saved work from %s..%s onto %s: %s. apply the saved work outside "
+                   "the plan with the conflicts resolved, commit it, then run `feature-flow resume %s %s --from %s`"
+                   % (num, before[:12], tip[:12], parent[:12], details, c.feature, num, parent[:12]))
+    c.all[REPLAYING] = "%s:%s" % (parent, target)
+    c.save()
+
+
+def finish_replay(c):
+    """Finish a prepared replay, keeping the new base for the build and every check it uses."""
+    if not c.all.get(REPLAYING):
+        return False
+    _finish_move(c, REPLAYING)
+    forget_suspension(c, c.get("num"))
+    c.log("REPAIR-RESTORED-WORK")
+    return True
+
+
+def forget_suspension(c, num):
+    entries = suspended(c)
+    entries.pop(num, None)
+    _set_suspended(c, entries)
+    if c.all.get(CONFLICT, "").startswith(num + ":"):
+        c.all.pop(CONFLICT)
+
+
+def keep_alone(c, num):
+    alone = c.all.get("no_batch", "").split()
+    if num not in alone:
+        c.all["no_batch"] = " ".join(alone + [num])
+
+
+def check_recovery(c):
+    """Reset and resume must leave a pending prerequisite repair for next to accept."""
+    if c.all.get(PARKING) or c.all.get(REPLAYING) or (
+            c.all.get("repair_sha") and git.head() != c.all["repair_sha"] and pending_ticket(c)[1]):
+        raise Stop("run next to finish applying the prerequisite repair before resetting or resuming")
+
+
+def check_resume(c, num, chosen):
+    """A parked range can be resumed manually only from the post-prerequisite replay base."""
+    if num not in suspended(c):
+        return False
+    graph = _graph(c)
+    if int(num) not in graph.seen or graph.blockers(int(num)):
+        raise Stop("ticket %s is waiting for its repaired dependencies. run next to build the ready tickets" % num)
+    conflict = c.all.get(CONFLICT, "")
+    sha = git.commit_sha(chosen) if chosen else None
+    if not sha or conflict != "%s:%s" % (num, sha) or sha == git.head():
+        raise Stop("ticket %s has saved work from its plan repair. run next to restore it, or after a replay "
+                   "conflict commit the resolved work and resume from the base shown in the conflict" % num)
+    return True

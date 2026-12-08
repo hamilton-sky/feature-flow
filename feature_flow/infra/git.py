@@ -1,7 +1,9 @@
 """The few git calls the conductor needs, each one an argument list, never a shell string."""
 
 import hashlib
+import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -48,6 +50,38 @@ def commit_sha(rev, cwd=None):
 def is_ancestor(older, newer, cwd=None):
     """True when commit older is newer or one of its ancestors."""
     return _git("merge-base", "--is-ancestor", older, newer, check=False, cwd=cwd).returncode == 0
+
+
+def binary_diff(before, after, exclude, cwd=None):
+    """A patch representing the full tree difference outside one repo-relative path."""
+    result = subprocess.run(["git", "diff", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv",
+                             before, after, "--", ".", ":(top,exclude,literal)%s" % exclude],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
+    if result.returncode:
+        raise RuntimeError(result.stderr.decode("utf-8", "replace").strip())
+    return result.stdout
+
+
+def commit_patch(parent, patch, message, cwd=None):
+    """Try a patch in a temporary index and return its new commit without moving any branch."""
+    if not patch:
+        return parent
+    with tempfile.TemporaryDirectory(prefix="flow-index-") as folder:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(folder) / "index"))
+
+        def run(*args, data=None):
+            result = subprocess.run(["git", *args], input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    env=env, cwd=cwd)
+            if result.returncode:
+                raise RuntimeError(result.stderr.decode("utf-8", "replace").strip())
+            return result.stdout.decode("ascii").strip()
+
+        run("read-tree", parent)
+        run("apply", "--cached", "--3way", "--whitespace=nowarn", data=patch)
+        tree = run("write-tree")
+        if tree == _git("rev-parse", parent + "^{tree}", cwd=cwd).stdout.strip():
+            return parent
+        return run("commit-tree", tree, "-p", parent, "-F", "-", data=message.encode("utf-8"))
 
 
 def diff_size(base, head, exclude, cwd=None):

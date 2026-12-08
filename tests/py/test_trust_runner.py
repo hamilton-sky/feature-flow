@@ -5,6 +5,7 @@ import base64
 import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import py_compile
@@ -130,6 +131,25 @@ class Base(unittest.TestCase):
 
 
 class FirstCalls(Base):
+    def test_diagnose_before_first_call_creates_no_state_or_lock(self):
+        rc, out, err = self.trust("f", "--diagnose")
+        self.assertEqual(rc, 0, (out, err))
+        self.assertIn("TRUST-DIAGNOSIS nodigest ", out)
+        self.assertFalse(self.repo.path(".feature-flow/state").exists())
+
+    def test_diagnose_does_not_open_checkpoint_under_an_active_supervisor(self):
+        runner = load_runner()
+        top = self.repo.dir.resolve()
+        stdout = io.StringIO()
+        with mock.patch.object(runner, "locked", side_effect=runner.Busy) as lock, \
+                mock.patch.object(runner, "read_step") as read_step, \
+                mock.patch.object(runner, "snapshot") as snapshot, contextlib.redirect_stdout(stdout):
+            self.assertEqual(runner.diagnosis(top / "scripts", top, "f", "new", None), 0)
+        lock.assert_called_once_with(top, "f", "supervisor-lock", create=False)
+        read_step.assert_not_called()
+        snapshot.assert_not_called()
+        self.assertTrue(stdout.getvalue().startswith("TRUST-DIAGNOSIS running "))
+
     def test_a_first_call_prints_trust_then_the_conductor_line(self):
         rc, out, err = self.trust("f", "start", FLOW_TRUST="new")
         self.assertEqual(rc, 0, (out, err))

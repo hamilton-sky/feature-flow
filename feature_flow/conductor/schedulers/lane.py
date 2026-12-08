@@ -69,6 +69,8 @@ class LaneScheduler(SerialScheduler):
         mode_ok("lanes_relay", lanes=c.num("lanes"), relay=c.relay)
         if not c.plan.is_dir():
             raise Stop("no plan folder %s" % c.plan)
+        if c.all.get("repair_sha"):
+            guards.after_repair(c)
         if "limit" not in c.all:
             c.all["limit"] = c.run_limit()
             c.all.setdefault("runs", 0)

@@ -4,7 +4,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, floorguard
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import checkpoint, guards, resume as run_resume
+from feature_flow.conductor import checkpoint, guards, repair, resume as run_resume
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.build import Build
 from feature_flow.conductor.phases.final import Final
@@ -88,6 +88,8 @@ class SerialScheduler:
     def begin(self, first):
         """Start the ticket at first and hand out its build."""
         self.start_ticket(first)
+        repair.prepare_replay(self.c)
+        repair.finish_replay(self.c)
         return Build.hand_out(self.c)
 
     def start_ticket(self, path, ws=None):
