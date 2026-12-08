@@ -5,7 +5,6 @@ import base64
 import contextlib
 import hashlib
 import importlib.util
-import io
 import json
 import os
 import py_compile
@@ -1128,18 +1127,20 @@ class Handoff(Base):
         top = self.repo.dir.resolve()
         here = top / "scripts"
         result = types.SimpleNamespace(returncode=-9, stdout=b"HANDOFF /feature-flow f\n", stderr=b"")
-        out = io.TextIOWrapper(io.BytesIO())
-        with mock.patch.object(runner, "started", return_value=(here, ["f", "next"])), \
-                mock.patch.object(runner, "toplevel", return_value=top), \
-                mock.patch.object(runner, "run_conductor", return_value=result), \
-                mock.patch.dict(os.environ, self.env(FLOW_TRUST=self.digest), clear=True), \
-                mock.patch.object(sys, "stdout", out), \
-                mock.patch.object(sys, "stderr", io.TextIOWrapper(io.BytesIO())):
-            rc = runner.main()
-        out.flush()
-        lines = out.buffer.getvalue().decode("utf-8").splitlines()
+        trust_file = top / ".feature-flow/state/flow-f.trust"
+        verified = trust_file.read_bytes()
+        env = self.env(FLOW_TRUST=self.digest, FLOW_SESSION=self.token, **self.ONE)
+        with mock.patch.object(runner, "run_conductor", return_value=result) as conductor, \
+                mock.patch.dict(os.environ, env, clear=True):
+            reply, complete = runner.supervise(here, top, "f", "next", [], None, self.digest)
+        conductor.assert_called_once()
+        rc, out, err = runner.unpack(reply)
+        self.assertFalse(complete)
         self.assertEqual(rc, 1)
-        self.assertEqual(lines, ["STOP the conductor was killed by signal 9", "HANDOFF /feature-flow f"])
+        self.assertEqual(out.decode("utf-8").splitlines(),
+                         ["STOP the conductor was killed by signal 9", "HANDOFF /feature-flow f"])
+        self.assertEqual(err, b"")
+        self.assertEqual(trust_file.read_bytes(), verified)
 
 
 if __name__ == "__main__":
