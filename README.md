@@ -148,7 +148,7 @@ Name one in the command (`/feature-flow csv-export careful`), or let the session
 - **The review verdict is relayed by the session.** The script reads `REVIEW: PASS` or `FAIL` from the reply it is handed and cannot prove it was passed on unedited.
 - **The floor guard is pattern matching.** It can miss a test made trivially true by other means, and it can raise false alarms.
 - **A plan can be wrong and still pass.** The second yes is yours.
-- **Tested:** the offline suite on Linux, macOS and Windows; real runs with Claude Code on its author's repos and one field run on a separate repo. **Not yet:** a full Codex run (installed and probed only), the plugin install, and Windows with a real agent.
+- The offline suite runs on Linux, macOS and Windows. Field evidence includes Claude Code runs on the author's repositories, a two-ticket Codex run on a separate application, and a macOS installation of the published Claude plugin. A full Windows run with a real agent and independent operator feedback remain open. [Field trials](docs/field-run.md)
 
 [docs/limits.md](docs/limits.md) says what is protected during a run and what is not. [docs/contributing.md](docs/contributing.md) has what is tested in detail.
 

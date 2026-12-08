@@ -79,9 +79,11 @@ def rebuilds_by_lane(rows):
 
 def run_summary(rows):
     plain = [(num, event, detail) for _, num, event, detail in rows]
-    per, run, stops = report.summarize(plain)
+    per_id, run, stops = report.summarize(plain)
     out = {}
-    for num, row in per.items():
+    for num, row in per_id.items():
+        if num in ("accept", "all"):  # the tester, acceptance suite and feature review use run-wide IDs
+            continue
         out[num] = {
             "level": max([n for n in (1, 2, 3) if row.get("LEVEL-%d" % n)] or [0]) or None,
             "builds": row.get("BUILD", 0),
@@ -91,15 +93,16 @@ def run_summary(rows):
             "catches": {name: row[name] for name in CATCHES if row.get(name)},
         }
     by_check = {}
-    for row in out.values():
-        for name, count in row["catches"].items():
-            by_check[name] = by_check.get(name, 0) + count
+    for name in CATCHES:
+        count = sum(row.get(name, 0) for row in per_id.values())
+        if count:
+            by_check[name] = count
     user_questions = sum(1 for _, _, event, _ in rows if event.startswith("ASK-") and event.endswith("-USER"))
     times = [t for t, _, _, _ in rows if t is not None]
     return out, {
         "tickets": len(out),
-        "builds": sum(r["builds"] for r in out.values()),
-        "reviews": sum(r["reviews"] for r in out.values()),
+        "builds": sum(row.get("BUILD", 0) for row in per_id.values()),
+        "reviews": sum(row.get("REVIEW", 0) for row in per_id.values()),
         "reworked": sorted(n for n, r in out.items() if r["builds"] > 1),
         "catches": sum(by_check.values()),
         "catches_by_check": by_check,

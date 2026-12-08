@@ -64,6 +64,39 @@ class ParseTests(unittest.TestCase):
         rows = evaluate.timed("10:00:00,-,START\n10:00:01,01,BUILD\n")
         self.assertIsNone(evaluate.run_summary(rows)[3])
 
+    def test_run_wide_acceptance_and_review_do_not_count_as_tickets(self):
+        rows = evaluate.timed("""2026-10-23T10:00:00Z,accept,TEST
+2026-10-23T10:01:00Z,accept,TEST-WRITTEN
+2026-10-23T10:02:00Z,01,BUILD
+2026-10-23T10:03:00Z,01,REVIEW
+2026-10-23T10:04:00Z,01,VERDICT-PASS
+2026-10-23T10:05:00Z,02,BUILD
+2026-10-23T10:06:00Z,02,REVIEW-DEFERRED
+2026-10-23T10:07:00Z,accept,ACCEPT-FAIL
+2026-10-23T10:08:00Z,all,REVIEW
+2026-10-23T10:12:00Z,all,FEATURE-PASS
+2026-10-23T10:13:00Z,all,DONE
+""")
+        per, totals, _, _ = evaluate.run_summary(rows)
+        self.assertEqual(list(per), ["01", "02"])
+        self.assertEqual((totals["tickets"], totals["builds"], totals["reviews"]), (2, 2, 2))
+        self.assertEqual(totals["catches_by_check"], {"ACCEPT-FAIL": 1})
+        self.assertEqual(evaluate.catch_ids(rows), ["accept ACCEPT-FAIL 1"])
+        timing = evaluate.timing(rows, per)
+        self.assertEqual(timing["wall_minutes"], 13)
+        self.assertEqual(timing["by_phase"]["test"], 2)
+        self.assertEqual(timing["by_phase"]["review"], 7)
+        self.assertEqual(list(timing["by_ticket"]), ["01", "02"])
+        self.assertEqual(timing["slowest"]["ticket"], "01")
+
+    def test_empty_and_feature_only_runs_have_zero_tickets(self):
+        feature = evaluate.timed("2026-10-23T10:00:00Z,accept,TEST\n2026-10-23T10:01:00Z,all,REVIEW")
+        for rows, reviews in (([], 0), (feature, 1)):
+            with self.subTest(rows=rows):
+                per, totals, _, _ = evaluate.run_summary(rows)
+                self.assertEqual(per, {})
+                self.assertEqual((totals["tickets"], totals["reviews"]), (0, reviews))
+
     def test_the_verdict_form_reads_back(self):
         with tempfile.TemporaryDirectory() as tmp:
             form = Path(tmp) / "v.md"

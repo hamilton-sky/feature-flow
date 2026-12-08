@@ -8,6 +8,40 @@ A one-ticket run on Feature Flow's own operator guide used the built-in `docs` b
 
 The reviewer passed the guide on its first attempt with no findings. This run demonstrated that the existing specialties could complete a real ticket. It provided no comparison with a general reviewer and no evidence that another profile or setting would improve the result.
 
+## Published plugin install on macOS
+
+The 0.47.1 release was installed from the project's GitHub marketplace into a fresh local Claude Code configuration. Claude Code listed the plugin as enabled at the published version. This trial covered installation and discovery. A complete feature built through that plugin remains an open field check.
+
+## Two-ticket Codex pilot on a separate application
+
+On macOS a Codex session used the published 0.47.1 installer and `small` mode to fix a packaging checker that silently skipped valid quoted entries. The operator delegated the brief and plan approvals. After the planner produced the two-ticket plan, the nested CLI could write the files but lacked permission to commit. A Git-capable Codex session committed the approved plan on the disposable branch and continued the run.
+
+A fresh tester wrote five acceptance tests that failed on the original code. Each ticket had a separate Sol builder and a failing-test commit. One fresh reviewer inspected the completed feature. The conductor recorded a pass with zero review findings and reached `DONE`. A separate run verified all 11 parser and CLI tests, all five acceptance tests, and the repository's existing check of 17 commands. The feature stayed on a local branch. The operator was an agent, so first-time human usability and team merge approval remain unmeasured.
+
+The 0.47.1 evaluation counted the acceptance-test stage and the final-review stage as tickets, reporting four for a two-ticket plan. The 0.48.0 correction keeps those stages in the run history and reports two tickets for the same log. Token usage was unavailable for the Codex session. The operator recorded the Git permission stop in the evaluation notes because it occurred outside the conductor.
+
+## Release-candidate interruption drill
+
+A separate checkout of a Python application on macOS upgraded from the published 0.47.1 Codex install to the 0.48.0 candidate. The installer updated 21 files and kept 178 current. The installed CLI validated the small-mode template.
+
+The operator interrupted the calling process group while the trusted conductor was waiting inside a gate. The supervisor finished the application's packaging check against all 17 declared entry points. Diagnosis moved from `running` to `completed-step`. Recovery returned the original `REVIEW` handoff. A separate counter recorded one gate execution, the saved attempt contained its output, and the conductor log was byte-for-byte unchanged by recovery. This drill exercised a caller disconnect on macOS. Loss of the whole host and independent human onboarding remain separate checks.
+
+## Git access during a Codex run
+
+A separate 0.47.1 trial on macOS reached plan acceptance in a Codex CLI workspace that could write project files. A fresh plan reviewer found two issues and passed the revision. The approved plan then stopped at its first commit because the session could not create `.git/index.lock`. For a field trial, use a disposable branch in a session that can commit there. Keep the approved plan when switching sessions. Record this intervention in the evaluation.
+
+## Independent rollout pilot
+
+Ask a developer outside the Feature Flow project to try a disposable branch in a repository they maintain. Have them install the published package, record the package version, OS and agent, and choose a small code change with at least two dependent tickets. Use their normal branch protection and CI. The reviewer verdict is relayed by the driving session, so keep merge approval with the team.
+
+1. Start from the published quick start. Record any step where the developer needs help from a maintainer.
+2. Let a real acceptance check fail, retain its output, fix the cause and run it again. Check that the reviewer sees the correct change.
+3. Interrupt the session during a long check. From a fresh session, use the recovery guide and verify whether the original check finished, failed, or needs operator attention.
+4. Introduce a newly discovered prerequisite via an approved repair. Verify ticket order in the run record and inspect both review diffs.
+5. Compare the resulting branch and CI result with the original brief. Record the number of interventions, any repeated commands and any lost work. Capture the package version and the outcome of each step alongside the eval. Keep session tokens and sensitive repository output local.
+
+The pilot passes when the developer completes these tasks from the published instructions, both review diffs have the intended scope, and they can explain why the run accepted the result. Record any untested OS or agent combination separately.
+
 ## Before
 
 1. A repo with a test command that runs in about a minute or less, or a slow suite plus a faster subset you can name with `Quick:` in `commands.md`.

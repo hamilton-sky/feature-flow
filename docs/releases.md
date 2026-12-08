@@ -4,6 +4,12 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.48.0 — Recover interrupted runs and schedule repaired tickets
+
+- If the session disconnects while an approved gate is running, the trusted runner can finish it in the background. Doctor identifies a completed step and explains how to recover its original reply. Each gate attempt has its own log. [Run recovery](speed.md#when-a-run-stops)
+- When plan repair adds an unfinished prerequisite to the active ticket, the conductor schedules the prerequisite first. The original ticket resumes with its own work and review scope. [Plan repair](speed.md#when-a-run-stops)
+- The evaluation counts numbered tickets separately from the acceptance-test stage and the whole-feature review. This corrects the inflated total observed in a two-ticket Codex run. [Field trial](field-run.md#two-ticket-codex-pilot-on-a-separate-application)
+
 ## 0.47.1 — Add a check during a run
 
 Use `feature-flow blocks add-check FEATURE CHECK_ID --after tickets` to add a feature-wide check from the approved plan. The command shows the exact change, asks for a decision, and continues the run on approval. Noninteractive clients can approve or discard the reviewed draft by digest. [Operator guide](block-flow.md#add-a-check-during-a-run)
