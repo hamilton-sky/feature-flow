@@ -21,7 +21,7 @@ import subprocess
 import sys
 import types
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 import helpers
@@ -32,6 +32,7 @@ from test_proof import T1
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow import cli
 from feature_flow.commands import evaluate  # the package under test, from this checkout
+from feature_flow.conductor import repair
 
 STATE = test_trust_runner.STATE
 LIST = ".feature-flow/state/flow-f.trust"
@@ -487,6 +488,17 @@ class Repair(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("a consult on an existing plan is for repairing it: run replan-prompt repair first", out)
         self.assertNotIn("pick another name", out)
+
+
+class RepairPaths(unittest.TestCase):
+    def test_repair_returns_a_canonical_ticket_path_with_windows_separators(self):
+        saved = {"repair_num": "01", "num": "01", "phase": "build"}
+        conductor = mock.Mock(all=saved, plan=PureWindowsPath("plans/f"))
+        conductor.get.side_effect = saved.get
+        with mock.patch.dict(os.environ, {"FLOW_TICKETS": "custom-tasks"}), \
+                mock.patch.object(os, "listdir", return_value=["01-t.md"]), \
+                mock.patch.object(repair.tickets, "records", return_value=["# Test", "Status: open"]):
+            self.assertEqual(repair.pending_ticket(conductor), ("plans/f/custom-tasks/01-t.md", []))
 
 
 class RepairPrerequisite(unittest.TestCase):
