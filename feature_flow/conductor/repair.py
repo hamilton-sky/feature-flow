@@ -231,9 +231,10 @@ def prepare_replay(c):
     except RuntimeError as err:
         c.all[CONFLICT] = "%s:%s" % (num, parent)
         c.save()
+        details = " ".join(str(err).split())
         raise Stop("cannot replay ticket %s's saved work from %s..%s onto %s: %s. apply the saved work outside "
                    "the plan with the conflicts resolved, commit it, then run `feature-flow resume %s %s --from %s`"
-                   % (num, before[:12], tip[:12], parent[:12], err, c.feature, num, parent[:12]))
+                   % (num, before[:12], tip[:12], parent[:12], details, c.feature, num, parent[:12]))
     c.all[REPLAYING] = "%s:%s" % (parent, target)
     c.save()
 

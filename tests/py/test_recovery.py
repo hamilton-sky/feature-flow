@@ -550,6 +550,8 @@ class RepairPrerequisite(unittest.TestCase):
         text = helpers.ticket_text("Separate the server and storage transaction seam", "open", "01, 02")
         text = text.replace("Test first: no", "Test first: no\nCheck: none verified by the gate\nLevel: %d\nTouches: %s" %
                             (level, " ".join(self.PREREQUISITE_CODE)))
+        if level == 3:
+            text = text.replace("Level: 3", "Level: 3\nReview: full")
         self.repo.path(self.PREREQUISITE).write_text(text, encoding="utf-8")
         report = self.flow("repair-check")
         self.assertTrue(report.startswith("OK repair check"), report)
@@ -602,8 +604,8 @@ class RepairPrerequisite(unittest.TestCase):
         self.repo.commit("feat(f): 03 finish the phase integration")
         self.assertIn("REVIEW %s 03 %s" % (self.ORIGINAL, post_prerequisite), self.flow("next"))
         self.assertEqual(self.changed(post_prerequisite), {self.ORIGINAL, self.TEST, self.PHASE_CODE})
-        test = self.repo.git("log", "-1", "--format=%h", "--grep=03 failing test")
-        self.assertIn("the conductor saw %s fail" % test, self.flow("prompt"))
+        test = self.repo.git("log", "-1", "--format=%H", "--grep=03 failing test")
+        self.assertIn("the conductor saw %s fail" % test[:10], self.flow("prompt"))
         self.assertIn("BUILD plans/f/tasks/04-docs.md 04 ", self.pass_reviews())
 
     def test_fast_batch_drops_the_old_batch_and_schedules_only_ready_members(self):
