@@ -247,6 +247,14 @@ def diagnose(feature, top, digest=None, root=None):
     if kind == "stale":
         nexts.insert(0, ("the digest from the last TRUST line", "the digest passed was an older one; if it is lost, "
                          "the same command with FLOW_TRUST_ACCEPT=saved-state on the user's yes"))
+    elif kind == "running":
+        nexts.insert(0, ("wait and run doctor again", "the trusted conductor still holds the feature lock"))
+    elif kind == "completed-step":
+        nexts.insert(0, ("show the user the run state", "on their approval, repeat the original command with "
+                         "FLOW_TRUST_ACCEPT=completed-step to retrieve the checked reply"))
+    elif kind == "interrupted":
+        nexts.insert(0, ("show the user the state, findings and Git changes",
+                         "the interrupted command has no verified reply to recover"))
     elif kind == "changed":
         nexts.insert(0, ("show the user", "flow files really changed since that digest: find out what changed them "
                          "before anything runs"))
