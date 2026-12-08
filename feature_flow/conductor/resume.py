@@ -11,7 +11,7 @@ the user names, else the one the run (or the last reset) remembered, else the pa
 import os
 import re
 
-from feature_flow.conductor import block_runtime, codehash
+from feature_flow.conductor import block_runtime, codehash, repair
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git, suggest
@@ -77,7 +77,8 @@ def _pick_ticket(c, paths, num):
     busy = [p for p in paths if tickets.status(p) in tickets.RESET]
     if len(busy) == 1:
         return busy[0]
-    kept = [p for p in paths if tickets.number(p) in starts(c) or tickets.number(p) in starts(c, FORGOT)]
+    known = starts(c).keys() | starts(c, FORGOT).keys() | repair.suspended(c).keys()
+    kept = [p for p in paths if tickets.number(p) in known]
     if len(kept) == 1 and not busy:
         return kept[0]
     return None
@@ -124,6 +125,7 @@ def resume(c, num=None, chosen=None, accept_code=False, dry=False):
     if dirty:
         raise Stop("working tree is not clean, commit or stash first (resume never discards work): %s%s"
                    % (" ".join(dirty[:5]), " and %d more" % (len(dirty) - 5) if len(dirty) > 5 else ""))
+    repair.check_recovery(c)
     whole, each = c.flow_code()
     changed = []
     if c.get("code_sha") and whole != c.get("code_sha"):
@@ -159,6 +161,7 @@ def resume(c, num=None, chosen=None, accept_code=False, dry=False):
     if c.get("num") and c.get("num") != num and c.get("phase"):
         raise Stop("ticket %s is in progress, not %s. finish it, or run `feature-flow reset %s` first"
                    % (c.get("num"), num, c.feature))
+    manual_replay = repair.check_resume(c, num, chosen)
     sha, why = _start(c, num, current, chosen)
     commits = own_commits(sha, c.plan)
     if dry:
@@ -188,6 +191,9 @@ def resume(c, num=None, chosen=None, accept_code=False, dry=False):
                 raise Stop("reopened %s but could not commit it. this session must be allowed to run git commit"
                            % num)
         remember(c, num, sha)
+        if manual_replay:
+            repair.forget_suspension(c, num)
+            repair.keep_alone(c, num)
         items = starts(c, FORGOT)
         if items.pop(num, None):
             c.all[FORGOT] = " ".join("%s:%s" % (k, v) for k, v in sorted(items.items()))
