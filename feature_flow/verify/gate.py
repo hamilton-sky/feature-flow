@@ -8,9 +8,10 @@ run by hand, every one runs. empty values and placeholders in angle brackets are
 the commands run from the current directory and must exit non zero on failure.
 exit 0 everything passed or nothing to run, 1 a command failed, 2 usage error.
 
-Each command's output goes to one log per feature, .feature-flow/state/gate-<feature>.log at the top of the git
-worktree (a temporary file outside one), which can be read while it runs. The gate names the log, says how long each
-command took, and while a command runs it prints a "still running" line every minute.
+Each attempt log in .feature-flow/state/gate-attempts/ can be read while it runs and stays until removed by hand.
+The conductor stores lane attempts in its main worktree. .feature-flow/state/gate-<feature>.log in the worktree
+running the gate names the latest attempt. The gate names its log, says how long each command took, and prints a
+"still running" line every minute. Outside a git worktree, it uses a temporary file.
 
 Text is str (UTF-8 with errors="surrogateescape", so any byte comes back out unchanged).
 """
@@ -86,21 +87,56 @@ def log_path(feature, cwd=None):
     cwd (None: the working folder), the folder made with its ignore rule; None outside a git worktree or when the
     folder cannot be made."""
     from feature_flow.infra import git, state  # here, so scripts/gate.py stays quick to load
+    if not state.plain_feature(feature):
+        return None
     try:
         top = git.toplevel(cwd)
-        return None if top is None else state.state_dir(top) / ("gate-%s.log" % feature)
+        if top is None:
+            return None
+        folder = Path(top) / state.STATE_DIR
+        if any(path.is_symlink() for path in (folder.parent, folder, folder / ".gitignore")):
+            return None
+        return state.state_dir(top) / ("gate-%s.log" % feature)
     except OSError:
         return None
 
 
-def _open_log(feature, cwd):
-    path = log_path(feature, cwd)
-    if path is not None:
+def _publish_latest(attempt, latest):
+    """Replace the latest name atomically, leaving any earlier open log descriptors intact."""
+    with tempfile.TemporaryDirectory(dir=latest.parent, prefix=".gate-link-") as staging:
+        link = Path(staging) / "log"
         try:
-            return path, open(str(path), "w+b")
+            os.link(attempt, link)
         except OSError:
-            pass
-    return None, tempfile.TemporaryFile()
+            # This works across volumes and on filesystems with symbolic links only.
+            link.symlink_to(attempt)
+        os.replace(link, latest)
+
+
+def _open_log(feature, cwd, archive_cwd):
+    latest = log_path(feature, cwd)
+    archive = log_path(feature, archive_cwd) if archive_cwd is not None else latest
+    for location in dict.fromkeys((archive, latest)):
+        if location is None:
+            continue
+        attempts = location.parent / "gate-attempts"
+        folder = attempts / (location.name + ".d")
+        try:
+            if attempts.is_symlink() or folder.is_symlink():
+                continue
+            folder.mkdir(parents=True, exist_ok=True)
+            handle, name = tempfile.mkstemp(dir=folder, suffix=".log")
+        except OSError:
+            continue
+        attempt = Path(name)
+        log = os.fdopen(handle, "w+b")
+        if latest is not None:
+            try:
+                _publish_latest(attempt, latest)
+            except OSError:
+                latest = None  # the unique, live log is still readable
+        return latest, attempt, log
+    return None, None, tempfile.TemporaryFile()
 
 
 def timeout_minutes():
@@ -113,14 +149,15 @@ def timeout_minutes():
 
 
 def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, progress=None, timings=None,
-        every=EVERY, announce=False):
+        every=EVERY, announce=False, *, archive_cwd=None):
     """Run the gate for feature. out and err take text. timeout is minutes (a float is fine), 0 for none;
     None reads FLOW_GATE_TIMEOUT. With quick, a usable Quick: value runs in the place of Test. cwd is the folder
     commands.md is read under and the commands run in, None for the working folder. changed is the paths the build
     changed, which pick the `Check <path>:` commands to run; None runs them all. progress, when given, takes a
     "still running" line every `every` seconds while a command runs, and with announce also each command as it
     starts (for a caller whose out is read only at the end). timings, when given, is a list that gets a
-    (name, seconds) pair for each command that ran, the failed one included. Returns the exit code."""
+    (name, seconds) pair for each command that ran, the failed one included. archive_cwd optionally selects the
+    worktree holding the attempt history while cwd still selects the latest log. Returns the exit code."""
     if not feature:
         err("usage: python3 scripts/gate.py <feature>\n")
         return 2
@@ -153,10 +190,12 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
         return 0
     took = []
     started = time.monotonic()
-    where, log = _open_log(feature, cwd)
+    latest, where, log = _open_log(feature, cwd, archive_cwd)
     with log:
+        if latest is not None:
+            out("gate: output in %s\n" % latest)
         if where is not None:
-            out("gate: output in %s\n" % where)
+            out("gate: attempt output in %s\n" % where)
         for key, cmd in todo:
             out("gate: " + key + ": " + cmd + "\n")
             if announce and progress is not None:

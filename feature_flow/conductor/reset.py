@@ -6,7 +6,7 @@ import os
 from feature_flow.plan import tickets
 from feature_flow.infra import consultations, git, state, suggest
 from feature_flow.infra.block_evidence import KEY
-from feature_flow.conductor import block_runtime, resume as run_resume
+from feature_flow.conductor import block_runtime, repair, resume as run_resume
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.store import RunState
@@ -23,6 +23,7 @@ def reset(c, num=None):
         raise Stop("%s is owned by session %s. if that session is closed or dead, run reset with FLOW_TAKEOVER=1"
                    % (c.feature, owner[:8]))
     block_runtime.verify_before_reset_or_resume(c)
+    repair.check_recovery(c)
     paths = tickets.ticket_files(str(c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")))
     bases = run_resume.ticket_bases(c)  # where the tickets in progress started, before the state goes
     if num is not None:
@@ -43,7 +44,10 @@ def reset(c, num=None):
                        % nums)
     dropped = c.lane_sched().drop_lanes()
     had_run = c.state_file.is_file()
-    keys = (KEY, run_resume.STARTS, run_resume.FORGOT, "deferred", "reviewed", "fast", "accept_round", "accept_num", "accept_rulings", "accept_ruled") + (("budget", "spent", "budget_offer") if c.all.get("budget") else ())
+    keys = (KEY, run_resume.STARTS, run_resume.FORGOT, repair.SUSPENDED, repair.CONFLICT, "deferred", "reviewed", "fast",
+            "accept_round", "accept_num", "accept_rulings", "accept_ruled")
+    if c.all.get("budget"):
+        keys += ("budget", "spent", "budget_offer")
     kept = {k: c.all[k] for k in keys if c.all.get(k)}  # a deferred ticket still owes its review,
     # and a budget's time stays spent
     specialty.after_reset(c, kept)
@@ -85,6 +89,8 @@ def reset(c, num=None):
         done.append("kept %d ticket(s) built in fast mode for the feature review" % len(c.deferred()))
     if kept.get("phase") == "test":
         done.append("kept the tester's commits since %s for the conductor to judge" % kept["test_base"][:12])
+    if kept.get(repair.SUSPENDED):
+        done.append("kept the partial work on ticket(s) %s for after their prerequisites" % ", ".join(repair.suspended(c)))
     done += dropped
     done += ["reopened %s" % tickets.name(p) for p in reopened]
     done += lost

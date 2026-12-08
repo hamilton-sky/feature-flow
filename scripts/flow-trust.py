@@ -11,8 +11,9 @@ It stops when the flow's code changed during the call, or when the run state is 
 conductor reported saving. When the digest does not match it says why, as far as the evidence
 allows: an older digest whose code half still matches (`FLOW_TRUST_ACCEPT=saved-state`, on the
 user's yes, carries on when the run state is as the last call saved it), files that really
-changed, or that it cannot tell. `--diagnose` in place of the command says the same and runs
-nothing. After a BUILD, `--after-build <ticket> <sha>` accepts a code change
+changed, or that it cannot tell. A supervisor completes an accepted call even if the caller is
+interrupted. Its verified reply can be recovered with FLOW_TRUST_ACCEPT=completed-step.
+`--diagnose` in place of the command says the same and runs nothing. After a BUILD, `--after-build <ticket> <sha>` accepts a code change
 (never a state change) when the ticket at <sha> has `Floor: allow flow-edit`.
 
 It imports nothing from the repo, on purpose: it is the code that decides whether the flow's
@@ -29,6 +30,7 @@ if not (sys.flags.isolated or getattr(sys.flags, "safe_path", 0)):
     own = os.path.dirname(os.path.realpath(globals().get("__file__") or sys.argv[1]))
     if os.path.normcase(os.path.realpath(first or os.curdir)) != os.path.normcase(own):
         sys.path.insert(0, first)  # not our own folder (started some other way): put it back
+import base64
 import hashlib
 import json
 import os
@@ -36,6 +38,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 USAGE = ("STOP usage: FLOW_TRUST=<last TRUST digest | new> FLOW_SESSION=<token> python3 -I scripts/flow-trust.py "
@@ -67,6 +70,19 @@ OWNED = (".feature-flow/feature_flow", ".feature-flow/guides", ".feature-flow/ag
          ".claude/skills/feature-flow", ".agents/skills/feature-flow", ".agents/flow-roles")
 STATE_DIR = Path(".feature-flow") / "state"
 STATE_KINDS = ("state", "findings")
+RECEIPT_LIMIT = 4 * 1024 * 1024
+STEP_RUNNING = "another trusted conductor step is still running for %s; wait and run --diagnose"
+STEP_COMPLETED = ("the previous trusted step (%s) completed. show the user the run state and, on their approval, "
+                  "repeat the exact command with the same FLOW_TRUST and FLOW_SESSION and "
+                  "FLOW_TRUST_ACCEPT=completed-step to retrieve its verified reply")
+STEP_UNKNOWN = ("the interrupted step has no verifiable reply for this checkout and checkpoint. run "
+                "`feature-flow doctor %s` and show the user the state, findings and Git changes before continuing")
+BOOTSTRAP = (
+    "import hashlib,sys;"
+    "b=open(sys.argv[1],'rb').read().replace(b'\\r\\n',b'\\n');"
+    "sys.exit('flow-trust.py changed before the supervisor started') if hashlib.sha256(b).hexdigest()!=sys.argv[2] "
+    "else exec(compile(b,'flow-trust','exec'),{'__name__':'__main__','_SUPERVISING':True})"
+)
 
 
 def started():
@@ -90,7 +106,7 @@ def parse(args):
     if len(args) < 2:
         return None
     feature = args[0]
-    if not feature or feature.startswith("-") or feature in (".", "..") or any(c in feature for c in "/\\:"):
+    if not feature or not feature.isprintable() or feature.startswith("-") or feature in (".", "..") or any(c in feature for c in "/\\:"):
         return None
     return feature, args[1], args[2:], after
 
@@ -286,6 +302,8 @@ def replace_file(path, text):
     try:
         with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
             out.write(text)
+            out.flush()
+            os.fsync(out.fileno())
         os.replace(temp, str(path))
     except BaseException:
         try:
@@ -304,13 +322,29 @@ def write_list(top, feature, each):
     replace_file(trust_path(top, feature), json.dumps(each, sort_keys=True, indent=1) + "\n")
 
 
-def run_conductor(here, feature, command, rest, trust):
+def run_conductor(here, feature, command, rest, trust, step, expected_state):
     """Run flow.py isolated, with a fresh empty pycache_prefix so no planted .pyc is loaded."""
     cache = tempfile.mkdtemp(prefix="flow-trust-pycache-")
     try:
-        args = [sys.executable, "-I", "-X", "pycache_prefix=" + cache, str(here / "flow.py"), feature, command] + rest
-        return subprocess.run(args, env=dict(os.environ, FLOW_TRUSTED="1", FLOW_TRUST=trust),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        args = [sys.executable, "-I", "-B", "-X", "pycache_prefix=" + cache, str(here / "flow.py"), feature, command] + rest
+        env = dict(os.environ, FLOW_TRUSTED="1", FLOW_TRUST=trust, FLOW_TRUST_STEP=step,
+                   FLOW_TRUST_STEP_STATE=expected_state)
+        with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            result = subprocess.run(args, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+            out_size, err_size = out.tell(), err.tell()
+            out.seek(0)
+            err.seek(0)
+            if out_size + err_size <= RECEIPT_LIMIT - 4096:
+                result.stdout, result.stderr = out.read(), err.read()
+            else:
+                # Preserve the conductor's final state report even if it emits an unusually large reply.
+                err.seek(max(0, err_size - 4096))
+                _, report = split_report(err.read())
+                result.stdout = b"STOP the conductor reply exceeded 4 MiB; inspect the run state and logs\n"
+                result.stderr = (report + "\n").encode("ascii", "replace") if report else b""
+                if result.returncode == 0:
+                    result.returncode = 1
+            return result
     finally:
         shutil.rmtree(cache, ignore_errors=True)
 
@@ -392,10 +426,181 @@ def summary(top, feature):
     return " ".join("%s=%s" % (k, pairs[k][:16]) for k in keys if pairs.get(k)) or "(empty)"
 
 
-def diagnosis(top, feature, trust, code, state):
-    """`<feature> --diagnose`: what the trust check would say about FLOW_TRUST (none: about the
-    files and the saved list), as `TRUST-DIAGNOSIS <kind> <why>`. Runs nothing, writes nothing."""
-    if trust and trust != "new" and digest(code, state) == trust:
+def step_path(top, feature):
+    return top / STATE_DIR / ("flow-%s.step" % feature)
+
+
+def read_step(top, feature):
+    """An absent record and an unreadable or malformed record have different recovery paths."""
+    path = step_path(top, feature)
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        return {}
+    try:
+        with path.open("rb") as handle:
+            step = json.loads(handle.read(2 * RECEIPT_LIMIT))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return step if isinstance(step, dict) else {}
+
+
+def write_step(top, feature, step):
+    replace_file(step_path(top, feature), json.dumps(step) + "\n")
+
+
+def receipt_pin(top, feature, create=False):
+    """Keep the commitment outside the checkout so a repo edit cannot rewrite a checked reply."""
+    parent = Path(tempfile.gettempdir()).resolve()
+    if under(parent, top):
+        raise OSError("the runner needs a temporary directory outside the worktree")
+    user = str(os.getuid()) if hasattr(os, "getuid") else hashlib.sha256(
+        os.fsencode(Path.home())).hexdigest()[:16]
+    folder = parent / ("feature-flow-receipts-" + user)
+    if create:
+        folder.mkdir(mode=0o700, exist_ok=True)
+    access = folder.lstat()
+    if folder.is_symlink() or not folder.is_dir() or (
+        os.name != "nt" and (access.st_uid != os.getuid() or access.st_mode & 0o077)
+    ):
+        raise OSError("the trusted receipt directory must be private")
+    key = hashlib.sha256(json.dumps([str(top), feature]).encode("ascii")).hexdigest()
+    return folder / key
+
+
+def receipt_hash(step):
+    return hashlib.sha256(json.dumps(step, sort_keys=True).encode("ascii")).hexdigest()
+
+
+def pinned_receipt(top, feature, step):
+    try:
+        path = receipt_pin(top, feature)
+        if path.is_symlink() or not path.is_file():
+            return False
+        with path.open(encoding="ascii") as handle:
+            return handle.read(65) == receipt_hash(step) + "\n"
+    except (OSError, ValueError):
+        return False
+
+
+def checkout(top):
+    """Fingerprint a clean worktree, ignoring edits to Git-ignored run artifacts."""
+    args = ["git", "status", "--porcelain=v2", "--branch", "--untracked-files=normal", "-z"]
+    # Recovery needs only the small branch header. Large or dirty status output is ineligible.
+    with tempfile.TemporaryFile() as out:
+        result = subprocess.run(args, cwd=top, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"), stdout=out,
+                                stderr=subprocess.DEVNULL)
+        if result.returncode != 0 or out.tell() > 4096:
+            return None
+        out.seek(0)
+        entries = out.read().split(b"\0")
+    if any(entry and not entry.startswith(b"# ") for entry in entries):
+        return None
+    head = [entry.decode("utf-8", "surrogateescape") for entry in entries
+            if entry.startswith((b"# branch.oid ", b"# branch.head "))]
+    return [str(top), *head] if len(head) == 2 else None
+
+
+def invocation(top, feature, command, rest, after):
+    # Keep the token, the arguments and environment settings out of the journal's readable metadata.
+    flow = {key: value for key, value in os.environ.items()
+            if key.startswith(("FLOW_", "GIT_")) and not key.startswith("FLOW_TRUST")}
+    flow["FLOW_TRUST"] = os.environ.get("FLOW_TRUST", "")
+    context = [str(top), str(Path.cwd().resolve()), feature, command, rest, after, flow]
+    return hashlib.sha256(json.dumps(context, sort_keys=True).encode("ascii")).hexdigest()
+
+
+class Busy(Exception):
+    """An operating-system lock is held by another supervisor or conductor."""
+
+
+@contextmanager
+def locked(top, feature, kind, create=True):
+    folder = top / STATE_DIR
+    path = folder / ("flow-%s.%s" % (feature, kind))
+    if folder.resolve() != folder or path.is_symlink() or (path.exists() and not path.is_file()):
+        raise OSError("the trusted state directory and lock must be regular paths")
+    if create:
+        folder.mkdir(parents=True, exist_ok=True)
+        ignore = folder / ".gitignore"
+        if ignore.is_symlink() or not ignore.is_file():
+            replace_file(ignore, "*\n")
+    try:
+        handle = path.open("a+b" if create else "r+b")
+    except FileNotFoundError:
+        if create:
+            raise
+        yield
+        return
+    with handle:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as err:
+            raise Busy from err
+        yield
+
+
+def pack(code, out, err=b""):
+    return [code, base64.b64encode(out).decode("ascii"), base64.b64encode(err).decode("ascii")]
+
+
+def unpack(result):
+    code, out, err = result
+    if type(code) is not int or not 0 <= code <= 255:
+        raise ValueError("invalid conductor exit status")
+    return code, base64.b64decode(out, validate=True), base64.b64decode(err, validate=True)
+
+
+def recovery(top, feature, step, trust, code, state, after=None):
+    current = digest(code, state)
+    code_matches = trust == "new" or trust.split(".")[0] == current.split(".")[0]
+    if not code_matches and after is not None:
+        # The ordinary flow-edit path can allow code changes. The original state's digest still has to match.
+        before = step.get("before")
+        code_matches = (isinstance(before, str) and before.split(".")[1:] == trust.split(".")[1:]
+                        and allows_flow_edit(top, *after))
+    if (code_matches and step.get("trust") == trust and step.get("after") == current
+            and step.get("worktree") is not None and step["worktree"] == checkout(top)
+            and step.get("result") is not None
+            and isinstance(step.get("command"), str) and step["command"].isprintable()
+            and pinned_receipt(top, feature, step)):
+        try:
+            _, out, _ = unpack(step["result"])
+            if out.startswith(("TRUST %s\n" % step["after"]).encode("ascii")):
+                return "completed-step", STEP_COMPLETED % step["command"]
+        except (TypeError, ValueError):
+            pass
+    return "interrupted", STEP_UNKNOWN % feature
+
+
+def diagnosis(here, top, feature, trust, after):
+    """Write no state, even when an earlier call is still in flight."""
+    step = read_step(top, feature)
+    code, state = snapshot(here, top, feature)
+    if step is not None:
+        try:
+            with locked(top, feature, "supervisor-lock", create=False), locked(top, feature, "lock", create=False):
+                step = read_step(top, feature) or {}
+                code, state = snapshot(here, top, feature)
+                saved_after = step.get("flow_edit")
+                if after is None and isinstance(saved_after, list) and len(saved_after) == 2 and all(
+                    isinstance(value, str) for value in saved_after
+                ):
+                    after = saved_after
+                kind, why = recovery(top, feature, step, trust, code, state, after)
+        except Busy:
+            kind, why = "running", STEP_RUNNING % feature
+        except OSError:
+            kind, why = "interrupted", STEP_UNKNOWN % feature
+    elif trust and trust != "new" and digest(code, state) == trust:
         kind, why = "ok", "the digest matches the flow's files and the run state now"
     elif trust and trust != "new":
         kind, why = diagnose(top, feature, trust, code, state)
@@ -412,39 +617,54 @@ def diagnosis(top, feature, trust, code, state):
     return 0
 
 
-def main():
-    here, args = started()
-    parsed = parse(args)
-    if parsed is None:
-        print(USAGE)
-        return 1
-    feature, command, rest, after = parsed
-    diagnosing = command == "--diagnose"
-    trust = os.environ.get("FLOW_TRUST", "")
-    if not trust and not diagnosing:
-        print(NO_TRUST)
-        return 1
-    top = toplevel()
-    before, state = snapshot(here, top, feature)
-    if diagnosing:
-        return diagnosis(top, feature, trust, before, state)
-    edited = None
-    accepted = None
-    if trust != "new" and digest(before, state) != trust:
-        edited = flow_edit(top, feature, trust, after, before, state)
-        if edited is None:
-            if not trust_path(top, feature).is_file() and not any(path.exists() for path in state_files(top, feature)):
-                print(NEW_FEATURE % feature)
-                return 1
-            kind, why = diagnose(top, feature, trust, before, state)
-            if kind == "stale" and os.environ.get("FLOW_TRUST_ACCEPT") == "saved-state":
-                accepted = summary(top, feature)
-                trust = digest(before, state)
-            else:
-                print(STALE % why if kind == "stale" else CHANGED % why if kind == "changed" else
-                      UNKNOWN % (why, feature))
-                return 1
-    result = run_conductor(here, feature, command, rest, trust)
+def refusal(message):
+    return pack(1, ("STOP " + message + "\n").encode("utf-8")), False
+
+
+def supervise(here, top, feature, command, rest, after, trust):
+    """Admit a new command or replay the old one under the supervisor lock."""
+    request = invocation(top, feature, command, rest, after)
+    with locked(top, feature, "lock"):
+        before, state = snapshot(here, top, feature)
+        step = read_step(top, feature)
+        if step is not None:
+            kind, why = recovery(top, feature, step, trust, before, state, after)
+            if kind == "completed-step" and os.environ.get("FLOW_TRUST_ACCEPT") == "completed-step":
+                if step.get("request") != request:
+                    return refusal("recovery requires the original command, arguments, session and flow settings")
+                write_list(top, feature, dict(before, **state))
+                return step["result"], True
+            return refusal(why)
+        if os.environ.get("FLOW_TRUST_ACCEPT") == "completed-step":
+            return refusal("there is no outstanding completed step to recover")
+        edited = None
+        accepted = None
+        original_trust = trust
+        if trust != "new" and digest(before, state) != trust:
+            edited = flow_edit(top, feature, trust, after, before, state)
+            if edited is None:
+                if not trust_path(top, feature).is_file() and not any(path.exists() for path in state_files(top, feature)):
+                    return refusal((NEW_FEATURE % feature)[5:])
+                kind, why = diagnose(top, feature, trust, before, state)
+                if kind == "stale" and os.environ.get("FLOW_TRUST_ACCEPT") == "saved-state":
+                    accepted = summary(top, feature)
+                    trust = digest(before, state)
+                else:
+                    text = STALE % why if kind == "stale" else CHANGED % why if kind == "changed" else UNKNOWN % (why, feature)
+                    return refusal(text[5:])
+        receipt_pin(top, feature, create=True)
+        step = {"id": os.urandom(16).hex(), "trust": original_trust, "command": command, "request": request,
+                "before": digest(before, state)}
+        if edited is not None:
+            step["flow_edit"] = list(after)
+        write_step(top, feature, step)
+
+    result = run_conductor(here, feature, command, rest, trust, step["id"], part(state))
+    with locked(top, feature, "lock"):
+        return checked_result(here, top, feature, command, result, before, step, edited, accepted)
+
+
+def checked_result(here, top, feature, command, result, before, step, edited, accepted):
     code, state = snapshot(here, top, feature)
     err, report = split_report(result.stderr)
     if code != before:
@@ -453,28 +673,110 @@ def main():
         stop = KILLED % -result.returncode
     elif report is None:
         stop = NO_REPORT % command
-    elif not state_as_saved(report, state, top, feature):
+    elif not state_as_saved(report, state, top, feature) or read_step(top, feature) != step:
         stop = STATE_CHANGED % command
     else:
         stop = None
-        write_list(top, feature, dict(code, **state))
     out = result.stdout
     if stop:
-        sys.stdout.write(stop + "\n")
-    else:
-        trusted = digest(code, state)
-        sys.stdout.write("TRUST %s\n" % trusted)
-        if edited is not None:
-            sys.stdout.write("FLOW-EDIT %s\n" % edited)
-        if accepted is not None:
-            sys.stdout.write(ACCEPTED % accepted + "\n")
-        out = with_digest(out, command, feature, trusted)
-    sys.stdout.flush()
-    sys.stdout.buffer.write(out)
-    sys.stdout.buffer.flush()
-    sys.stderr.buffer.write(err)
-    sys.stderr.buffer.flush()
-    return 1 if stop else result.returncode
+        return pack(1, (stop + "\n").encode("utf-8") + out, err), False
+    trusted = digest(code, state)
+    lines = ["TRUST %s" % trusted]
+    if edited is not None:
+        lines.append("FLOW-EDIT %s" % edited)
+    if accepted is not None:
+        lines.append(ACCEPTED % accepted)
+    out = ("\n".join(lines) + "\n").encode("utf-8") + with_digest(out, command, feature, trusted)
+    reply = pack(result.returncode, out, err)
+    step.update(after=trusted, worktree=checkout(top))
+    if len(out) + len(err) <= RECEIPT_LIMIT:
+        step["result"] = reply
+    # A receipt becomes recoverable only after its external commitment and local record are published.
+    replace_file(receipt_pin(top, feature, create=True), receipt_hash(step) + "\n")
+    write_step(top, feature, step)
+    write_list(top, feature, dict(code, **state))
+    return reply, True
+
+
+def worker(here, top, feature, command, rest, after, trust):
+    try:
+        with locked(top, feature, "supervisor-lock"):
+            reply, complete = supervise(here, top, feature, command, rest, after, trust)
+            sys.stdout.write(json.dumps(reply) + "\n")
+            sys.stdout.flush()
+            # The caller acknowledges only after it has forwarded stdout and stderr.
+            if complete and sys.stdin.buffer.read(1) == b"1":
+                step_path(top, feature).unlink(missing_ok=True)
+                receipt_pin(top, feature).unlink(missing_ok=True)
+    except BrokenPipeError:
+        pass  # The caller died. Leave the record for a reviewed recovery.
+    except Busy:
+        print(json.dumps(refusal(STEP_RUNNING % feature)[0]), flush=True)
+    except OSError as err:
+        print(json.dumps(refusal("cannot complete the trusted step for %s: %s" % (feature, err))[0]), flush=True)
+    return 0
+
+
+def launch(here, feature, command, rest, after):
+    path = str(here / "flow-trust.py")
+    pin = (hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+           if "__file__" in globals() else sys.argv[2])
+    invoke = [sys.executable, "-I", "-c", BOOTSTRAP, path, pin, feature, command, *rest]
+    if after:
+        invoke.extend(["--after-build", *after])
+    detached = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+                if os.name == "nt" else {"start_new_session": True})
+    process = subprocess.Popen(invoke, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               **detached)
+    try:
+        line = process.stdout.readline()
+        if not line:
+            print("STOP the trusted supervisor did not report; run --diagnose")
+            return 1
+        code, out, err = unpack(json.loads(line))
+        sys.stdout.buffer.write(out)
+        sys.stdout.buffer.flush()
+        sys.stderr.buffer.write(err)
+        sys.stderr.buffer.flush()
+        try:
+            process.stdin.write(b"1")
+            process.stdin.flush()
+        except BrokenPipeError:
+            pass
+        process.wait()
+        return code
+    except KeyboardInterrupt:
+        print("STOP stopped waiting for the trusted step; it can finish in the background. Run --diagnose.",
+              file=sys.stderr)
+        return 130
+    finally:
+        process.stdout.close()
+        try:
+            process.stdin.close()
+        except BrokenPipeError:
+            pass
+
+
+def main():
+    here, args = started()
+    parsed = parse(args)
+    if parsed is None:
+        print(USAGE)
+        return 1
+    feature, command, rest, after = parsed
+    trust = os.environ.get("FLOW_TRUST", "")
+    if command == "--diagnose":
+        return diagnosis(here, toplevel(), feature, trust, after)
+    if not trust:
+        print(NO_TRUST)
+        return 1
+    if globals().get("_SUPERVISING"):
+        return worker(here, toplevel(), feature, command, rest, after, trust)
+    try:
+        return launch(here, feature, command, rest, after)
+    except (OSError, ValueError) as err:
+        print("STOP cannot run the trusted supervisor: %s" % err)
+        return 1
 
 
 if __name__ == "__main__":

@@ -590,6 +590,7 @@ class BlockExecution(unittest.TestCase):
         self.assertEqual(receipt["checkout"], lane.resolve().as_posix())
 
     def test_explicit_takeover_recovers_interrupted_intent(self):
+        """An interrupted legacy call can be taken over once its conductor releases the lock."""
         self.write_flow(extra("compatibility", "compat"))
         self.start()
         folder = self.repo.path(".feature-flow/state")
@@ -603,7 +604,10 @@ class BlockExecution(unittest.TestCase):
                 self.trust = "new"
                 self.environment["FLOW_TAKEOVER"] = "1"
                 result = self.run_flow("start", want=1)
-                self.assertIn("another conductor command", result)
+                self.assertEqual(result, "STOP another trusted conductor step is still running for f; "
+                                         "wait and run --diagnose")
+                self.assertFalse((folder / "flow-f.step").exists())
+                self.assertEqual(self.progress()["checks"][0]["status"], "running")
             finally:
                 if conductor.poll() is None:
                     conductor.kill()

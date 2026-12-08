@@ -58,6 +58,8 @@ def before_start(c):
     if busy and wanted != c.num("lanes") and not auto:
         raise Stop("lane(s) %s still hold tickets from the last session, which ran with FLOW_LANES=%d. start with "
                    "that, or reset to drop them" % (",".join(map(str, busy)), c.num("lanes")))
+    if wanted > 1 and (repair.suspended(c) or c.all.get("repair_num")):
+        raise Stop("finish the in-progress serial repair before switching to lanes. start with FLOW_LANES=1")
     driver = os.environ.get("FLOW_DRIVER", "")
     mode_ok("driver", driver=driver)
     block_runtime.start(c)
@@ -146,9 +148,10 @@ def replan_prompt(c, mode=None, consulted=None):
             raise Stop("finish the pending phase before repairing Block Flow")
         return block_runtime.repair_prompt(c, data, consulted)
     if mode == "repair":
-        if c.all.get("phase") not in ("", "build", "ask"):
+        if c.all.get("phase", "") not in ("", "build", "ask"):
             raise Stop("a %s is pending. run replan-prompt repair when next stops on a ticket, or between tickets"
                        % c.all.get("phase"))
+        repair.check_batch(c)
         notes = planning.Planner(c).read_text(consulted, "consultants' answers") if consulted else ""
         if not c.all.get("repair_sha"):  # a later round, even after a blocked commit, keeps the first baseline
             c.all["repair_sha"] = git.head()
@@ -201,27 +204,33 @@ def check_replan(c, key="replan_sha"):
 
 
 def after_repair(c):
-    """After `replan-prompt repair`: once the repaired plan is committed, the ticket that stopped is started again
-    from it and handed out. Its text and commands.md are read at the repaired plan (plan_sha), so its new Touches and
-    Done when count, while its work still counts from where it started: its failing test and its code commits stay in
-    the checks and the review. None: nothing to do."""
+    """Accept the committed repair. A blocked ticket waits for the normal scheduler; a ready one starts again."""
+    from feature_flow.conductor.phases.build import Build  # the phases import the guards
+    repair.finish_parking(c)
+    if repair.finish_replay(c):
+        return Build.hand_out(c)
     sha, num = c.all.get("repair_sha"), c.all.get("repair_num")
     if not sha or git.head() == sha:
         return None
+    if not git.is_clean():
+        raise Stop("commit or stash outstanding work before applying the plan repair")
     started = c.get("base") if num and c.get("num") == num and c.all.get("phase") in ("build", "ask") else ""
     if c.all.get("repair_plan"):  # a repair started before 0.41.0 has no baseline: it is checked as before
         repair.committed(c)
+    path, blockers = repair.pending_ticket(c)
     check_replan(c, "repair_sha")
+    if blockers:
+        repair.park(c, path, blockers, sha)
     c.all["repair_plan"] = ""
     c.all["repair_num"] = ""
     c.log("REPAIR")
-    if not num or c.get("num") != num or c.all.get("phase") not in ("build", "ask"):
+    if not path or blockers:
         c.save()
+        repair.finish_parking(c)
         return None
-    from feature_flow.conductor.phases.build import Build  # the phases import the guards
-    tickets.set_open(c.ticket())
-    git.commit_file(c.ticket(), "chore(%s): %s open again after the plan repair" % (c.feature, num))
-    c.scheduler().start_ticket(c.ticket())
+    tickets.set_open(path)
+    git.commit_file(path, "chore(%s): %s open again after the plan repair" % (c.feature, num))
+    c.scheduler().start_ticket(path)
     if started and started != c.get("base") and git.is_ancestor(started, "HEAD"):
         c.st["plan_sha"] = c.get("base")
         c.st["base"] = started

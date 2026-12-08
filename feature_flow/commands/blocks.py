@@ -20,7 +20,7 @@ _EVIDENCE_HELP = {
 }
 
 # This is the same loader and runner pin used by the Feature Flow skill.
-_RUNNER_PIN = "f33c5fa40541796dede3fd590b12b08935e7380a3be6d30ca3cb6dedfd25780f"
+_RUNNER_PIN = "d161368a8cbe09f301f8d7a6c6575be0c392ffa5127aac475e78fe51a2c964dc"
 _RUNNER_LOADER = (
     "import hashlib,sys;"
     "b=open(sys.argv[1],'rb').read().replace(b'\\r\\n',b'\\n');"

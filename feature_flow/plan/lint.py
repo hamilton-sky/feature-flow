@@ -100,7 +100,7 @@ def readiness(g):
     """(ready {ticket: bool}, how many are ready, how many are not resolved or parked)."""
     ready = {}
     for t in g.order:
-        ready[t] = g.stat[t] == "open" and all(d in g.seen and g.stat[d] == "resolved" for d in g.blk[t])
+        ready[t] = g.stat[t] == "open" and not g.blockers(t)
     unfinished = sum(1 for t in g.order if g.stat[t] not in ("resolved", "parked"))
     return ready, sum(1 for t in g.order if ready[t]), unfinished
 
