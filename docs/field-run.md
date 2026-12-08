@@ -12,6 +12,12 @@ The reviewer passed the guide on its first attempt with no findings. This run de
 
 The 0.47.1 release was installed from the project's GitHub marketplace into a fresh local Claude Code configuration. Claude Code listed the plugin as enabled at the published version. This trial covered installation and discovery. A complete feature built through that plugin remains an open field check.
 
+## Two-ticket Codex pilot on a separate application
+
+On macOS a Codex session used the published 0.47.1 installer and `small` mode to fix a packaging checker that silently skipped valid quoted entries. The operator delegated the brief and plan approvals. After the planner produced the two-ticket plan, the nested CLI could write the files but lacked permission to commit. A Git-capable Codex session committed the approved plan on the disposable branch and continued the run.
+
+A fresh tester wrote five acceptance tests that failed on the original code. Each ticket had a separate Sol builder and a failing-test commit. One fresh reviewer inspected the completed feature. The conductor recorded a pass with zero review findings and reached `DONE`. A separate run verified all 11 parser and CLI tests, all five acceptance tests, and the repository's existing check of 17 commands. The feature stayed on a local branch. The operator was an agent, so first-time human usability and team merge approval remain unmeasured.
+
 ## Release-candidate interruption drill
 
 A separate checkout of a Python application on macOS upgraded from the published 0.47.1 Codex install to the 0.48.0 candidate. The installer updated 21 files and kept 178 current. The installed CLI validated the small-mode template.
