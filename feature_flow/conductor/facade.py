@@ -168,17 +168,12 @@ class Conductor(Workspace):
             run_reset.counters(self)  # a reset that kept the tester's phase has none
             return wide.judge(self).line
         if self.scheduler().lanes:
-            if self.all.get("repair_sha"):
-                guards.after_repair(self)
             return self.scheduler().next(lane)
         if lane is not None:
             raise Stop("next %s: this run has no lanes (start it with FLOW_LANES=2 or more for lanes)" % lane)
         self.scheduler().put_back()
         if not self.plan.is_dir():
             raise Stop("no plan folder %s" % self.plan)
-        repair.finish_parking(self)
-        if repair.finish_replay(self):
-            return REGISTRY["build"].hand_out(self)
         line = guards.after_phase(self) or guards.after_repair(self)
         if line is not None:
             return line

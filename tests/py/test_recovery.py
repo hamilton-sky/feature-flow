@@ -571,9 +571,9 @@ class RepairPrerequisite(unittest.TestCase):
 
     def pass_reviews(self):
         reply = self.repo.path(".feature-flow/state/pass.txt")
-        reply.write_text("VERDICT: PASS\n", encoding="utf-8")
+        reply.write_text("REVIEW: PASS\n", encoding="utf-8")
         while self.repo.state()["phase"] == "review":
-            self.flow("verdict", reply.as_posix())
+            self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
             line = self.flow("next")
         return line
 
@@ -652,10 +652,10 @@ class RepairPrerequisite(unittest.TestCase):
         target = self.repo.head()
         self.flow("next")
         reply = self.repo.path(".feature-flow/state/pass.txt")
-        reply.write_text("VERDICT: PASS\n", encoding="utf-8")
-        self.flow("verdict", reply.as_posix())
+        reply.write_text("REVIEW: PASS\n", encoding="utf-8")
+        self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
         self.flow("next")
-        self.flow("verdict", reply.as_posix())
+        self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
         out = self.flow("next", code=1)
         self.assertIn("cannot replay ticket 03", out)
         self.assertIn("resume f 03 --from %s" % target[:12], out)

@@ -205,6 +205,10 @@ def check_replan(c, key="replan_sha"):
 
 def after_repair(c):
     """Accept the committed repair. A blocked ticket waits for the normal scheduler; a ready one starts again."""
+    from feature_flow.conductor.phases.build import Build  # the phases import the guards
+    repair.finish_parking(c)
+    if repair.finish_replay(c):
+        return Build.hand_out(c)
     sha, num = c.all.get("repair_sha"), c.all.get("repair_num")
     if not sha or git.head() == sha:
         return None
@@ -224,7 +228,6 @@ def after_repair(c):
         c.save()
         repair.finish_parking(c)
         return None
-    from feature_flow.conductor.phases.build import Build  # the phases import the guards
     tickets.set_open(path)
     git.commit_file(path, "chore(%s): %s open again after the plan repair" % (c.feature, num))
     c.scheduler().start_ticket(path)
