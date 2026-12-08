@@ -115,7 +115,7 @@ def pending_ticket(c):
 
 def _graph(c):
     folder = c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
-    return tickets.Graph(tickets.ticket_files(folder))
+    return tickets.Graph(tickets.ticket_files(folder.as_posix()))
 
 
 def suspended(c):
