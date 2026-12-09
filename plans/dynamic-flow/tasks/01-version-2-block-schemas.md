@@ -1,7 +1,7 @@
 # Add the version 2 block schemas and validate version 2 flows
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -72,3 +72,9 @@ prints v2 data True
 **Shortcuts taken**: none.
 
 **For later tickets**: `validate_flow` of a version 2 flow now returns valid, so `conductor/block_admission.py` will admit it until the admission ticket changes it. `checks` has no `"floor"` yet; the floor ticket must add it (acceptance tests expect `["schema","local_graph","floor"]`). `_graph` is now 280 lines in `block_catalog.py` (limit 700).
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+skip: tests/py/test_block_schemas_v2.py: @unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
