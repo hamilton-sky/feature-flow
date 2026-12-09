@@ -142,6 +142,57 @@ class Ratchet(unittest.TestCase):
         self.assertEqual(base, template)
         self.assertEqual(ownership, {"a": "feature", "b": "ticket"})
 
+    def test_link_to_a_template_step_is_forbidden(self):
+        new = copy.deepcopy(self.old)
+        for item in new["steps"]:
+            if item["id"] == "tickets":
+                item["inputs"]["steps"] = item["inputs"]["steps"] + ["plan"]
+        result = classify(self.old, new)
+        self.assertEqual(result["class"], "forbidden", result)
+        self.assertIn("tickets", result["changes"][0]["why"])
+
+    def test_dangling_link_is_looser(self):
+        new = copy.deepcopy(self.old)
+        for item in new["steps"]:
+            if item["id"] == "tickets":
+                item["inputs"]["steps"] = item["inputs"]["steps"] + ["ghost"]
+        result = classify(self.old, new)
+        self.assertEqual(result["class"], "looser", result)
+        self.assertIn("ghost", result["changes"][0]["why"])
+
+    def test_reordered_template_steps_are_forbidden(self):
+        new = copy.deepcopy(self.old)
+        new["steps"][0], new["steps"][1] = new["steps"][1], new["steps"][0]
+        result = classify(self.old, new)
+        self.assertEqual(result["class"], "forbidden", result)
+        self.assertEqual(len(result["changes"]), 1, result)
+        self.assertIn("order", result["changes"][0]["why"])
+
+    def test_appended_step_before_the_template_is_forbidden(self):
+        new = copy.deepcopy(self.old)
+        new["steps"] = [check()] + new["steps"]
+        result = classify(self.old, new)
+        self.assertEqual(result["class"], "forbidden", result)
+        self.assertIn("extra", " ".join(item["why"] for item in result["changes"]))
+
+    def test_reordered_appended_steps_are_looser(self):
+        old = appended(self.old, check("one"), check("two"))
+        new = appended(self.old, check("two"), check("one"))
+        result = classify(old, new)
+        self.assertEqual(result["class"], "looser", result)
+        self.assertIn("order", result["changes"][0]["why"])
+
+    def test_duplicate_step_id_is_forbidden(self):
+        result = classify(self.old, appended(self.old, check(), check()))
+        self.assertEqual(result["class"], "forbidden", result)
+        self.assertIn("extra", " ".join(item["why"] for item in result["changes"]))
+
+    def test_ticket_names_are_matched_in_full(self):
+        for name in ("01-x.md\n", "1-x.md", "001-x.md", "01-..md", "01-.md"):
+            result = classify(self.old, self.old, tickets={name: "t"})
+            self.assertEqual(result["class"], "looser", name)
+        self.assertEqual(classify(self.old, self.old, tickets={"01-x.md": "t"})["class"], "scope")
+
     def test_severity_order_and_change_order(self):
         new = appended(self.old, check(), consult("flow-po", "workspace"))
         new["adopt"] = "stricter"
