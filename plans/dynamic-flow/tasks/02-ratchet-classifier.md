@@ -1,7 +1,7 @@
 # Add the ratchet classifier, a pure function over two flows
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -52,3 +52,50 @@ prints looser stricter
 - **Decisions**: `version` is ignored, so a v1 flow and the same flow at v2 is `none`. The template comes from the old flow's `flow` mode; an unknown mode gives an empty template. A feature-scope appended `review`, an appended `agent` with an access that is neither read nor workspace, a non-`NN-slug.md` ticket name, and any unlisted top-level flow field are all `looser` (the table does not name them). Changing the links an appended step has in `tickets.steps` or `build-approved.then` is a `changed` looser. `adopt` or `unsafe` with a changed value is looser.
 - **Shortcuts taken**: none.
 - **For later tickets**: `base_steps` copies `block_admission._base_steps` (made tolerant of a step without `inputs`); ticket 04 should switch admission to it. `classify` assumes schema-valid input and does not check ticket text, numbers or `Floor:` lines.
+
+## Review findings (round 1, pair review)
+
+QUALITY
+
+Reviewed d7b362b..f404252. That is the newest commit that touches the ticket. The later commit 188e517 (a map line) is not reviewed. I read the ticket as it stood at d7b362b, not its Answer. The ticket's own test file passes (13 tests, OK). I made no edits and left no files behind.
+
+Inputs probed as a hostile caller: the old and new flow documents (step order, step ids, ownership links in tickets.inputs.steps and build-approved.inputs.then, flow, unsafe, adopt, extra fields), checks, and tickets file names.
+
+1. major feature_flow/plan/block_ratchet.py (base_steps, classify): an ownership link appended to a built-in step is classified none.
+   - What I ran: I appended a template step id to tickets.inputs.steps of the careful flow. classify returned {'class': 'none', 'changes': []}.
+   - Why it happens: base_steps strips every link beyond the template prefix and records it in ownership, whether or not the id names an appended step. The ownership comparison only runs in the branch for appended steps, so a template step's ownership is never compared.
+   - Effect: a proposal can attach a built-in step to a different scope, which changes when it runs, and the ratchet would adopt it with no user yes.
+   - Fix: strip a link only when its child is not a template id, or report any ownership change on a template step as forbidden. Also report dangling links, which are silently dropped today.
+   - (rule: spec.md § Design, The ratchet: "a template step changed ... forbidden"; "any change the table does not name" is looser.)
+
+2. major feature_flow/plan/block_ratchet.py (classify): steps are matched only by id, so a change in step order is invisible.
+   - What I ran: swapping two template steps returned none. Admission's encode(base) != encode(template["steps"]) compares in order, so the classifier and admission disagree. Moving an appended step before the template steps, or reordering appended steps, is also none.
+   - Effect: a reorder of the built-in sequence passes as no change at the ratchet.
+   - Fix: compare the sequence of base ids and the relative order of appended ids to the old flow. Classify a template reorder as forbidden and an appended reorder as looser.
+   - (rule: spec.md § Design, The ratchet: "a template step changed" is forbidden; "any change the table does not name" is looser.)
+
+3. minor feature_flow/plan/block_ratchet.py (_TICKET_NAME): "$" accepts a trailing newline, so "01-x.md\n" is classified as a new ticket (scope). The ticket says NN-slug.md, but the pattern allows any number of digits. Use re.fullmatch and [0-9]{2}, and reject "." and ".." slugs. (no rule; the conductor owns ticket validity, so the impact is limited.)
+
+4. minor feature_flow/plan/block_ratchet.py (classify): a duplicate step id, such as an identical copy of a step, is classified none. validate_flow rejects duplicate ids today, so this only matters if a caller skips validation. Add a guard or a comment saying the input must be validated. (no rule)
+
+REVIEW: FAIL
+
+SPEC
+- `python3 -m unittest discover -s tests/py -p "test_block_ratchet.py" -v` prints `OK`: MET. It ran 13 tests and printed OK.
+- Adding `adopt` to the careful template is looser and taking it away is stricter: MET. The check command printed `looser stricter`.
+- `bash tests/run.sh` passes: MET. The output ended "467 passed, 0 failed". The exit code printed was that of `tail`, so I am relying on that summary line.
+- scope: OK. The reviewed range is d7b362b..f404252 (the ticket's own last commit). It touches only `feature_flow/plan/block_ratchet.py`, `tests/py/test_block_ratchet.py`, the ticket file and a `plans/dynamic-flow/map.md` line. Commit 188e517 (another `map.md` line) is later, so I did not review it.
+- test first: OK. The new test file is the only test change, and the conductor saw the failing test before the code.
+
+Finding (level 3, trust boundary): the classifier misses a reordering of the steps.
+- Reversing the template's steps in `classify(old, new)` returns `{'class': 'none', 'changes': []}`. I ran this against `mode_flow('careful')`.
+- A template step moved relative to the others is never flagged. An appended step inserted at index 0 classifies only as `stricter`.
+- `classify` in `/home/user/feature-flow/feature_flow/plan/block_ratchet.py` compares steps by `id` and never by position. `block_admission` does compare position, via `steps[:base_count]` and `encode(base) == template["steps"]`.
+- The ticket says any change the table does not name is looser, and a template step changed is forbidden. A reorder should not come out as `none` or `stricter`.
+- `classify` is meant to gate self-approving flow edits, so a reordered template could pass as unchanged.
+- Smaller: when an appended link points at a template step id, `classify` never compares `old_own` and `new_own` for it, so a change in that link is not flagged. No test covers it.
+- (no rule)
+
+LEVEL: 3
+
+REVIEW: FAIL
