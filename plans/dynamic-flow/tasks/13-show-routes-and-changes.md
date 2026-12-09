@@ -5,7 +5,7 @@ Status: open
 Blocked by: 07, 09, 11
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Acceptance: python3 -m unittest discover -s plans/dynamic-flow/acceptance -p "test_story_9_*.py" -v
 Touches: feature_flow/plan/block_progress.py, feature_flow/plan/block_history.py, feature_flow/commands/block_mcp_schemas.py, feature_flow/commands/report.py, feature_flow/commands/evaluate.py, feature_flow/commands/eval_blocks.py, feature_flow/pages/flow_plan.py, tests/py/test_block_views_v2.py
 

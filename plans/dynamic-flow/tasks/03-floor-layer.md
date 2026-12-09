@@ -5,7 +5,7 @@ Status: open
 Blocked by: 01, 02
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Reviewer: security
 Acceptance: python3 -m unittest discover -s plans/dynamic-flow/acceptance -p "test_story_6_*.py" -v

@@ -5,7 +5,7 @@ Status: open
 Blocked by: —
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Touches: feature_flow/plan/block_data/v2/, feature_flow/plan/block_catalog.py, feature_flow/commands/block_mcp_schemas.py, pyproject.toml, tests/package_smoke.py, tests/py/test_block_schemas_v2.py
 

@@ -5,7 +5,7 @@ Status: open
 Blocked by: 04
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Reviewer: security
 Touches: feature_flow/plan/block_conditions.py, feature_flow/conductor/block_facts.py, feature_flow/conductor/block_routes.py, feature_flow/conductor/block_runtime.py, feature_flow/conductor/phases/build.py, feature_flow/conductor/phases/review.py, tests/py/test_block_conditions.py, tests/py/test_block_routes.py

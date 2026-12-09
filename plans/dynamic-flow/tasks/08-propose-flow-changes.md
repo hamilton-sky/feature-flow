@@ -5,7 +5,7 @@ Status: open
 Blocked by: 02, 04, 07
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Reviewer: security
 Touches: feature_flow/conductor/block_propose.py, feature_flow/conductor/block_commit.py, feature_flow/conductor/block_add_check.py, feature_flow/conductor/block_runtime.py, feature_flow/cli.py, feature_flow/commands/blocks.py, skills/feature-flow/SKILL.md, adapters/codex/feature-flow/SKILL.md, .claude/skills/feature-flow/SKILL.md, .agents/skills/feature-flow/SKILL.md, tests/py/test_block_propose.py
