@@ -13,3 +13,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/plan/block_ratchet.py: the spec (Interfaces) limits `change` to `added|removed|changed|flow|ticket`. This code also emits `order`, `duplicate` and `link`, so a later ticket that switches on `change` (`blocks diff`, the book) will meet values the spec never lists. Either fold these into the listed values (`changed` or `flow`), or add the new values to spec.md before the consumers are built. (no rule) (pair review)
 - 2. minor feature_flow/plan/block_ratchet.py: `classify` assumes schema-valid input, as the ticket says. A non-hashable step `id` (for example a list) makes `base_steps` raise `TypeError` at `ident in _CONTAINERS`. A non-hashable `check_id` does the same at `in checks` when `checks` is a set. I found no way to turn this into a class downgrade. It crashes instead of misclassifying, so the caller must run `validate_flow` first. The first ticket that wires in `blocks propose` should not skip that. (no rule) (pair review)
+
+## 03-floor-layer (left for later)
+
+- 1. minor feature_flow/plan/block_floor.py: `_Walk.node` has no memo, so a step owned by several parents would be walked more than once. Ownership is a tree today, so this is bounded. Add a memo if version 2 ever allows shared children. (no rule) (pair review)
+- 2. minor feature_flow/plan/block_floor.py: the "`Quick` per ticket with a `Test` gate at the end" alternative is checked as "any gate with `Test` on the path". That is looser than the ticket text, but it can't be used to skip `Test` entirely. Tighten it if the spec means the gate must come last. (no rule) (pair review)
