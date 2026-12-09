@@ -28,8 +28,8 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 - (plan) A fresh read-only role answers `decide`; `adopt: stricter` works in any mode when the approved flow says so; plan repair stays for a stopped ticket's gaps and `blocks propose` is for changes the run wants (brief, Unsure, kept).
 - (plan) No outside research: every name in the brief is defined by this repository (`mcp` and `jsonschema` are already optional extras in `pyproject.toml`, and `types.ToolAnnotations` is already used in `feature_flow/commands/block_mcp.py`).
 - 01 — version 2 schemas live in `block_data/v2/`; `validate_flow` dispatches on `version`; route words skipped only in then/otherwise/option lists; appended = not a template id.
+- 02 — `block_ratchet.classify` is pure; template steps changed/removed/added are forbidden, appended steps sort per the table, and `base_steps` copies admission's link-stripping rule.
 
 ## Open questions
 
 - None blocking. (Decided from the brief's Unsure line: `blocks_diff` and `blocks_pending` are behind `--write`; the user can relax it later.) If the user wants to approve proposals with a button on the live page, that is a later feature: the page server cannot commit today, so the Flow tab shows the digest and the commands instead.
-02 — `block_ratchet.classify` is pure; template steps changed/removed/added are forbidden, appended steps sort per the table, and `base_steps` copies admission's link-stripping rule.
