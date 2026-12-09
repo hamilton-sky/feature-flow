@@ -87,7 +87,8 @@ class Test(Phase):
                                   end.acceptance_command(), end.acceptance_folder(),
                                   rulings if ws.all.get("test_mode") == "fix" else (),
                                   [n for n in (ws.all.get("test_note", ""),) if n], ws.prompts_top,
-                                  specialty=selected[0] if selected else None)
+                                  specialty=selected[0] if selected else None,
+                                  python=prompts.python_word(ws.at(ws.commands)))
         except FileNotFoundError as err:
             raise Stop(str(err))
         specialty.stage(ws, "test", selected)

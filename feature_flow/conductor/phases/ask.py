@@ -299,11 +299,12 @@ class Ask(Phase):
             task = ("Work in the folder `%s` (`cd %s` first): the worktree of this ticket. Every path here is relative "
                     "to it.\n\n%s" % (ws.folder.resolve(), shlex.quote(str(ws.folder.resolve())), task))
         try:
-            role_text = prompts.role(ws.scripts, prompts.ROLES["ask-" + role], ws.prompts_top)
+            python = prompts.python_word(ws.at(ws.commands))
+            role_text = prompts.role(ws.scripts, prompts.ROLES["ask-" + role], ws.prompts_top, python)
         except FileNotFoundError as err:
             raise Stop(str(err))
         if ws.lane:
-            role_text = lane_runner(role_text, ws.scripts)
+            role_text = lane_runner(role_text, ws.scripts, python)
         selected = specialty.select(ws, role, ticket=ws.ticket(), baseline=ws.plan_rev())
         focus = prompts.specialty_parts(selected[0] if selected else None,
                                        spec_only=role == "po" and cls.disputes_tests(ws))

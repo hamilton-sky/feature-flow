@@ -7,8 +7,6 @@ count_run, save, log and emit.
 
 from __future__ import annotations
 
-import re
-import shlex
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -70,12 +68,11 @@ def read_reply(reply):
         raise Stop("cannot read the review reply %s: %s" % (reply, err.strerror))
 
 
-def lane_runner(text, scripts):
+def lane_runner(text, scripts, python):
     """prompts points `python3 scripts/` at the running scripts folder unless it is the working folder's own. A lane
     agent works in the lane's folder, which the conductor never changes to, so a lane's prompt text gets the same
-    rewrite here that prompts gave it while the conductor worked in that folder."""
-    base = Path(scripts).absolute().as_posix()
-    return re.sub(r"python3 scripts/([\w.-]+)", lambda m: "python3 " + shlex.quote(base + "/" + m.group(1)), text)
+    rewrite here (prompts.point_scripts) that prompts gave it while the conductor worked in that folder."""
+    return prompts.point_scripts(text, scripts, python)
 
 
 def ticket_prompt(ws, word, notes=()):
@@ -85,18 +82,21 @@ def ticket_prompt(ws, word, notes=()):
 
     approved_notes = specialty.builder_notes(ws, selected) if word == "build" else ()
 
+    python = prompts.python_word(ws.at(ws.commands))
+
     def build(notes, retry):
         return prompts.build(word, ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
                              notes,
                              retry=retry,
                              workdir=(str(ws.folder.resolve()), lanes.branch(ws.feature, ws.get("num"))) if ws.lane else None,
                              top=ws.prompts_top, gate_on=bool(ws.gate_on),
-                             specialty=selected[0] if selected else None, approved_builder_notes=approved_notes)
+                             specialty=selected[0] if selected else None, approved_builder_notes=approved_notes,
+                             python=python)
     try:
         text = build(notes, ws.num("round") > 0 or ws.num("attempt") > 1)  # sent back, or an attempt left it unresolved
         if ws.lane:  # the role, the guide and the task get the rewrite; the notes and the debugging guide never did
             head = build((), False)[:-1]
-            text = lane_runner(head, ws.scripts) + text[len(head):]
+            text = lane_runner(head, ws.scripts, python) + text[len(head):]
         text += prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
         specialty.stage(ws, word, selected, part=int(ws.get("review_pass") == "pair" and word == "review"))
         return text

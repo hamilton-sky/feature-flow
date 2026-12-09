@@ -126,7 +126,8 @@ class Final(Phase):
                 ws.scripts, ws.feature, ws.plan.as_posix(), ws.all["final_base"], nums,
                 [n for n in [cls.checkpoint_note(ws), cls.final_note(ws), ws.all.get("edit_note", "")] if n],
                 tasks, ws.prompts_top, specialty=selected[0] if selected else None,
-                deferred=[(num, pick[0] if pick else None) for num, pick in deferred])
+                deferred=[(num, pick[0] if pick else None) for num, pick in deferred],
+                python=prompts.python_word(ws.at(ws.commands)))
             text += prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
         except FileNotFoundError as err:
             raise Stop(str(err))

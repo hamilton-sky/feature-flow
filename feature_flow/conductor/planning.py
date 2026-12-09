@@ -28,11 +28,12 @@ def one_scout(c, found, k, workdir=None, top="."):
         raise Stop("no scout %s: there are %d" % (k, len(found)))
     agent, role, question = found[int(k) - 1]
     try:
-        role_text = prompts.role(c.scripts, agent + ".md", top)
+        python = prompts.python_word(c.commands)
+        role_text = prompts.role(c.scripts, agent + ".md", top, python)
     except FileNotFoundError as err:
         raise Stop(str(err))
     if workdir is not None:  # a lane's scout: its role text as prompts gave it from the lane's folder
-        role_text = lane_runner(role_text, c.scripts)
+        role_text = lane_runner(role_text, c.scripts, python)
     return scouts.prompt(role_text, role, question, workdir, codeintel=agent == "flow-scout" and c.settings.scout_code != "light",
                          top=top)
 
@@ -44,6 +45,7 @@ class Planner:
         self.feature = conductor.feature
         self.scripts = conductor.scripts
         self.plan = conductor.plan
+        self.commands = conductor.commands
         self.draft_root = conductor.draft_root
         self.draft = conductor.draft
         self.brief_file = conductor.brief_file
@@ -83,7 +85,8 @@ class Planner:
         task = ("Your question comes from %s\n\nThe question:\n\n%s\n\nDo not edit any file. Your final reply must end "
                 "with exactly `ANSWER: GIVEN` or `ANSWER: USER`." % (source, question))
         try:
-            role_text = prompts.role(self.scripts, prompts.ROLES["ask-" + role])
+            role_text = prompts.role(self.scripts, prompts.ROLES["ask-" + role],
+                                     python=prompts.python_word(self.commands))
         except FileNotFoundError as err:
             raise Stop(str(err))
         self.log("CONSULT-%s%s" % (role.upper(), "-REPAIR" if repair is not None else ""))
@@ -138,7 +141,8 @@ class Planner:
                           counts_file.as_posix()))
         try:
             role_text = prompts.role(self.scripts, prompts.ROLES[group if group in ("skeptic", "lens") else
-                                                               helper if group in ("scout", "web") else "ask-" + helper])
+                                                               helper if group in ("scout", "web") else "ask-" + helper],
+                                     python=prompts.python_word(self.commands))
             lens = prompts.lens(self.scripts, helper) if group == "lens" else ""
         except FileNotFoundError as err:
             raise Stop(str(err))

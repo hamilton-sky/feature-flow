@@ -111,7 +111,8 @@ class Build(Phase):
         if ws.get("batch"):
             try:
                 text = prompts.build("build", ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
-                                     top=ws.prompts_top, gate_on=bool(ws.gate_on), approved_builder_notes=())
+                                     top=ws.prompts_top, gate_on=bool(ws.gate_on), approved_builder_notes=(),
+                                     python=prompts.python_word(ws.at(ws.commands)))
                 text += "\n" + ws.scheduler().batch_note() + "\n" + prompts.rules_note(ws.at(ws.commands), "build")
                 text += ws.scout_findings()
                 for path in [ws.ticket()] + ws.get("batch").split():

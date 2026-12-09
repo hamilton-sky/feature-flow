@@ -162,7 +162,7 @@ def replan_prompt(c, mode=None, consulted=None):
         try:
             return prompts.replan(c.scripts, c.feature, c.plan.as_posix(), [], (c.plan / planning.BRAINSTORM).is_file(),
                                   repair=c.ticket() if c.all.get("phase") else "", baseline=c.all["repair_sha"],
-                                  consulted=notes)
+                                  consulted=notes, python=prompts.python_word(c.commands))
         except FileNotFoundError as err:
             raise Stop(str(err))
     if c.all.get("phase"):
@@ -178,7 +178,8 @@ def replan_prompt(c, mode=None, consulted=None):
     c.log("REPLAN-PROMPT")
     try:
         return prompts.replan(c.scripts, c.feature, c.plan.as_posix(),
-                              [Path(p).as_posix() for p in open_ones], (c.plan / planning.BRAINSTORM).is_file())
+                              [Path(p).as_posix() for p in open_ones], (c.plan / planning.BRAINSTORM).is_file(),
+                              python=prompts.python_word(c.commands))
     except FileNotFoundError as err:
         raise Stop(str(err))
 

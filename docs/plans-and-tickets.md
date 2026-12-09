@@ -40,6 +40,7 @@ The lines `commands.md` can hold ([template](../guides/templates/commands.md)); 
 | `Shared:`, `Setup:` | no | for [lanes](speed.md#tickets-side-by-side-lanes): paths that keep a ticket alone, and what a fresh worktree needs |
 | `Rules:` | no | repo files the builder follows and the reviewers cite ([details](commands-and-settings.md#project-lines-in-commandsmd)) |
 | `Floorguard:` | no | a JSON file of the project's own floor guard patterns, added to the built-in ones ([details](commands-and-settings.md#project-lines-in-commandsmd)) |
+| `Python:` | no | the interpreter the prompts' script commands use, `python3` without it ([details](commands-and-settings.md#project-lines-in-commandsmd)) |
 | `Mode:` | no | `fix`, `small`, `feature`, `careful` or `explore` for this plan ([modes](modes.md)); a new plan's template says `feature`. An old plan's `Profile:` line is still read |
 | `Gate:` | no | when the full gate and the review run: `each`, `batch N` or `end` ([checkpoints](speed.md#when-the-gate-runs-checkpoints)); without it the mode picks; `off unsafe` turns the gate off |
 
