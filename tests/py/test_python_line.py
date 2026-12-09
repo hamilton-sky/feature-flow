@@ -5,6 +5,7 @@ prompts.point_scripts, which takes the interpreter from that line. Without it th
 """
 
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -54,7 +55,7 @@ class RewriteTests(unittest.TestCase):
     def test_another_scripts_folder_gets_the_word_and_the_path(self):
         folder = Path(tempfile.gettempdir()) / "home" / "scripts"
         text = prompts.point_scripts(TEXT, folder, "python")
-        self.assertIn("`python %s/flow-status.py f --next`" % folder.absolute().as_posix(), text)
+        self.assertIn("`python %s f --next`" % shlex.quote(folder.absolute().as_posix() + "/flow-status.py"), text)
         self.assertIn("python3 -m unittest", text)  # only script commands change
 
     def test_runner_and_lane_runner_share_the_rewrite(self):
