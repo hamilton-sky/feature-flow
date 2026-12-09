@@ -1,0 +1,33 @@
+# Map: dynamic-flow
+
+## Destination
+
+An approved Block Flow routes a run at the conductor's five boundaries (before build, after build, after review, on fail, after tickets): by facts the script measures (`when`), by a fresh read-only role's pick (the new `decide` block) or by the user's (`ask_human`, which takes its default when the run is unattended). An agent can propose a change to the running flow, or a new ticket, with `blocks propose` (CLI and MCP), and a pure ratchet sorts it: stricter changes are adopted when the flow says `adopt: stricter`, scope and looser ones wait for the user's yes (looser ones are refused under auto), forbidden ones are always refused. The validator refuses any version 2 flow on which a path to done skips the floor. The book of blocks is written once and served as `guides/flow-book.md`, by `feature-flow blocks book` and, read-only, over the MCP as chapters and pages. Routes and changes show in `blocks progress`, `blocks replay`, `feature-flow report`, `eval` and the Flow tab. A plan without `flow.json` runs exactly as 0.49.0. Released as 0.50.0.
+
+**The bar.** `python3 -m unittest discover -s plans/dynamic-flow/acceptance -v` ends with `OK`: the acceptance tests drive the seven cases of spec.md § Goal and the bar (golden runs unchanged; the extra security review on a `touches` match and none without; a twice-failed ticket reaches `decide`, the role's pick is followed and a pick outside the options stops the run; under auto `ask_human` takes its default; stricter adopted, scope waits for the yes, looser refused under auto, forbidden always refused; a flow that skips the floor fails validation; the MCP lists the book's chapters and a block's page gives its parameters, a valid example and its ratchet class) with a scripted driver and no model. And `bash tests/run.sh` prints `0 failed` and exits 0. The last ticket runs both.
+
+## How to work this
+
+- See what is ready: `python3 scripts/flow-status.py dynamic-flow`. Take the lowest numbered READY ticket.
+- Claim: set `Status: claimed` in the ticket and save before starting.
+- Resolve: write the result under `## Answer`, set `Status: resolved`, then add one line to
+  Decisions so far below.
+- See the graph: `python3 scripts/flow-status.py dynamic-flow --mermaid` (coloured by status, drawn on demand).
+- Commands live in `commands.md` (frozen). Lessons live in `learnings.md` (append only).
+- Status lives only in the ticket files. This map never repeats it.
+- Never change `tests/py/golden/` or `scripts/flow-trust.py`: the golden runs are the proof of story 1, and the skills pin the runner's hash.
+- Every ticket that edits feature-flow's own files carries `Floor: allow flow-edit` (the brief's assumption, as in the conductor-rebuild plan): the run is driven by the home install, so never run `install.py .` into this repo during the build.
+- Conductor modules stay under 400 lines and the facade under 300 (`tests/py/test_conductor_package.py`); other modules under 700 (`tests/py/test_layout.py`). New code goes into new modules (spec.md § Decisions, Making room in the conductor).
+- Fifteen tickets in one round, above the guide's twelve: they share one design, one acceptance suite and one release, and a second round would split stories 2 to 5 from the ratchet and the views they need. Tickets 10 to 14 are the views, tools, guides and docs, so the conductor work finishes first.
+
+## Decisions so far
+
+- (plan) Hooks at the conductor's boundaries, not the full graph runner (brief, Decided).
+- (plan) A ticket added mid-run goes through `blocks propose`, as a scope change that needs the user's yes (brief, Decided).
+- (plan) The book is served read-only over the MCP as chapters and pages, from the same source as `guides/flow-book.md` (brief, Decided, and Unsure kept).
+- (plan) A fresh read-only role answers `decide`; `adopt: stricter` works in any mode when the approved flow says so; plan repair stays for a stopped ticket's gaps and `blocks propose` is for changes the run wants (brief, Unsure, kept).
+- (plan) No outside research: every name in the brief is defined by this repository (`mcp` and `jsonschema` are already optional extras in `pyproject.toml`, and `types.ToolAnnotations` is already used in `feature_flow/commands/block_mcp.py`).
+
+## Open questions
+
+- None blocking. (Decided from the brief's Unsure line: `blocks_diff` and `blocks_pending` are behind `--write`; the user can relax it later.) If the user wants to approve proposals with a button on the live page, that is a later feature: the page server cannot commit today, so the Flow tab shows the digest and the commands instead.

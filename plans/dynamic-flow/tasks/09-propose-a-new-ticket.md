@@ -1,0 +1,49 @@
+# Let a proposal add a ticket, as a scope change that waits for the user's yes
+
+Type: task
+Status: open
+Blocked by: 08
+Test first: yes
+Level: 3
+Floor: allow flow-edit
+Builder: backend
+Reviewer: security
+Acceptance: python3 -m unittest discover -s plans/dynamic-flow/acceptance -p "test_story_5_*.py" -v
+Touches: feature_flow/conductor/block_propose.py, feature_flow/conductor/block_commit.py, tests/py/test_block_propose_tickets.py
+
+A ticket added mid-run goes through `blocks propose`, as a scope change that needs the user's yes (brief, Decided). A proposal's `tickets` maps new file names under the plan's tasks folder to their text; it may also change `flow.json` in the same proposal, and the class is the most severe of the two.
+
+- **What a new ticket must be.** A new `NN-slug.md` whose number is the next free one (or the ones after it, for several), in the plan's tasks folder (`FLOW_TICKETS` as `block_admission._ticket_numbers` reads it). Its header parses as tickets do (`feature_flow/plan/tickets.py`), it has a `Level:` line, and it has no `Floor:` line. The plan with it added passes the plan check (`feature_flow/plan/lint.py`'s `plan_problems` with `strict=True`, run on a throwaway copy of the plan folder under the state folder): no cycle, no unknown blocker, a check block. A proposal that changes or removes an existing ticket, or breaks any of these, is forbidden: `REFUSED forbidden <digest>: <the first problem>`.
+- **What happens.** A valid new ticket makes the change scope: `CHANGE scope <digest>`, `APPROVAL <digest>`, the draft written uncommitted beside the plan, and `next` stops until the user approves, in every mode, auto and agent included (as a re-plan needs the user's own yes). `propose approval=<digest>` commits the new ticket files and `flow.json` together as `plan(<feature>): adopt Block Flow change <digest12>`; it goes through the same repair bookkeeping as a flow change, and the run then picks the new ticket up in its graph order (the plan is read from the committed folder; the floor guard's plan-edit rule judges a builder's diff, and the conductor's own commit is outside it, as an add-check commit is). `discard=<digest>` removes the draft files.
+- Remove the stop for proposals with tickets.
+
+Add `tests/py/test_block_propose_tickets.py` (new), on throwaway repos with `scripts/flow-trust.py` copied in: a proposal adding `03-add-rate-limit.md` to a two-ticket plan waits (`CHANGE scope`), `next` stops even under `FLOW_AUTO=1`, `--approve` commits both files, and the run builds the new ticket once the tickets it is blocked by are resolved; `--discard` leaves no file behind; a taken number, a `Floor:` line, an edit of an existing ticket, and a blocker cycle are each refused as forbidden with the reason named; the evidence records each outcome.
+
+## Not in this ticket
+
+- Editing open tickets mid-run: plan repair (`replan-prompt repair`), unchanged.
+- The MCP's `blocks_propose`: the MCP write tools' ticket.
+
+## Done when
+
+- `python3 -m unittest discover -s tests/py -p "test_block_propose_tickets.py" -v` prints `OK`.
+- `tests/py/test_block_propose.py` (new in the propose ticket this one follows) and `tests/py/test_conductor_package.py` pass (each check below prints `OK`).
+- `bash tests/run.sh` passes (the gate runs it).
+
+```check
+# The conductor runs this block before review.
+$ python3 -m unittest discover -s tests/py -p "test_block_propose_tickets.py" -v
+prints OK
+$ python3 -m unittest discover -s tests/py -p "test_block_propose.py"
+prints OK
+$ python3 -m unittest discover -s tests/py -p "test_conductor_package.py"
+prints OK
+```
+
+## Reference
+
+- spec.md § Stories (Story 5), § Design (The ratchet), § Decisions (Which plan edits a proposal may make, A stricter change without `adopt` under auto), § Edge cases (a proposed ticket)
+- `feature_flow/plan/lint.py` (`plan_problems`), `feature_flow/plan/tickets.py`, `feature_flow/conductor/block_admission.py` (`_ticket_numbers`), `feature_flow/conductor/guards.py` (`check_replan`, `after_repair`)
+
+## Answer
+

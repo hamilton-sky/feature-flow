@@ -1,0 +1,54 @@
+# Add the version 2 block schemas and validate version 2 flows
+
+Type: task
+Status: open
+Blocked by: —
+Test first: yes
+Level: 3
+Floor: allow flow-edit
+Builder: backend
+Touches: feature_flow/plan/block_data/v2/, feature_flow/plan/block_catalog.py, feature_flow/commands/block_mcp_schemas.py, pyproject.toml, tests/package_smoke.py, tests/py/test_block_schemas_v2.py
+
+Describe only: nothing runs the new blocks yet. Add `feature_flow/plan/block_data/v2/` (new) with `flow.schema.json` and `blocks/when.schema.json`, `blocks/ask_human.schema.json`, `blocks/review.schema.json` and `blocks/decide.schema.json`, as spec.md § Interfaces (The version 2 flow document) lists them. The version 1 files under `feature_flow/plan/block_data/v1/` do not change.
+
+- The version 2 flow schema: `flow` is one of the five modes, `version` is the constant 2, optional `adopt` (`"stricter"`) and `unsafe` (a non-empty string), and a step whose `type` adds `decide`, whose `version` is 1 or 2, and which may carry `at` (`before_build`, `after_build`, `after_review`, `on_fail`, `after_tickets`). A version 1 step's `inputs` validate against the version 1 block schema and a version 2 step's against the version 2 one; `version: 2` is allowed only for `when`, `ask_human`, `review` and `decide`, and `decide` only at version 2. Reference the version 1 block schemas from the version 2 flow schema through the same `Registry` that `_validator` builds, so no version 1 file is copied.
+- Each new block schema carries `examples` and an `x-resultSchema`, like the version 1 ones (`decide`'s result: `choice`, `by`, `reason`).
+- In `feature_flow/plan/block_catalog.py`: `validate_flow` and `explain_flow` dispatch on the flow's `version` (a cached validator per version; anything but 2 goes down the version 1 path exactly as today, so version 1 output is byte for byte the same). For version 2, `_graph` also: treats `build` and `stop` in `then`, `otherwise` and option `then` lists as route words, not references; lets `decide` and `ask_human` options own the steps they name, and lets one step name the same target in several of its options; refuses a step with the id `stop`; allows `at` only on a step that no `when`, `decide` or `ask_human` owns; requires an appended `review`'s `on_fail` to be `build` or `stop`; lets a `decision` condition name a `decide` step as well as an `ask_human`; and refuses a `when` at `after_tickets` whose condition names a ticket fact (`level`, `touches`, `ticket_field`, `failures`, `attempt`, `check`, `consult`). `checks` stays `["schema", "local_graph"]` here; the floor layer is added later. `catalog_list(version=1)` and `catalog_get(name, version=1)` gain a version argument whose default is today's behaviour, so the CLI and MCP, which keep calling them without it, print the same; version 2 lists and gets the version 2 set (the twelve blocks, at version 2 where a version 2 schema exists, plus `decide`), and a version 2 `get` of `decide` works while a version 1 `get` of it stays an unknown block.
+- `feature_flow/commands/block_mcp_schemas.py`: `explain`'s step `version` accepts 1 or 2, so `blocks_explain` of a version 2 flow passes its output schema.
+- `pyproject.toml`: add `block_data/v2/*.json` and `block_data/v2/blocks/*.json` to `feature_flow.plan`'s package data. `tests/package_smoke.py`: assert the wheel carries the five new files beside the version 1 list (`BLOCK_DATA`).
+
+Add `tests/py/test_block_schemas_v2.py` (new): spec.md's example (the careful template from `mode_flow("careful")` with `version` 2 and the five example steps appended, `auth-touch` and `twice-failed` added to `tickets.inputs.steps`) validates; each version 2 block schema's examples validate against it; the graph rules above, one case each; a version 1 flow's `validate_flow` and `explain_flow` results equal the results of the version 1 path; `explain_flow` of the example passes `OUTPUT_SCHEMAS["explain"]`. Skip with a reason when jsonschema is missing, as `tests/py/test_block_catalog.py` does.
+
+## Not in this ticket
+
+- The floor layer (paths to done, bounds, defaults, read-only deciders, `unsafe`): its own ticket, after the ratchet.
+- Running any version 2 step: admission and the runtime come later.
+- `blocks list` or `blocks get` for version 2: the book's pages give each block's version 2 parameters.
+
+## Done when
+
+- `python3 -m unittest discover -s tests/py -p "test_block_schemas_v2.py" -v` prints `OK`.
+- `python3 -m unittest discover -s tests/py -p "test_block_catalog.py" -v` still prints `OK`, unchanged.
+- The version 1 catalog still lists 12 blocks, and `catalog_get("decide", 2)` returns the new block's scaffold at version 2 (the check below prints `12 13 decide 2`).
+- `pyproject.toml` ships the version 2 data (the check below prints `v2 data True`; it reads `pyproject.toml` as text, since `tomllib` needs Python 3.11 and the floor is 3.9).
+- `bash tests/run.sh` passes (the gate runs it).
+
+```check
+# The conductor runs this block before review.
+$ python3 -m unittest discover -s tests/py -p "test_block_schemas_v2.py" -v
+prints OK
+$ python3 -m unittest discover -s tests/py -p "test_block_catalog.py" -v
+prints OK
+$ python3 -c "from feature_flow.plan.block_catalog import catalog_list, catalog_get; s = catalog_get('decide', 2)['scaffold']; print(len(catalog_list()['blocks']), len(catalog_list(2)['blocks']), s['type'], s['version'])"
+prints 12 13 decide 2
+$ python3 -c "t = open('pyproject.toml', encoding='utf-8').read(); print('v2 data', 'block_data/v2/*.json' in t and 'block_data/v2/blocks/*.json' in t)"
+prints v2 data True
+```
+
+## Reference
+
+- spec.md § Interfaces (The version 2 flow document, Python), § Design (Facts, the boundaries), § Decisions (Where version 2 lives, Step versions, How a step names its boundary, Route targets)
+- `feature_flow/plan/block_catalog.py` (`_validator`, `_graph`, `_inspect`, `catalog_get`), `feature_flow/plan/block_data/v1/` (read-only), `feature_flow/plan/block_modes.py` (`mode_flow`)
+
+## Answer
+
