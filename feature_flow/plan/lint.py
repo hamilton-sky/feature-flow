@@ -6,7 +6,7 @@ import re
 import shlex
 import shutil
 
-from feature_flow.plan import specialties, tickets
+from feature_flow.plan import floor_patterns, specialties, tickets
 
 
 def _env(name, default):
@@ -63,7 +63,23 @@ def lint(g, plan_dir, cwd=None):
         for rule in tickets.rules_paths(text):
             if not os.path.isfile(_under(cwd, rule)):
                 warnings.append("commands.md Rules: names `%s`, which does not exist here" % rule)
+        errors += floorguard_problems(text, cwd)
     return errors, list(dict.fromkeys(warnings))
+
+
+def floorguard_problems(text, cwd=None):
+    """Errors in the patterns file a commands.md text's `Floorguard:` line names: missing or malformed."""
+    name = tickets.commands_text_value(text, "Floorguard").strip()
+    if not name:
+        return []
+    try:
+        with open(_under(cwd, name), encoding="utf-8") as f:
+            floor_patterns.parse(f.read(), name)
+    except OSError:
+        return ["commands.md Floorguard: names `%s`, which does not exist" % name]
+    except (UnicodeDecodeError, floor_patterns.BadPatterns) as err:
+        return ["commands.md Floorguard: %s" % err]
+    return []
 
 
 def specialty_problems(g, plan_dir, cwd=None):
