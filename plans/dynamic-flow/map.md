@@ -32,3 +32,4 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 ## Open questions
 
 - None blocking. (Decided from the brief's Unsure line: `blocks_diff` and `blocks_pending` are behind `--write`; the user can relax it later.) If the user wants to approve proposals with a button on the live page, that is a later feature: the page server cannot commit today, so the Flow tab shows the digest and the commands instead.
+02 — `block_ratchet.classify` is pure; template steps changed/removed/added are forbidden, appended steps sort per the table, and `base_steps` copies admission's link-stripping rule.

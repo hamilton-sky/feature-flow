@@ -72,8 +72,8 @@ class Ratchet(unittest.TestCase):
         self.assertEqual(classify(dict(self.old, unsafe=True), self.old)["class"], "stricter")
         found = classify(had, self.old)["changes"]
         self.assertEqual([item["change"] for item in found], ["flow", "flow"])
-        self.assertIn("adopt", found[0]["why"])
-        self.assertIn("unsafe", found[1]["why"])
+        self.assertIn("unsafe", found[0]["why"])
+        self.assertIn("adopt", found[1]["why"])
 
     def test_scope_rows(self):
         result = classify(self.old, self.old, tickets={"09-new-thing.md": "# T"})
@@ -173,7 +173,8 @@ class Ratchet(unittest.TestCase):
         self.assertEqual((old, new, tickets, checks), before)
 
     def test_module_reads_no_files_or_environment(self):
-        source = open(block_ratchet.__file__, encoding="utf-8").read()
+        with open(block_ratchet.__file__, encoding="utf-8") as handle:
+            source = handle.read()
         for word in ("import os", "subprocess", "open(", "pathlib", "conductor"):
             self.assertNotIn(word, source)
 

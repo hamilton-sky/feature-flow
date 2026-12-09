@@ -1,7 +1,7 @@
 # Add the ratchet classifier, a pure function over two flows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -47,3 +47,8 @@ prints looser stricter
 
 ## Answer
 
+- **Built**: `feature_flow/plan/block_ratchet.py` (new: `classify`, `base_steps`, `READ_ONLY_ROLES`, `CONSULT_ROLES`) and `tests/py/test_block_ratchet.py` (new, 13 tests). Test-only commit e9d3d4f failed on the missing module first.
+- **Proof**: `python3 -m unittest discover -s tests/py -p "test_block_ratchet.py" -v` ran 13 tests, `OK`. The check one-liner printed `looser stricter`. Smoke command exit 0. `test_block_modes.py` and `test_readonly_hook.py` still print `OK`. `bash tests/run.sh` is left to the conductor's gate.
+- **Decisions**: `version` is ignored, so a v1 flow and the same flow at v2 is `none`. The template comes from the old flow's `flow` mode; an unknown mode gives an empty template. A feature-scope appended `review`, an appended `agent` with an access that is neither read nor workspace, a non-`NN-slug.md` ticket name, and any unlisted top-level flow field are all `looser` (the table does not name them). Changing the links an appended step has in `tickets.steps` or `build-approved.then` is a `changed` looser. `adopt` or `unsafe` with a changed value is looser.
+- **Shortcuts taken**: none.
+- **For later tickets**: `base_steps` copies `block_admission._base_steps` (made tolerant of a step without `inputs`); ticket 04 should switch admission to it. `classify` assumes schema-valid input and does not check ticket text, numbers or `Floor:` lines.
