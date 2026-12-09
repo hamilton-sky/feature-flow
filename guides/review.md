@@ -51,6 +51,8 @@ Edit, write, stage, commit, stash, check out or reset anything. You may run read
 
 For every bullet under **Done when**: run its command yourself, now, and write `MET` or `NOT MET` with what the command printed. If the conductor's notes say a check already passed (its gate, or the ticket's `check` block), write `MET (conductor)` for that bullet and do not run it again: above all, do not run the whole Test command a second time. If the notes say a check was deferred because this host lacks what it needs, write `DEFERRED (conductor)`: it is in the plan's follow-ups and is not a reason to fail the ticket. Any other bullet you could not run is `NOT MET`.
 
+When `commands.md` has a `Rules:` line, read every file it lists. A scope or Done when finding that a rule decides names it, `(rule: <file>: <the rule>)`; any other finding ends with `(no rule)`. Never drop a real finding because no rule covers it. Code quality against the rules is judged in the quality pass.
+
 Then scope: over `<base>..$END` only, list every changed file that the ticket does not call for, or that `Not in this ticket` rules out. Unrelated refactors, renames and reformatting count. A file changed by a commit outside that range is not this author's and is not a scope violation.
 
 If the ticket says `Test first: yes`: check that the diff adds or changes a test, and say whether that test would fail without the production change.

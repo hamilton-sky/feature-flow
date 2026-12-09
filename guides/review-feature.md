@@ -43,6 +43,8 @@ In this order:
 
 Rate each finding `blocker`, `major` or `minor`, name the file and the ticket, and say what to change. A `blocker` is a bug, a hole, lost data or an unmet Done when; a `major` should be fixed before the feature ships; a `minor` is a nicety.
 
+When `commands.md` has a `Rules:` line, read every file it lists before you judge. End each finding with the rule behind it, `(rule: <file>: <the rule>)`, or `(no rule)` when it is a general correctness issue. Never drop a real finding because no rule covers it.
+
 On a FAIL, the conductor writes your findings into a new ticket, a builder fixes them, and the feature is reviewed again. So write each finding so a builder who never saw your reasoning can act on it.
 
 ## Open questions

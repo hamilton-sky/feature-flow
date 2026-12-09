@@ -31,6 +31,7 @@ Acceptance: `<the command that runs only the tests in plans/<feature>/acceptance
 Lanes: `<auto or 1 to 4: how many tickets build side by side. the mode picks without it: auto, at most 2 with careful; small batches instead>`
 Gate: `<each, batch N or end: when the full gate and the review run. the mode picks without it: small end, feature batch 3, careful each. off unsafe only when the plan cannot run its commands at all>`
 Floor: `<allow <category>, reason: <why the bar moves for this plan>. categories: skip, suppress, empty-catch, test-delete, threshold, trivial-assert, config>`
+Rules: `<repo files the builder and the reviewer must read, comma separated, such as docs/standards.md, docs/architecture.md. a reviewer cites the rule behind each finding>`
 
 Optional role specialty defaults (delete the ones you do not need). Use a registered role specialty slug.
 

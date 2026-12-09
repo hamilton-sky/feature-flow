@@ -97,7 +97,7 @@ def ticket_prompt(ws, word, notes=()):
         if ws.lane:  # the role, the guide and the task get the rewrite; the notes and the debugging guide never did
             head = build((), False)[:-1]
             text = lane_runner(head, ws.scripts) + text[len(head):]
-        text += ws.scout_findings()
+        text += prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
         specialty.stage(ws, word, selected, part=int(ws.get("review_pass") == "pair" and word == "review"))
         return text
     except FileNotFoundError as err:

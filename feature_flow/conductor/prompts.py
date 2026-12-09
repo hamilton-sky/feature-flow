@@ -9,7 +9,7 @@ import shlex
 from pathlib import Path
 
 from feature_flow.conductor import codeintel
-from feature_flow.plan import builders
+from feature_flow.plan import builders, tickets
 
 ROLES = {"build": "ticket-builder.md", "review": "ticket-reviewer.md", "review-quality": "ticket-reviewer.md",
          "review-single": "ticket-reviewer.md",
@@ -139,6 +139,21 @@ def specialty_parts(selection, *, ticket=None, spec_only=False):
     if spec_only:
         frame += " Apply this focus only to behavior specified in spec.md."
     return [title, frame, "\n".join("- " + json.dumps(line, ensure_ascii=False) for line in selection.focus)]
+
+
+def rules_note(commands, phase):
+    """The paragraph that points the builder or a reviewer at the files on commands.md's `Rules:` line, or "" when
+    the plan has no such line. phase is build or a review word."""
+    paths = tickets.rules_paths(Path(commands).read_text(encoding="utf-8")) if Path(commands).is_file() else []
+    if not paths:
+        return ""
+    listed = ", ".join("`%s`" % p for p in paths)
+    if phase == "build":
+        return ("\nThe project's rules (commands.md's `Rules:` line): %s. Read each of them before you change code, and "
+                "follow them.\n" % listed)
+    return ("\nThe project's rules (commands.md's `Rules:` line): %s. Read each of them before you judge. End every "
+            "finding with the rule behind it, `(rule: <file>: <the rule>)`, or `(no rule)` when it is a general "
+            "correctness issue. Never drop a real finding because no rule covers it.\n" % listed)
 
 
 def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, workdir=None, top=".", gate_on=True,

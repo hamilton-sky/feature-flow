@@ -60,6 +60,8 @@ If the conductor's notes say the ticket is **level 3** (boundary), also probe th
 
 Rate each finding `blocker`, `major` or `minor`, name the file, and say what to change.
 
+When `commands.md` has a `Rules:` line, read every file it lists before you judge. End each finding with the rule behind it, `(rule: <file>: <the rule>)`, or `(no rule)` when it is a general correctness issue. Never drop a real finding because no rule covers it.
+
 Rate honestly: a `blocker` is a bug, a hole or lost data; a `major` is something that should be fixed before the feature ships; a `minor` is a nicety. From a level 2 ticket's third round, the conductor sends the ticket back only for a `blocker`, and writes the majors to the plan's `followups.md`.
 
 ## Asking instead of judging

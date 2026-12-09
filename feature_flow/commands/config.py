@@ -18,7 +18,7 @@ from feature_flow.conductor.settings import GATE_DEFAULTS, MAX_LANES, Settings
 
 USAGE = "usage: feature-flow config [<feature>] [--all]\n"
 PLAN_LINES = ("Build", "Test", "Quick", "Lint", "Typecheck", "Security", "Smoke", "Run", "Setup", "Shared", "Sensitive",
-              "Acceptance", "Floor")
+              "Acceptance", "Floor", "Rules")
 LANE_CAPS = {"careful": 2}  # as conductor.guards.LANE_CAPS
 
 

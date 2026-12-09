@@ -58,6 +58,11 @@ def lint(g, plan_dir, cwd=None):
             first = test.split()[0]
         if "=" not in first and shutil.which(first) is None and first not in ("cd", "set", "export"):
             warnings.append("commands.md Test starts with `%s`, which is not on PATH here" % first)
+    if os.path.isfile(_under(cwd, commands)):
+        text = "\n".join(tickets.records(_under(cwd, commands)))
+        for rule in tickets.rules_paths(text):
+            if not os.path.isfile(_under(cwd, rule)):
+                warnings.append("commands.md Rules: names `%s`, which does not exist here" % rule)
     return errors, list(dict.fromkeys(warnings))
 
 

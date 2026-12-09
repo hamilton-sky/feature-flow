@@ -89,4 +89,12 @@ The commands in `commands.md` run through `bash -c` on Linux and macOS and throu
 | `FLOW_WATCH_SECONDS` | `3` | how often `flow-view.py --watch` rewrites the page |
 | `FLOW_STYLE` | `route` | the brainstorm page's look when the brainstorm has no `Style:` line: `route`, `blueprint`, `sketch`, `paper`, `terminal` or `bright` (Forkboard's themes) |
 
+## Project lines in commands.md
+
+A project that vendors feature-flow sets these lines in the plan's `commands.md` instead of editing the engine's files. Without a line, the run behaves as before.
+
+| Line | Example | Meaning |
+|---|---|---|
+| `Rules:` | `Rules: docs/standards.md, docs/architecture.md` | Repo files, comma separated, that hold the project's standards and architecture rules. The builder reads and follows them. Every reviewer reads them and ends each finding with the rule behind it, `(rule: <file>: <the rule>)`, or `(no rule)` for a general correctness issue; a real finding is never dropped for lack of a rule. `--lint` warns about a listed file that does not exist. |
+
 The run also stops on its own after a number of phases (`BUILD` and `REVIEW` hand-outs, the spec review and the quality review each counting as one, a single review counting as one) that grows with the ticket count, recomputed at every pick, so a loop of failures cannot go on forever.
