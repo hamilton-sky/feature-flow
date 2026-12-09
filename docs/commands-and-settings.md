@@ -89,4 +89,27 @@ The commands in `commands.md` run through `bash -c` on Linux and macOS and throu
 | `FLOW_WATCH_SECONDS` | `3` | how often `flow-view.py --watch` rewrites the page |
 | `FLOW_STYLE` | `route` | the brainstorm page's look when the brainstorm has no `Style:` line: `route`, `blueprint`, `sketch`, `paper`, `terminal` or `bright` (Forkboard's themes) |
 
+## Project lines in commands.md
+
+A project that vendors feature-flow sets these lines in the plan's `commands.md` instead of editing the engine's files. Without a line, the run behaves as before.
+
+| Line | Example | Meaning |
+|---|---|---|
+| `Rules:` | `Rules: docs/standards.md, docs/architecture.md` | Repo files, comma separated, that hold the project's standards and architecture rules. The builder reads and follows them. Every reviewer reads them and ends each finding with the rule behind it, `(rule: <file>: <the rule>)`, or `(no rule)` for a general correctness issue; a real finding is never dropped for lack of a rule. `--lint` warns about a listed file that does not exist. |
+| `Floorguard:` | `Floorguard: .feature-flow/floorguard.json` | A JSON file, from the repo root, of the project's own [floor guard](plans-and-tickets.md) patterns. Each key, `SKIP`, `SUPPRESS`, `THRESHOLD` (searched in added lines), `DELETED_TEST` or `CONFIG` (searched in changed paths), holds a list of regular expressions that is added to the built-in patterns of that name; the built-in ones stay. The guard reads the file at the plan commit, and a change to it is a `config` finding. A missing or malformed file fails `--lint` and the guard with a message that says what is wrong. Example below. |
+| `Python:` | `Python: python` | The interpreter in the prompts' script commands: the conductor writes `python3 scripts/flow-status.py ...` in a builder's, reviewer's, tester's or consultant's prompt as `python scripts/flow-status.py ...`, in the main folder and in lanes alike. Use it on a Windows host without a working `python3`. Without the line it stays `python3`. The planner's prompts come before `commands.md` exists, so they keep `python3`. |
+
+A `Floorguard:` file for a C# / .NET project:
+
+```json
+{
+  "SKIP": ["\\[(Ignore|Explicit)\\b", "\\bSkip\\s*=\\s*\"", "\\bAssert\\.(Ignore|Inconclusive)\\("],
+  "SUPPRESS": ["#pragma\\s+warning\\s+disable", "\\bSuppressMessage\\b", "<NoWarn>"],
+  "THRESHOLD": ["<Threshold>", "/p:Threshold="],
+  "DELETED_TEST": ["[^/]Tests\\.cs$", "(^|/)[^/]*\\.Tests/"],
+  "CONFIG": ["(^|/)Directory\\.Build\\.(props|targets)$", "(^|/)\\.editorconfig$", "(^|/)\\.globalconfig$",
+             "\\.ruleset$", "\\.runsettings$", "(^|/)stylecop\\.json$"]
+}
+```
+
 The run also stops on its own after a number of phases (`BUILD` and `REVIEW` hand-outs, the spec review and the quality review each counting as one, a single review counting as one) that grows with the ticket count, recomputed at every pick, so a loop of failures cannot go on forever.

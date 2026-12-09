@@ -12,6 +12,9 @@ read from the ticket as it was at base-commit, so a worker cannot excuse itself.
 for the whole plan, with a reason: "Floor: allow config, reason: we are upgrading eslint" (only the diff's
 categories: skip, suppress, empty-catch, test-delete, threshold, trivial-assert, config); it is read at
 base-commit too, and a line without a reason is itself a finding.
+commands.md's `Floorguard:` line may name a JSON file of the project's own patterns (plan.floor_patterns), read at
+the plan commit too and added to the built-in SKIP, SUPPRESS, THRESHOLD, DELETED_TEST and CONFIG patterns; a change
+to that file is a config finding.
 run it from the repo root. exit 0 clean, 1 findings, 2 usage error.
 
 Text is str (UTF-8 with errors="surrogateescape", so any byte comes back out unchanged).
@@ -22,6 +25,8 @@ import os
 import re
 import subprocess
 import sys
+
+from feature_flow.plan import floor_patterns, tickets
 
 USAGE = "usage: python3 scripts/floor-guard.py <feature> <NN> [base-commit] [plan-commit]"
 
@@ -58,6 +63,26 @@ MAKE_COMMAND = re.compile(r"^\s*(Build|Test|Lint|Smoke):\s*`?make\b", re.M)
 ASSERT_LINE = re.compile(r"assert|expect\(")
 FIELDS = re.compile(r"[ \t\n]+")
 SPACE_CHARS = " \t\n\v\f\r"
+
+
+class Patterns:
+    """The pattern sets the guard searches with: the built-in ones, plus a project's (floor_patterns.parse)."""
+
+    def __init__(self, extra=None, own_file=""):
+        extra = extra or {}
+        self.skip = [SKIP] + extra.get("SKIP", [])
+        self.suppress = [SUPPRESS] + extra.get("SUPPRESS", [])
+        self.threshold = [THRESHOLD] + extra.get("THRESHOLD", [])
+        self.tests = [DELETED_TEST] + extra.get("DELETED_TEST", [])
+        own = [re.compile("^%s$" % re.escape(own_file))] if own_file else []
+        self.config = [CONFIG] + extra.get("CONFIG", []) + own
+
+
+BUILT_IN = Patterns()
+
+
+def _hit(patterns, text):
+    return any(p.search(text) for p in patterns)
 
 
 def _records(text):
@@ -110,7 +135,7 @@ def plan_allow(text):
     return "", "", ""
 
 
-def diff_findings(diff, allow):
+def diff_findings(diff, allow, patterns=BUILT_IN):
     """The pass over added lines: skip, suppress, empty-catch, threshold and trivial-assert."""
     allow = " " + allow + " "
     out = []
@@ -131,15 +156,15 @@ def diff_findings(diff, allow):
             continue
         if record.startswith("+"):
             line = record[1:]
-            if SKIP.search(line) or (FOCUSED.search(line) and DELETED_TEST.search(file)):
+            if _hit(patterns.skip, line) or (FOCUSED.search(line) and _hit(patterns.tests, file)):
                 report("skip", line)
-            if SUPPRESS.search(line):
+            if _hit(patterns.suppress, line):
                 report("suppress", line)
             if EMPTY_CATCH.search(line):
                 report("empty-catch", line)
-            if THRESHOLD.search(line):
+            if _hit(patterns.threshold, line):
                 report("threshold", line)
-            if DELETED_TEST.search(file) and any(r.search(line) for r in TRIVIAL):
+            if _hit(patterns.tests, file) and any(r.search(line) for r in TRIVIAL):
                 report("trivial-assert", line)
     return "".join(out)
 
@@ -170,15 +195,15 @@ def count_removed_real_lines(diff):
     return n
 
 
-def count_assertions(diff):
+def count_assertions(diff, patterns=BUILT_IN):
     """(removed, added) assertion lines, counting only files whose path looks like a test."""
     removed = added = 0
     old = new = False
     for line in _records(diff):
         if line.startswith("--- "):
-            old = bool(DELETED_TEST.search(line[4:].strip(" \t").removeprefix("a/")))
+            old = _hit(patterns.tests, line[4:].strip(" \t").removeprefix("a/"))
         elif line.startswith("+++ "):
-            new = bool(DELETED_TEST.search(line[4:].strip(" \t").removeprefix("b/")))
+            new = _hit(patterns.tests, line[4:].strip(" \t").removeprefix("b/"))
         elif line.startswith("-") and old and ASSERT_LINE.search(line):
             removed += 1
         elif line.startswith("+") and new and ASSERT_LINE.search(line):
@@ -257,6 +282,10 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
     if plan_problem:
         out("floor guard: %s\n" % plan_problem)
         return 1
+    patterns, problem = _project_patterns(g, plan, plan_text, cwd)
+    if problem:
+        out("floor guard: %s\n" % problem)
+        return 1
     allow = (allow + " " + plan_cats).strip()
     allow_words = " %s " % allow
 
@@ -267,13 +296,13 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
     rc, diff = g.git("diff", "--no-color", "--unified=0", base, "HEAD", *outside)
     if rc != 0:
         return rc
-    findings = _strip_newlines(diff_findings(diff, allow))
+    findings = _strip_newlines(diff_findings(diff, allow, patterns))
 
-    deleted = _git_lines(g, DELETED_TEST, "diff", "--name-only", "--diff-filter=D", base, "HEAD", *outside)
+    deleted = _git_lines(g, patterns.tests, "diff", "--name-only", "--diff-filter=D", base, "HEAD", *outside)
     if deleted and not allows("test-delete"):
         findings += "\n" + "\n".join("test-delete: " + p for p in deleted)
 
-    touched = _git_lines(g, CONFIG, "diff", "--name-only", base, "HEAD", *outside)
+    touched = _git_lines(g, patterns.config, "diff", "--name-only", base, "HEAD", *outside)
     touched += _content_config(g, base, _under(cwd, "%s/%s/commands.md" % (root, feature)), outside)
     if touched and not allows("config"):
         findings += "\n" + "\n".join("config: " + p for p in touched)
@@ -330,7 +359,7 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
 
     findings = "\n".join(line for line in findings.split("\n") if line.strip(SPACE_CHARS))
 
-    removed_asserts, added_asserts = count_assertions(diff)
+    removed_asserts, added_asserts = count_assertions(diff, patterns)
     if removed_asserts > added_asserts:
         out("warning: %d assertion line(s) removed, %d added. check that no test got weaker.\n"
             % (removed_asserts, added_asserts))
@@ -349,9 +378,30 @@ def _file_diff(g, base, path):
     return g.git("diff", "--no-color", "--unified=0", base, "HEAD", "--", path)[1]
 
 
-def _git_lines(g, pattern, *args):
-    """git ... | grep -E pattern, as a list of lines."""
-    return [line for line in _records(g.git(*args)[1]) if pattern.search(line)]
+def _git_lines(g, patterns, *args):
+    """git ... | grep -E for any of patterns, as a list of lines."""
+    return [line for line in _records(g.git(*args)[1]) if _hit(patterns, line)]
+
+
+def _project_patterns(g, plan, plan_text, cwd):
+    """(Patterns, a problem or "") from the file commands.md's `Floorguard:` line names, read at the plan commit
+    (else the working copy, as the ticket is). Without the line: the built-in patterns."""
+    name = tickets.commands_text_value(plan_text, "Floorguard").strip()
+    if not name:
+        return BUILT_IN, ""
+    name = name[2:] if name.startswith("./") else name
+    if g.git("cat-file", "-e", "%s:./%s" % (plan, name), quiet=True)[0] == 0:
+        text = g.git("show", "%s:./%s" % (plan, name), quiet=True)[1]
+    else:
+        try:
+            with open(_under(cwd, name), encoding="utf-8", errors="surrogateescape") as f:
+                text = f.read()
+        except OSError:
+            return BUILT_IN, "commands.md's Floorguard: line names %s, which does not exist" % name
+    try:
+        return Patterns(floor_patterns.parse(text, name), own_file=name), ""
+    except floor_patterns.BadPatterns as err:
+        return BUILT_IN, "commands.md's Floorguard: line: %s" % err
 
 
 def _section_of(lines, number, name_pattern):

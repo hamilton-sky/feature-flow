@@ -4,6 +4,14 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.49.0 — Project settings without editing the engine
+
+A project that vendors feature-flow sets three things in the plan's `commands.md` instead of editing engine files. Without these lines a run behaves as in 0.48.0. [Project lines in commands.md](commands-and-settings.md#project-lines-in-commandsmd)
+
+- `Rules:` lists the project's standards and architecture files. The builder reads and follows them. Each reviewer cites the rule behind each finding, or `no rule` for a general correctness issue. `--lint` warns about a listed file that does not exist.
+- `Floorguard:` names a JSON file of the project's own floor guard patterns (`SKIP`, `SUPPRESS`, `THRESHOLD`, `DELETED_TEST`, `CONFIG`). They are added to the built-in Python and JavaScript patterns, which stay unchanged. The guard reads the file at the plan commit and treats a change to it as a config finding. A missing or malformed file fails `--lint`. The docs include a C# and .NET example.
+- `Python:` sets the interpreter in the script commands that the conductor writes into prompts, for example `python` on a Windows host without `python3`. The default is `python3`.
+
 ## 0.48.0 — Recover interrupted runs and schedule repaired tickets
 
 - If the session disconnects while an approved gate is running, the trusted runner can finish it in the background. Doctor identifies a completed step and explains how to recover its original reply. Each gate attempt has its own log. [Run recovery](speed.md#when-a-run-stops)

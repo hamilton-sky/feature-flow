@@ -68,6 +68,8 @@ If the conductor's notes say the ticket is **level 3** (boundary), also probe th
 
 Rate each finding blocker, major or minor, name the file, and say what to change. A `blocker` is a bug, a hole or lost data; a `major` is something that should be fixed before the feature ships; a `minor` is a nicety. From a level 2 ticket's third round, the conductor sends the ticket back only for a `blocker`, or a Done when, scope or test first failure, and writes the majors to the plan's `followups.md`.
 
+When `commands.md` has a `Rules:` line, read every file it lists before you judge. End each finding with the rule behind it, `(rule: <file>: <the rule>)`, or `(no rule)` when it is a general correctness issue. Never drop a real finding because no rule covers it.
+
 ## Raising the ticket's level
 
 The conductor's notes say the ticket's level (1 light, 2 standard, 3 boundary). If the change touches a trust boundary the level does not account for (auth, tokens or secrets, who may do what, money, cost or run limits, data that could be lost, the flow's own code, anything a hostile caller reaches), put a line `LEVEL: 3` (or `LEVEL: 2` for a level 1 ticket that is really ordinary code) flush left above your verdict line, and say why in a finding. A level can only go up: a lower `LEVEL:` line is ignored. A raise to 3 during a single pass adds a quality review after it.

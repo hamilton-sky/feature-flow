@@ -9,7 +9,7 @@ import shlex
 from pathlib import Path
 
 from feature_flow.conductor import codeintel
-from feature_flow.plan import builders
+from feature_flow.plan import builders, tickets
 
 ROLES = {"build": "ticket-builder.md", "review": "ticket-reviewer.md", "review-quality": "ticket-reviewer.md",
          "review-single": "ticket-reviewer.md",
@@ -54,18 +54,30 @@ def _guide_body(text):
     return text.strip("\n")
 
 
-def _runner(text, scripts):
+def python_word(commands):
+    """The interpreter the prompts' script commands run with: commands.md's `Python:` line, else python3."""
+    return tickets.commands_value(commands, "Python") or "python3"
+
+
+def point_scripts(text, folder, python):
+    """`python3 scripts/<name>` as `<python> <folder>/<name>`, or `<python> scripts/<name>` when folder is None.
+    The one rewrite _runner and phases.base.lane_runner share; a line it already gave python is rewritten again."""
+    pattern = re.compile(r"(?:python3|%s) scripts/([\w.-]+)" % re.escape(python))
+    if folder is None:
+        return text if python == "python3" else pattern.sub(lambda m: python + " scripts/" + m.group(1), text)
+    base = Path(folder).absolute().as_posix()
+    return pattern.sub(lambda m: python + " " + shlex.quote(base + "/" + m.group(1)), text)
+
+
+def _runner(text, scripts, python):
     """Point `python3 scripts/` at the scripts folder that is running, unless it is the repo's own."""
     folder = Path(scripts).absolute()
-    if folder == Path.cwd() / "scripts":
-        return text
-    base = folder.as_posix()
-    return re.sub(r"python3 scripts/([\w.-]+)", lambda m: "python3 " + shlex.quote(base + "/" + m.group(1)), text)
+    return point_scripts(text, None if folder == Path.cwd() / "scripts" else folder, python)
 
 
-def role(scripts, name, top="."):
+def role(scripts, name, top=".", python="python3"):
     """A role file's body, ready to go in front of a prompt."""
-    return _runner(_body(find_file(scripts, "agents", name, top)), scripts)
+    return _runner(_body(find_file(scripts, "agents", name, top)), scripts, python)
 
 
 def _templates(text, guides):
@@ -141,10 +153,25 @@ def specialty_parts(selection, *, ticket=None, spec_only=False):
     return [title, frame, "\n".join("- " + json.dumps(line, ensure_ascii=False) for line in selection.focus)]
 
 
+def rules_note(commands, phase):
+    """The paragraph that points the builder or a reviewer at the files on commands.md's `Rules:` line, or "" when
+    the plan has no such line. phase is build or a review word."""
+    paths = tickets.rules_paths(Path(commands).read_text(encoding="utf-8")) if Path(commands).is_file() else []
+    if not paths:
+        return ""
+    listed = ", ".join("`%s`" % p for p in paths)
+    if phase == "build":
+        return ("\nThe project's rules (commands.md's `Rules:` line): %s. Read each of them before you change code, and "
+                "follow them.\n" % listed)
+    return ("\nThe project's rules (commands.md's `Rules:` line): %s. Read each of them before you judge. End every "
+            "finding with the rule behind it, `(rule: <file>: <the rule>)`, or `(no rule)` when it is a general "
+            "correctness issue. Never drop a real finding because no rule covers it.\n" % listed)
+
+
 def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, workdir=None, top=".", gate_on=True,
-          *, specialty=None, approved_builder_notes=None):
-    role_text = role(scripts, ROLES[phase], top)
-    guide = _runner(_body(find_file(scripts, "guides", GUIDES[phase], top)), scripts)
+          *, specialty=None, approved_builder_notes=None, python="python3"):
+    role_text = role(scripts, ROLES[phase], top, python)
+    guide = _runner(_body(find_file(scripts, "guides", GUIDES[phase], top)), scripts, python)
     for placeholder, value in (("<feature>", feature), ("<NN>", num), ("<ticket>", ticket), ("<sha>", sha),
                                ("<base>", sha), ("<base-commit>", sha), ("<start-commit>", sha)):
         guide = guide.replace(placeholder, value)
@@ -195,10 +222,10 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
 
 
 def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", top=".",
-                   *, specialty=None, deferred=()):
+                   *, specialty=None, deferred=(), python="python3"):
     """The prompt for the one review of a whole feature that fast mode defers the reviews of tickets nums to."""
-    role_text = role(scripts, ROLES["review-feature"], top)
-    guide = _runner(_body(find_file(scripts, "guides", GUIDES["review-feature"], top)), scripts)
+    role_text = role(scripts, ROLES["review-feature"], top, python)
+    guide = _runner(_body(find_file(scripts, "guides", GUIDES["review-feature"], top)), scripts, python)
     for placeholder, value in (("<feature>", feature), ("<tasks>", plan + "/" + tasks), ("<plan>", plan), ("<base>", base)):
         guide = guide.replace(placeholder, value)
     task = ("Your task: review the whole feature `%s` (feature pass), from commit `%s` to HEAD. The plan is in `%s`. "
@@ -224,11 +251,12 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
     return "\n\n".join(parts) + "\n"
 
 
-def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), top=".", *, specialty=None):
+def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), top=".", *, specialty=None,
+           python="python3"):
     """The tester's prompt: write the acceptance tests from the plan's spec, or (with rulings) change the ones the
     product owner ruled wrong. It never gets the tickets or anything a builder wrote."""
-    role_text = role(scripts, ROLES["test"], top)
-    guide = _runner(_body(find_file(scripts, "guides", GUIDES["test"], top)), scripts)
+    role_text = role(scripts, ROLES["test"], top, python)
+    guide = _runner(_body(find_file(scripts, "guides", GUIDES["test"], top)), scripts, python)
     for placeholder, value in (("<feature>", feature), ("<plan>", plan), ("<folder>", folder), ("<base>", base),
                                ("<acceptance>", command)):
         guide = guide.replace(placeholder, value)
@@ -257,7 +285,7 @@ def plan(phase, scripts, feature, draft, brief, findings="", brainstorm=False, t
     """
     role_text = role(scripts, ROLES[phase], top)
     guide_file = find_file(scripts, "guides", GUIDES[phase], top)
-    guide = _templates(_runner(_body(guide_file), scripts), guide_file.parent)
+    guide = _templates(_runner(_body(guide_file), scripts, "python3"), guide_file.parent)  # no commands.md yet
     guide = guide.replace("<feature>", feature).replace("<draft>", draft)
     if phase == "plan":
         task = ("Your task: plan the feature `%s` from the approved brief below. Write the draft only inside "
@@ -281,12 +309,13 @@ def plan(phase, scripts, feature, draft, brief, findings="", brainstorm=False, t
     return "\n\n".join(parts) + "\n"
 
 
-def replan(scripts, feature, plan, open_tickets, brainstorm=False, top=".", repair=None, baseline=None, consulted=""):
+def replan(scripts, feature, plan, open_tickets, brainstorm=False, top=".", repair=None, baseline=None, consulted="",
+           python="python3"):
     """The feature-planner's prompt to fold a running feature's open tickets into fewer, in place; with repair (the
     stopped ticket's path, or "" between tickets), to repair the plan instead."""
-    role_text = role(scripts, ROLES["replan"], top)
+    role_text = role(scripts, ROLES["replan"], top, python)
     guide_file = find_file(scripts, "guides", GUIDES["replan"], top)
-    guide = _templates(_runner(_body(guide_file), scripts), guide_file.parent)
+    guide = _templates(_runner(_body(guide_file), scripts, python), guide_file.parent)
     guide = guide.replace("<feature>", feature).replace("<plan>", plan)
     task = ("Your task: the feature `%s` is over its time budget. Re-plan its open tickets in `%s` into fewer, as "
             "the re-plan guide says. Edit only the ticket files listed below and add new ones beside them. Do not "
@@ -300,7 +329,7 @@ def replan(scripts, feature, plan, open_tickets, brainstorm=False, top=".", repa
             task += _runner("\n\nThe repair's baseline is the plan at `%s`. Check the repair with `python3 scripts/flow-status.py "
                      "%s --lint --baseline %s`: fix every problem it lists as new. The ones it lists as inherited were "
                      "there before the repair (often in a resolved ticket, which you never edit): leave them, they do "
-                     "not block the repair." % (baseline[:12], feature, baseline), scripts)
+                     "not block the repair." % (baseline[:12], feature, baseline), scripts, python)
         parts = [role_text, "---", "The re-plan guide follows. Follow it exactly.", guide, "---", task]
         if consulted.strip():
             parts += ["## Consulted", "You asked these questions in the last round; the answers are the consultants', "

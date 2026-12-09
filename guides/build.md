@@ -36,6 +36,7 @@ Without the script: read every ticket's `Status:` and `Blocked by:` lines and pi
 - The spec sections it references, and every file under `## Reference`. Read before you edit.
 - `map.md` Decisions so far.
 - `commands.md` (the real build, test, lint and smoke commands: use these, do not guess) and `learnings.md` (traps earlier workers found: read all of it).
+- Every file on `commands.md`'s `Rules:` line, when it has one: the project's standards and architecture rules. Follow them as you implement.
 - The `## Answer` of every ticket it is blocked by. This is the handoff from earlier work: decisions, gotchas, changed assumptions. Trust it over the original plan.
 - Any `## Review findings` in the ticket. They are mandatory fixes from an independent review or the floor guard. Deal with every one first, then prove them again. If you think a finding is wrong, do not skip it silently: say why, with evidence, under **Review fixes** in the Answer.
 

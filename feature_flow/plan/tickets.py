@@ -79,6 +79,12 @@ def sensitive_patterns(text):
     return [p for p in re.split(r"[,\s]+", commands_text_value(text, "Sensitive")) if p]
 
 
+def rules_paths(text):
+    """The repo files on the `Rules:` line of a commands.md text (the project's standards and architecture rules
+    that the builder and the reviewer read), split on commas and spaces."""
+    return [p for p in re.split(r"[,\s]+", commands_text_value(text, "Rules")) if p]
+
+
 def matches_sensitive(path, patterns):
     """True when the repo-relative path matches a pattern: `dir/` is that folder and everything under it,
     anything else is an fnmatch glob over the whole path (`*` crosses `/`)."""
