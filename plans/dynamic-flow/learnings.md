@@ -6,3 +6,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 
 - (01) The template's `tickets.inputs.steps` names the real step `build`, so `build` is a route word only in then/otherwise/option lists. `python3 -m build` is not installed here, so the wheel smoke cannot run.
 - (02) A step-id-keyed diff misses order; compare id sequences too. `re.match` with `$` accepts a trailing newline, use `fullmatch`.
+- (03) `classify` calls a newly added `unsafe` forbidden, so the floor counts only changes on template steps. The template `build-approved` `when` has no `otherwise`: read it as "plan not approved", not a path to done.

@@ -1,7 +1,7 @@
 # Add the floor layer to the validator for version 2 flows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02
 Test first: yes
 Level: 3
@@ -49,3 +49,21 @@ prints floor-guard
 
 ## Answer
 
+- **Built**: `feature_flow/plan/block_floor.py` (new, `check(flow)`), `feature_flow/plan/block_catalog.py` (`_inspect` runs it for version 2 after the local graph passes and appends `"floor"` to `checks`), `tests/py/test_block_floor.py` (new, 26 tests; test-only commit e557276 failed on the missing module first).
+- **Proof**:
+  - `python3 -m unittest discover -s tests/py -p "test_block_floor.py" -v`: 26 tests, `OK`.
+  - The check one-liner printed `False ['schema', 'local_graph', 'floor'] [... 'floor: no path to done runs the check floor-guard for each ticket.']`, so `valid` is false and a `floor:` issue names `floor-guard`.
+  - `python3 -m unittest discover -s plans/dynamic-flow/acceptance -p "test_story_6_*.py"`: 7 tests, `OK`.
+  - `test_block_catalog`, `test_block_modes`, `test_block_schemas_v2`, `test_block_ratchet`, `test_layout`, `test_blocks_cli`, `test_blocks_mcp` each print `OK`; the Smoke command exits 0.
+  - `bash tests/run.sh`: left to the conductor's gate.
+- **Decisions**:
+  - Paths are not enumerated one by one: a must-set per branch is met across `when` sides and decision options (a route to `stop` keeps nothing to check), so cost stays linear in the steps. `build` in a then or option list is a route and is skipped.
+  - Top level runs only the template's own root steps (`plan` ... `build-approved`), so an appended unowned step cannot supply a floor item. The template's `build-approved` has no `otherwise`, and its absence counts as "not approved, no build", not a path to done. Without that every template would fail.
+  - "Followed by" is read from `needs`: a `floor-guard`, `footprint` or `test-first` check must have a workspace agent among its transitive `needs`.
+  - Reviews: a ticket-scope `review` in the ticket steps, or a feature-scope `review` that needs the `for_each_ticket` step and runs on every path. `Test` gate: any gate with `Test` in the ticket steps or on every top-level path. `ticket-acceptance`: a ticket `run_check`, or an end-cadence gate on every path listing it in `checks`.
+  - "Looser than the mode" counts only classifier changes on template steps (and template order); the `unsafe` mark itself, appended steps and ticket facts are ignored, since `classify` calls an added `unsafe` forbidden. A missing floor item is reported with or without `unsafe`.
+  - `default` is demanded of non-template `decide`/`ask_human` only; `max` is demanded of any step with an option routing to `build`, and a default option that routes to `build` is an issue whatever `max` says. `check` reads inputs with `.get`, so it also reports on a flow the schema would refuse.
+- **Shortcuts taken**: none.
+- **For later tickets**: the floor runs in `validate_flow`, so admission (04) now refuses a version 2 flow with a floor issue through its existing `validate_flow` call, and `explain_flow` returns the issues.
+
+Extra file: tests/py/test_block_schemas_v2.py - `test_the_example_validates` pinned `checks == ["schema", "local_graph"]` for the version 2 example, which is now `["schema", "local_graph", "floor"]`.

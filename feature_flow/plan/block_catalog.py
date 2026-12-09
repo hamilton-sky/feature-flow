@@ -248,6 +248,11 @@ def _inspect(flow):
             from feature_flow.plan.block_modes import mode_flow
 
             owners, issues = _graph(flow["steps"], True, {step["id"] for step in mode_flow(flow["flow"])["steps"]})
+            if not issues:
+                from feature_flow.plan.block_floor import check
+
+                checks.append("floor")
+                issues = check(flow)
         else:
             owners, issues = _graph(flow["steps"])
     return owners, {"valid": not issues, "checks": checks, "issues": issues[:_MAX_ISSUES]}

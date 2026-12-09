@@ -76,7 +76,7 @@ class Version2(unittest.TestCase):
 
     def test_the_example_validates(self):
         self.assertEqual(catalog.validate_flow(example_flow()), {
-            "valid": True, "checks": ["schema", "local_graph"], "issues": [],
+            "valid": True, "checks": ["schema", "local_graph", "floor"], "issues": [],
         })
 
     def test_block_examples_validate_against_their_schemas(self):

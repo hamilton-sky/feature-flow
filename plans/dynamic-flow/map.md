@@ -33,3 +33,4 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 ## Open questions
 
 - None blocking. (Decided from the brief's Unsure line: `blocks_diff` and `blocks_pending` are behind `--write`; the user can relax it later.) If the user wants to approve proposals with a button on the live page, that is a later feature: the page server cannot commit today, so the Flow tab shows the digest and the commands instead.
+- 03 — `block_floor.check` takes a must-set per branch (a `stop` route is exempt, template `build-approved` without `otherwise` counts as not built) and `validate_flow` adds `"floor"` after the local graph for version 2.
