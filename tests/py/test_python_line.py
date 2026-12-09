@@ -94,12 +94,14 @@ class DriveTests(unittest.TestCase):
 
     def test_the_line_reaches_the_build_prompt(self):
         text = self.build_prompt("Python: `python`\n")
-        self.assertIn("python scripts/flow-status.py", text)
-        self.assertNotIn("python3 scripts/", text)
+        # the scripts folder is written as scripts/ or, where the temp path does not match the working folder
+        # (Windows), as its absolute path
+        self.assertRegex(text, r"`python (\S*/)?scripts/flow-status\.py f --next`")
+        self.assertNotRegex(text, r"python3 (\S*/)?scripts/flow-status\.py")
 
     def test_without_the_line_the_prompt_says_python3(self):
         text = self.build_prompt("")
-        self.assertIn("python3 scripts/flow-status.py", text)
+        self.assertRegex(text, r"`python3 (\S*/)?scripts/flow-status\.py f --next`")
 
 
 if __name__ == "__main__":
