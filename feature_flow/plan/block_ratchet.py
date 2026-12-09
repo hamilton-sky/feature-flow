@@ -9,7 +9,7 @@ CONSULT_ROLES = ("flow-architect", "flow-designer", "flow-po")
 
 SEVERITY = ("none", "stricter", "scope", "looser", "forbidden")
 _CONTAINERS = {"build-approved": ("then", "feature"), "tickets": ("steps", "ticket")}
-_TICKET_NAME = re.compile(r"^[0-9]+-[^/\\]+\.md$")
+_TICKET_NAME = re.compile(r"[0-9]{2}-(?!\.+md)[^/\\\n]+\.md")
 _OWN_FIELDS = ("version", "steps", "flow")
 
 
@@ -26,8 +26,10 @@ def base_steps(steps, template):
             inputs = step.get("inputs")
             supplied = inputs.get(key, []) if isinstance(inputs, dict) else None
             if isinstance(supplied, list) and supplied[:len(existing)] == existing:
-                ownership.update((child, scope) for child in supplied[len(existing):])
-                step = dict(step, inputs=dict(inputs, **{key: existing}))
+                extra = supplied[len(existing):]
+                ownership.update((child, scope) for child in extra if child not in by_id)
+                kept = existing + [child for child in extra if child in by_id]
+                step = dict(step, inputs=dict(inputs, **{key: kept}))
         base.append(step)
     return base, ownership
 
@@ -62,6 +64,29 @@ def _added(step, checks):
             return "stricter", "step %s appends a decision by the read-only role %s" % (ident, inputs.get("by"))
         return "forbidden", "step %s appends a decision by %s, which may write" % (ident, inputs.get("by"))
     return "forbidden", "step %s appends a step of type %s" % (ident, kind)
+
+
+def _order_changes(old_base, new_base, template_ids):
+    """Changes to the position of steps: the template's order is fixed, appended steps keep theirs."""
+    out = []
+    old_ids = [item.get("id") for item in old_base]
+    new_ids = [item.get("id") for item in new_base]
+    common = [ident for ident in dict.fromkeys(new_ids) if ident in old_ids]
+    old_common = [ident for ident in dict.fromkeys(old_ids) if ident in new_ids]
+    for fixed, cls, what in ((True, "forbidden", "template"), (False, "looser", "appended")):
+        left = [ident for ident in common if (ident in template_ids) == fixed]
+        right = [ident for ident in old_common if (ident in template_ids) == fixed]
+        if left != right:
+            out.append(_change(None, "order", cls, "the order of the %s steps changed" % what))
+
+    def misplaced(ids):
+        last = max((n for n, ident in enumerate(ids) if ident in template_ids), default=-1)
+        return [ident for ident in ids[:last] if ident not in template_ids]
+
+    for ident in misplaced(new_ids):
+        if ident not in misplaced(old_ids):
+            out.append(_change(ident, "order", "forbidden", "step %s comes before a template step" % ident))
+    return out
 
 
 def _flow_fields(old, new):
@@ -114,9 +139,19 @@ def classify(old, new, *, checks=None, tickets=()):
                 changes.append(_change(ident, "removed", "forbidden", "template step %s was removed" % ident))
             else:
                 changes.append(_change(ident, "removed", "looser", "appended step %s was removed" % ident))
+    changes.extend(_order_changes(old_base, new_base, template_ids))
+    seen = set()
+    for step in new_base:
+        ident = step.get("id")
+        if ident in seen:
+            changes.append(_change(ident, "duplicate", "forbidden", "step id %s appears more than once" % ident))
+        seen.add(ident)
+    for child in new_own:
+        if child not in new_by and child not in old_own:
+            changes.append(_change(child, "link", "looser", "ownership link to %s names no step" % child))
     changes.extend(_flow_fields(old, new))
     for name in sorted(tickets):
-        if _TICKET_NAME.match(name):
+        if _TICKET_NAME.fullmatch(name):
             changes.append(_change(None, "ticket", "scope", "ticket %s is new" % name))
         else:
             changes.append(_change(None, "ticket", "looser", "%s is not a NN-slug.md ticket file name" % name))

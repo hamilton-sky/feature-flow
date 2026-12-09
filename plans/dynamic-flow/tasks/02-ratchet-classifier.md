@@ -1,7 +1,7 @@
 # Add the ratchet classifier, a pure function over two flows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -99,3 +99,12 @@ Finding (level 3, trust boundary): the classifier misses a reordering of the ste
 LEVEL: 3
 
 REVIEW: FAIL
+
+## Answer (round 2)
+
+- **Built**: `feature_flow/plan/block_ratchet.py` changed; `tests/py/test_block_ratchet.py` gained 7 tests (test-only commit 4c46c01 failed 7 of 20 first).
+- **Proof**: `python3 -m unittest discover -s tests/py -p "test_block_ratchet.py" -v` ran 20 tests, `OK`. The check one-liner printed `looser stricter`. Smoke exit 0. `test_block_modes`, `test_readonly_hook`, `test_layout` print `OK`. `bash tests/run.sh` left to the conductor's gate.
+- **Decisions**: `base_steps` now strips an ownership link only when its child is not a template id, so a link to a built-in step stays in the step and shows as a forbidden "template step changed". A link whose child names no step in `new` (and was not in `old`) is `looser`. Order: a reordered template is `forbidden`, reordered appended steps `looser`, an appended step before a template step `forbidden`. A duplicate step id in `new` is `forbidden`. Ticket names use `fullmatch`, `[0-9]{2}`, no newline, no dots-only slug.
+- **Shortcuts taken**: none.
+- **Review fixes**: findings 1 (template link) and 2 (order, also the spec review's finding) fixed with tests. 3 (ticket name pattern) fixed. 4 (duplicate id) guarded as forbidden. Dangling links are reported (looser).
+- **For later tickets**: ticket 04 switching admission to `base_steps`: it now leaves a link to a template id in place, so admission's `encode(base) == template` check would reject it, which is the stricter behaviour.
