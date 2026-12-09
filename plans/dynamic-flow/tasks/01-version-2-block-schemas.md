@@ -1,7 +1,7 @@
 # Add the version 2 block schemas and validate version 2 flows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -72,6 +72,8 @@ prints v2 data True
 **Shortcuts taken**: none.
 
 **For later tickets**: `validate_flow` of a version 2 flow now returns valid, so `conductor/block_admission.py` will admit it until the admission ticket changes it. `checks` has no `"floor"` yet; the floor ticket must add it (acceptance tests expect `["schema","local_graph","floor"]`). `_graph` is now 280 lines in `block_catalog.py` (limit 700).
+
+**Round 3 (re-proof)**: the work was already in HEAD; the ticket now carries `Floor: allow flow-edit, skip`, so the `skipUnless(find_spec("jsonschema"))` decorator the ticket asks for is allowed. No code changed. Re-ran fresh: `test_block_schemas_v2.py` 15 tests OK (none skipped, jsonschema installed); `test_block_catalog.py` 7 tests OK; catalog check printed `12 13 decide 2`; pyproject check printed `v2 data True`; `bash tests/run.sh` left to the conductor's gate.
 
 ## Review findings (round 1, floor guard)
 
