@@ -78,3 +78,8 @@ prints v2 data True
 floor guard: the diff weakens the bar instead of meeting it
 skip: tests/py/test_block_schemas_v2.py: @unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+## Attempt note
+
+Round 2: the only finding is the floor guard's `skip` on `@unittest.skipUnless(find_spec("jsonschema"), ...)` in `tests/py/test_block_schemas_v2.py`. I did not change anything. The ticket's own text asks for it ("Skip with a reason when jsonschema is missing, as `tests/py/test_block_catalog.py` does", which has the identical decorator on lines 39 and 66), but the ticket has no `Floor: allow skip` line and I may not edit the ticket above the Answer. Dropping the decorator would make the file error on any machine without the optional `blocks` extra (CI installs neither `jsonschema` nor the extra: `grep jsonschema .github pyproject.toml tests/run.sh` finds only the extras lines). Swapping it for `raise unittest.SkipTest` in `setUpClass` would be the same skip by another name, so I did not do it.
+Needed from a human: either add `Floor: allow skip` to this ticket (the skip is what the ticket asks for), or change the ticket to say the tests require jsonschema and CI must install it (the latter touches `.github/`, outside `Touches:`).
