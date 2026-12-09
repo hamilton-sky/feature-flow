@@ -40,6 +40,14 @@ BLOCK_RESOURCES = {
         "blocks/tool.schema.json", "blocks/use_flow.schema.json", "blocks/when.schema.json",
     )
 }
+BLOCK_DATA_V2 = "feature_flow/plan/block_data/v2/"
+BLOCK_RESOURCES_V2 = {
+    BLOCK_DATA_V2 + name
+    for name in (
+        "flow.schema.json", "blocks/when.schema.json", "blocks/ask_human.schema.json",
+        "blocks/review.schema.json", "blocks/decide.schema.json",
+    )
+}
 BUNDLED = [
     "feature_flow/_bundle/skills/feature-flow/SKILL.md",
     "feature_flow/_bundle/skills/architect-review/SKILL.md",
@@ -120,6 +128,8 @@ def main(argv):
         check("the wheel bundles the skills, roles, guides and scripts", not missing, "missing %s" % missing)
         missing = sorted(BLOCK_RESOURCES - names)
         check("the wheel bundles all Block Flow v1 resources", not missing, "missing %s" % missing)
+        missing = sorted(BLOCK_RESOURCES_V2 - names)
+        check("the wheel bundles the Block Flow v2 resources", not missing, "missing %s" % missing)
         stray = sorted(n for n in names if n.startswith(("tests/", "plans/", "examples/")) or "/tests/" in n)
         check("the wheel holds no tests, plans or examples", not stray, "%s" % stray[:5])
         with tarfile.open(str(sdist)) as tar:

@@ -33,7 +33,8 @@ _STEP = _record({
 _PREVIEW = _record({
     "steps": _array(_record({
         "id": _TEXT, "type": _TEXT, "owner": _NULLABLE_TEXT, "needs": _TEXTS, "reason": _TEXT,
-    })),
+        "version": {"enum": [1, 2]},
+    }, "version")),
 })
 
 _CHECKOUT = {"head": _TEXT, "checkout": _TEXT, "command_digest": _TEXT}

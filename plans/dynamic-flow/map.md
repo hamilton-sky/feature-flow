@@ -27,6 +27,7 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 - (plan) The book is served read-only over the MCP as chapters and pages, from the same source as `guides/flow-book.md` (brief, Decided, and Unsure kept).
 - (plan) A fresh read-only role answers `decide`; `adopt: stricter` works in any mode when the approved flow says so; plan repair stays for a stopped ticket's gaps and `blocks propose` is for changes the run wants (brief, Unsure, kept).
 - (plan) No outside research: every name in the brief is defined by this repository (`mcp` and `jsonschema` are already optional extras in `pyproject.toml`, and `types.ToolAnnotations` is already used in `feature_flow/commands/block_mcp.py`).
+- 01 — version 2 schemas live in `block_data/v2/`; `validate_flow` dispatches on `version`; route words skipped only in then/otherwise/option lists; appended = not a template id.
 
 ## Open questions
 

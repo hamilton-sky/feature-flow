@@ -4,3 +4,4 @@ Things a fresh worker would otherwise waste time rediscovering: a command that w
 trap, a quirk of the environment. Append one or two lines, newest last, tagged with your
 ticket number. Never edit or delete another line. Keep it short; a human prunes it.
 
+- (01) The template's `tickets.inputs.steps` names the real step `build`, so `build` is a route word only in then/otherwise/option lists. `python3 -m build` is not installed here, so the wheel smoke cannot run.

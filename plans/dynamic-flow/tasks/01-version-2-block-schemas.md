@@ -1,7 +1,7 @@
 # Add the version 2 block schemas and validate version 2 flows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -52,3 +52,23 @@ prints v2 data True
 
 ## Answer
 
+**Built**: `feature_flow/plan/block_data/v2/` (`flow.schema.json`, `blocks/{when,ask_human,review,decide}.schema.json`); `feature_flow/plan/block_catalog.py` (version-dispatched `_validator`, `catalog_list/catalog_get(version=1)`, v2 `_graph` rules, v2 `explain` steps carry `version`); `feature_flow/commands/block_mcp_schemas.py` (explain step gets optional `version` of 1 or 2); `pyproject.toml` (v2 globs); `tests/package_smoke.py` (`BLOCK_RESOURCES_V2` checked in the wheel); `tests/py/test_block_schemas_v2.py` (test-only commit first, 811afee).
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_block_schemas_v2.py" -v`: 15 tests, `OK` (failed 9 failures + 7 errors at the test-only commit).
+- `... -p "test_block_catalog.py"`: 7 tests, `OK`. Also `test_blocks_*.py` (11, OK), `test_block_modes.py` (12, OK), `test_layout.py` (7, OK), Smoke command ok.
+- catalog check printed `12 13 decide 2`; pyproject check printed `v2 data True`.
+- `bash tests/run.sh`: left to the conductor's gate.
+- Not run: the wheel/sdist build (`build` is not installed here), so the new `package_smoke.py` check is unexercised.
+
+**Decisions**:
+- Route words (`build`, `stop`) are skipped only in `then`, `otherwise` and option `then` lists, not in `steps` lists, because the template's `tickets.inputs.steps` names the real `build` step.
+- "Appended" means not an id of `mode_flow(flow["flow"])`'s template; an appended review's `on_fail` must be `build` or `stop`, template reviews keep the version 1 ancestor rule.
+- `at` is refused only when the step's owner is a non-template `when`/`decide`/`ask_human`: the spec has `after_tickets` steps listed in the template's `build-approved` (a `when`), so the literal reading would refuse the spec's own layout.
+- A version 2 `default` must name an option (graph check, only when `default` is present, as the template's version 1 `ask_human` has none).
+- `explain_flow` adds `version` to each step only for version 2 flows; version 1 output is unchanged.
+- v1 block schemas are referenced from the v2 flow schema by their absolute v1 `$id`s through the same Registry.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: `validate_flow` of a version 2 flow now returns valid, so `conductor/block_admission.py` will admit it until the admission ticket changes it. `checks` has no `"floor"` yet; the floor ticket must add it (acceptance tests expect `["schema","local_graph","floor"]`). `_graph` is now 280 lines in `block_catalog.py` (limit 700).
