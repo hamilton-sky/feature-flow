@@ -1,7 +1,7 @@
 # Compile a flow into a program and add the interpreter core
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02, 03
 Test first: yes
 Level: 3
@@ -125,3 +125,10 @@ smoke-real.sh, the prepared demo driven through the checks
 - Gate failure "the conductor and Forkboard import only the standard library" (`tests/run.sh`): `import pkgutil` in `handlers/__init__.py` is not on that check's allowlist. Editing the check would weaken it and `tests/run.sh` is outside Touches, so the registry now finds its modules with `pathlib` (`*.py` beside `__init__.py`, skipping other `_` names but keeping `_default`) and loads them with `importlib.import_module`, both already allowed. This is used instead of the ticket's parenthetical `pkgutil.iter_modules` because of that check. Behaviour is the same: `_default` first, then sorted, the second non-default claim is an `ImportError`.
 - Proof: the check's grep line from `tests/run.sh` now prints nothing (its `ok` branch); `test_interpreter_program.py` 27 tests OK, `test_golden.py` 14 OK, `test_conductor_package.py` 6 OK; the order one-liner printed `order ['base-gate', 'tester', 'tickets']`; the pyproject check printed `listed`; the 3.9 parse exited 0. Whole Test command: left to the conductor's gate.
 - Test edit (own new file, inside Touches): the two registry tests patched `handlers.pkgutil.iter_modules`; they now patch `handlers.Path` with a fake that lists the same names.
+
+## Review findings (round 2, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+suppress: feature_flow/conductor/handlers/__init__.py: from feature_flow.conductor.handlers._result import Result  # noqa: F401  (re-exported for handlers)
+suppress: tests/py/test_interpreter_program.py: mine = lambda c, s, x: None  # noqa: E731
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
