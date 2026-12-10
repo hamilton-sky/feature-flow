@@ -27,14 +27,14 @@ def cli(*args):
 
 
 def page_ids():
-    return [page["id"] for chapter in block_book.chapters()["chapters"] for page in chapter["pages"]]
+    return [page["id"] for chapter in block_book.chapters() for page in chapter["pages"]]
 
 
 class BookTests(unittest.TestCase):
     def test_the_chapters_come_in_order(self):
         book = block_book.chapters()
-        self.assertEqual([c["id"] for c in book["chapters"]], CHAPTERS)
-        for chapter in book["chapters"]:
+        self.assertEqual([c["id"] for c in book], CHAPTERS)
+        for chapter in book:
             self.assertTrue(chapter["title"] and chapter["text"] and chapter["pages"], chapter["id"])
             for page in chapter["pages"]:
                 self.assertEqual(set(page), {"id", "title"})
@@ -45,7 +45,7 @@ class BookTests(unittest.TestCase):
                  "scheduling": {"for_each_ticket", "parallel", "use_flow"},
                  "choosing-the-path": {"when", "decide", "ask_human"}}
         for chapter, blocks in where.items():
-            found = {block_book.page(page["id"])["block"] for c in block_book.chapters()["chapters"]
+            found = {block_book.page(page["id"])["block"] for c in block_book.chapters()
                      if c["id"] == chapter for page in c["pages"]}
             self.assertTrue(blocks <= found, (chapter, blocks - found))
 
@@ -99,7 +99,7 @@ class BookTests(unittest.TestCase):
     def test_the_cli_gives_the_same_chapters_and_pages(self):
         run = cli("book")
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(json.loads(run.stdout), block_book.chapters())
+        self.assertEqual(json.loads(run.stdout), {"chapters": block_book.chapters()})
         run = cli("book", "decide")
         self.assertEqual(json.loads(run.stdout), block_book.page("decide"))
         run = cli("book", "--markdown")

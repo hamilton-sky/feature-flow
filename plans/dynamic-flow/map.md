@@ -48,3 +48,4 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 10 — `blocks diff`/`pending` (CLI and MCP) and `mcp --write`: five tools, three that change a run through the trusted runner with the run's session and trust; none approves.
 14 — docs, USAGE and 0.50.0: routing, propose, `--write`, `FLOW_AUTO` documented; version in `__init__`, plugin.json and the `tests/run.sh` pin.
 15 — acceptance run: tests/run.sh 467 passed 0 failed, golden OK and unchanged; acceptance 76 tests, stories 1-10 all pass, 4 edge/interface failures recorded in the Answer
+16 — acceptance round 1: chapters() is a list (wrapped in block_api), diff checks no_template first, propose validates before admit, a route to stop is sticky via block_stop

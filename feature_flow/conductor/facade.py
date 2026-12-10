@@ -138,6 +138,7 @@ class Conductor(Workspace):
             self.all["driver"] = driver
         self.all["owner"] = owner_hash(token)
         self.all["session_done"] = 0
+        self.all["block_stop"] = ""  # a new session starts past a Block Flow route to stop
         self.all["lanes"] = wanted if wanted > 1 else ""
         fast = os.environ.get("FLOW_FAST", "")
         mode_ok("fast", fast=fast)

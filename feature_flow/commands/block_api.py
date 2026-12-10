@@ -31,7 +31,7 @@ def get_mode(mode):
 def book(page=None):
     from feature_flow.plan import block_book
 
-    return block_book.chapters() if page is None else _lookup(block_book.page, "unknown_page", page)
+    return {"chapters": block_book.chapters()} if page is None else _lookup(block_book.page, "unknown_page", page)
 
 
 def book_markdown():
@@ -59,6 +59,8 @@ def diff(flow):
     """How a flow differs from its mode's template, or the validation result of a flow that is not valid."""
     from feature_flow.plan.block_ratchet import classify
 
+    if isinstance(flow, dict) and isinstance(flow.get("flow"), str):
+        _lookup(mode_flow, "no_template", flow["flow"])
     result = validate(flow)
     if result.get("valid") is not True:
         return result
