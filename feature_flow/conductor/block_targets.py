@@ -99,6 +99,9 @@ def reviewed(ws, verdict, findings):
     source = "Block Flow review %s" % step
     if found["on_fail"] == "stop":
         raise Stop("%s stopped by Block Flow step %s: %s" % (ws.ticket_name(), step, found["reason"]))
+    if found["on_fail"] != "build":
+        raise Stop("Block Flow review %s has on_fail %r: a routed review's on_fail is build or stop"
+                   % (step, found["on_fail"]))
     if marks[key]["fails"] > cap:
         raise Stop("%s still fails the %s after %d round(s)" % (ws.ticket_name(), source, cap))
     return ws.send_back(source, block_routes.on_fail(ws, source, findings))
@@ -120,6 +123,12 @@ def consult(walk, step, queue):
     park(ws, walk.boundary, queue)
     ws.st[CONSULT] = step["id"]
     return Ask.hand_out(ws, "block", role[len("flow-"):] if role.startswith("flow-") else role, step["reason"])
+
+
+def abandon(ws):
+    """The consult went to the user without an ASK: forget the parked route and the consult it waited for."""
+    take_parked(ws)
+    ws.st[CONSULT] = ""
 
 
 def answered(ws, verdict):

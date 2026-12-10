@@ -123,6 +123,8 @@ class Ask(Phase):
     def ask_user(cls, ws, source, question):
         """Stop for the user. The question goes into the ticket as `## Ask: user` (once), which keeps the run
         stopped until the user answers under `## Consulted (user)`; the ticket is then built again."""
+        if source == "block":
+            block_targets.abandon(ws)  # a consult sent to the user leaves no route parked behind it
         role, _ = cls.open_ask(ws)
         if role != "user":
             tickets.append_section(ws.at(ws.ticket()), "Ask: user", demote(question))

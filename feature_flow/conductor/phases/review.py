@@ -122,6 +122,9 @@ class Review(Phase):
         ws.st["edit_note"] = ""
         verdict = take_verdict(ws, ws.ticket_name())
         if verdict in ("pass", "fail") and block_targets.extra(ws):  # a Block Flow step's one more review
+            if verdict == "fail" and ws.lane and ws.get("findings_for") != str(ws.lane):
+                raise Stop("the review findings on file are not lane %d's: run verdict for this lane, then next %d"
+                           % (ws.lane, ws.lane))
             line = block_targets.reviewed(ws, verdict, state.read_text(ws.findings_file, "findings") or "")
             return Outcome(line) if line else Outcome(ws.pass_ticket(), True)
         review_pass = ws.get("review_pass", "spec")

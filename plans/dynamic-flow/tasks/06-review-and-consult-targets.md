@@ -1,7 +1,7 @@
 # Route a ticket to an extra review or a consult
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -132,3 +132,33 @@ Security focus, over the new code:
 I found no trust-boundary problem beyond what level 3 already covers, so I am not raising the level. `## Answer` did not reach my context. I read only the pre-work ticket blob and the diff.
 
 REVIEW: PASS
+
+## Answer (round 3, fixes for the round 2 findings)
+
+**Built**
+- `feature_flow/conductor/block_targets.py`: `abandon(ws)` (forgets the parked route and `block_consult`); `reviewed` stops with a message when `on_fail` is neither `build` nor `stop`.
+- `feature_flow/conductor/phases/ask.py`: `ask_user` calls `block_targets.abandon` when the source is `block`.
+- `feature_flow/conductor/phases/review.py`: the extra-review path applies the lane findings check on a FAIL.
+- `tests/py/test_block_targets.py`: 2 new tests (9 in all).
+Extra file: tests/py/test_block_routes.py - unchanged since round 1 (its old assertion pinned the "not supported yet" text).
+
+**Proof**
+- Test-only commit first: the escalation test failed (`block_todo` still `{"boundary": "after_build", "items": []}`).
+- `python3 -m unittest discover -s tests/py -p "test_block_targets.py" -v`: Ran 9 tests, OK.
+- `test_golden.py` (14), `test_ask_drive.py` (11), `test_conductor_package.py` (6): each OK, unchanged. Also OK: test_block_routes (12), test_review_pass (12), test_specialty_dispatch (8), test_layout (4), acceptance `test_story_2_*`.
+- `bash tests/run.sh`: left to the conductor's gate.
+
+**Decisions**
+- none beyond the fixes below.
+
+**Shortcuts taken**
+- Finding 3 has no test: a laned run needs worktrees, and the check is the same line `judge` already uses for the normal FAIL path. Upgrade when a lane test harness exists.
+- The earlier shortcuts (reviewers: 2 hands out one review, empty review/consult facts, timings.json) stand.
+
+**Review fixes**
+1. Consult escalating to the user: `ask_user` now clears the parked queue and `block_consult` for source `block`. New test: the same question asked in two rounds, the third goes to the user, and neither state key is left.
+2. `on_fail`: admission already refuses anything but `build` or `stop` on a routed (appended) review (`block_catalog`: "on_fail of an appended review must be build or stop"); the dependency-name case only applies to template steps, which cannot be routed. So the silent `build` was unreachable. `reviewed` now stops on any other value anyway, and a new test pins the admission refusal at `start`.
+3. Lane check: added to the extra-review FAIL path, same message as the normal path.
+
+**For later tickets**
+- none new.
