@@ -23,3 +23,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 - (13) `tests/run.sh` (about line 601) allows imports only from a fixed list of standard modules: `collections` is not on it, so count with a dict. The gate failure note shows only the last lines; grep the attempt log it names for `FAIL`.
 (10) A quiet runner call over MCP must not reuse `blocks._trusted_check` (it prints to stdout, the transport). A propose refusal exits 1 with `CHANGE`/`REFUSED` lines and no `STOP`; parse the lines before the exit code.
 (14) A USAGE check wants each `blocks X` as its own substring, so one line per subcommand; the version lives in three places (`__init__`, plugin.json, `tests/run.sh` pin).
+(16) The route-to-stop acceptance test needs the stop to outlive the verdict that raised it (the verdict is not recorded on Stop): save `block_stop` before raising, never at start (golden state keys).

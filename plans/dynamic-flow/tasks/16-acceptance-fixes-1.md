@@ -1,7 +1,7 @@
 # Make the acceptance tests pass, round 1
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: no
 Level: 3
@@ -95,3 +95,16 @@ The first build (reverted) was refused by the trusted runner because this ticket
     FAILED (failures=3, errors=1)
 
 ## Answer
+
+**Built**: `feature_flow/plan/block_book.py` (`chapters()` returns the list; `render_markdown` follows), `feature_flow/commands/block_api.py` (`book()` wraps `{"chapters": ...}`; `diff` looks up the mode template before validating, so an unknown mode is `no_template`), `feature_flow/conductor/block_propose.py` (`_sort` validates the proposed flow first and refuses `invalid Block Flow at <path>: <message>`), `feature_flow/conductor/block_routes.py` + `block_runtime.py` (a route to stop saves `block_stop` in the run state, and `before_next` repeats it), `tests/py/test_block_book.py` (list shape). `guides/flow-book.md` regenerated: no diff.
+
+**Proof**:
+- `python3 -m unittest discover -s plans/dynamic-flow/acceptance`: Ran 76 tests, OK.
+- `bash tests/run.sh`: 467 passed, 0 failed.
+
+**Decisions**: `block_stop` is set only when a route to stop happens (never at start), so the golden state keys and `facade.py` (299 lines) stay as they are. It is not cleared by a later `start`; a stopped run is final until reset.
+
+**Shortcuts taken**: the stop is not cleared by `start`/takeover. It would be worth clearing if a human should be able to resume a stopped run without a reset.
+
+**For later tickets**: none.
+
