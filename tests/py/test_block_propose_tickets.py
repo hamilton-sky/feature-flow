@@ -197,9 +197,11 @@ class BlockProposeTickets(unittest.TestCase):
         self.start()
         self.refused({NEW: ticket("Add a rate limit", "02", "Floor: allow skip\n")}, "Floor")
 
-    def test_a_missing_level_line_is_refused(self):
+    def test_a_bare_ticket_with_no_level_line_and_no_check_block_waits(self):
         self.start()
-        self.refused({NEW: ticket("Add a rate limit", "02").replace("Level: 2\n", "")}, "Level")
+        out = self.propose({NEW: ticket_text("Add a rate limit", "open", "02")})
+        self.assertRegex(out, r"(?m)^CHANGE scope [0-9a-f]{64}$")
+        self.assertEqual(self.repo.porcelain(), "?? " + NEW_PATH)
 
     def test_an_edit_of_an_existing_ticket_is_refused(self):
         self.start()
@@ -209,10 +211,9 @@ class BlockProposeTickets(unittest.TestCase):
         self.start()
         self.refused({NEW: ticket("Three", "04"), "04-four.md": ticket("Four", "03")}, "cycle")
 
-    def test_an_unknown_blocker_and_a_missing_check_block_are_refused(self):
+    def test_an_unknown_blocker_is_refused(self):
         self.start()
         self.refused({NEW: ticket("Three", "09")}, "blocked by 9")
-        self.refused({NEW: ticket("Three", "02").replace(CHECK, "\n")}, "check block")
 
     def test_a_bad_file_name_or_a_non_text_ticket_is_refused_or_stops(self):
         self.start()
