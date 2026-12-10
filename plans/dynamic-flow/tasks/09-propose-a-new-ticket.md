@@ -9,13 +9,14 @@ Floor: allow flow-edit, skip
 Builder: backend
 Reviewer: security
 Acceptance: python3 -m unittest discover -s plans/dynamic-flow/acceptance -p "test_story_5_*.py" -v
-Touches: feature_flow/conductor/block_propose.py, feature_flow/conductor/block_commit.py, tests/py/test_block_propose_tickets.py
+Touches: feature_flow/conductor/block_propose.py, feature_flow/conductor/block_commit.py, feature_flow/conductor/block_admission.py, feature_flow/conductor/block_routes.py, tests/py/test_block_propose.py, tests/py/test_block_propose_tickets.py, tests/py/test_block_root_check.py
 
 A ticket added mid-run goes through `blocks propose`, as a scope change that needs the user's yes (brief, Decided). A proposal's `tickets` maps new file names under the plan's tasks folder to their text; it may also change `flow.json` in the same proposal, and the class is the most severe of the two.
 
-- **What a new ticket must be.** A new `NN-slug.md` whose number is the next free one (or the ones after it, for several), in the plan's tasks folder (`FLOW_TICKETS` as `block_admission._ticket_numbers` reads it). Its header parses as tickets do (`feature_flow/plan/tickets.py`), it has a `Level:` line, and it has no `Floor:` line. The plan with it added passes the plan check (`feature_flow/plan/lint.py`'s `plan_problems` with `strict=True`, run on a throwaway copy of the plan folder under the state folder): no cycle, no unknown blocker, a check block. A proposal that changes or removes an existing ticket, or breaks any of these, is forbidden: `REFUSED forbidden <digest>: <the first problem>`.
+- **What a new ticket must be.** A new `NN-slug.md` whose number is the next free one (or the ones after it, for several), in the plan's tasks folder (`FLOW_TICKETS` as `block_admission._ticket_numbers` reads it). Its header parses as tickets do (`feature_flow/plan/tickets.py`) and it has no `Floor:` line. It needs no `Level:` line and no check block: spec.md (§ Edge cases) refuses a proposed ticket for a taken number, a `Floor:` line, an edit of an existing ticket, or a break of the plan *check*, and the acceptance tests propose a bare ticket (`tests/py/helpers.py:ticket_text`). The plan with it added passes the plan check (`feature_flow/plan/lint.py`'s `plan_problems` with `strict=False`, which is `flow-status.py --check`, run on a throwaway copy of the plan folder under the state folder): no cycle, no unknown blocker. Drop the `Level:` rule and set `strict=False` in `block_propose._ticket_problem`. A proposal that changes or removes an existing ticket, or breaks any of these, is forbidden: `REFUSED forbidden <digest>: <the first problem>`.
 - **What happens.** A valid new ticket makes the change scope: `CHANGE scope <digest>`, `APPROVAL <digest>`, the draft written uncommitted beside the plan, and `next` stops until the user approves, in every mode, auto and agent included (as a re-plan needs the user's own yes). `propose approval=<digest>` commits the new ticket files and `flow.json` together as `plan(<feature>): adopt Block Flow change <digest12>`; it goes through the same repair bookkeeping as a flow change, and the run then picks the new ticket up in its graph order (the plan is read from the committed folder; the floor guard's plan-edit rule judges a builder's diff, and the conductor's own commit is outside it, as an add-check commit is). `discard=<digest>` removes the draft files.
 - Remove the stop for proposals with tickets.
+- **A root `run_check` that names no ticket** (the acceptance tests' `check_step`: `version: 1`, an `at` boundary, inputs `{"check_id": ...}` only, no `needs`, no `ticket`). Today admission refuses it (`block_admission._extra_v2` sends a root `run_check` with `at` to `_extra`, which wants `needs` and a `ticket`: `unsupported Block Flow step`), and `block_routes._Walk.root` would skip it (`inputs.get("ticket") != self.ticket`). spec.md Story 5 and § Design want the adopted check run for each ticket at that boundary, and for the feature at `after_tickets`. So: in `_extra_v2`, a `run_check` hung with `at` whose inputs are exactly `{"check_id"}` and that has a reason is admitted through `_check` (no ticket key; one that names a ticket still goes through `_extra`); in `_Walk.root`, skip a `run_check` only when it names a ticket (`"ticket" in inputs`) that is not the current one. Ticket 04's "a root run_check keeps version 1's rule" is widened, not broken: a check that names its ticket behaves as before. Add `tests/py/test_block_root_check.py` (new): admission accepts it, still refuses one with an unregistered check and one with extra inputs, and the check runs for each ticket at its boundary and once at `after_tickets`.
 
 Add `tests/py/test_block_propose_tickets.py` (new), on throwaway repos with `scripts/flow-trust.py` copied in: a proposal adding `03-add-rate-limit.md` to a two-ticket plan waits (`CHANGE scope`), `next` stops even under `FLOW_AUTO=1`, `--approve` commits both files, and the run builds the new ticket once the tickets it is blocked by are resolved; `--discard` leaves no file behind; a taken number, a `Floor:` line, an edit of an existing ticket, and a blocker cycle are each refused as forbidden with the reason named; the evidence records each outcome.
 
@@ -27,7 +28,8 @@ Add `tests/py/test_block_propose_tickets.py` (new), on throwaway repos with `scr
 ## Done when
 
 - `python3 -m unittest discover -s tests/py -p "test_block_propose_tickets.py" -v` prints `OK`.
-- `tests/py/test_block_propose.py` (new in the propose ticket this one follows) and `tests/py/test_conductor_package.py` pass (each check below prints `OK`).
+- `tests/py/test_block_propose.py` (it pinned the stop for tickets; it now pins the STOP for tickets that are not a name-to-text object), `tests/py/test_block_root_check.py` (new), `tests/py/test_block_admission_v2.py`, `tests/py/test_block_routes.py` and `tests/py/test_conductor_package.py` pass (each check below prints `OK`).
+- `python3 -m unittest discover -s plans/dynamic-flow/acceptance -p "test_story_5_*.py"` prints `OK` (the ticket's `Acceptance:` line).
 - `bash tests/run.sh` passes (the gate runs it).
 
 ```check
@@ -35,6 +37,12 @@ Add `tests/py/test_block_propose_tickets.py` (new), on throwaway repos with `scr
 $ python3 -m unittest discover -s tests/py -p "test_block_propose_tickets.py" -v
 prints OK
 $ python3 -m unittest discover -s tests/py -p "test_block_propose.py"
+prints OK
+$ python3 -m unittest discover -s tests/py -p "test_block_root_check.py"
+prints OK
+$ python3 -m unittest discover -s tests/py -p "test_block_admission_v2.py"
+prints OK
+$ python3 -m unittest discover -s tests/py -p "test_block_routes.py"
 prints OK
 $ python3 -m unittest discover -s tests/py -p "test_conductor_package.py"
 prints OK
