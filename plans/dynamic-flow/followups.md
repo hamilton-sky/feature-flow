@@ -61,3 +61,9 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/plan/lint.py: `flow_problems` follows a symlinked `flow.json`, so a plan folder can make the check read a file outside it. Only JSON that parses is echoed back (as schema messages), so I found no real leak. If you care, use `os.path.islink` to refuse it or `os.path.realpath` to confine the path to the plan folder. (no rule) (pair review)
 - 2. minor feature_flow/plan/lint.py: the issue list is cut to the first 3. The message is still one line with the first issue leading, as the ticket asks. Nothing to change. (pair review)
+
+## 13-show-routes-and-changes (left for later)
+
+- 1. minor feature_flow/commands/report.py: `block_flow` calls `block_progress.collect`, which raises `ValueError` for a non-plain feature name. `eval_blocks.summary` catches it and `block_flow` doesn't, so `feature-flow report` could print a traceback after the rest of its output. A bad name would normally fail earlier, when no run log is found. Wrap the call as `eval_blocks` does, or reuse that helper. (no rule) (pair review)
+- 2. minor feature_flow/commands/report.py: the route and change lines print `step`, `selected`, `by` and `class` raw from the evidence. A value with an embedded newline could forge an extra `route ...` line. Version 2 evidence is validated and sits behind the trust manifest, so this is low risk. Strip control characters, or `repr` the fields, if you want the report to be tamper-proof. (no rule) (pair review)
+- 3. minor feature_flow/plan/block_progress.py: `_flow_view`'s `next_action` replaces the conductor's `waiting_for_human` next action, which the old branch kept ahead of the repair or failed-check action. A waiting decision or change is arguably the right thing to show, but a later ticket could trip over the changed precedence. Add a one-line comment saying the override is deliberate. (no rule) (pair review)
