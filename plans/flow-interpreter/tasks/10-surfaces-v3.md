@@ -7,7 +7,7 @@ Test first: yes
 Level: 3
 Floor: allow flow-edit, skip
 Builder: backend
-Acceptance: python3 -m unittest discover -s plans/flow-interpreter/acceptance -p "test_story_8_*.py"
+Acceptance: python3 -m unittest discover -s plans/flow-interpreter/acceptance -p "test_story_[68]_*.py"
 Touches: feature_flow/plan/block_book.py, feature_flow/plan/block_data/v3/book.json (new), feature_flow/commands/block_api.py, feature_flow/commands/blocks.py, feature_flow/commands/block_mcp.py, feature_flow/commands/block_mcp_schemas.py, guides/flow-book.md, tests/py/test_block_book.py, tests/py/test_blocks_cli.py, tests/py/test_blocks_mcp.py, tests/py/test_blocks_v3_surface.py (new)
 
 The planner and an MCP client author version 3 documents through the surfaces the catalog already has (spec.md, Story 8).

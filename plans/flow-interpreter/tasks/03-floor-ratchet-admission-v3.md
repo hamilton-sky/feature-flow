@@ -7,7 +7,6 @@ Test first: yes
 Level: 3
 Floor: allow flow-edit, skip
 Reviewer: security
-Acceptance: python3 -m unittest discover -s plans/flow-interpreter/acceptance -p "test_story_6_the_floor_cannot_be_skipped.py"
 Touches: feature_flow/plan/block_floor.py, feature_flow/plan/block_ratchet.py, feature_flow/plan/block_catalog.py, feature_flow/plan/lint.py, feature_flow/conductor/block_admission.py, feature_flow/conductor/block_runtime.py, feature_flow/conductor/block_propose.py, tests/py/test_block_floor_v3.py (new), tests/py/test_block_admission_v3.py (new), tests/py/test_block_modes_v3.py, tests/py/test_blocks_v3.py
 
 The three rules that make a version 3 flow safe to run (spec.md, Stories 5 and 6; Decisions, ratchet).

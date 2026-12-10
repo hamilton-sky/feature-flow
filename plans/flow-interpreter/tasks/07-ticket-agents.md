@@ -2,7 +2,7 @@
 
 Type: task
 Status: open
-Blocked by: 06
+Blocked by: 06, 10
 Test first: yes
 Level: 3
 Floor: allow flow-edit, skip
