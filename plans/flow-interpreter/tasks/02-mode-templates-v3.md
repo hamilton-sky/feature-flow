@@ -118,3 +118,31 @@ Options:
 3. Amend spec.md and the ticket wording so `feature-review.on_fail` is `build` in version 3 and the explicit `feature-review-fixes` step carries the fix tickets (the current behaviour). Then only the test's wording changes.
 
 Other findings left as they are: QUALITY 2 (exact `needs` of kept steps) cannot be an equality check, because the new steps rewire `needs` by design; the `explore` successor needs are already asserted at line 140. QUALITY 3 (`tests/py/timings.json`) is outside Touches; a human or a widened ticket must run `python3 tests/shard.py time`.
+
+## Consulted (architect)
+
+**Question:**
+
+Round 2 build, review finding QUALITY 1 (major): `mode_flow_v3` sets `feature-review.inputs.on_fail` to `build` where `mode_flow` has `tickets`, which spec.md ("a step already in `mode_flow` keeps its id and inputs") does not list as an exception. The only fixes are outside this ticket's `Touches:` (`feature_flow/plan/block_modes_v3.py`, `tests/py/test_block_modes_v3.py`), so I did not guess.
+
+What I checked:
+- `block_catalog._inspect` runs the graph check for version 3 with no template ids, so every `review` counts as an appended review and `on_fail` may only be `build` or `stop`. Putting `tickets` back makes `validate_flow` fail with "on_fail of an appended review must be build or stop."
+- Keeping `tickets` needs `_inspect` to pass the mode's template ids (or a version 3 rule that accepts `tickets` for a template review) in `feature_flow/plan/block_catalog.py`, and then `tests/py/test_block_schemas_v2.py` line 102 (it pins `version: 3` as invalid only because of this rule) must change. Two files outside Touches, and the catalog is ticket 01's work.
+
+Options:
+1. Widen ticket 02's Touches to `block_catalog.py` and `test_block_schemas_v2.py` and fix the validator so a version 3 template review keeps `on_fail: "tickets"`.
+2. Add a new ticket (before 02 or into 03) that changes the validator, block 02 on it, and then restore `tickets` in `mode_flow_v3`.
+3. Amend spec.md and the ticket wording so `feature-review.on_fail` is `build` in version 3 and the explicit `feature-review-fixes` step carries the fix tickets (the current behaviour). Then only the test's wording changes.
+
+Other findings left as they are: QUALITY 2 (exact `needs` of kept steps) cannot be an equality check, because the new steps rewire `needs` by design; the `explore` successor needs are already asserted at line 140. QUALITY 3 (`tests/py/timings.json`) is outside Touches; a human or a widened ticket must run `python3 tests/shard.py time`.
+
+**Answer:**
+
+Take option 3. Keep `feature-review.inputs.on_fail = "build"` in `mode_flow_v3`, and do not widen Touches or add a ticket.
+
+What the asker does now:
+- In `tests/py/test_block_modes_v3.py`, list `feature-review.inputs.on_fail` (`tickets` becomes `build`) as a named, commented exception to the "same inputs" check, next to the `tickets.steps` and `build-approved.then` exceptions. Add one assertion that `feature-review-fixes` exists and needs `feature-review`.
+- Leave `block_catalog.py` and `test_block_schemas_v2.py` alone.
+- Leave QUALITY 2 and QUALITY 3 as you described them. A human or the planner should run `python3 tests/shard.py time` afterwards.
+- Do not edit `spec.md`, because it is a record. Report the exception so the planner can add it to the exceptions sentence in the Design section and to ticket 02's first bullet.
+- The interpreter ticket (04 or later) should treat `feature-review-fixes` as the failure path for the feature review in version 3. It should not read `on_fail` there as "go back to the tickets loop".
