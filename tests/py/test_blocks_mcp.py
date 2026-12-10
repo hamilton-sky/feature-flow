@@ -95,6 +95,7 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
             "list": [], "profiles": ["feature"], "get": ["type"], "mode": ["mode"],
             "validate": ["flow"], "explain": ["flow"],
             "progress": ["feature"], "replay": ["feature"], "consultations": ["feature"],
+            "book": [], "page": ["page"],
         }
         template = await self.cli_result("mode", "fix")
         command_flow = {

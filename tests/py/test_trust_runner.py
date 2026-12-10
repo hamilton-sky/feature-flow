@@ -264,7 +264,8 @@ class Started(Base):
         runner = load_runner()
         guides = helpers.ROOT / "guides"
         shipped = {p.name for p in guides.iterdir() if p.is_file()}
-        self.assertEqual(set(runner.GUIDES) | set(runner.SKILL_GUIDES), shipped)
+        # flow-book.md is generated from feature_flow/plan/block_data/v2/book.json, which the package hash covers.
+        self.assertEqual(set(runner.GUIDES) | set(runner.SKILL_GUIDES) | {"flow-book.md"}, shipped)
         self.assertEqual(set(runner.TEMPLATES), {p.name for p in (guides / "templates").iterdir() if p.is_file()})
         self.assertEqual(set(runner.LENSES), {p.name for p in (guides / "lenses").iterdir() if p.is_file()})
         self.assertEqual(set(runner.BUILDERS), {p.name for p in (guides / "builders").iterdir() if p.is_file()})
