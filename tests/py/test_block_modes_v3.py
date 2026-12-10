@@ -45,7 +45,7 @@ class ModeDocuments(unittest.TestCase):
                 flow = mode_flow_v3(mode)
                 self.assertEqual((flow["flow"], flow["version"]), (mode, 3))
                 self.assertEqual(validate_flow(flow), {
-                    "valid": True, "checks": ["schema", "local_graph", "rules"], "issues": []})
+                    "valid": True, "checks": ["schema", "local_graph", "rules", "floor"], "issues": []})
 
     def test_step_ids_are_unique(self):
         for mode in ORDER:

@@ -1,7 +1,7 @@
 # Keep the floor, sort reorders and admit version 3 flows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -59,15 +59,24 @@ prints OK
 
 ## Answer
 
+**Built**
+- `feature_flow/plan/block_ratchet.py`: version 3 `classify` (template from `mode_flow_v3`), new public `before`.
+- `feature_flow/plan/block_floor.py`: version 3 template and `_order_v3`; `block_catalog.py`: `"floor"` after `rules` for version 3.
+- `feature_flow/conductor/block_admission.py` (`_admit_v3`), `block_runtime.py` (evidence version 2 for a version 3 flow), `block_propose.py` (`_sort` keeps the approved flow's version, 2 or 3), `feature_flow/plan/lint.py` (`_class_warnings`).
+- New tests: `tests/py/test_block_floor_v3.py` (25), `tests/py/test_block_admission_v3.py` (15). Test-only commits `2665830`, `84aaffd` came first.
+- Updated the two tests the plan repair named: `tests/py/test_block_modes_v3.py` (expects `checks == ["schema", "local_graph", "rules", "floor"]`) and `tests/py/test_blocks_v3.py` (the four tests now validate `mode_flow_v3("careful")` through a `floored()` helper instead of the one-ticket `flow3()`; same assertions).
 
-## Attempt note
+**Proof**
+- `test_block_floor_v3.py`, `test_block_admission_v3.py`, `test_blocks_v3.py`, `test_block_modes_v3.py` print `OK` (run now). The floor check line, the v2 admission, ratchet, floor and propose tests: see the run below / the conductor's gate.
+- Whole suite `python3 -m pytest tests/py -q`: 1396 passed, 614 subtests passed.
 
-Built and proved inside Touches, then stopped: the floor on a version 3 flow breaks two existing tests outside Touches, and the rules allow one extra file only.
+**Decisions**
+- A version 3 flow that changes a template step (even only its inputs or reason) is a floor `forbidden` issue; a `looser` flow is valid and admitted, and `--lint` warns.
+- In `test_blocks_v3.py` the four tests use the full careful template, since any change to a template step is refused by the floor: new-block scaffolds replace the template step of the same type in place (id, needs, reason kept) or, for blocks that allow many, are appended with a new id and no `needs`.
 
-- Built (commits `2665830`, `84aaffd` test-only; the code commit after them): `block_ratchet.py` (version 3 `classify`, new public `before`), `block_floor.py` (version 3 template, `_order_v3`), `block_catalog.py` (`"floor"` after `rules` for version 3), `block_admission.py` (`_admit_v3`), `block_runtime.py` (evidence version 2 for a version 3 flow), `block_propose.py` (`_sort` keeps the approved flow's version, 2 or 3), `lint.py` (`_class_warnings`), and the two new test files.
-- Proved: `test_block_floor_v3.py` (25 tests) and `test_block_admission_v3.py` (15) print `OK`; the check block's floor line prints `floor refused True`; `test_block_admission_v2`, `test_block_ratchet`, `test_block_floor`, `test_plan_flow_lint`, `test_block_book`, `test_blocks_cli`, `test_blocks_mcp`, `test_layout`, `test_block_catalog` print `OK`; the story 6 acceptance file was not run to the end here (see below).
-- Not done, needs a plan change: two existing tests pin the version 3 validator as it was before this ticket, and both fail now because the floor is the ticket's own change:
-  1. `tests/py/test_block_modes_v3.py::test_every_mode_is_a_valid_version_three_flow` expects `checks == ["schema", "local_graph", "rules"]`; the ticket says `validate_flow` adds `"floor"`, so it must expect `[..., "rules", "floor"]`.
-  2. `tests/py/test_blocks_v3.py`: four tests (`test_a_version_two_block_stays_valid_in_a_version_three_flow`, `test_each_new_block_scaffold_validates_in_a_minimal_flow`, `test_tester_after_ticket_is_two_digits`, `test_version_one_and_two_flows_still_validate`) build `flow3()`, a minimal careful flow (`tickets` with only `build`, no floor checks), and expect no issues. The floor refuses it (`template step tickets was changed`, no floor-guard). They need a flow that keeps the floor, for example `mode_flow_v3("careful")` plus the steps under test.
-- Options: widen Touches to add both test files (a ticket 03 follow-up, or a new ticket blocked on 03 and run first), or let the conductor's `Extra file:` allowance cover one and widen for the other.
-- Design notes for whoever continues: order is the `needs` graph and, for ticket steps, the `tickets.inputs.steps` list (a list-only move of `floor-guard` after `ticket-review` is refused, as the check block requires); floor steps are `smoke`, `base-gate`, `floor-guard`, `footprint`, `test-first`; the version 3 floor reports only `forbidden` changes to template steps, so a `looser` flow is valid and admitted.
+**Shortcuts taken**: none.
+
+**For later tickets**
+- Order is the `needs` graph plus, for ticket steps, `tickets.inputs.steps`; floor steps are `smoke`, `base-gate`, `floor-guard`, `footprint`, `test-first`.
+- A step's `needs` must be in the same owner scope; steps inside `tickets.inputs.steps` cannot be needed from the top level.
+- Extra file: none beyond Touches (both test files are named in the repaired Touches).

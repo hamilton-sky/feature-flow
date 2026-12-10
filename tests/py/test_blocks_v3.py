@@ -16,8 +16,10 @@ sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.plan import block_catalog as catalog
 from feature_flow.plan import block_rules_v3
 from feature_flow.plan.block_modes import mode_flow
+from feature_flow.plan.block_modes_v3 import mode_flow_v3
 
 NEW = ("brainstorm", "scout", "tester", "acceptance_run", "fix_tickets", "consult", "plan_repair", "handoff")
+MANY = ("brainstorm", "scout", "consult", "plan_repair", "handoff")
 needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), "jsonschema is not installed")
 
 
@@ -29,6 +31,17 @@ def flow3(mode="careful"):
         {"id": "build", "type": "agent", "version": 1, "inputs": {"role": "flow-builder", "access": "workspace"},
          "reason": "Build the ticket."},
     ]}
+
+
+def floored(*without, mode="careful"):
+    """A version 3 flow that keeps the floor: the mode's template, less the block types under test."""
+    flow = mode_flow_v3(mode)
+    gone = {s["id"] for s in flow["steps"] if s["type"] in without}
+    flow["steps"] = [s for s in flow["steps"] if s["id"] not in gone]
+    for s in flow["steps"]:
+        if s.get("needs"):
+            s["needs"] = [n for n in s["needs"] if n not in gone]
+    return flow
 
 
 def step(name, type_, inputs, **more):
@@ -108,19 +121,23 @@ class V3Catalog(unittest.TestCase):
 @needs_jsonschema
 class V3Validation(unittest.TestCase):
     def test_each_new_block_scaffold_validates_in_a_minimal_flow(self):
-        base = flow3()
         for name in NEW:
-            scaffold = catalog.catalog_get(name, 3)["scaffold"]
-            flow = deepcopy(base)
-            flow["steps"].append(scaffold)
+            scaffold = deepcopy(catalog.catalog_get(name, 3)["scaffold"])
+            flow = floored()
+            at = next(i for i, s in enumerate(flow["steps"]) if s["type"] == name)
+            old = flow["steps"][at]
+            scaffold["id"] = old["id"]
+            for key in ("needs", "after", "when", "reason"):
+                if key in old:
+                    scaffold[key] = old[key]
             if name == "acceptance_run":
-                flow["steps"].append(step("acceptance-fixes", "fix_tickets", {"source": "acceptance", "max_rounds": 1},
-                                          needs=["acceptance_run"]))
-                scaffold["inputs"]["on_fail"] = "acceptance-fixes"
-                scaffold["needs"] = ["tickets"]
-            if name == "fix_tickets":
-                flow["steps"].insert(2, step("acceptance_run", "acceptance_run", {"on_fail": "fix_tickets"}, needs=["tickets"]))
-                scaffold["needs"] = ["acceptance_run"]
+                scaffold["inputs"]["on_fail"] = old["inputs"]["on_fail"]
+            flow["steps"][at] = scaffold
+            if name in MANY:
+                flow["steps"][at] = old
+                scaffold["id"] = name + "-added"
+                scaffold.pop("needs", None)
+                flow["steps"].append(scaffold)
             result = catalog.validate_flow(flow)
             self.assertEqual(result["issues"], [], name)
             self.assertTrue(result["valid"], name)
@@ -134,9 +151,10 @@ class V3Validation(unittest.TestCase):
         self.assertTrue(any(i["code"] == "schema" for i in issues(extra)))
 
     def test_a_version_two_block_stays_valid_in_a_version_three_flow(self):
-        flow = with_steps({"id": "rev", "type": "review", "version": 2,
-                           "inputs": {"reviewers": 1, "rounds": 2, "on_fail": "build", "scope": "feature"},
-                           "reason": "Review the whole feature.", "needs": ["tickets"]})
+        flow = floored()
+        flow["steps"].append({"id": "rev", "type": "review", "version": 2,
+                              "inputs": {"reviewers": 1, "rounds": 2, "on_fail": "build", "scope": "feature"},
+                              "reason": "Review the whole feature."})
         self.assertEqual(issues(flow), [])
 
     def test_a_tickets_step_must_exist_in_a_build_mode(self):
@@ -167,7 +185,9 @@ class V3Validation(unittest.TestCase):
         self.assertTrue(any(i["path"] == "$.steps[3]" for i in graph_issues(twice)))
 
     def test_tester_after_ticket_is_two_digits(self):
-        self.assertEqual(issues(with_steps(step("t", "tester", {"after_ticket": "01"}))), [])
+        ok = floored()
+        next(s for s in ok["steps"] if s["type"] == "tester")["inputs"] = {"after_ticket": "01"}
+        self.assertEqual(issues(ok), [])
         flow = with_steps(step("t", "tester", {"after_ticket": "1"}))
         self.assertTrue(block_rules_v3.check(flow))
         self.assertEqual(block_rules_v3.check(flow)[0]["code"], "graph")
@@ -203,8 +223,8 @@ class V3Validation(unittest.TestCase):
         v2 = mode_flow("careful")
         v2["version"] = 2
         self.assertTrue(catalog.validate_flow(v2)["valid"], catalog.validate_flow(v2)["issues"][:2])
-        self.assertTrue(catalog.validate_flow(flow3())["valid"])
-        self.assertEqual(catalog.validate_flow(flow3())["checks"][-1], "rules")
+        self.assertTrue(catalog.validate_flow(floored())["valid"])
+        self.assertEqual(catalog.validate_flow(floored())["checks"][-2:], ["rules", "floor"])
 
 
 @needs_jsonschema

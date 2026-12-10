@@ -1,2 +1,3 @@
 - (01) `agent.access` is `read|workspace`, not `write`. `tests/py/test_trust_runner.py` takes over 2 minutes: run it in the background. `_graph(steps, True)` with no template ids makes every review an appended one (`on_fail` must be build or stop).
 - (02) A version 3 flow is graph-checked with no template ids: a review may only fail to `build`/`stop`, so `mode_flow_v3` sets `feature-review.on_fail` to `build`. `test_block_schemas_v2` line 102 only passes because of that rule.
+- (03) The version 3 floor refuses any change to a template step, so a test that needs a valid v3 flow starts from `mode_flow_v3(mode)` and appends or replaces in place; `needs` must name a step in the same owner scope.
