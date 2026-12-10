@@ -35,6 +35,7 @@ The conductor executes a Block Flow document instead of a fixed Python path per 
 - 03 — version 3 gets the floor (`validate_flow` adds `floor`), ratchet `classify` on `mode_flow_v3`, `_admit_v3` and lint class warnings; evidence version stays 2.
 - 04 — `block_program.compile_program` (pre_plan/run_steps/ticket_steps/hooks), `interpreter.program_for`/`walk`, `handlers/` registry by `(scope, type)` with a no-op `_default`; no call site wired.
 - 06 — ticket smoke/gate/checks run as ticket steps (`handlers/ticket_steps.py`, `buildchecks.walk`, `Smoke.run` walks with `stage: start`); floor belt in `walk`.
+- 08 — handoff and plan repair as run steps (`handlers/session_steps.py`); numeric `after_tickets` is the limit unless FLOW_TICKETS_PER_SESSION is set by hand; no plan_repair step means `STOP Block Flow has no plan_repair step`.
 
 ## Open questions
 
