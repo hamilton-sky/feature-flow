@@ -123,19 +123,8 @@ class FastDrive(unittest.TestCase):
         self.assertIn("Status: resolved", fix)
         self.assertIn("> 1. major x.py (ticket 01): wrong - fix it", fix)
         self.assertIn("Level: 2", fix)
-        self.assertNotIn("Floor:", fix)  # the plan allows no flow-edit, so the fix ticket allows nothing
         self.assertIn("FEATURE-FAIL", repo.log())
         self.assertIn("DONE", done)
-
-    def test_a_feature_review_fix_ticket_takes_only_flow_edit_from_the_plan(self):
-        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"),
-                                       ("02-b", ["Level: 2", "Floor: allow flow-edit, skip"], "b.txt")),
-                                      FLOW_FAST="1")
-        seen, done = self.drive(repo, env, reply, verdicts=["FAIL"])
-        self.assertIn("DONE", done)
-        fix = repo.path("plans/f/tasks/03-feature-review-fixes-1.md").read_text(encoding="utf-8")
-        self.assertIn("\nFloor: allow flow-edit\n", fix.split("\n## ", 1)[0])  # never skip, never another category
-        self.assertIn("`02-b` allows `flow-edit`", fix)
 
     def test_a_feature_review_without_a_verdict_is_handed_out_again_then_stops(self):
         repo, env, reply = self.setup((("01-a", ["Level: 3"], "a.txt"), ("02-b", ["Level: 1"], "b.txt")),

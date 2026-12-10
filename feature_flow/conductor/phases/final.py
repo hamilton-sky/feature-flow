@@ -3,7 +3,7 @@ reviewed once. It is no ticket's phase and has no lane; a failure becomes a fix 
 
 import os
 
-from feature_flow.conductor import fix_floor, prompts, scouts
+from feature_flow.conductor import prompts, scouts
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
@@ -101,17 +101,16 @@ class Final(Phase):
         num = "%02d" % (max(nums or [0]) + 1)
         path = folder / ("%s-feature-review-fixes-%d.md" % (num, round_no))
         quoted = "\n".join("> " + line if line else ">" for line in findings.strip("\n").splitlines()) or "> (none)"
-        floor, allows = fix_floor.lines(folder)
         path.write_text(
             "# Fix the findings of the feature review, round %d\n\n"
-            "Type: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n%s"
+            "Type: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n"
             "Check: none the feature review that follows checks these fixes\n\n"
             "The review of the whole feature (from commit %s) failed. Fix each finding below that is a blocker or a "
-            "major, in the files it names. A minor is optional. If a finding is wrong, say why in the Answer instead.\n\n%s"
+            "major, in the files it names. A minor is optional. If a finding is wrong, say why in the Answer instead.\n\n"
             "## Not in this ticket\n\n- Anything the findings do not name.\n\n"
             "## Done when\n\n- Every blocker and major finding below is fixed, or the Answer says why it stays.\n"
             "- commands.md's Test command passes.\n\n"
-            "## Findings\n\n%s\n\n## Answer\n" % (round_no, floor, ws.all.get("final_base", ""), allows, quoted),
+            "## Findings\n\n%s\n\n## Answer\n" % (round_no, ws.all.get("final_base", ""), quoted),
             encoding="utf-8")
         return path
 

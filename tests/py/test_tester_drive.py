@@ -4,16 +4,11 @@ now), the floor guard keeps builders out of them, and they run once every ticket
 fix ticket, whose builder may dispute a test with the product owner; a test ruled wrong goes back to a tester.
 """
 
-import os
 import shutil
 import sys
 import unittest
 
 from helpers import ROOT, Repo
-
-sys.path.insert(0, str(ROOT))
-from feature_flow.conductor import fix_floor
-from feature_flow.verify import floorguard
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -27,7 +22,7 @@ ASKS_TOO_MUCH = PASSES_WHEN_BUILT.replace("== 'done'", "== 'done!'")
 
 
 class TesterDrive(unittest.TestCase):
-    def setup(self, acceptance=True, test=None, floor="", **env):
+    def setup(self, acceptance=True, test=None, **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
         env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
@@ -39,8 +34,7 @@ class TesterDrive(unittest.TestCase):
         repo.path("plans/f/commands.md").write_text(commands, encoding="utf-8")
         repo.path("plans/f/spec.md").write_text("# Spec\n\n## Stories\n\n- [ ] feature.txt says done\n",
                                                 encoding="utf-8")
-        repo.path(T1).write_text("# T1\n\nType: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n%s\nbody\n\n"
-                                 % ("Floor: allow %s\n" % floor if floor else "") +
+        repo.path(T1).write_text("# T1\n\nType: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n\nbody\n\n"
                                  "## Done when\n\n- x\n\n" + CHECK + "## Answer\n", encoding="utf-8")
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
@@ -156,27 +150,11 @@ class TesterDrive(unittest.TestCase):
         text = repo.path(fix).read_text(encoding="utf-8")
         self.assertIn("Make the acceptance tests pass, round 1", text)
         self.assertIn("## Ask: po", text)
-        self.assertNotIn("Floor:", text)  # the plan allows no flow-edit, so the fix ticket allows nothing
         self.assertEqual(repo.porcelain(), "")
         self.assertTrue(self.build(fix)[1].startswith("REVIEW "))
         rc, out = self.review_passes()
         self.assertTrue(out.startswith("DONE f is complete"), out)
         self.assertEqual(repo.log().count("ACCEPT-PASS"), 1)
-
-    def test_a_fix_ticket_takes_only_flow_edit_from_the_plan(self):
-        repo = self.setup(floor="flow-edit, skip")  # the plan lets this feature change feature-flow's own code
-        self.flow("next")
-        self.write_tests()
-        self.flow("next")
-        self.build(T1, content="half")
-        rc, line = self.review_passes()
-        fix = "plans/f/tasks/02-acceptance-fixes-1.md"
-        self.assertTrue(line.startswith("BUILD %s 02 " % fix), (line, repo.log()[-1500:]))
-        text = repo.path(fix).read_text(encoding="utf-8")
-        self.assertEqual(floorguard.allow_line(text).split(), ["flow-edit"])  # never skip, never another category
-        self.assertIn("`01-t` allows `flow-edit`", text)
-        # the trusted runner reads the line from the ticket as committed at the build's base
-        self.assertEqual(floorguard.allow_line(repo.git("show", "HEAD:" + fix)).split(), ["flow-edit"])
 
     def test_a_test_the_product_owner_rules_wrong_goes_back_to_the_tester(self):
         repo = self.setup()
@@ -255,45 +233,6 @@ class TesterDrive(unittest.TestCase):
         self.write_tests()
         rc, line = self.flow("next")
         self.assertTrue(line.startswith("BUILD %s 01 " % T1) and line.endswith(" 1"), line)
-
-
-class FixFloor(unittest.TestCase):
-    """Where a fix ticket's flow-edit comes from: a planned ticket as committed, never an earlier fix ticket."""
-
-    def folder(self, planned, written=""):
-        repo = Repo(tickets=())
-        self.addCleanup(repo.close)
-        head = "# T\n\nType: task\nStatus: resolved\nBlocked by: —\n%s\nbody\n\n## Answer\n"
-        repo.path("plans/f/tasks/01-t.md").write_text(head % planned, encoding="utf-8")
-        if written:
-            repo.path("plans/f/tasks/02-acceptance-fixes-1.md").write_text(head % written, encoding="utf-8")
-        repo.commit("plan")
-        cwd = os.getcwd()
-        os.chdir(str(repo.dir))
-        self.addCleanup(os.chdir, cwd)
-        return repo, repo.path("plans/f/tasks")
-
-    def test_a_planned_ticket_that_allows_flow_edit_is_the_source(self):
-        repo, folder = self.folder("Floor: allow skip, flow-edit\n")
-        self.assertEqual(fix_floor.flow_edit_source(folder), "01-t")
-        floor, allows = fix_floor.lines(folder)
-        self.assertEqual(floor, "Floor: allow flow-edit\n")
-        self.assertIn("`01-t` allows `flow-edit`", allows)
-
-    def test_no_planned_ticket_allows_it(self):
-        repo, folder = self.folder("Floor: allow skip\n")
-        self.assertEqual(fix_floor.lines(folder), ("", ""))
-
-    def test_an_earlier_fix_ticket_is_never_the_source(self):
-        repo, folder = self.folder("", written="Floor: allow flow-edit\n")
-        self.assertEqual(fix_floor.flow_edit_source(folder), "")
-
-    def test_an_uncommitted_edit_grants_nothing(self):
-        repo, folder = self.folder("")
-        text = repo.path("plans/f/tasks/01-t.md").read_text(encoding="utf-8")
-        repo.path("plans/f/tasks/01-t.md").write_text(text.replace("Blocked by: —\n", "Blocked by: —\nFloor: allow flow-edit\n"),
-                                                      encoding="utf-8")
-        self.assertEqual(fix_floor.flow_edit_source(folder), "")
 
 
 if __name__ == "__main__":

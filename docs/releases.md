@@ -12,7 +12,6 @@ An approved Block Flow can now route a run and change while it runs. A plan with
 - `blocks propose` (CLI and MCP) lets a run propose a change to its flow or a new ticket. A ratchet sorts it as stricter, scope, looser or forbidden; stricter changes are adopted when the flow says `adopt: stricter`, the rest wait for your yes or are refused. [Change a running flow](block-flow.md#change-a-running-flow)
 - `blocks diff`, `blocks pending` and `blocks book` read the classification, the waiting decisions and the book of blocks, which is also served as `guides/flow-book.md`. `blocks mcp --write` adds the tools behind them, with the run's session and trust token; no tool approves. [CLI and MCP guide](block-integrations.md)
 - Routes, decisions and changes show in `blocks progress`, `blocks replay`, `feature-flow report`, the evaluation and the Build tab's Flow section. [Lifecycle](block-flow-lifecycle.md#routes-decisions-and-changes-in-a-run)
-- A fix ticket the conductor writes (an acceptance fix or a feature review fix) takes `Floor: allow flow-edit`, and nothing else, when a ticket of the approved plan allows it. A feature that changes feature-flow's own code no longer stops at its first acceptance fix. [Limits](limits.md)
 
 ## 0.49.0 — Project settings without editing the engine
 
