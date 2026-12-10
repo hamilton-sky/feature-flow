@@ -1,7 +1,7 @@
 # Route a ticket to an extra review or a consult
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -57,7 +57,7 @@ prints OK
 - `phases/ask.py`: source `block` (no attempt used, ticket reopened for a user answer, recorded as a `build` consultation), outcome recorded, `block_routes.resume` before the next BUILD.
 - `phases/specialty.py`: `named(...)` reads a named reviewer specialty from the approved registry; `select` uses it while an extra review is out.
 - `tests/py/test_block_targets.py` (new, 7 tests).
-- Extra file: tests/py/test_block_routes.py - its `test_a_target_that_needs_a_later_phase_stops` pinned the old "target extra-review is not supported yet" text for a review hung at `after_build`; it now pins the new stop for a review off `after_review`.
+Extra file: tests/py/test_block_routes.py - its `test_a_target_that_needs_a_later_phase_stops` pinned the old "target extra-review is not supported yet" text for a review hung at `after_build`; it now pins the new stop for a review off `after_review`.
 
 **Proof**
 - `python3 -m unittest discover -s tests/py -p "test_block_targets.py" -v`: Ran 7 tests, OK. It failed first (6 failures, "not supported yet") in the test-only commit.
@@ -75,6 +75,9 @@ prints OK
 - An `ANSWER: USER` consult drops the rest of its route.
 - `block_facts.measure` still returns empty `reviews`/`consults`; the outcomes are in `block_done` but the `review` and `consult` conditions are not wired (needs `block_facts.py`).
 - New test file is not in `tests/py/timings.json` (outside Touches).
+
+**Review fixes**
+- Footprint check: the `Extra file:` line was written as a bullet (`- Extra file: ...`), so the check, which matches `^Extra file:` at line start, did not see it. It now starts the line (see above). No code changed.
 
 **For later tickets**
 - 07: wire `reviews`/`consults` facts from `block_done` in `block_facts.py` if wanted; reuse `block_routes.run`/`resume` and `block_targets.park` for `decide`/`ask_human` handoffs. Views ticket: `block_done` is the only record of review/consult outcomes; the log has `BLOCK-ROUTE <step> <outcome> script`.
