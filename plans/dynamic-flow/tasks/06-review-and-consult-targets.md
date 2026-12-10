@@ -1,7 +1,7 @@
 # Route a ticket to an extra review or a consult
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -78,3 +78,7 @@ prints OK
 
 **For later tickets**
 - 07: wire `reviews`/`consults` facts from `block_done` in `block_facts.py` if wanted; reuse `block_routes.run`/`resume` and `block_targets.park` for `decide`/`ask_human` handoffs. Views ticket: `block_done` is the only record of review/consult outcomes; the log has `BLOCK-ROUTE <step> <outcome> script`.
+
+## Review findings (round 1, footprint check)
+
+the build changed paths outside the ticket's `Touches:` line (feature_flow/conductor/block_routes.py feature_flow/conductor/block_targets.py feature_flow/conductor/phases/review.py feature_flow/conductor/phases/ask.py feature_flow/conductor/phases/specialty.py tests/py/test_block_targets.py): tests/py/test_block_routes.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
