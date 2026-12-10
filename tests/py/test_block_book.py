@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.plan import block_book, block_catalog  # noqa: E402
+from feature_flow.plan import block_book, block_catalog
 
 CHAPTERS = ["reading-a-flow", "doing-work", "proving", "scheduling", "choosing-the-path",
             "changing-a-running-flow", "recipes"]

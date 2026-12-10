@@ -1,7 +1,7 @@
 # Write the book of blocks once and serve it as a guide, from the CLI and over the MCP
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02, 03, 08
 Test first: yes
 Level: 3
@@ -78,3 +78,7 @@ prints ['reading-a-flow', 'doing-work', 'proving', 'scheduling', 'choosing-the-p
 floor guard: the diff weakens the bar instead of meeting it
 suppress: tests/py/test_block_book.py: from feature_flow.plan import block_book, block_catalog  # noqa: E402
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+## Review fixes (round 1)
+
+- Floor guard, `# noqa: E402` in `tests/py/test_block_book.py`: removed the comment; the import is unchanged. Re-ran `test_block_book.py` (12 tests OK), `test_trust_runner.py` (77 OK), `test_blocks_mcp.py` (4 OK); the `same` check printed `same True` and the chapters check printed the seven ids. `bash tests/run.sh`: left to the conductor's gate.
