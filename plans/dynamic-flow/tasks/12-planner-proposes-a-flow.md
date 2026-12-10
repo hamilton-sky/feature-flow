@@ -1,7 +1,7 @@
 # Teach the planner to propose a tailored flow.json and hold it to the floor in the plan check
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 11
 Test first: yes
 Level: 3
@@ -59,3 +59,10 @@ prints guide True
 **Shortcuts taken**: none.
 
 **For later tickets**: `plan_problems(strict=False)` (used by proposals in `block_propose.py`) does not run this check, by design.
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+suppress: tests/py/test_plan_flow_lint.py: import jsonschema  # noqa: F401
+suppress: tests/py/test_plan_flow_lint.py: except ImportError:  # pragma: no cover
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
