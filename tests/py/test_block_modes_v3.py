@@ -17,6 +17,11 @@ needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), "requires the op
 BUILD = tuple(mode for mode in ORDER if mode != "explore")
 NEW_RUN = ("tester", "acceptance-run", "acceptance-fixes", "plan-repair", "handoff")
 NEW_TICKET = ("build-scouts", "ticket-ask", "review-scouts")
+# Named exception to "a kept step keeps its inputs": step id -> input -> (version 1 value, version 3 value).
+# validate_flow checks a version 3 flow with no template ids, so every review counts as an appended one and
+# may only fail to "build" or "stop". The failure path of the feature review is the explicit
+# "feature-review-fixes" step (asserted below), not a jump back to the tickets loop.
+CHANGED_INPUTS = {"feature-review": {"on_fail": ("tickets", "build")}}
 
 
 def index(flow):
@@ -69,9 +74,14 @@ class ModeDocuments(unittest.TestCase):
                         self.assertEqual([name for name in inputs["then"] if name not in NEW_RUN
                                           and name != "feature-review-fixes"], expected.pop("then"))
                         inputs = {key: value for key, value in inputs.items() if key != "then"}
-                    if step["id"] == "feature-review":
-                        self.assertEqual(expected.pop("on_fail"), "tickets")
-                        self.assertEqual(inputs.pop("on_fail"), "build")
+                    inputs = dict(inputs)
+                    for key, (before, after) in CHANGED_INPUTS.get(step["id"], {}).items():
+                        self.assertEqual(expected.pop(key), before)
+                        self.assertEqual(inputs.pop(key), after)
+                        if step["id"] == "feature-review":
+                            fixes = new["feature-review-fixes"]
+                            self.assertEqual(fixes["inputs"]["source"], "feature-review")
+                            self.assertIn("feature-review", fixes["needs"])
                     self.assertEqual(inputs, expected, step["id"])
 
     def test_new_steps_are_version_three_blocks(self):

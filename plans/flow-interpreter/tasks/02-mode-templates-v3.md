@@ -1,7 +1,7 @@
 # Write the five modes out fully as version 3 documents
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -146,3 +146,20 @@ What the asker does now:
 - Leave QUALITY 2 and QUALITY 3 as you described them. A human or the planner should run `python3 tests/shard.py time` afterwards.
 - Do not edit `spec.md`, because it is a record. Report the exception so the planner can add it to the exceptions sentence in the Design section and to ticket 02's first bullet.
 - The interpreter ticket (04 or later) should treat `feature-review-fixes` as the failure path for the feature review in version 3. It should not read `on_fail` there as "go back to the tickets loop".
+
+## Answer (round 2)
+
+**Built**: `tests/py/test_block_modes_v3.py` only (no production change; `block_modes_v3.py` and `block_modes.py` untouched).
+
+**Proof**: `python3 -m unittest discover -s tests/py -p "test_block_modes_v3.py"`: Ran 14 tests, OK. The check command printed `valid True`. `python3 -m unittest discover -s tests/py -p "test_block_modes.py"`: Ran 12 tests, OK.
+
+**Decisions**: followed the architect's answer (option 3): `feature-review.inputs.on_fail` stays `build`.
+
+**Shortcuts taken**: none.
+
+**Review fixes**:
+- QUALITY 1 (major): not changed in the document, as the architect decided. The test now names the change as `CHANGED_INPUTS` (`feature-review.on_fail`: `tickets` to `build`) with a comment giving the reason, instead of an inline pin, and asserts in that same check that `feature-review-fixes` exists with `source: "feature-review"` and needs `feature-review`. `block_catalog.py` and `test_block_schemas_v2.py` left alone.
+- QUALITY 2: unchanged; `needs` cannot be an equality check because new steps rewire it by design.
+- QUALITY 3: `tests/py/timings.json` is outside Touches; a human or the planner should run `python3 tests/shard.py time`.
+
+**For later tickets**: the planner should add the `feature-review.on_fail` exception to the exceptions sentence in spec.md Design and to ticket 02's first bullet (this builder may not edit them). Ticket 04+ must treat `feature-review-fixes` as the failure path of the feature review in version 3, not read `on_fail` there as "back to the tickets loop".
