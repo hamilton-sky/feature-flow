@@ -10,7 +10,9 @@ replaces it, and two other modules claiming the same pair is an import error.
 import importlib
 from pathlib import Path
 
-from feature_flow.conductor.handlers._result import Result  # noqa: F401  (re-exported for handlers)
+from feature_flow.conductor.handlers._result import Result
+
+__all__ = ["HANDLERS", "Result"]
 
 
 def _build():

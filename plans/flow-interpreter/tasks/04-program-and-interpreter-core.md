@@ -1,7 +1,7 @@
 # Compile a flow into a program and add the interpreter core
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 03
 Test first: yes
 Level: 3
@@ -132,3 +132,6 @@ floor guard: the diff weakens the bar instead of meeting it
 suppress: feature_flow/conductor/handlers/__init__.py: from feature_flow.conductor.handlers._result import Result  # noqa: F401  (re-exported for handlers)
 suppress: tests/py/test_interpreter_program.py: mine = lambda c, s, x: None  # noqa: E731
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+- Round 2 (floor guard): removed both `# noqa` comments. `handlers/__init__.py` now declares `__all__ = ["HANDLERS", "Result"]`, which re-exports `Result` with no suppression; `tests/py/test_interpreter_program.py` uses `def mine(c, s, x): return None` instead of the lambda. Behaviour is the same. No other `noqa`, `type: ignore` or skip was added: the only skip is the `skipUnless(find_spec("jsonschema"))` guard on one test, the repo's existing convention for the optional blocks extra (jsonschema is installed here, so it ran).
+- Proof (fresh): `test_interpreter_program.py` Ran 27, OK; `test_golden.py` Ran 14, OK; `test_conductor_package.py` Ran 6, OK; the order one-liner printed `order ['base-gate', 'tester', 'tickets']`; the pyproject check printed `listed`. Whole Test command: left to the conductor's gate.

@@ -180,7 +180,9 @@ class HandlersTest(unittest.TestCase):
             files = [SimpleNamespace(stem=name) for name in names]
             return lambda _file: SimpleNamespace(parent=SimpleNamespace(glob=lambda pattern: files))
 
-        mine = lambda c, s, x: None  # noqa: E731
+        def mine(c, s, x):
+            return None
+
         modules = {"_default": SimpleNamespace(HANDLES={("run", "gate"): None}),
                    "mine": SimpleNamespace(HANDLES={("run", "gate"): mine})}
         with mock.patch.object(handlers, "Path", fake_path(["mine", "_default"])), \
