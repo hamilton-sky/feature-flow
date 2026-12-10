@@ -69,6 +69,9 @@ class ModeDocuments(unittest.TestCase):
                         self.assertEqual([name for name in inputs["then"] if name not in NEW_RUN
                                           and name != "feature-review-fixes"], expected.pop("then"))
                         inputs = {key: value for key, value in inputs.items() if key != "then"}
+                    if step["id"] == "feature-review":
+                        self.assertEqual(expected.pop("on_fail"), "tickets")
+                        self.assertEqual(inputs.pop("on_fail"), "build")
                     self.assertEqual(inputs, expected, step["id"])
 
     def test_new_steps_are_version_three_blocks(self):

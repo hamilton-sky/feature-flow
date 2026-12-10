@@ -1,7 +1,7 @@
 # Write the five modes out fully as version 3 documents
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -47,3 +47,22 @@ prints OK
 
 ## Answer
 
+**Built**: `feature_flow/plan/block_modes_v3.py` (new, `mode_flow_v3(mode)`: deep copy of `mode_flow(mode)`, version 3, new steps added); `tests/py/test_block_modes_v3.py` (new, 14 tests). Test-only commit d07f4e2 came first and failed on the missing module. `block_modes.py` untouched.
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_block_modes_v3.py"`: Ran 14 tests, OK.
+- The check command printed `valid True` (all five modes pass `validate_flow`: schema, local_graph, rules).
+- `python3 -m unittest discover -s tests/py -p "test_block_modes.py"`: Ran 12 tests, OK.
+- Also run, OK: test_blocks_v3 (16), test_block_catalog (7), test_block_schemas_v2 (15), test_layout (7); the Smoke command exits 0.
+
+**Decisions**:
+- `feature-review` has `on_fail: "build"` in version 3, not `"tickets"` (the one input that differs from `mode_flow`). `_inspect` checks version 3 with no template ids, so a review may only fail to `build` or `stop`. Relaxing that means editing `block_catalog.py` and then `tests/py/test_block_schemas_v2.py` line 102, which pins `version: 3` as invalid by accident (it was invalid only because of this rule): two files outside Touches, so I did not. The fix tickets of a failed feature review are now the explicit `feature-review-fixes` step.
+- Ids: kept the v1 id `checkpoint` for small's end checkpoint (spec lists `end-checkpoint`; the ticket says existing steps keep their ids).
+- `needs` changed only to wire the new steps: `tickets` needs `tester`; `build` needs `build-scouts`; `ticket-review`/`boundary` need `review-scouts`; `feature-review` needs `acceptance-fixes`; `plan` needs `plan-scouts`. All old needs stay reachable (the test checks it).
+- `explore` agent becomes `brainstorm` (type `explore`, same id, same needs); no `plan-scouts` in explore (it has no `plan` step).
+- Brainstorm inputs `{type: "by-user", offer: <mode == feature>}`; `build-scouts`/`review-scouts`/`plan-scouts` are `{limit: 2, enabled: "by-mode"}` (small's "off" is in the build-scouts reason); `ticket-ask` is a `consult` with role `architect`; `acceptance-fixes` and `feature-review-fixes` use `max_rounds: 2`; `plan-repair` is `{on: "stuck"}`.
+- `handoff` needs the last step (`feature-review-fixes`, or `acceptance-fixes` in fix); `acceptance-run` needs the last end checkpoint, else `tickets`. All run-level steps are in `build-approved.then`.
+
+**Shortcuts taken**: none. Brainstorm type/role/limit values are my choice where spec only names the keys; ticket 04 or later may need other values.
+
+**For later tickets**: 03 (floor/ratchet) sees `feature-review.on_fail` as `build` in the template. If the interpreter should keep `tickets`, `_inspect` must pass template ids for version 3 and `test_block_schemas_v2.py` line 102 must change. Tickets 04+ read the step order from `needs` (declaration order also puts the end steps after the checkpoints).
