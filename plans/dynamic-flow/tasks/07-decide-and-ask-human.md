@@ -139,3 +139,6 @@ smoke-real.sh, the prepared demo driven through the checks
   ok    and TESTFIRST-FAIL in the log
 
 466 passed, 1 failed
+
+**Review fixes (round 1)**
+- Gate failure `FAIL it is under 90 lines` (tests/run.sh line 914): the skill had grown to 90 lines. Reproduced with `wc -l skills/feature-flow/SKILL.md` (90). The `DECIDE` bullet is now run on to the end of the `REVIEW` bullet instead of a bullet of its own (same text, no new line), in the two sources and the two installed twins. Now 89 lines in both sources; `copies True`; test_block_decide (14), test_golden (14), test_skills (3), test_conductor_package (6) OK. The whole `bash tests/run.sh` is left to the conductor's gate.
