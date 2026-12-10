@@ -1,7 +1,7 @@
 # Keep the floor, sort reorders and admit version 3 flows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -79,6 +79,7 @@ prints OK
 - Order is the `needs` graph plus, for ticket steps, `tickets.inputs.steps`; floor steps are `smoke`, `base-gate`, `floor-guard`, `footprint`, `test-first`.
 - A step's `needs` must be in the same owner scope; steps inside `tickets.inputs.steps` cannot be needed from the top level.
 - Extra file: none beyond Touches (both test files are named in the repaired Touches).
+- The round 1 acceptance findings (story 6, `blocks get <name> --version 3`) are answered by the plan repair a60260e: the `--version 3` flag is ticket 10's and story 6 now runs at ticket 10; no code change was needed (suite re-run: 1396 passed).
 
 ## Review findings (round 1, acceptance tests)
 
