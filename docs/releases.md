@@ -4,6 +4,15 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.50.0 — Dynamic flows
+
+An approved Block Flow can now route a run and change while it runs. A plan without `flow.json`, or with a version 1 flow, runs exactly as in 0.49.0. [Route a run](block-flow.md#route-a-run)
+
+- A version 2 flow routes at five boundaries (before build, after build, after review, on fail, after tickets) by facts the script measures, by a fresh read-only role's pick (`decide`) or by yours (`ask_human`, which takes its default when the run is unattended with `FLOW_AUTO=1`). The validator refuses any flow with a path to done that skips the floor.
+- `blocks propose` (CLI and MCP) lets a run propose a change to its flow or a new ticket. A ratchet sorts it as stricter, scope, looser or forbidden; stricter changes are adopted when the flow says `adopt: stricter`, the rest wait for your yes or are refused. [Change a running flow](block-flow.md#change-a-running-flow)
+- `blocks diff`, `blocks pending` and `blocks book` read the classification, the waiting decisions and the book of blocks, which is also served as `guides/flow-book.md`. `blocks mcp --write` adds the tools behind them, with the run's session and trust token; no tool approves. [CLI and MCP guide](block-integrations.md)
+- Routes, decisions and changes show in `blocks progress`, `blocks replay`, `feature-flow report`, the evaluation and the Build tab's Flow section. [Lifecycle](block-flow-lifecycle.md#routes-decisions-and-changes-in-a-run)
+
 ## 0.49.0 — Project settings without editing the engine
 
 A project that vendors feature-flow sets three things in the plan's `commands.md` instead of editing engine files. Without these lines a run behaves as in 0.48.0. [Project lines in commands.md](commands-and-settings.md#project-lines-in-commandsmd)

@@ -16,7 +16,13 @@ Every script command and every `FLOW_` setting. The skill runs these for you; yo
 | `feature-flow blocks progress FEATURE` | Read active conductor work, specialist handoffs, verification attempts and the next action. |
 | `feature-flow blocks consultations FEATURE` | Read saved consultation questions, advice and human decisions. |
 | `feature-flow blocks replay FEATURE` | Read check attempts and accepted repairs in order. |
-| `feature-flow blocks mcp --repo PATH` | Expose these read operations to a local MCP client over stdio. |
+| `feature-flow blocks propose FEATURE FILE`, `--approve DIGEST` or `--discard DIGEST` | Propose a change to the running flow, or answer a waiting one by its digest. Needs `FLOW_SESSION` and `FLOW_TRUST`. [Change a running flow](block-flow.md#change-a-running-flow). |
+| `feature-flow blocks diff FILE\|-` | Classify a flow against its mode's template: `none`, `stricter`, `scope`, `looser` or `forbidden`. |
+| `feature-flow blocks pending FEATURE` | List the decisions and the change waiting for an answer. |
+| `feature-flow blocks book [ID] [--markdown]` | Read the book of blocks: its chapters, one page, or all of it as the text of `guides/flow-book.md`. |
+| `feature-flow blocks mcp --repo PATH [--write]` | Expose these read operations to a local MCP client over stdio; `--write` adds diff, pending, save-draft, propose and decide. |
+
+For a version 2 flow the conductor also takes two commands through the runner: `decide <step> prompt|<file> [lane]` prints a decision's prompt or records its pick (the reply's last line is `DECIDE: <option id> <reason>`), and `propose <file>|approval=<digest>|discard=<digest>` is what `blocks propose` runs. `next` prints `DECIDE <role> <ticket> <step>` when a fresh role must pick, and `ASK-HUMAN <ticket> <step>` when the user must. `FLOW_AUTO=1` on `start` marks the run unattended (as does `FLOW_DRIVER=agent`): an `ask_human` takes its default and a looser change is refused. [Route a run](block-flow.md#route-a-run)
 
 The trusted conductor runs the approved build. The block CLI also inspects definitions and evidence. [Block CLI](block-flow.md) · [MCP configuration](block-integrations.md)
 
@@ -64,6 +70,7 @@ The commands in `commands.md` run through `bash -c` on Linux and macOS and throu
 | `FLOW_MODE` | unset | `fix`, `small`, `feature`, `careful` or `explore` ([modes](modes.md)): fills the settings in this table that are not set, over the plan's `Mode:` line. `FLOW_PROFILE` is its old name (`fast`, `standard`, `careful`, `normal`), still read |
 | `FLOW_TICKETS_PER_SESSION` | `4` | tickets per session before `HANDOFF`; `0` never hands off |
 | `FLOW_RELAY` | `0` | `1` hands off after every build and every review |
+| `FLOW_AUTO` | unset | read by `start`: `1` marks a version 2 Block Flow run as unattended, recorded as `BLOCK-AUTO`: an `ask_human` takes its default and a looser change is refused. `FLOW_DRIVER=agent` has the same effect |
 | `FLOW_DRIVER` | `person` | read by `start`: `agent` when another agent drives the run: no handoffs (unless `FLOW_TICKETS_PER_SESSION` is set), and the eval says so |
 | `FLOW_LANES` | the plan's `Lanes:` line, else `1` | read by `start`: `2` to `4` builds tickets with disjoint `Touches:` side by side in worktrees (not with `FLOW_RELAY`); overrides `Lanes:` |
 | `FLOW_FAST` | unset | read by `start`: `1` defers the reviews of tickets below level 3 to one feature review at the end, `0` turns it off; unset keeps the run's setting **Ignored since 0.44.0:** the mode sets it; `start` and `feature-flow config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |

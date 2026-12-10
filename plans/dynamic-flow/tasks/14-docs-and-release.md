@@ -1,7 +1,7 @@
 # Document dynamic flows and release 0.50.0
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 10, 12
 Test first: no
 Level: 3
@@ -59,3 +59,12 @@ prints run.sh True
 
 ## Answer
 
+**Built**: `feature_flow/command.py` (USAGE: `blocks diff`, `pending`, `book`, `propose` lines, `mcp [--repo PATH] [--write]`, one prose clause); `feature_flow/__init__.py`, `.claude-plugin/plugin.json` (0.50.0); `tests/run.sh` (version pin); `docs/block-flow.md` (Route a run, Change a running flow, diff/pending/book); `docs/block-flow-lifecycle.md`; `docs/block-integrations.md`; `docs/commands-and-settings.md` (commands, `FLOW_AUTO`, `decide`/`propose`, DECIDE/ASK-HUMAN lines); `docs/limits.md`; `README.md`; `docs/releases.md` (0.50.0 entry).
+
+**Proof**: every check block command run fresh: `usage True`; `test_config.py` OK (8 tests); `test_report.py` OK (9); version print `0.50.0 0.50.0`; `test_plugin.py` OK (4); `docs True`; `run.sh True`. Also ran `test_layout.py`, `test_install*.py` and `test_blocks_cli.py`: OK. The last bullet (`bash tests/run.sh`) is left to the conductor's gate.
+
+**Decisions**: USAGE got one line per new subcommand (the check wants `blocks pending` and `blocks book` as substrings). Doc claims were taken from spec.md Interfaces, `block_decide.py`, `block_runtime.py`, `block_mcp_write.py` and `blocks.py` help text. Per-block parameters are left to `guides/flow-book.md`.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: none; this is the last ticket. `docs/research/dynamic-block-flows.md` is unchanged.
