@@ -73,3 +73,7 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 1. minor feature_flow/commands/block_mcp_write.py: `json.dumps(..., allow_nan=False)` in `propose` and `save_draft` raises an uncaught `ValueError` for `NaN` or `Infinity`, which Python's JSON parser accepts. `call_tool` catches only `BlockCommandError` and `ValidationError`. Nothing is written or run, but the caller gets a generic server error. Catch `ValueError` and raise a `BlockCommandError` instead. (no rule) (pair review)
 - 2. minor feature_flow/commands/block_mcp_write.py: `_write` uses the fixed temp name `<file>.tmp`, so a pre-planted symlink at that name would be followed. That needs an attacker who can already write inside the state or draft folder. Use `O_EXCL` or `mkstemp`. (no rule) (pair review)
 - 3. minor feature_flow/commands/block_mcp_write.py: the runner's stdout lines and the last 400 characters of its stderr are returned to the caller unfiltered. That is intended, since the next trust token has to come back. I saw no secret in that output. (no rule) (pair review)
+
+## 14-docs-and-release (left for later)
+
+- 1. minor docs/block-integrations.md: "nine read tools" is followed by "Two more read tools" (`blocks_book`, `blocks_page`). That is 11 read tools in total. A reader counting the tools will be briefly confused. Say "nine tools, plus two for the book", or give the total as eleven. (no rule) (pair review)
