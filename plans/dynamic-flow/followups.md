@@ -77,3 +77,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 ## 14-docs-and-release (left for later)
 
 - 1. minor docs/block-integrations.md: "nine read tools" is followed by "Two more read tools" (`blocks_book`, `blocks_page`). That is 11 read tools in total. A reader counting the tools will be briefly confused. Say "nine tools, plus two for the book", or give the total as eleven. (no rule) (pair review)
+
+## 16-acceptance-fixes-1 (left for later)
+
+- 1. minor feature_flow/commands/block_api.py: the new unknown-mode lookup in `diff()` reports code `no_template`, while `get_mode` reports the same condition as `unknown_mode`. `no_template` matches what `diff` already used and `tests/py/test_blocks_write.py` pins it, but one bad mode name can give two codes. Unify the code in a later cleanup. (no rule) (pair review)
+- 2. minor feature_flow/conductor/block_runtime.py: `block_stop` is saved only when a route to `stop` happens, so the golden state keys are unchanged, as the repaired ticket requires. Nothing clears it (`clear_repair` and `start` do not touch it). That fits "every next repeats it", but restarting a stopped feature needs the state removed by hand. Note this in the docs. (no rule) (pair review)
