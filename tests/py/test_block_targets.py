@@ -98,9 +98,9 @@ class RouteTargets(unittest.TestCase):
         self.flow("verdict", self.reply(text))
         return self.flow("next")
 
-    def normal_reviews(self, out):
-        """Pass the ticket's own reviews (the careful template's two); the line that follows."""
-        for _ in range(2):
+    def normal_reviews(self, out, count=2):
+        """Pass the ticket's own reviews (the careful template's two, one after a rework); the line that follows."""
+        for _ in range(count):
             self.assertTrue(out.startswith("REVIEW "), out)
             self.assertNotIn("Trust boundaries", self.flow("prompt"))
             out = self.verdict(PASS)
@@ -156,7 +156,7 @@ class RouteTargets(unittest.TestCase):
         out = self.normal_reviews(self.flow("next"))
         self.assertTrue(self.verdict(FAIL).startswith("BUILD "))
         self.build({"src/auth/login.py": "def login():\n    return False\n"})
-        out = self.normal_reviews(self.flow("next"))
+        out = self.normal_reviews(self.flow("next"), 1)
         self.assertRegex(out, r"^REVIEW %s 01 " % TICKET)
         self.flow("verdict", self.reply(FAIL))
         stop = self.flow("next", want=1)

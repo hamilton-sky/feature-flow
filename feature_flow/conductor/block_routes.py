@@ -1,17 +1,20 @@
 """Run the approved `when` steps of a version 2 Block Flow at a boundary and record each route they take.
 
 The hooks in the phases call `at`, `on_fail` and `after_tickets`. Each does nothing, and writes nothing, unless the
-run has an active version 2 flow. A route reaches a `run_check`, another `when`, or one of the route words `build`
-and `stop`; a review, a consult, `decide` and `ask_human` are the next tickets' work and stop the run for now."""
+run has an active version 2 flow. A route reaches a `run_check`, another `when`, a review or a consult (the
+targets of block_targets, which hand the ticket to a later phase and `resume` the route when it comes back), or
+one of the route words `build` and `stop`; `decide` and `ask_human` are the next ticket's work and stop the run
+for now."""
 
 from pathlib import Path
 
-from feature_flow.conductor import block_facts, block_runtime
+from feature_flow.conductor import block_facts, block_runtime, block_targets
 from feature_flow.conductor.errors import Stop
 from feature_flow.plan import block_conditions
 
-_DEPTH = 32  # a route that leads through more steps than this loops
+_STEPS = 32  # a route that evaluates more `when` steps than this loops
 _END = object()  # the boundary is over and the phase carries on
+_ROOT = "@root"  # a queued item that evaluates a step hung at the boundary
 
 
 class _Walk:
@@ -23,18 +26,27 @@ class _Walk:
         self.ticket = None if boundary == "after_tickets" else ws.get("num")
         self.at = (ws.num("round"), ws.num("attempt"))
         self.notes = []
+        self.evaluated = 0
 
     def roots(self):
-        for step in self.approved.boundaries[self.boundary]:
-            out = self.root(step)
+        return self.run([(step["id"], _ROOT) for step in self.approved.boundaries[self.boundary]])
+
+    def run(self, queue):
+        """Run the queued (step id, target) items in order, each `when` putting its targets in front. A target
+        that hands the ticket to a later phase returns its line, with the rest of the queue kept."""
+        while queue:
+            owner, name = queue.pop(0)
+            step = self.approved.routed.get(owner) or next(
+                item for item in self.approved.boundaries[self.boundary] if item["id"] == owner)
+            out = self.root(step, queue) if name == _ROOT else self.target(step, name, queue)
             if out is not None:
                 return None if out is _END else out
         return None
 
-    def root(self, step):
+    def root(self, step, queue):
         kind = step["type"]
         if kind == "when":
-            return self.when(step, 0)
+            return self.when(step, queue)
         if kind == "run_check":
             if self.ticket is not None and step["inputs"].get("ticket") != self.ticket:
                 return None
@@ -51,9 +63,10 @@ class _Walk:
                      if (row["step"], row["boundary"], row["ticket"], row.get("round"), row.get("attempt"))
                      == (step["id"], self.boundary, self.ticket) + self.at), None)
 
-    def when(self, step, depth):
-        if depth > _DEPTH:
-            raise Stop("Block Flow step %s routes through more than %d steps: it loops" % (step["id"], _DEPTH))
+    def when(self, step, queue):
+        self.evaluated += 1
+        if self.evaluated > _STEPS:
+            raise Stop("Block Flow step %s routes through more than %d steps: it loops" % (step["id"], _STEPS))
         inputs = step["inputs"]
         row = self.recorded(step)  # a boundary met again for the same attempt keeps its first route
         if row is None:
@@ -61,10 +74,8 @@ class _Walk:
             held = block_conditions.evaluate(inputs["condition"], self.facts, read)
             selected = "then" if held else ("otherwise" if "otherwise" in inputs else "none")
             row = self.record(step, selected, "; ".join(read) or "no fact read")
-        for target in inputs.get(row["selected"], ()) if row["selected"] != "none" else ():
-            out = self.target(step, target, depth)
-            if out is not None:
-                return out
+        if row["selected"] != "none":
+            queue[0:0] = [(step["id"], name) for name in inputs.get(row["selected"], ())]
         return None
 
     def record(self, step, selected, reason):
@@ -79,7 +90,7 @@ class _Walk:
 
     # ---- the targets ----------------------------------------------------
 
-    def target(self, step, name, depth):
+    def target(self, step, name, queue):
         if name == "stop":
             who = self.c.feature if self.ticket is None else self.ws.ticket_name()
             raise Stop("%s stopped by Block Flow step %s: %s" % (who, step["id"], step["reason"]))
@@ -88,10 +99,15 @@ class _Walk:
         found = self.approved.routed.get(name)
         if found is None:
             raise self.unsupported(name)
-        if found["type"] == "when":
-            return self.when(found, depth + 1)
-        if found["type"] == "run_check":
+        kind = found["type"]
+        if kind == "when":
+            return self.when(found, queue)
+        if kind == "run_check":
             return self.check(found)
+        if kind == "review" and found["inputs"].get("scope") == "ticket":
+            return block_targets.review(self, found, queue)
+        if kind == "agent":
+            return block_targets.consult(self, found, queue)
         raise self.unsupported(name)
 
     def rework(self, step):
@@ -140,3 +156,11 @@ def on_fail(ws, source, report):
         return report
     walk.roots()
     return "\n\n".join([report] + walk.notes)
+
+
+def resume(ws):
+    """The targets a review or a consult left in a route: run them now that it is back. The line of what they
+    hand out, or None to carry on."""
+    boundary, items = block_targets.take_parked(ws)
+    walk = _open(ws, boundary) if boundary else None
+    return walk.run(items) if walk else None

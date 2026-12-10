@@ -36,3 +36,4 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 - 03 — `block_floor.check` takes a must-set per branch (a `stop` route is exempt, template `build-approved` without `otherwise` counts as not built) and `validate_flow` adds `"floor"` after the local graph for version 2.
 - 04 — `admit` takes version 2 (unsafe, template, boundary and route rules; `Admission.boundaries/routed`), evidence v2 with `auto/routes/changes/pending`, plan repair moved to `block_repair.py`.
 - 05 — `when` steps run at the five boundaries (block_routes/block_facts/block_conditions); routes are recorded, routed checks get their own `routed` rows, `build`/`stop` end the boundary, review/consult/decide targets stop as unsupported
+- 06 — review (after_review only) and consult (after_build/after_review) targets via Review/Ask hand-outs; route rest parked in state and resumed by block_routes.resume; outcomes kept in state `block_done`, not in routes

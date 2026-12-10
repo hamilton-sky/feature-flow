@@ -3,7 +3,7 @@
 import os
 import re
 
-from feature_flow.conductor import block_routes, scouts
+from feature_flow.conductor import block_routes, block_targets, scouts
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
@@ -121,6 +121,9 @@ class Review(Phase):
             return Outcome(cls.hand_out(ws))
         ws.st["edit_note"] = ""
         verdict = take_verdict(ws, ws.ticket_name())
+        if verdict in ("pass", "fail") and block_targets.extra(ws):  # a Block Flow step's one more review
+            line = block_targets.reviewed(ws, verdict, state.read_text(ws.findings_file, "findings") or "")
+            return Outcome(line) if line else Outcome(ws.pass_ticket(), True)
         review_pass = ws.get("review_pass", "spec")
         raised = review_pass == "single" and ws.get("level_raised") == "1"  # a reviewer raised it to 3 in this pass
         ws.st["level_raised"] = ""
@@ -154,7 +157,7 @@ class Review(Phase):
     def prompt(cls, ws):
         word = "review"
         if ws.get("review_pass") == "pair":
-            notes = review_notes(ws)
+            notes = review_notes(ws) + block_targets.review_notes(ws)
             return (ticket_prompt(ws, "review-quality", notes + [
                         "a second reviewer checks the ticket's Done when and scope at the same time: do the quality "
                         "review only" + (", and probe the change as a hostile caller, as the guide says for level 3"
@@ -164,7 +167,7 @@ class Review(Phase):
                         "a second reviewer checks the code's quality at the same time: do the spec checklist only"]))
         if ws.get("review_pass") in ("quality", "single"):
             word = "review-" + ws.get("review_pass")
-        return ticket_prompt(ws, word, review_notes(ws))
+        return ticket_prompt(ws, word, review_notes(ws) + block_targets.review_notes(ws))
 
     @classmethod
     def record(cls, ws, reply):

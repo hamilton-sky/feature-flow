@@ -183,7 +183,7 @@ class RouteByFacts(unittest.TestCase):
         self.flow("next")
         self.build()
         out = self.flow("next", want=1)
-        self.assertIn("STOP Block Flow target extra-review is not supported yet", out)
+        self.assertIn("STOP Block Flow step extra-review is an extra review of the ticket, which runs at after_review", out)
 
     # ---- before_build, on_fail, after_review ------------------------------
 
