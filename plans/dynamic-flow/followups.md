@@ -51,3 +51,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/conductor/block_propose.py (`_new`): the pending state and `repair_tickets` are saved before the ticket files are written with `open("xb")`. If the second file write fails, for example because an untracked file has the same name, the first file stays on disk. The run then keeps a pending change with no matching draft. Check that every target file is absent before saving state, or remove the files already written when a write fails. (no rule) (pair review)
 - 2. minor feature_flow/conductor/block_propose.py (`_ticket_problem`): `shutil.copytree` follows symlinks in the plan folder when it builds the throwaway copy. A symlinked plan file is therefore read through the link during the check. Impact is low: the copy is local and nothing from it is printed. Pass `symlinks=True`. (no rule) (pair review)
+
+## 11-the-book (left for later)
+
+- 1. minor feature_flow/plan/block_book.py: `_example` assigns `source[key]` for `adopt` and `unsafe` straight into the returned flow. That value belongs to the `lru_cache`d book dict, so a caller who mutates a returned page could change the cached book. Wrap it in `deepcopy(source[key])`. (no rule) (pair review)
+- 2. minor feature_flow/plan/block_book.py: `chapters()` and `page()` index `pages[ident]` and `item["example"]` directly. A malformed `book.json` would raise `KeyError` rather than a clear error. The file ships with the package, so no caller can reach this, and the tests cover every page. (no rule) (pair review)
