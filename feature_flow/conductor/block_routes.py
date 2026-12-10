@@ -2,13 +2,13 @@
 
 The hooks in the phases call `at`, `on_fail` and `after_tickets`. Each does nothing, and writes nothing, unless the
 run has an active version 2 flow. A route reaches a `run_check`, another `when`, a review or a consult (the
-targets of block_targets, which hand the ticket to a later phase and `resume` the route when it comes back), or
-one of the route words `build` and `stop`; `decide` and `ask_human` are the next ticket's work and stop the run
-for now."""
+targets of block_targets, which hand the ticket to a later phase and `resume` the route when it comes back), a
+`decide` or `ask_human` (block_decide, which pauses the ticket for a pick and parks the rest of the route), or one
+of the route words `build` and `stop`."""
 
 from pathlib import Path
 
-from feature_flow.conductor import block_facts, block_runtime, block_targets
+from feature_flow.conductor import block_decide, block_facts, block_runtime, block_targets
 from feature_flow.conductor.errors import Stop
 from feature_flow.plan import block_conditions
 
@@ -27,6 +27,7 @@ class _Walk:
         self.at = (ws.num("round"), ws.num("attempt"))
         self.notes = []
         self.evaluated = 0
+        self.resumed = False  # the route was parked and is run again: the ticket's phase is not mid-judgement
 
     def roots(self):
         return self.run([(step["id"], _ROOT) for step in self.approved.boundaries[self.boundary]])
@@ -51,6 +52,8 @@ class _Walk:
             if self.ticket is not None and step["inputs"].get("ticket") != self.ticket:
                 return None
             return self.check(step)
+        if kind in ("decide", "ask_human"):
+            return self.decision(step, queue)
         raise self.unsupported(step["id"])
 
     def unsupported(self, ident):
@@ -77,6 +80,14 @@ class _Walk:
         if row["selected"] != "none":
             queue[0:0] = [(step["id"], name) for name in inputs.get(row["selected"], ())]
         return None
+
+    def decision(self, step, queue):
+        """A decide or ask_human: it carries on with its targets queued, or the ticket waits for a pick. The line of
+        what it waits for ends the boundary; on_fail has no caller to take it, so the build that follows hands it out."""
+        line = block_decide.reach(self, step, queue)
+        if line is None:
+            return None
+        return _END if self.boundary == "on_fail" else self.ws.emit(line)
 
     def record(self, step, selected, reason):
         data, ws = self.data, self.ws
@@ -108,6 +119,8 @@ class _Walk:
             return block_targets.review(self, found, queue)
         if kind == "agent":
             return block_targets.consult(self, found, queue)
+        if kind in ("decide", "ask_human"):
+            return self.decision(found, queue)
         raise self.unsupported(name)
 
     def rework(self, step):
@@ -145,7 +158,15 @@ def _open(ws, boundary, source=""):
 def at(ws, boundary):
     """Run the boundary's steps: None to carry on, or the line of the build a route sent the ticket back to."""
     walk = _open(ws, boundary)
-    return walk.roots() if walk else None
+    if walk is None:
+        return None
+    if boundary != "before_build":
+        return walk.roots()
+    block_decide.hold(ws)  # a decision an on_fail route asked for comes before the build
+    line = walk.roots()
+    if line:  # the build's caller cannot take a line back
+        raise block_decide.Handout(line)
+    return None
 
 
 def on_fail(ws, source, report):
@@ -163,4 +184,7 @@ def resume(ws):
     hand out, or None to carry on."""
     boundary, items = block_targets.take_parked(ws)
     walk = _open(ws, boundary) if boundary else None
-    return walk.run(items) if walk else None
+    if walk is None:
+        return None
+    walk.resumed = True
+    return walk.run(items)

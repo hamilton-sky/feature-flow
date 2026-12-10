@@ -1,7 +1,7 @@
 # Hand decide and ask_human steps to their role or the user, with defaults when unattended
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05, 06
 Test first: yes
 Level: 3
@@ -58,3 +58,37 @@ prints OK
 
 ## Answer
 
+
+**Built**
+- `feature_flow/conductor/block_decide.py` (new, 256 lines): `reach` (a decide or ask_human met by a route: its default under auto or at `max`, else a `pending` entry with the rest of the route parked), `hold`, `wait`, the `decide` command (`prompt` or a reply file), and `Handout`, the exception that carries a line `next` prints with exit 0.
+- `feature_flow/cli.py`: `decide` in `COMMANDS`, `ARGS` (4, 5), `WANTS`, `RUNNER_ONLY` and the usage text; `Handout` printed with exit 0.
+- `feature_flow/conductor/block_routes.py`: `decide`/`ask_human` steps reached as a root or a target call `block_decide.reach`; `at` hands a waiting decision out before a build; `resume` marks the walk as resumed; the docstring no longer says they stop the run.
+- `feature_flow/conductor/block_targets.py`: a consult may run at `on_fail` once the ticket is already sent back (a resumed route), and gives back the attempt.
+- `feature_flow/conductor/block_runtime.py`: `before_next` calls `block_decide.wait` (3 lines).
+- The four skill files: a `DECIDE`/`ASK-HUMAN` bullet after the `REVIEW` bullet, `decide` in the command list, `FLOW_AUTO=1` on `start` for `auto`; the twins are byte copies; the runner pin line is unchanged.
+- `tests/py/test_block_decide.py` (new, 14 tests).
+
+**Proof**
+- `python3 -m unittest discover -s tests/py -p "test_block_decide.py" -v`: Ran 14 tests, OK. It failed first in the test-only commit (14 failures, "not supported yet").
+- CLI check: printed `decide True`. Copies check: printed `copies True`.
+- `test_golden.py` (14), `test_skills.py` (3), `test_conductor_package.py` (6): each OK. Also OK: test_block_routes (12), test_block_targets (9), test_layout (7), test_block_execution (19), test_block_admission_v2 (17), test_trust_runner (77), test_ask_drive (11), and the acceptance `test_story_2_*` to `test_story_4_*` (13 tests). Smoke command: exit 0.
+- `bash tests/run.sh`: left to the conductor's gate.
+
+**Decisions**
+- A decision cannot return its line from `before_build` and `on_fail` (`Build.hand_out` ignores `block_routes.at`, and `on_fail` runs before `send_back`; the phases are outside Touches). So a pending decision raises `Handout` from `at(before_build)` (the build the ticket is about to get), and the on_fail walk only records it and parks the rest. State the send back set up is saved; the BUILD is handed out after the pick (`Build.hand_out` run by `wait`).
+- `next` runs `block_decide.wait` first: it follows the route of a recorded pick (state key `block_resume`, one `[lane, boundary]` per pick), then prints the waiting decision again, or stops with `<step> got a pick outside its options; ...` after an invalid pick (the entry carries `invalid`).
+- After the route of a pick ends without a hand-out: before_build and on_fail run `Build.hand_out`; after_review runs `ws.pass_ticket()`; after_build is judged again by the normal `next` (its decision is recorded, so it is not asked again).
+- A recorded decision is skipped when its boundary is met again, except one taken by `default` or `limit`, whose targets are queued again as for a `when` (so a `stop` stays).
+- Asks are counted from `routes` rows whose `by` is not `default`/`limit`; the pending entry has the spec's keys plus `lane` (null outside lanes) and, after an invalid pick, `invalid`. The facts shown by `decide <step> prompt` are the ones measured when the step asked, kept in state `block_ask`.
+- A decision of another lane is shown by any `next` (one `next` prints the first waiting decision, lane word included); `decide <step> <file> <lane>` answers the lane's.
+
+**Shortcuts taken**
+- After a pick at `after_build` the whole build judgement runs again (the gate and checks run twice for that ticket); a direct continuation would need `Build.judge` split, which is outside Touches. Worth upgrading when a decision at after_build is common.
+- The `notes` of an `on_fail` walk that stopped at a decision (check output of roots after it) are not added to the findings: the parked rest of that route runs later without a caller for its notes.
+- With lanes, a pending decision blocks `next` for every lane (it prints the decision first). Worth upgrading when lanes and decisions are used together.
+- A decision stale after `reset` is dropped silently on the next `next` (its ticket state says it no longer waits); nothing is logged for it.
+
+**For later tickets**
+- `blocks pending`/`progress`/the page: `pending` entries have keys `step, ticket, kind, by, options, default, asked, lane` and optionally `invalid`; the lane is `null` outside lanes. Show only the spec's keys if the output is pinned.
+- The MCP `blocks_decide` must run `decide <step> <file> [lane]` through the trusted runner; the pick check lives in `block_decide._pick`.
+- `feature_flow/conductor/block_runtime.py` is now 360 lines, `block_routes.py` 190.

@@ -158,6 +158,9 @@ def before_next(c):
     _restore_checkout(c)
     if not c.all.get("repair_sha"):
         _pinned(c, data)
+        from feature_flow.conductor import block_decide
+
+        block_decide.wait(c, data)
         return
     managed = c.all.get("repair_add_check")
     if managed and not c.all.get("repair_add_check_approved"):

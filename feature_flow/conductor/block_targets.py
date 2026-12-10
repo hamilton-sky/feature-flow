@@ -112,7 +112,8 @@ def reviewed(ws, verdict, findings):
 def consult(walk, step, queue):
     """Hand the step's question to its role as an ASK; None when this round's answer is already recorded."""
     ws = walk.ws
-    if walk.boundary not in _CONSULT_AT:
+    after_send_back = walk.boundary == "on_fail" and walk.resumed  # the ticket is already sent back
+    if walk.boundary not in _CONSULT_AT and not after_send_back:
         raise _where(step, _CONSULT_AT, "a consult")
     held = _marks(ws).get("%s:%s" % (ws.get("num"), step["id"]))
     if held and held["round"] == ws.num("round"):
@@ -122,6 +123,8 @@ def consult(walk, step, queue):
     role = step["inputs"]["role"]
     park(ws, walk.boundary, queue)
     ws.st[CONSULT] = step["id"]
+    if after_send_back:  # the hand-out gives back the attempt the sent-back ticket has not made yet
+        ws.st["attempt"] = ws.num("attempt") + 1
     return Ask.hand_out(ws, "block", role[len("flow-"):] if role.startswith("flow-") else role, step["reason"])
 
 

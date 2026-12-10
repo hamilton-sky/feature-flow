@@ -38,3 +38,4 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 - 05 — `when` steps run at the five boundaries (block_routes/block_facts/block_conditions); routes are recorded, routed checks get their own `routed` rows, `build`/`stop` end the boundary, review/consult/decide targets stop as unsupported
 - 06 — review (after_review only) and consult (after_build/after_review) targets via Review/Ask hand-outs; route rest parked in state and resumed by block_routes.resume; outcomes kept in state `block_done`, not in routes
 - 06 (round 3) — a consult that escalates to the user clears its parked route (`block_targets.abandon`); extra-review FAIL checks lane findings
+- 07 — `decide`/`ask_human` pause the ticket (pending in the evidence, rest of the route parked); `next` prints DECIDE/ASK-HUMAN through `Handout` and `block_decide.wait`; `decide <step> prompt|<file> [lane]` records the pick, defaults under auto or at `max`
