@@ -8,7 +8,7 @@ Level: 3
 Floor: allow flow-edit, skip
 Reviewer: security
 Acceptance: python3 -m unittest discover -s plans/flow-interpreter/acceptance -p "test_story_6_the_floor_cannot_be_skipped.py"
-Touches: feature_flow/plan/block_floor.py, feature_flow/plan/block_ratchet.py, feature_flow/plan/block_catalog.py, feature_flow/plan/lint.py, feature_flow/conductor/block_admission.py, feature_flow/conductor/block_runtime.py, feature_flow/conductor/block_propose.py, tests/py/test_block_floor_v3.py (new), tests/py/test_block_admission_v3.py (new)
+Touches: feature_flow/plan/block_floor.py, feature_flow/plan/block_ratchet.py, feature_flow/plan/block_catalog.py, feature_flow/plan/lint.py, feature_flow/conductor/block_admission.py, feature_flow/conductor/block_runtime.py, feature_flow/conductor/block_propose.py, tests/py/test_block_floor_v3.py (new), tests/py/test_block_admission_v3.py (new), tests/py/test_block_modes_v3.py, tests/py/test_blocks_v3.py
 
 The three rules that make a version 3 flow safe to run (spec.md, Stories 5 and 6; Decisions, ratchet).
 
@@ -18,6 +18,8 @@ The three rules that make a version 3 flow safe to run (spec.md, Stories 5 and 6
 - **Lint.** `--lint` and `plan-accept` print the class of a version 3 `flow.json` against its mode template as a warning when it is `looser` or `scope` (the user sees it when approving the plan, which is the yes it needs).
 
 Tests (new files): the floor with one passing and several failing reorders; each ratchet row above; admission of the unchanged template of each mode, of a stricter and a looser flow, refusal of a forbidden one and of an unknown `after_ticket`; a version 1 and a version 2 flow still admitted and still refused as today.
+
+Two earlier tests pin the version 3 validator as it was before the floor, and this ticket updates them: in `tests/py/test_block_modes_v3.py`, `test_every_mode_is_a_valid_version_three_flow` expects `checks == ["schema", "local_graph", "rules", "floor"]`; in `tests/py/test_blocks_v3.py`, the four tests that validate a minimal flow without floor checks (`test_a_version_two_block_stays_valid_in_a_version_three_flow`, `test_each_new_block_scaffold_validates_in_a_minimal_flow`, `test_tester_after_ticket_is_two_digits`, `test_version_one_and_two_flows_still_validate`) validate a flow that keeps the floor (for example `mode_flow_v3("careful")` plus the steps under test) and keep asserting what they assert today.
 
 The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
