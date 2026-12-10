@@ -1,7 +1,7 @@
 # Show routes, decisions and changes in progress, replay, the report, eval and the Flow tab
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 07, 09, 11
 Test first: yes
 Level: 3
@@ -55,3 +55,17 @@ prints OK
 
 ## Answer
 
+**Built**: `feature_flow/plan/block_progress.py` (`_flow_view`: `routes`, `changes`, `pending` = `{decisions, change}`, `current_step`, and a `next_action` naming the waiting decision or change, version 2 only), `feature_flow/plan/block_history.py` (route and change events), `feature_flow/commands/block_mcp_schemas.py` (route/change event variants; progress `version` now 1 or 2; the four new progress fields optional via a new `*optional` argument of `_history`), `feature_flow/commands/report.py` (`block_flow`, the `Block Flow` part), `feature_flow/commands/eval_blocks.py` (new), `feature_flow/commands/evaluate.py` (one line plus the import: 663 to 664 lines), `feature_flow/pages/flow_plan.py` (`Current step`, `Decision` blocks, `Change` blocks with the approve and discard commands for a waiting one, `Route` blocks; `build_section` is current while a decision or change waits), `tests/py/test_block_views_v2.py` (new, 6 tests, committed alone first).
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_block_views_v2.py" -v`: Ran 6 tests, OK (at the test-only commit it had 3 errors and 2 failures).
+- `test_block_progress.py` (8), `test_block_history.py` (2), `test_report.py` (9), `test_evaluate.py` (14), `test_flow_plan.py` (7): each OK, unchanged. Also OK: `test_blocks_mcp.py`, `test_reality.py`, `test_layout.py`, `test_block_schemas_v2.py`, `test_block_decide.py`, `test_block_propose.py`, `test_block_execution.py`.
+- `python3 -m unittest discover -s plans/dynamic-flow/acceptance -p "test_story_9_*.py"`: Ran 7 tests, OK.
+- Smoke command: exit 0.
+- `bash tests/run.sh`: left to the conductor's gate.
+
+**Decisions**: `pending` in the views is `{"decisions", "change"}` as `blocks pending` prints it (the evidence keeps a flat list; `lane` is dropped). A change record has no step, so `current_step` is the first pending decision's step, else the latest route's step (a waiting change keeps the step the run is at), else null. The version 1 path adds no key anywhere, so its output is unchanged. The test builds version 2 evidence directly with `encode` and the `.trust` manifest (as `test_block_progress.py` does) instead of driving a run; the acceptance test for story 9 drives a real one and passes.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: `collect` now carries `pending` as `{decisions, change}`; the `blocks pending` ticket can read it from there.

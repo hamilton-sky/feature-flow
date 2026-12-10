@@ -37,6 +37,12 @@ def replay(top, feature):
         for attempt in check["attempts"]:
             events.append({**attempt, "kind": "check", "step": check["id"], "check_id": check["check_id"],
                            "ticket": check.get("ticket"), "reason": check["reason"]})
+    for route in progress.get("routes", []):
+        events.append({"kind": "route", "route_kind": route["kind"],
+                       **{key: route[key] for key in ("sequence", "step", "boundary", "ticket", "selected", "by", "reason")}})
+    for change in progress.get("changes", []):
+        events.append({"kind": "change",
+                       **{key: change[key] for key in ("sequence", "digest", "class", "outcome", "by", "summary")}})
     events.sort(key=lambda event: event["sequence"])
     result.update(events=events, mode=progress["mode"], plan_revision=progress["plan_revision"],
                   flow_digest=progress["flow_digest"])

@@ -65,8 +65,26 @@ _HANDOFFS = _array(_record({
                      "handoff", "prompt_sha256"), _TEXT),
     "lane": _INTEGER, "focus": _TEXTS, "outcome": _record({"status": _TEXT, "evidence": _TEXT, "revision": _TEXT}),
 }, "focus", "outcome"))
+_ROUTE = {"sequence": _INTEGER, "step": _TEXT, "boundary": _TEXT, "ticket": _NULLABLE_TEXT, "selected": _TEXT,
+          "by": _TEXT, "reason": _TEXT}
+_CHANGE = {"sequence": _INTEGER, "digest": _TEXT, "class": _TEXT, "outcome": _TEXT, "by": _TEXT, "summary": _TEXT}
+_PENDING = _record({
+    "decisions": _array(_record({
+        "step": _TEXT, "ticket": _NULLABLE_TEXT, "kind": _TEXT, "by": _TEXT, "options": _TEXTS,
+        "default": _TEXT, "asked": _INTEGER,
+    })),
+    "change": {"anyOf": [_record({**dict.fromkeys(("digest", "class", "summary", "approve", "discard"), _TEXT)}),
+                         {"type": "null"}]},
+})
+_FLOW = {
+    "routes": _array(_record({**_ROUTE, "kind": _TEXT, "plan_revision": _TEXT})),
+    "changes": _array(_record({**_CHANGE, "old_revision": _TEXT, "new_revision": _NULLABLE_TEXT})),
+    "pending": _PENDING, "current_step": _NULLABLE_TEXT,
+}
 _EVENTS = _array(_choice(
     _record({"kind": {"const": "repair"}, **_REPAIR}),
+    _record({"kind": {"const": "route"}, **_ROUTE, "route_kind": _TEXT}),
+    _record({"kind": {"const": "change"}, **_CHANGE}),
     _record({
         "kind": {"const": "check"}, **_ATTEMPT, "step": _TEXT, "check_id": _TEXT,
         "ticket": _NULLABLE_TEXT, "reason": _TEXT,
@@ -79,11 +97,11 @@ _CONSULTATIONS = _array(_record({
 }))
 
 
-def _history(fields, available):
+def _history(fields, available, *optional):
     common = {"feature": _TEXT, "next_action": _NULLABLE_TEXT, **fields}
     return _choice(
-        _record({**common, "status": {"const": "available"}, **available}),
-        _record({**common, "status": {"enum": ["unavailable", "unknown"]}, "reason": _TEXT}),
+        _record({**common, "status": {"const": "available"}, **available}, *optional),
+        _record({**common, "status": {"enum": ["unavailable", "unknown"]}, "reason": _TEXT}, *optional),
     )
 
 
@@ -111,11 +129,12 @@ OUTPUT_SCHEMAS = {
     "validate": _VALIDATION,
     "explain": _choice(_PREVIEW, _record({**_VALIDATION["properties"], "valid": {"const": False}})),
     "progress": _history(
-        {"state_integrity": _TEXT, "conductor": _CONDUCTOR, "specialty_handoffs": _HANDOFFS, "checks": _CHECKS, "revisions": _array(_record(_REPAIR))},
+        {"state_integrity": _TEXT, "conductor": _CONDUCTOR, "specialty_handoffs": _HANDOFFS, "checks": _CHECKS, "revisions": _array(_record(_REPAIR)), **_FLOW},
         {
-            **_PLAN, "version": _VERSION, "path": _TEXT, "initial_revision": _TEXT,
+            **_PLAN, "version": {"enum": [1, 2]}, "path": _TEXT, "initial_revision": _TEXT,
             "commands_digest": _TEXT, "spec_digest": _NULLABLE_TEXT,
         },
+        *_FLOW,
     ),
     "replay": _history({"events": _EVENTS}, _PLAN),
     "consultations": _record({

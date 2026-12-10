@@ -88,6 +88,20 @@ def render(feature, rows):
     return "\n".join(out) + "\n"
 
 
+def block_flow(top, feature):
+    """The Block Flow part: a line per route and per change of version 2 evidence, else nothing."""
+    from feature_flow.plan import block_progress
+
+    flow = block_progress.collect(top, feature)
+    if "routes" not in flow:
+        return ""
+    lines = ["", "Block Flow"]
+    lines += ["route %s -> %s by %s (ticket %s)" % (row["step"], row["selected"], row["by"], row["ticket"] or "-")
+              for row in flow["routes"]]
+    lines += ["change %s %s %s" % (row["class"], row["digest"][:12], row["outcome"]) for row in flow["changes"]]
+    return "\n".join(lines) + "\n"
+
+
 def main(argv, out=None, err=None):
     out = out or sys.stdout
     err = err or sys.stderr
@@ -110,4 +124,5 @@ def main(argv, out=None, err=None):
     if (plan / "tasks").is_dir():
         from feature_flow.plan import reality  # plan vs reality, from the same log
         out.write("\n" + reality.text(*reality.collect(plan, state.parse_log(text))))
+    out.write(block_flow(top, feature))
     return 0

@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from feature_flow import __version__
-from feature_flow.commands import report
+from feature_flow.commands import eval_blocks, report
 from feature_flow.conductor import codeintel, lanes
 from feature_flow.plan import brainstorm_mode, tickets
 from feature_flow.infra import git, state, suggest
@@ -485,6 +485,7 @@ def build(feature, top, out_dir, home, with_later):
         "timing": timing(rows, per),
         "verdict": read_verdict(out_dir / VERDICT_FILE),
     }
+    record.update(eval_blocks.summary(top, feature))
     if record["tokens"] and totals["lanes"]:
         record["tokens"].pop("by_ticket")
         record["tokens"]["by_ticket_note"] = "not split: lanes ran tickets at the same time"
