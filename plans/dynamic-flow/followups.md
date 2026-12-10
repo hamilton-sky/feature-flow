@@ -82,3 +82,12 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/commands/block_api.py: the new unknown-mode lookup in `diff()` reports code `no_template`, while `get_mode` reports the same condition as `unknown_mode`. `no_template` matches what `diff` already used and `tests/py/test_blocks_write.py` pins it, but one bad mode name can give two codes. Unify the code in a later cleanup. (no rule) (pair review)
 - 2. minor feature_flow/conductor/block_runtime.py: `block_stop` is saved only when a route to `stop` happens, so the golden state keys are unchanged, as the repaired ticket requires. Nothing clears it (`clear_repair` and `start` do not touch it). That fits "every next repeats it", but restarting a stopped feature needs the state removed by hand. Note this in the docs. (no rule) (pair review)
+
+## feature review (left for later)
+
+- 1. minor feature_flow/conductor/block_propose.py `_answer` (ticket 08): `--approve` does not refuse when the run is unattended (auto or an agent driver). Under auto, only the skill text stops an approval. Add a check at the top of `_answer` for the approve path. (no rule) (feature review)
+- 2. minor feature_flow/conductor/block_runtime.py (ticket 16): `block_stop` is never cleared, so restarting a stopped feature needs the state removed by hand. Note this in the docs, or clear it in `start`. (no rule) (feature review)
+- 3. minor feature_flow/commands/block_api.py (ticket 16): `diff()` returns `no_template` for an unknown mode where `get_mode` returns `unknown_mode`. Unify the code. (no rule) (feature review)
+- 4. minor feature_flow/commands/report.py (ticket 13): `block_flow` does not catch the `ValueError` that `block_progress.collect` raises for a bad feature name. Wrap it the way `eval_blocks` does. (no rule) (feature review)
+- 5. minor docs/block-integrations.md (ticket 14): "nine read tools" followed by "two more" reads confusingly. Give the total as eleven. (no rule) (feature review)
+- 6. minor tests/py/timings.json: no entries for the new test files. (rule: CONTRIBUTING.md: refresh `tests/py/timings.json` with `python3 tests/shard.py time` after adding a test file) (feature review)
