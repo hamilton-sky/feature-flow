@@ -34,3 +34,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/conductor/block_targets.py: The docstring of `extra` refers to `park_review`, which does not exist. The function is `review`. Fix the reference. (no rule) (pair review)
 - 2. minor feature_flow/conductor/block_targets.py: The `reviewers` input of a routed review is ignored. A step with `reviewers: 2` still gets one `single` pass. Either honour it, or state in the docstring that routed reviews are always single. (no rule) (pair review)
+
+## 07-decide-and-ask-human (left for later)
+
+- 1. minor /home/user/feature-flow-run/feature_flow/conductor/block_decide.py: an `ask_human` pick and a `decide` pick are recorded the same way. Nothing checks that the file came from the user or from the named role, so any trusted runner caller can answer for either. That matches the spec's runner-only trust model, so no change is needed here. If this should ever be stricter, add the check in a later ticket. (no rule) (pair review)
+- 2. minor /home/user/feature-flow-run/feature_flow/conductor/block_decide.py: `_pick` writes `entry["invalid"]` and saves it before the stop. If a later `_record` or save fails partway through a valid pick, the state could be left half-recorded. I saw no concrete failure path, and each save is atomic. Optionally add a test for a valid pick after an invalid one. (no rule) (pair review)
