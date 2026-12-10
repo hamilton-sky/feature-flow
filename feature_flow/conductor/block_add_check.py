@@ -9,7 +9,7 @@ import tempfile
 from difflib import unified_diff
 from pathlib import Path
 
-from feature_flow.conductor import block_admission as admission, block_repair, block_runtime
+from feature_flow.conductor import block_admission as admission, block_runtime
 from feature_flow.conductor.errors import Stop
 from feature_flow.infra import git
 from feature_flow.infra.block_evidence import digest
@@ -225,13 +225,13 @@ def add_check(c, check_id, reason="", *, approval=None, discard=False):
         raw = _check_draft(c, baseline, check_id, reason)
         if pending and c.all.get("repair_add_check_draft", digest(raw)) != digest(raw):
             raise Stop("retry the interrupted draft with the same reason")
-        block_repair.repair_prompt(c, data, None, check_id=check_id, draft_digest=digest(raw))
+        block_runtime.repair_prompt(c, data, None, check_id=check_id, draft_digest=digest(raw))
         try:
             _write_draft(c.top / path, raw)
         except OSError as err:
             raise Stop("cannot write the Block Flow repair draft: %s" % err) from err
 
-    _, files, added = block_repair._repair_candidate(c, data, draft=True)
+    _, files, added = block_runtime._repair_candidate(c, data, draft=True)
     if len(added) != 1 or added[0]["check_id"] != check_id or added[0]["boundary"] != "feature":
         raise Stop("another Block Flow repair is pending")
     if not added[0]["reason"].isprintable():
@@ -247,7 +247,7 @@ def add_check(c, check_id, reason="", *, approval=None, discard=False):
             raise Stop("the managed Block Flow draft changed; restore the generated draft before continuing")
         baseline = admission.blobs(c, data["path"], c.all["repair_sha"])
         diff = _draft_diff(path, baseline["flow.json"], files["flow.json"])
-        summary = block_repair.repair_check(c, data, check_id=check_id) if c.all.get("repair_flow_verified") != candidate else (
+        summary = block_runtime.repair_check(c, data, check_id=check_id) if c.all.get("repair_flow_verified") != candidate else (
             "OK repair check of %s\nAdd %s (%s): %s" % (
                 c.feature, added[0]["id"], check_id, added[0]["reason"],
             )
@@ -260,7 +260,7 @@ def add_check(c, check_id, reason="", *, approval=None, discard=False):
         raise Stop("the Block Flow draft changed since review; show the diff again before approving or discarding")
     if head != pending:
         # Resume an approved commit after interruption without creating another commit.
-        block_repair._repair_candidate(c, data, draft=False)
+        block_runtime._repair_candidate(c, data, draft=False)
     if head == pending:
         _write_commit(c, check_id, head, path, files["flow.json"], candidate)
     elif c.all.get("repair_add_check_approved") != candidate:

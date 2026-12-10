@@ -62,8 +62,7 @@ def _definitions(data):
 
 
 def _sequence(data):
-    return (1 + len(data["revisions"]) + sum(len(item["attempts"]) for item in data["checks"])
-            + len(data.get("routes", ())) + len(data.get("changes", ())))
+    return 1 + len(data["revisions"]) + sum(len(item["attempts"]) for item in data["checks"])
 
 
 def _save(c, data):
@@ -108,19 +107,11 @@ def _restore_checkout(c):
         c.scheduler().put_back()
 
 
-def _unattended(c):
-    return os.environ.get("FLOW_AUTO") == "1" or c.driver() == "agent"
-
-
 def start(c):
     data = active(c)
     if data is not None:
         _restore_checkout(c)
         _pinned(c, data, repair=bool(c.all.get("repair_sha")))
-        if data["version"] == 2 and not data["auto"] and _unattended(c):
-            data["auto"] = True
-            _save(c, data)
-            c.log("BLOCK-AUTO")
         return
     if not _flow_present(c):
         return
@@ -132,16 +123,12 @@ def start(c):
     files = admission.blobs(c, path, head, match_worktree=True)
     config = admission.admit(c, files, head)
     data = {
-        "version": config.version, "path": path, "mode": config.mode, "initial_revision": head, "plan_revision": head,
+        "version": 1, "path": path, "mode": config.mode, "initial_revision": head, "plan_revision": head,
         "checks": _rows(config.checks, head), "revisions": [], "next_action": _CONTINUE,
         **admission.pins(files),
     }
-    if config.version == 2:
-        data.update(auto=_unattended(c), routes=[], changes=[], pending=[])
     # The ordinary start saves the owner and the pin together.
     c.all[KEY] = encode(data)
-    if data.get("auto"):
-        c.log("BLOCK-AUTO")
 
 
 def before_next(c):
@@ -157,9 +144,7 @@ def before_next(c):
     managed = c.all.get("repair_add_check")
     if managed and not c.all.get("repair_add_check_approved"):
         raise Stop("approve the reviewed Block Flow draft with feature-flow blocks add-check --approve before next")
-    from feature_flow.conductor import block_repair
-
-    head, files, added = block_repair._repair_candidate(c, data, draft=False)
+    head, files, added = _repair_candidate(c, data, draft=False)
     if not added:
         raise Stop("commit the reviewed flow.json addition, then run next")
     old = data["plan_revision"]
@@ -184,6 +169,91 @@ def before_next(c):
     clear_repair(c)
     _save(c, data)
     c.log("BLOCK-REPAIR %s %s" % (old[:12], head[:12]))
+
+
+def repair_prompt(c, data, consulted, *, check_id=None, draft_digest=None):
+    _trusted(c)
+    if c.all.get("repair_add_check") and c.all["repair_add_check"] != check_id:
+        raise Stop("use feature-flow blocks add-check to manage the pending Block Flow draft")
+    if not c.all.get("repair_sha"):
+        _pinned(c, data)
+        if git.changes(cwd=c.top):
+            raise Stop("commit the current work before opening a Block Flow repair")
+        head = _head(c)
+        tree = _plan_tree(c, head, data["path"])
+        if not tree:
+            raise Stop("cannot identify the Block Flow repair baseline")
+        c.all.update({"repair_sha": head, "repair_num": "", "repair_plan": tree, "repair_flow_verified": ""})
+        if check_id is not None:
+            c.all["repair_add_check"] = check_id
+            c.all["repair_add_check_previous"] = data["next_action"]
+            c.all["repair_add_check_draft"] = draft_digest
+            data["next_action"] = "Use feature-flow blocks add-check to review, approve or discard the draft."
+        else:
+            data["next_action"] = "Review the added checks with repair-check and commit the approved flow.json."
+        _save(c, data)
+        c.log("REPAIR-PROMPT")
+    text = (
+        "Add in-scope named verification to %s/flow.json. Append a version 1 run_check step with a new ID "
+        "and a concrete reason tied to the approved feature. For feature verification put the ID in "
+        "build-approved.inputs.then and use needs [\"tickets\"] and inputs {check_id}. For a specific ticket "
+        "put the ID in tickets.inputs.steps and use needs [\"build\"] and inputs {check_id, ticket}. "
+        "Use an existing Block check binding from commands.md. Keep every existing step and all other files as "
+        "approved. Run repair-check. Commit the exact checked flow.json on the user's approval or under prior "
+        "user delegation that explicitly covers this check and scope. Then run next.\n" % data["path"]
+    )
+    if consulted:
+        from feature_flow.conductor.planning import Planner
+
+        text += "\nConsultants' answers\n\n" + Planner(c).read_text(consulted, "consultants' answers")
+    return text
+
+
+def _repair_candidate(c, data, *, draft):
+    _trusted(c)
+    path = admission.plan_path(c)
+    sha, tree = c.all.get("repair_sha"), c.all.get("repair_plan")
+    if not sha or not tree:
+        raise Stop("no Block Flow repair is pending; run replan-prompt repair first")
+    if _plan_tree(c, sha, path) != tree:
+        raise Stop("cannot identify the Block Flow repair baseline")
+    head = _head(c)
+    if admission._git(c, "merge-base", "--is-ancestor", sha, head).returncode:
+        raise Stop("the Block Flow repair baseline is no longer an ancestor of HEAD")
+    baseline = admission.blobs(c, path, sha)
+    if any(value != data[key] for key, value in admission.pins(baseline).items()):
+        raise Stop("the Block Flow repair baseline no longer matches the approved plan")
+    # Compare the full repair delta, including all tracked and untracked worktree changes.
+    changed = admission._git(c, "diff", "--name-only", "--no-renames", "-z", sha, head)
+    flow_path = path + "/flow.json"
+    committed = set(changed.stdout.rstrip("\0").split("\0")) - {""}
+    dirty = set(git.changes(cwd=c.top))
+    if changed.returncode or committed - {flow_path} or dirty - ({flow_path} if draft else set()):
+        raise Stop("a Block Flow repair may change only %s" % flow_path)
+    if not draft and head == sha:
+        return head, baseline, ()
+    files = admission.blobs(c, path, head, match_worktree=True, repair_draft=draft)
+    proposal = admission.admit(c, files, head).checks
+    existing = _definitions(data)
+    if proposal[:len(existing)] != existing or len(proposal) <= len(existing):
+        raise Stop("Block Flow repair must retain every existing check and append at least one new named check")
+    added = proposal[len(existing):]
+    if c.get("batch"):
+        members = {tickets.number(item) for item in c.get("batch").split() + [c.ticket()]}
+        if any(row.get("ticket") in members for row in added):
+            raise Stop("finish the active batch before repairing a verification check for one of its tickets")
+    return head, files, added
+
+
+def repair_check(c, data, *, check_id=None):
+    if c.all.get("repair_add_check") and c.all["repair_add_check"] != check_id:
+        raise Stop("use feature-flow blocks add-check to review the pending Block Flow draft")
+    _, files, added = _repair_candidate(c, data, draft=True)
+    c.all["repair_flow_verified"] = admission.pins(files)["flow_digest"]
+    c.save()
+    return "\n".join(["OK repair check of %s" % c.feature] + [
+        "Add %s (%s): %s" % (row["id"], row["check_id"], row["reason"]) for row in added
+    ])
 
 
 def verify_before_reset_or_resume(c):
