@@ -3,7 +3,7 @@
 import os
 import re
 
-from feature_flow.conductor import scouts
+from feature_flow.conductor import block_routes, scouts
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
@@ -130,7 +130,8 @@ class Review(Phase):
             ws.st["spec_ok"] = "1"
             return Outcome(cls.hand_out(ws))
         if verdict == "pass":
-            return Outcome(ws.pass_ticket(), True)
+            rerouted = block_routes.at(ws, "after_review")
+            return Outcome(rerouted) if rerouted else Outcome(ws.pass_ticket(), True)
         if verdict.startswith("ask:"):
             return Outcome(ask_phase.Ask.hand_out(ws, "review", verdict[4:],
                                                   ask_phase.Ask.part(ws, "question")))
@@ -143,6 +144,7 @@ class Review(Phase):
                       "pair": "pair review"}.get(review_pass, "spec review")
             if review.on_fail(ws.num("level"), ws.num("round"), review_pass, findings) == "followups":
                 return Outcome(ws.pass_with_followups(source, findings), True)
+            findings = block_routes.on_fail(ws, source, findings)
             return Outcome(ws.send_back(source, findings))
         if ws.num("review_attempt") >= ws.max_retries:
             raise Stop("no review verdict for %s after %d attempt(s)" % (ws.ticket_name(), ws.max_retries))

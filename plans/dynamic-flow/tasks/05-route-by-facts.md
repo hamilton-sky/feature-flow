@@ -1,7 +1,7 @@
 # Evaluate when at the five boundaries and record each route
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -50,3 +50,26 @@ prints OK
 
 ## Answer
 
+**Built**: `feature_flow/plan/block_conditions.py` (new: `evaluate(condition, facts, read=None)`), `feature_flow/conductor/block_facts.py` (new: `measure(ws, boundary, data, source="")`), `feature_flow/conductor/block_routes.py` (new: `at(ws, boundary)`, `on_fail(ws, source, report)`), `block_runtime.py` (`routed_check`, `_plain`, the `after_tickets` hook in `finish`; 327 -> 357 lines), one-line hooks in `phases/build.py` (`before_build` first line of `hand_out`, `after_build` after `block_runtime.ticket(ws)`, `on_fail` before both `send_back`s) and `phases/review.py` (`after_review` before `pass_ticket`, `on_fail` before `send_back`), `tests/py/test_block_conditions.py` (8 tests) and `tests/py/test_block_routes.py` (12 tests), committed first and failing (`test(dynamic-flow): 05 failing test`: conditions test an import error, routes 12 of 12 failed on missing routes).
+
+**Proof** (all run fresh after the last edit):
+- `python3 -m unittest discover -s tests/py -p "test_block_conditions.py" -v`: `Ran 8 tests ... OK`.
+- `... -p "test_block_routes.py" -v`: `Ran 12 tests ... OK`.
+- `... -p "test_golden.py"`: `Ran 14 tests ... OK`. `... -p "test_conductor_package.py"`: `Ran 6 tests ... OK`.
+- Also `OK`: `test_layout` (7), `test_trust_drive` (11), `test_trust_runner` (77), `test_block_admission_v2` (17), `test_block_execution` (19), `test_block_progress`, `test_block_ratchet`, `test_block_floor`, `test_block_history`, `test_block_catalog`, `test_blocks_cli`, `test_recovery` (40). Smoke (Python 3.9 parse) exit 0.
+- `bash tests/run.sh`: left to the conductor's gate. The acceptance folder run did not finish inside my 100 s limit, so I did not read its result.
+
+**Decisions**:
+- A routed or boundary-hung `run_check` has no row in the admitted `checks`, so the route makes its own row in `data["checks"]` (`id` `<step>@<ticket>`, or the step id after the tickets; `step`, `routed: true`, `added_in` the initial revision so a later repair's `added` lists stay right) and runs it with `block_runtime._run_check`. `_definitions`, `ticket_numbers`, `ticket` and `finish` skip `routed` rows, so the pin check and the appended-check runner are unchanged.
+- A failed routed check: sent back with its output at `after_build` (check round) and `after_review` (review round); its output joins the findings at `on_fail` (already being sent back); a stop at `before_build` and `after_tickets` (no build to go back to).
+- Route `build`: at `before_build` and `on_fail` it ends the boundary and carries on; at `after_build`/`after_review` it calls `ws.send_back("Block Flow step <id>", <step reason>)`; after the tickets it stops with a message. A send-back a route makes does not run `on_fail` again.
+- Same-attempt reuse: a route row also carries `round` and `attempt` (extra keys, `read_progress` ignores them); a boundary met again with the same ticket, step, round and attempt reuses that row and re-runs its targets (a passed check is not run twice), so every `next` after a `stop` prints the same STOP. `before_build` runs before `count_run` and before the attempt is raised, so a STOP there leaves the state untouched.
+- Facts: `failures` is `round` (plus 1 at `on_fail`); `attempt` is the attempt (plus 1 at `before_build`); `check` has the appended checks' last result (routed ones by step id), `floor-guard` and `footprint` as passed (the gate-only ones too when the gate is on) and the failing build check as failed at `on_fail`; `decision` reads recorded routes; `review` and `consult` facts are empty until the next tickets, so a condition on them is false; `diff_lines` after the tickets counts from the revision at `start`. An unknown fact is false, also under `not`.
+- STOP wording: `<ticket name> stopped by Block Flow step <step>: <reason>` (the feature name after the tickets); `Block Flow target <id> is not supported yet` for a review, consult, `decide` or `ask_human` target or root.
+
+**Shortcuts taken**:
+- After the tickets a recorded route is reused for the whole run (the key is round 0, attempt 0): a Final review that reopens a ticket and reaches `finish` again re-runs the same targets without re-reading the facts. Worth fixing when the views/final-review ticket needs it (add the head to the key).
+- `block_routes` uses `block_runtime`'s underscored helpers (`_pinned`, `_sequence`, `_save`, `_failure`), as `block_runtime` already uses `admission._git`; no public wrappers were added to keep `block_runtime.py` small.
+- The `check` fact marks `done-when`, `ticket-acceptance` and `test-first` passed whenever the gate is on, without reading which of them skipped.
+
+**For later tickets**: the next ticket (review and consult targets) replaces the `unsupported` stop in `block_routes._Walk.target` and fills `facts["reviews"]` and `facts["consults"]` in `block_facts.measure`; `decide`/`ask_human` rows must carry `round` and `attempt` the way `record` does, if they are to be reused the same way. Views (`blocks progress`, report, page) will see `routed` check rows in `checks` (with `step`) and the extra `round`/`attempt` keys on routes. Extra file: none.

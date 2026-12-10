@@ -58,7 +58,12 @@ def _rows(config, revision):
 
 def _definitions(data):
     fields = ("id", "check_id", "reason", "boundary", "ticket")
-    return tuple({key: row[key] for key in fields if key in row} for row in data["checks"])
+    return tuple({key: row[key] for key in fields if key in row} for row in _plain(data))
+
+
+def _plain(data):
+    """The checks the flow schedules: not the rows a route made when it ran a check."""
+    return [row for row in data["checks"] if not row.get("routed")]
 
 
 def _sequence(data):
@@ -225,7 +230,7 @@ def approved_flow_path(ws):
 
 def ticket_numbers(c):
     data = active(c)
-    return {row["ticket"] for row in data["checks"] if "ticket" in row} if data else set()
+    return {row["ticket"] for row in _plain(data) if "ticket" in row} if data else set()
 
 
 def ticket(ws):
@@ -234,7 +239,7 @@ def ticket(ws):
     data = active(c)
     if data is None:
         return
-    rows = [row for row in data["checks"] if row.get("ticket") == ws.get("num")]
+    rows = [row for row in _plain(data) if row.get("ticket") == ws.get("num")]
     if not rows:
         return
     approved = _pinned(c, data)
@@ -245,10 +250,11 @@ def ticket(ws):
 def finish(c):
     """Run added feature checks before final review or DONE; verify late additions for resolved tickets."""
     data = active(c)
-    if data is None or not data["checks"]:
+    if data is None:
         return
-    approved = _pinned(c, data)
-    for row in data["checks"]:
+    rows = _plain(data)
+    approved = _pinned(c, data) if rows else None
+    for row in rows:
         if row["boundary"] == "ticket":
             if row["status"] == "passed":
                 continue
@@ -257,6 +263,30 @@ def finish(c):
             if not resolved:
                 raise Stop("Block Flow check %s requires resolved ticket %s" % (row["id"], row["ticket"]))
         _run_check(c, data, row, approved.commands[row["check_id"]], c.top)
+    from feature_flow.conductor import block_routes
+
+    block_routes.at(c, "after_tickets")
+
+
+def routed_check(c, data, approved, step, num, folder):
+    """Run the registered check a route reached, for ticket `num` (None for the feature), in its own row of the
+    evidence: (row, None) when it passed, (row, its output) when it failed."""
+    ident = step["id"] if num is None else "%s@%s" % (step["id"], num)
+    row = next((item for item in data["checks"] if item["id"] == ident), None)
+    if row is None:
+        row = {"id": ident, "step": step["id"], "check_id": step["inputs"]["check_id"], "reason": step["reason"],
+               "boundary": "feature" if num is None else "ticket", "routed": True,
+               "added_in": data["initial_revision"], "status": "pending", "attempts": [], "evidence": None}
+        if num is not None:
+            row["ticket"] = num
+        data["checks"].append(row)
+    try:
+        _run_check(c, data, row, approved.commands[row["check_id"]], folder)
+    except Stop:
+        if row["status"] != "failed":
+            raise
+        return row, row["evidence"]["output"]
+    return row, None
 
 
 def done(c):

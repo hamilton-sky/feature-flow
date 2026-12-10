@@ -4,7 +4,7 @@ from feature_flow.conductor import lanes, prompts, scouts
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, buildchecks, guards
+from feature_flow.conductor import block_routes, block_runtime, buildchecks, guards
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import ask as ask_phase
 from feature_flow.conductor.phases import review as review_phase
@@ -20,6 +20,7 @@ class Build(Phase):
 
     @classmethod
     def hand_out(cls, ws):
+        block_routes.at(ws, "before_build")
         ws.count_run()
         if KEY in ws.all:
             ws.st.root.pop(ws.st.key("block_wait_user"), None)
@@ -67,6 +68,7 @@ class Build(Phase):
         source, report, notes = buildchecks.run(ws, buildchecks.pipeline(ws))
         if source:
             specialty.judged(ws, "rework", "Verification failed: " + source)
+            report = block_routes.on_fail(ws, source, report)
             return Outcome(ws.send_back(source, report, kind="check"))
         level = ws.measure_level()
         if ws.checkpointing() and level >= 3:  # it keeps its own review, so the full gate and Done when run now too
@@ -74,9 +76,13 @@ class Build(Phase):
                                                        buildchecks.TicketAcceptance()])
             if source:
                 specialty.judged(ws, "rework", "Verification failed: " + source)
+                report = block_routes.on_fail(ws, source, report)
                 return Outcome(ws.send_back(source, report, kind="check"))
             notes += own
         block_runtime.ticket(ws)
+        rerouted = block_routes.at(ws, "after_build")
+        if rerouted:
+            return Outcome(rerouted)
         specialty.judged(ws, "verified", "The ticket passed its configured build checks.")
         decision, review_pass, more, events = review.after_checks(
             level, ws.fast(), ws.gate_on, ws.checks_ran, ws.small_note() if level == 0 else "",
