@@ -1,7 +1,7 @@
 # Keep the floor, sort reorders and admit version 3 flows
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -80,3 +80,48 @@ prints OK
 - Order is the `needs` graph plus, for ticket steps, `tickets.inputs.steps`; floor steps are `smoke`, `base-gate`, `floor-guard`, `footprint`, `test-first`.
 - A step's `needs` must be in the same owner scope; steps inside `tickets.inputs.steps` cannot be needed from the top level.
 - Extra file: none beyond Touches (both test files are named in the repaired Touches).
+
+## Review findings (round 1, acceptance tests)
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m unittest discover -s plans/flow-interpreter/acceptance -p "test_story_6_the_floor_cannot_be_skipped.py"`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+                    ~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/ffsupport.py", line 83, in scaffold
+    got = blocks_json(test, "get", name, "--version", "3")
+  File "/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/ffsupport.py", line 74, in blocks_json
+    test.assertEqual(rc, code, (out, err))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 0 : ('', '{"error": {"code": "usage", "message": "unrecognized arguments: --version 3"}}\n')
+
+======================================================================
+FAIL: test_appending_a_registered_check_is_stricter (test_story_6_the_floor_cannot_be_skipped.RatchetClasses.test_appending_a_registered_check_is_stricter)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/test_story_6_the_floor_cannot_be_skipped.py", line 59, in test_appending_a_registered_check_is_stricter
+    check = named(scaffold(self, "run_check"), "extra-check")
+                  ~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/ffsupport.py", line 83, in scaffold
+    got = blocks_json(test, "get", name, "--version", "3")
+  File "/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/ffsupport.py", line 74, in blocks_json
+    test.assertEqual(rc, code, (out, err))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 0 : ('', '{"error": {"code": "usage", "message": "unrecognized arguments: --version 3"}}\n')
+
+======================================================================
+FAIL: test_appending_a_scout_is_stricter (test_story_6_the_floor_cannot_be_skipped.RatchetClasses.test_appending_a_scout_is_stricter)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/test_story_6_the_floor_cannot_be_skipped.py", line 69, in test_appending_a_scout_is_stricter
+    scout = named(scaffold(self, "scout"), "extra-scout", phase="review", enabled=True)
+                  ~~~~~~~~^^^^^^^^^^^^^^^
+  File "/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/ffsupport.py", line 83, in scaffold
+    got = blocks_json(test, "get", name, "--version", "3")
+  File "/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/ffsupport.py", line 74, in blocks_json
+    test.assertEqual(rc, code, (out, err))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 0 : ('', '{"error": {"code": "usage", "message": "unrecognized arguments: --version 3"}}\n')
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.743s
+
+FAILED (failures=6)
