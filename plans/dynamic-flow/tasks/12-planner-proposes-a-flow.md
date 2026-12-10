@@ -1,7 +1,7 @@
 # Teach the planner to propose a tailored flow.json and hold it to the floor in the plan check
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 11
 Test first: yes
 Level: 3
@@ -57,6 +57,8 @@ prints guide True
 **Decisions**: the error is one line `flow.json: <path>: <message>` with the first issue leading and up to two more joined by `; `. Reason: a floor failure's first issue is "template step tickets was changed" and only the second names `floor-guard`, and the acceptance test and the ticket's own test need `floor-guard` named on the first `flow.json:` line. Load errors (bad JSON, duplicate key, NaN, unreadable file) give `flow.json: <message>`. Missing jsonschema gives the warning `flow.json not validated: install feature-flow-cli[blocks]`. Imports of `block_catalog` and `block_evidence` are lazy inside the function.
 
 **Shortcuts taken**: none.
+
+**Review fixes**: round 1 (floor guard: `# noqa: F401` and `# pragma: no cover` in `tests/py/test_plan_flow_lint.py`): replaced the try/except import with `importlib.util.find_spec("jsonschema") is not None`, as the other block tests do. No suppression remains in the test or `lint.py`. Reran `test_plan_flow_lint.py` (7 OK), `test_lint.py` (10 OK), `test_proof.py` (50 OK), `test_prompts.py` (16 OK), Story 10 acceptance (4 OK), guide check `guide True`.
 
 **For later tickets**: `plan_problems(strict=False)` (used by proposals in `block_propose.py`) does not run this check, by design.
 

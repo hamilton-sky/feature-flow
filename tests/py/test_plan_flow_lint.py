@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import subprocess
@@ -12,11 +13,7 @@ import helpers
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.plan import block_catalog, status
 
-try:
-    import jsonschema  # noqa: F401
-    HAS_JSONSCHEMA = True
-except ImportError:  # pragma: no cover
-    HAS_JSONSCHEMA = False
+HAS_JSONSCHEMA = importlib.util.find_spec("jsonschema") is not None
 requires_blocks = unittest.skipUnless(HAS_JSONSCHEMA, "install the blocks extra (jsonschema)")
 
 
