@@ -1,7 +1,8 @@
-"""The floor layer: a version 2 flow that builds keeps the floor on every path to done. Pure: reads only its argument."""
+"""The floor layer: a version 2 or 3 flow that builds keeps the floor on every path to done. Pure: reads only its argument."""
 
 from feature_flow.plan.block_modes import mode_flow
-from feature_flow.plan.block_ratchet import READ_ONLY_ROLES, classify
+from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from feature_flow.plan.block_ratchet import READ_ONLY_ROLES, before, classify
 
 _STOP = "stop"
 _ROUTE_WORDS = ("build", _STOP)
@@ -197,18 +198,60 @@ def _tickets(flow, by_id, paths, walk, top_must, top_may):
     return issues
 
 
+def _template(flow):
+    return (mode_flow_v3 if flow.get("version") == 3 else mode_flow)(flow["flow"])
+
+
+def _order_v3(flow, by_id, paths):
+    """The version 3 order rules: the floor checks precede each ticket review and the end of the ticket, the base
+    gate precedes the tickets, smoke precedes the build. A step comes before another when it is one of its needs
+    (through any chain) and the ticket list does not put it after."""
+    issues = []
+    ancestors = before(flow["steps"])
+    for runner in flow["steps"]:
+        if runner["type"] != "for_each_ticket":
+            continue
+        name = runner["id"]
+        executed = {item: by_id[item] for item in runner["inputs"].get("steps") or [] if item in by_id}
+        if "base-gate" in by_id and "base-gate" not in ancestors[name]:
+            issues.append(_issue(paths, "base-gate", "base-gate does not run before the tickets step %s." % name))
+        builds = [item for item, step in executed.items() if step["type"] == "agent"
+                  and (step.get("inputs") or {}).get("access") == "workspace"]
+        for smoke in [item for item, step in executed.items() if step["type"] == "command"
+                      and (step.get("inputs") or {}).get("name") == "Smoke"]:
+            for build in builds:
+                if smoke not in ancestors[build]:
+                    issues.append(_issue(paths, smoke, "smoke %s does not run before the build %s." % (smoke, build)))
+        reviews = [item for item, step in executed.items()
+                   if step["type"] == "review" and (step.get("inputs") or {}).get("scope") == "ticket"]
+        needed = {need for step in executed.values() for need in step.get("needs") or []}
+        ends = [item for item, step in executed.items() if item not in needed and step.get("needs")
+                and step["type"] not in ("when",) + _ASK]
+        for check in _TICKET_CHECKS:
+            for item in [item for item, step in executed.items() if step["type"] == "run_check"
+                         and (step.get("inputs") or {}).get("check_id") == check]:
+                late = [other for other in reviews if item not in ancestors[other]]
+                late += [other for other in ends if other != item and item not in ancestors[other]]
+                if late:
+                    issues.append(_issue(paths, item, "the check %s does not run before %s." % (check, late[0])))
+    return issues
+
+
 def _looser(flow, template_ids):
-    result = classify(mode_flow(flow["flow"]), flow)
+    result = classify(_template(flow), flow)
+    if flow.get("version") == 3:
+        return [change for change in result["changes"] if change["class"] == "forbidden"
+                and change["step"] in template_ids]
     return [change for change in result["changes"] if change["class"] in ("looser", "forbidden")
             and (change["step"] in template_ids or (change["change"] == "order" and "template" in change["why"]))]
 
 
 def check(flow):
-    """Return the floor issues of a version 2 flow whose schema and local graph already passed."""
+    """Return the floor issues of a version 2 or 3 flow whose schema and local graph already passed."""
     steps = flow["steps"]
     paths = {step["id"]: "$.steps[%d]" % index for index, step in enumerate(steps)}
     by_id = {step["id"]: step for step in steps}
-    template = mode_flow(flow["flow"])["steps"]
+    template = _template(flow)["steps"]
     template_ids = {step["id"] for step in template}
     issues = _asks(steps, paths, template_ids)
     for change in _looser(flow, template_ids):
@@ -222,4 +265,6 @@ def check(flow):
         top = [step["id"] for step in steps if step["id"] in roots]
         must, may = walk.sequence(top, False)
         issues += _tickets(flow, by_id, paths, walk, must, may)
+        if flow.get("version") == 3:
+            issues += _order_v3(flow, by_id, paths)
     return issues

@@ -10,7 +10,7 @@ from pathlib import Path
 from feature_flow.infra import git
 from feature_flow.infra.block_evidence import digest, encode, reject_constant, unique_object
 from feature_flow.conductor.errors import Stop
-from feature_flow.plan import block_catalog, block_modes, block_ratchet, modes, specialties, tickets
+from feature_flow.plan import block_catalog, block_modes, block_modes_v3, block_ratchet, modes, specialties, tickets
 
 _MAX_INPUT = 256 * 1024
 _BINDING = re.compile(r"Block check ([A-Za-z][A-Za-z0-9_-]{0,63}):[ \t]+`([^`\r\n]+)`[ \t]*\Z")
@@ -147,12 +147,13 @@ def admit(c, files, revision):
     except (ValueError, RecursionError, block_catalog.BlockValidationUnavailable) as err:
         raise Stop("cannot admit Block Flow: %s" % err) from err
     v2 = isinstance(flow, dict) and flow.get("version") == 2
+    v3 = isinstance(flow, dict) and flow.get("version") == 3
     invalid = None
     if not findings["valid"]:
         issue = findings["issues"][0]
         invalid = "invalid Block Flow at %s: %s" % (issue["path"], issue["message"])
         # A flow that only fails the floor still gets the unsafe and template messages first.
-        if not (v2 and all(item["code"] == "floor" for item in findings["issues"])):
+        if not ((v2 or v3) and all(item["code"] == "floor" for item in findings["issues"])):
             raise Stop(invalid)
     try:
         mode, _ = modes.resolve({}, tickets.commands_text_value(commands, "Mode"),
@@ -162,8 +163,10 @@ def admit(c, files, revision):
     mode = mode or "fix"
     if files["commands.md"] is None or flow["flow"] != mode or (c.settings.mode or "fix") != mode:
         raise Stop("Block Flow must match the approved mode in commands.md and the conductor's effective mode")
-    if v2 and flow.get("unsafe"):
+    if (v2 or v3) and flow.get("unsafe"):
         raise Stop("Block Flow marked unsafe cannot run: %s" % flow["unsafe"])
+    if v3:
+        return _admit_v3(c, flow, mode, commands, revision, invalid)
     template = block_modes.mode_flow(mode)
     steps = flow["steps"]
     base_count = len(template["steps"])
@@ -203,6 +206,27 @@ def admit(c, files, revision):
     if not v2:
         return Admission(mode, tuple(extras), bindings)
     return Admission(mode, tuple(extras), bindings, 2, {name: tuple(found) for name, found in boundaries.items()}, routed)
+
+
+def _admit_v3(c, flow, mode, commands, revision, invalid):
+    """Admit a version 3 flow: valid, and its class against the mode's template is not forbidden."""
+    if invalid:
+        raise Stop(invalid)
+    bindings = _commands(commands)
+    template = block_modes_v3.mode_flow_v3(mode)
+    known = {step["inputs"]["check_id"] for step in template["steps"] if step["type"] == "run_check"}
+    found = block_ratchet.classify(template, flow, checks=known | set(bindings))
+    if found["class"] == "forbidden":
+        change = next(item for item in found["changes"] if item["class"] == "forbidden")
+        raise Stop("Block Flow %s: %s" % (change["step"] or "flow", change["why"]))
+    after = [(step["id"], step["inputs"]["after_ticket"]) for step in flow["steps"]
+             if step["type"] == "tester" and "after_ticket" in step["inputs"]]
+    if after:
+        numbers = _ticket_numbers(c, revision)
+        for ident, number in after:
+            if number not in numbers:
+                raise Stop("Block Flow step %s names unknown ticket %s" % (ident, number))
+    return Admission(mode, (), bindings, 3)
 
 
 def _base_steps(steps, template):

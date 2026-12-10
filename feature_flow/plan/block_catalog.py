@@ -275,6 +275,11 @@ def _inspect(flow):
             if not issues:
                 checks.append("rules")
                 issues = rules(flow)
+            if not issues:
+                from feature_flow.plan.block_floor import check as floor
+
+                checks.append("floor")
+                issues = floor(flow)
         else:
             owners, issues = _graph(flow["steps"])
     return owners, {"valid": not issues, "checks": checks, "issues": issues[:_MAX_ISSUES]}

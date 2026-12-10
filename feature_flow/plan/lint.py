@@ -88,9 +88,24 @@ def flow_problems(plan_dir, cwd=None):
     except (OSError, ValueError, RecursionError) as err:
         return ["flow.json: %s" % err], []
     if found["valid"]:
-        return [], []
+        return [], _class_warnings(flow)
     # One line, the first issue leading: a floor failure has two (the changed step, then the skipped check).
     return ["flow.json: " + "; ".join("%s: %s" % (i["path"], i["message"]) for i in found["issues"][:3])], []
+
+
+def _class_warnings(flow):
+    """The ratchet class of a version 3 flow against its mode template, when the user must say yes to it."""
+    if not isinstance(flow, dict) or flow.get("version") != 3:
+        return []
+    from feature_flow.plan.block_modes_v3 import mode_flow_v3
+    from feature_flow.plan.block_ratchet import classify
+
+    found = classify(mode_flow_v3(flow["flow"]), flow)
+    if found["class"] not in ("looser", "scope"):
+        return []
+    why = "; ".join(item["why"] for item in found["changes"] if item["class"] == found["class"])
+    return ["flow.json is class %s against the %s template (approving the plan accepts it): %s" % (
+        found["class"], flow["flow"], why)]
 
 
 def floorguard_problems(text, cwd=None):
