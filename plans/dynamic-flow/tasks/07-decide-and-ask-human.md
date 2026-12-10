@@ -1,7 +1,7 @@
 # Hand decide and ask_human steps to their role or the user, with defaults when unattended
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05, 06
 Test first: yes
 Level: 3
