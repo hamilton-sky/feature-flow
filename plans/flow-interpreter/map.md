@@ -33,6 +33,7 @@ The conductor executes a Block Flow document instead of a fixed Python path per 
 - 01 — version 3 catalog: schema + eight blocks in `block_data/v3/`, `block_rules_v3.check`, `_inspect` v3 branch (graph with no template ids, then rules; no floor yet).
 - 02 — `mode_flow_v3` in `block_modes_v3.py`: `mode_flow` copy plus new steps; `feature-review.on_fail` is `build` (v3 has no template ids); `checkpoint` id kept for small.
 - 03 — version 3 gets the floor (`validate_flow` adds `floor`), ratchet `classify` on `mode_flow_v3`, `_admit_v3` and lint class warnings; evidence version stays 2.
+- 04 — `block_program.compile_program` (pre_plan/run_steps/ticket_steps/hooks), `interpreter.program_for`/`walk`, `handlers/` registry by `(scope, type)` with a no-op `_default`; no call site wired.
 
 ## Open questions
 

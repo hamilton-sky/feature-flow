@@ -1,7 +1,7 @@
 # Compile a flow into a program and add the interpreter core
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 03
 Test first: yes
 Level: 3
@@ -53,3 +53,22 @@ prints listed
 
 ## Answer
 
+**Built**: `feature_flow/plan/block_program.py` (`Program`, `compile_program`), `feature_flow/conductor/interpreter.py` (`program_for`, `walk`), `feature_flow/conductor/handlers/` (`__init__.py` with `HANDLERS`, `_default.py`, `_result.py` with `Result(line, ran=False)`), `pyproject.toml` (package listed), `tests/py/test_interpreter_program.py` (27 tests, committed alone first as `2b83c14`, failing on the missing module).
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_interpreter_program.py"`: Ran 27 tests, OK.
+- `test_golden.py`: Ran 14 tests, OK. `test_conductor_package.py`: 6 tests, OK. Also `test_layout.py` (7) and `test_blocks_v3.py` (16): OK.
+- The `compile_program(mode_flow_v3('feature'))` one-liner printed `order ['base-gate', 'tester', 'tickets']`.
+- The pyproject check printed `listed`. The Smoke command (3.9 parse) exited 0.
+- Whole Test command: left to the conductor's gate.
+
+**Decisions**:
+- Top-level steps are those no other step owns through `then`/`otherwise`/`steps` (`build-approved`'s own `then` is ignored). Pre-plan is the top-level steps before `build-approved` (all of them when there is none, as in explore); run steps are those after it. Run steps are ordered by Kahn's algorithm: the earliest document position among the ready steps goes first; a `needs` cycle raises `ValueError`. A need that names a step outside the run level is ignored.
+- `Program.hooks` maps ticket number to a tuple of tester steps. `Program.ticket_steps` is a tuple of step dicts in `tickets.inputs.steps` order. `Program.approved` is a field set only by `program_for`.
+- A version 3 flow is detected from the approved revision's `flow.json` (read with `admission.blobs`, checked against the saved `flow_digest`), not from `data["version"]`, which is 2 for version 3. A version 1 or 2 flow, or none, compiles `mode_flow_v3(mode)` with `approved=False`, so no log event is written.
+- `walk` checks every step of the scope for a handler before calling any, so a missing one stops with `STOP Block Flow step <id> has no handler for type <type>` before any work. `c.log` already writes the run's current ticket number, so `BLOCK-STEP <id>` carries it for ticket steps.
+- The handler registry loads `_default` first, then other non-underscore modules; the second non-default claim on a key raises `ImportError`.
+
+**Shortcuts taken**: `program_for` does not call `_pinned` (it needs `FLOW_TRUSTED` and the cwd); it only re-checks the flow digest. The call sites in tickets 05 to 08 run after `start` already pinned the revision. If a call site can run before `start`, add `_pinned` there. `_default` registers every type for every scope, including types that make no sense in a scope; those are harmless no-ops.
+
+**For later tickets**: a handler is `function(c, step, ctx)` returning `None` or `Result(line, ran)` (import from `feature_flow.conductor.handlers._result`). A new handler module defines `HANDLES = {(scope, type): fn}` and needs no registry edit. `ctx` is passed through untouched. The tester hook is `program.hooks[number]`, and `plan-repair`/`handoff` sit in `run_steps` last. `interpreter.py` is a conductor module (400-line cap).
