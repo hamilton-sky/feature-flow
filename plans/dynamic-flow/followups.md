@@ -18,3 +18,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/plan/block_floor.py: `_Walk.node` has no memo, so a step owned by several parents would be walked more than once. Ownership is a tree today, so this is bounded. Add a memo if version 2 ever allows shared children. (no rule) (pair review)
 - 2. minor feature_flow/plan/block_floor.py: the "`Quick` per ticket with a `Test` gate at the end" alternative is checked as "any gate with `Test` on the path". That is looser than the ticket text, but it can't be used to skip `Test` entirely. Tighten it if the spec means the gate must come last. (no rule) (pair review)
+
+## 04-admit-version-2-flows (left for later)
+
+- 1. minor feature_flow/conductor/block_admission.py: `_registered_specialties` reads `specialties.json` from the plan revision's blob, but `admission.pins` does not digest it. A later revision can change which specialties are registered without any flow or commands change being seen. Add `specialties.json` to the pins if a later ticket needs the registry frozen. (no rule) (pair review)
+- 2. minor feature_flow/conductor/block_admission.py: the `STOP Block Flow marked unsafe cannot run: <reason>` text prints `flow["unsafe"]` as it is. A hostile flow author could put control characters or a very long string there. Cap it, or strip non-printable characters, when the STOP text is built. (no rule) (pair review)
