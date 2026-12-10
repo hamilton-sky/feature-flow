@@ -10,6 +10,8 @@ A clear routine `small` or `feature` request has a settled approach and an obser
 
 After a brainstorm, write the brief from the user's pick and take its `Mode:` from the brainstorm's header.
 
+Once the mode is known, run `plan-steps` and follow its `STEP <id> <type>` lines in order. A `brainstorm` step without `offer` is required before the brief (`careful`, `explore`); with `offer` it is offered for a fuzzy idea (`feature`); `small` and `fix` have none.
+
 ## Step 1: Write the brief
 
 If the conversation before this already describes the work, write the brief from it. If it does not, ask only what the code cannot tell you (what it does and why, what is in and out of scope, dependencies on other work, and the bar), then write the brief from the answers.

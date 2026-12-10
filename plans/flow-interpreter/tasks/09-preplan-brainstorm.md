@@ -51,3 +51,16 @@ prints OK
 
 ## Answer
 
+
+## Ask: architect
+
+The ticket and the acceptance test for Story 7 disagree about the `offer` suffix, and I cannot change the acceptance test.
+
+- Ticket 09 says `plan-steps` prints `STEP <id> <type>` "plus ` offer` for `brainstorm` with `offer: true`", and its test expects `STEP brainstorm brainstorm offer` for `feature`.
+- `spec.md` (Conductor commands, line 189) and the acceptance test `plans/flow-interpreter/acceptance/test_story_7_the_brainstorm_is_a_pre_plan_block.py` allow only `STEP <id> <type>`: its regex is `STEP (\S+) (\S+)\Z`. With the suffix, `test_plan_steps_prints_the_pre_plan_steps_of_each_mode_in_template_order` fails for `feature` (`not a STEP <id> <type> line: 'STEP brainstorm brainstorm offer'`).
+
+Options: (a) keep the spec line format and drop ` offer` from the output; the skill text then says `feature` offers the brainstorm and `careful`/`explore` require it, by mode name (the ticket's tests change); (b) keep the suffix and change the spec and the acceptance regex (a human or the tester changes those, not the builder); (c) print the offer on a separate line, for example `OFFER brainstorm`, which the acceptance regex would also reject unless the tester relaxes it.
+
+Also found, not caused by this ticket: `test_careful_and_explore_have_a_brainstorm_step_before_plan` fails for `explore` because `mode_flow_v3("explore")` (ticket 02) has no `plan` step, only `setup`, `explore` (type `brainstorm`), `go-no-go`, `feature-on-go`, `careful-on-go`. The ticket's explore list (`setup`, `brainstorm`, `go-no-go`, `feature-planning`) does not match the template either; my test pins the template's real ids.
+
+What is built and committed (everything else in the ticket passes): `feature_flow/conductor/plan_steps.py`, `handlers/preplan_steps.py`, the `plan-steps` command in `cli.py` (optional `<brief>` argument, exit 2 on an unknown mode or an unreadable brief, not runner-only), a `plan-steps` bullet and command-list entry in the four SKILL.md copies, a paragraph in `guides/brief.md`, and `tests/py/test_interpreter_preplan.py` (12 tests, OK). The four skill copies were not identical before (the codex copies differ in the front matter and line 8), so the same text was added to each. `planning.py` is unchanged: the brainstorm block's inputs carry only `type` (`by-user` or `explore`) and `offer`, no limits, and `by-user` is not one of `brainstorm_mode.TYPES`, so nothing coincides to read. Done-when checks run: preplan 12 OK, brainstorm_mode OK, skill_trust OK, golden OK, conductor_package, layout, install, plugin, policy, prompts, shadow, workspace OK.
