@@ -7,7 +7,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, checkpoint
+from feature_flow.conductor import block_runtime, checkpoint, fix_floor
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.final import Final
 from feature_flow.conductor.phases.test import Test
@@ -93,13 +93,14 @@ class EndOfRun:
                                       if getattr(result, "timed_out", False) else ""), 60)
         quoted = "\n".join("    " + line for line in out.strip("\n").splitlines()) or "    (no output)"
         tests = self.acceptance_folder()
+        floor, allows = fix_floor.lines(folder)
         path.write_text(
             "# Make the acceptance tests pass, round %d\n\n"
-            "Type: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n"
+            "Type: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n%s"
             "Check: none the conductor runs the acceptance tests again once every ticket is resolved\n\n"
             "Every ticket is resolved, but the acceptance tests fail. The tester wrote them in `%s` from spec.md "
             "before the build, so they check what the product owner asked for, not how it was built. Fix the code "
-            "so they pass. You may run them with `%s`.\n\n"
+            "so they pass. You may run them with `%s`.\n\n%s"
             "If you are sure a test asks for something spec.md does not say, do not work around it, and do not "
             "change the test: the floor guard fails any change under `%s`. Add a `## Ask: po` section to this ticket "
             "that names the test, what it expects and the spec.md line it disagrees with, and stop. The product owner "
@@ -109,7 +110,8 @@ class EndOfRun:
             "## Done when\n\n- `%s` passes, apart from tests the product owner ruled wrong in this ticket.\n"
             "- commands.md's Test command passes.\n\n"
             "## The failing run\n\n%s\n\n## Answer\n"
-            % (round_no, tests, self.acceptance_command(), tests, tests, self.acceptance_command(), quoted),
+            % (round_no, floor, tests, self.acceptance_command(), allows, tests, tests, self.acceptance_command(),
+               quoted),
             encoding="utf-8")
         return path
 
