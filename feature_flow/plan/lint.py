@@ -1,6 +1,7 @@
 """The plan check and lint behind `flow-status.py --check` and `--lint`: errors and warnings for a plan's
 tickets and commands.md."""
 
+import json
 import os
 import re
 import shlex
@@ -64,7 +65,32 @@ def lint(g, plan_dir, cwd=None):
             if not os.path.isfile(_under(cwd, rule)):
                 warnings.append("commands.md Rules: names `%s`, which does not exist here" % rule)
         errors += floorguard_problems(text, cwd)
+    flow_errors, flow_warnings = flow_problems(plan_dir, cwd)
+    errors += flow_errors
+    warnings += flow_warnings
     return errors, list(dict.fromkeys(warnings))
+
+
+def flow_problems(plan_dir, cwd=None):
+    """(errors, warnings) for the plan's flow.json, read as admission reads it; none when the plan has none."""
+    path = _under(cwd, os.path.join(plan_dir, "flow.json"))
+    if not os.path.isfile(path):
+        return [], []
+    from feature_flow.infra.block_evidence import reject_constant, unique_object
+    from feature_flow.plan import block_catalog
+
+    try:
+        with open(path, encoding="utf-8") as f:
+            flow = json.loads(f.read(), object_pairs_hook=unique_object, parse_constant=reject_constant)
+        found = block_catalog.validate_flow(flow)
+    except block_catalog.BlockValidationUnavailable:
+        return [], ["flow.json not validated: install feature-flow-cli[blocks]"]
+    except (OSError, ValueError, RecursionError) as err:
+        return ["flow.json: %s" % err], []
+    if found["valid"]:
+        return [], []
+    # One line, the first issue leading: a floor failure has two (the changed step, then the skipped check).
+    return ["flow.json: " + "; ".join("%s: %s" % (i["path"], i["message"]) for i in found["issues"][:3])], []
 
 
 def floorguard_problems(text, cwd=None):
