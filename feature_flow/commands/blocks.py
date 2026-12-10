@@ -82,8 +82,14 @@ def _parser():
     book.add_argument("--markdown", action="store_true", help="Print the whole book as the text of guides/flow-book.md.")
     for action, help_text in _EVIDENCE_HELP.items():
         commands.add_parser(action, help=help_text).add_argument("feature", metavar="FEATURE")
-    mcp = commands.add_parser("mcp", help="Serve the read-only block tools over MCP stdio.")
+    commands.add_parser("diff", help="Classify flow JSON against its mode's template.").add_argument(
+        "file", metavar="FILE|-", help="Read the named file or use - for standard input.")
+    commands.add_parser("pending", help="Show the decisions and the change waiting for an answer.").add_argument(
+        "feature", metavar="FEATURE")
+    mcp = commands.add_parser("mcp", help="Serve the block tools over MCP stdio: read-only unless --write.")
     mcp.add_argument("--repo", metavar="PATH", help="Set the repository for evidence reads. Defaults to the current directory.")
+    mcp.add_argument("--write", action="store_true",
+                     help="Also offer diff, pending and the tools that save a draft, propose a change and record a decision.")
     return parser
 
 
@@ -105,6 +111,8 @@ def _read_flow(filename):
 def _run(args):
     if args.action in _EVIDENCE_HELP:
         return block_api.read_evidence(args.action, block_api.project_root(), args.feature)
+    if args.action == "pending":
+        return block_api.pending(block_api.project_root(), args.feature)
     if args.action == "profiles":
         return block_api.profiles(block_api.project_root(), args.feature)
     if args.action == "mode":
@@ -119,17 +127,17 @@ def _run(args):
         return block_api.get_block(args.type)
 
     flow = _read_flow(args.file)
-    return block_api.validate(flow) if args.action == "validate" else block_api.explain(flow)
+    return getattr(block_api, args.action)(flow)
 
 
-def _start_mcp(repo):
+def _start_mcp(repo, write=False):
     from feature_flow.commands import block_mcp
 
     top = block_api.project_root(repo)
     if repo is not None and top is None:
         raise BlockCommandError("not_git_repo", "The --repo directory must be inside a Git repository.")
     try:
-        block_mcp.run(top)
+        block_mcp.run(top, write)
     except ImportError as exc:
         raise BlockCommandError(
             "mcp_unavailable",
@@ -250,7 +258,7 @@ def main(argv):
     try:
         args = _parser().parse_args(argv)
         if args.action == "mcp":
-            _start_mcp(args.repo)
+            _start_mcp(args.repo, args.write)
             return 0
         if args.action == "add-check":
             return _add_check(args)

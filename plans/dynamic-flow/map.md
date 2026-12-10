@@ -45,3 +45,4 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 11 — the book: one source `book.json` + schemas + classifier, served by `blocks book [ID] [--markdown]` and `blocks_book`/`blocks_page`, rendered to `guides/flow-book.md` (drift test)
 12 — `--lint` and `plan-accept` read the plan's `flow.json` with the strict loader and `validate_flow` (one `flow.json:` error line, or a warning without jsonschema); the plan and plan-review guides teach the planner to propose one.
 13 — progress/replay/report/eval/Flow section show version 2 routes, changes and pending ({decisions, change}) and current_step; version 1 output unchanged; eval summary in eval_blocks.py
+10 — `blocks diff`/`pending` (CLI and MCP) and `mcp --write`: five tools, three that change a run through the trusted runner with the run's session and trust; none approves.

@@ -3,12 +3,12 @@
 import json
 from functools import partial
 
-from feature_flow.commands import block_api
+from feature_flow.commands import block_api, block_mcp_write
 from feature_flow.commands.block_mcp_schemas import OUTPUT_SCHEMAS
 from feature_flow.plan.block_catalog import catalog_list
 
 
-def _server(top):
+def _server(top, write=False):
     from jsonschema import Draft202012Validator, ValidationError
     from mcp import types
     from mcp.server import Server
@@ -53,20 +53,22 @@ def _server(top):
             partial(block_api.read_evidence, "consultations", top),
         ),
     }
+    table = {action: (description, properties, [] if action == "profiles" else list(properties), handler, True)
+             for action, (description, properties, handler) in operations.items()}
+    if write:
+        table.update(block_mcp_write.tools(top))
     tools = []
     calls = {}
-    for action, (description, properties, handler) in operations.items():
+    for action, (description, properties, required, handler, read_only) in table.items():
         name = f"blocks_{action}"
-        schema = {
-            "type": "object", "properties": properties, "required": [] if action == "profiles" else list(properties),
-            "additionalProperties": False,
-        }
+        schema = {"type": "object", "properties": properties, "required": required, "additionalProperties": False}
         tools.append(types.Tool(
             name=name,
             description=description,
             inputSchema=schema,
             outputSchema=OUTPUT_SCHEMAS[action],
-            annotations=types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+            annotations=types.ToolAnnotations(
+                readOnlyHint=read_only, openWorldHint=False, **({} if read_only else {"destructiveHint": False})),
         ))
         calls[name] = (handler, Draft202012Validator(schema))
 
@@ -90,15 +92,15 @@ def _server(top):
     return server
 
 
-async def _serve_stdio(top):
+async def _serve_stdio(top, write):
     from mcp.server.stdio import stdio_server
 
-    server = _server(top)
+    server = _server(top, write)
     async with stdio_server() as (read, write):
         await server.run(read, write, server.create_initialization_options())
 
 
-def run(top):
+def run(top, write=False):
     import asyncio
 
-    asyncio.run(_serve_stdio(top))
+    asyncio.run(_serve_stdio(top, write))

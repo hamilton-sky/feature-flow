@@ -1,7 +1,7 @@
 # Add blocks diff and pending, and the MCP write tools behind --write and the run's token
 
 Type: task
-Status: claimed
+Status: resolved
 Blocked by: 11, 13
 Test first: yes
 Level: 3
@@ -56,4 +56,25 @@ prints "class": "none"
 - `feature_flow/commands/block_mcp.py` (`_server`, `operations`, `call_tool`), `feature_flow/commands/blocks.py` (`_add_check`, `_trusted_check`, `_RUNNER_LOADER`), `tests/py/test_blocks_mcp.py`
 
 ## Answer
+
+**Built**: `feature_flow/commands/block_api.py` (`diff`, `pending`), `block_mcp_write.py` (new: `save_draft`, `propose`, `decide`, and `tools(top)` that lists the five), `block_mcp.py` (`_server(top, write)`, `run(top, write)`), `block_mcp_schemas.py` (output schemas for the five), `blocks.py` (`diff`, `pending`, `mcp --write`), `tests/py/test_blocks_write.py` (new), `tests/py/test_blocks_mcp.py` (one added test for the `--write` tool set; the no-write pins are untouched). Test-only commit 6aedff9 came first and failed (unknown subcommands, `--write`).
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_blocks_write.py" -v`: Ran 8 tests, OK.
+- `... -p "test_blocks_mcp.py"`: Ran 5 tests, OK.
+- The check block's third command prints `"class": "none"` with `"changes": []` for the careful template.
+- `bash tests/run.sh`: left to the conductor's gate.
+- Also run and green: Story 8 acceptance (6 tests, OK), `test_blocks_cli`, `test_block_views_v2`, `test_block_schemas_v2`, `test_skill_trust`, `test_trust_runner` (77), `test_block_book`, and the Smoke command.
+
+**Decisions**:
+- `diff` returns the validation result for an invalid flow (CLI exit 1, MCP a normal result, as `validate`), and `no_template` for a mode with no template.
+- `pending` returns `{"decisions": [], "change": null}` when the feature has no version 2 run evidence.
+- `save_draft` puts the validation issues in the error message (the error shape has only a message).
+- The trusted-runner call is a quiet copy in `block_mcp_write.py` (it reuses `blocks._RUNNER_LOADER` and `_RUNNER_PIN`), because `blocks._trusted_check` prints to stdout, the MCP channel. The runner runs in the repository top, with the session and trust in the child's environment only.
+- A `STOP` line that names the session or trust token is `session_refused`; any other `STOP` is `stopped`. A runner `REFUSED` change is a result with `outcome: "refused"`, not an error.
+- `decide` also returns `no_decision` for a step that is not pending, and `invalid_pick` for a pick with spaces; the runner checks the pick against the options.
+
+**Shortcuts taken**: the write handlers are synchronous, so a long runner call blocks the MCP server's event loop (about 0.5-6 s per call in the tests); worth moving to `asyncio.to_thread` if a client needs to keep pinging during a long step. The session refusal is recognised by matching the runner's STOP text, so a reworded STOP would become `stopped`.
+
+**For later tickets**: ticket 14 owns the docs: `docs/block-integrations.md` still says nine read tools, and `feature_flow/command.py` USAGE has no `diff`, `pending` or `--write`. `docs/commands-and-settings.md` also names `blocks mcp --repo PATH` only. Note `blocks.py` is now 277 lines.
 

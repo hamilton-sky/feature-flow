@@ -55,6 +55,18 @@ def _inspect(check_flow, flow):
         raise BlockCommandError("validator_unavailable", str(exc)) from exc
 
 
+def diff(flow):
+    """How a flow differs from its mode's template, or the validation result of a flow that is not valid."""
+    from feature_flow.plan.block_ratchet import classify
+
+    result = validate(flow)
+    if result.get("valid") is not True:
+        return result
+    mode = flow["flow"]
+    template = _lookup(mode_flow, "no_template", mode)
+    return {"mode": mode, **classify(template, flow)}
+
+
 def project_root(directory=None):
     """Resolve a trusted working directory to its Git root, if available."""
     from feature_flow.infra import git
@@ -105,3 +117,8 @@ def read_evidence(action, top, feature):
 
     read = block_history.replay if action == "replay" else block_history.consultations
     return _lookup(read, "invalid_feature", top, feature)
+
+
+def pending(top, feature):
+    """What waits for an answer: the decisions and the proposed change, from the feature's recorded progress."""
+    return read_evidence("progress", top, feature).get("pending") or {"decisions": [], "change": None}

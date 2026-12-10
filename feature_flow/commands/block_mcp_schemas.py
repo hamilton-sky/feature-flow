@@ -108,6 +108,11 @@ def _history(fields, available, *optional):
 _PARAMETER = _record({"name": _TEXT, "type": _TEXT, "required": _BOOL, "description": _TEXT})
 _RATCHET = {"enum": ["none", "stricter", "scope", "looser", "forbidden", None]}
 
+_DIFF = _record({
+    "mode": _TEXT, "class": {"enum": ["none", "stricter", "scope", "looser", "forbidden"]},
+    "changes": _array(_record({"step": _NULLABLE_TEXT, "change": _TEXT, "class": _TEXT, "why": _TEXT})),
+})
+
 OUTPUT_SCHEMAS = {
     "list": _record({"blocks": _array(_record({"type": _TEXT, "version": _VERSION, "description": _TEXT}))}),
     "profiles": _record({"profiles": _array(_record({
@@ -141,4 +146,12 @@ OUTPUT_SCHEMAS = {
         "feature": _TEXT, "status": {"enum": ["available", "unavailable", "unknown"]},
         "entries": _CONSULTATIONS, "reason": _TEXT,
     }, "reason"),
+    "diff": _choice(_DIFF, _record({**_VALIDATION["properties"], "valid": {"const": False}})),
+    "pending": _PENDING,
+    "save_draft": _record({"saved": {"const": True}, "path": _TEXT}),
+    "propose": _record({
+        "class": _TEXT, "digest": _TEXT, "outcome": {"enum": ["adopted", "pending", "refused"]},
+        "lines": _TEXTS, "trust": _NULLABLE_TEXT,
+    }),
+    "decide": _record({"step": _TEXT, "pick": _TEXT, "lines": _TEXTS, "trust": _NULLABLE_TEXT}),
 }
