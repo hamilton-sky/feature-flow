@@ -29,11 +29,11 @@ def _pages():
 def chapters():
     """Return the chapters in order, each with its pages' ids and titles."""
     pages = _pages()
-    return [
+    return {"chapters": [
         {"id": chapter["id"], "title": chapter["title"], "text": chapter["text"],
          "pages": [{"id": ident, "title": pages[ident]["title"]} for ident in chapter["pages"]]}
         for chapter in _book()["chapters"]
-    ]
+    ]}
 
 
 def _kind(prop):
@@ -105,7 +105,7 @@ def render_markdown():
         "and the evidence it leaves. The same pages are served by `feature-flow blocks book [PAGE]`",
         "and over the MCP as `blocks_book` and `blocks_page`.", "",
     ]
-    for chapter in chapters():
+    for chapter in chapters()["chapters"]:
         lines += ["## %s" % chapter["title"], "", chapter["text"], ""]
         for entry in chapter["pages"]:
             item = page(entry["id"])

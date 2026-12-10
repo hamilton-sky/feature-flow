@@ -1,7 +1,7 @@
 # Make the acceptance tests pass, round 1
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: no
 Level: 2
@@ -84,25 +84,3 @@ If you are sure a test asks for something spec.md does not say, do not work arou
     FAILED (failures=3, errors=1)
 
 ## Answer
-
-### Built
-- `feature_flow/plan/block_book.py`: `chapters()` returns the list of chapters; `commands/block_api.py` `book()` wraps it as `{"chapters": [...]}` so the CLI and MCP shape is unchanged.
-- `feature_flow/commands/block_api.py` `diff()`: looks up the mode template before validating, so a `flow` that is not a mode gives `no_template` (exit 2).
-- `feature_flow/conductor/block_propose.py` `_sort()`: validates the proposed flow first, so a flow that fails validation (floor included) is `REFUSED forbidden <digest>: invalid Block Flow at <path>: <message>`. `admit` (used by `start`) is untouched, so its floor-only exception stays.
-- `feature_flow/conductor/block_routes.py`, `block_runtime.py`, `facade.py`: a route to `stop` records `block_stop` in the run state; `before_next` raises it on every later `next`; `start` clears it.
-- Extra file: tests/py/test_block_book.py - it pinned the old `chapters()` dict shape.
-
-### Proof
-- `python3 -m unittest discover -s plans/dynamic-flow/acceptance -v`: first run after the book, diff and propose fixes plus the stop fix (before the one-line `start` clear) printed `Ran 76 tests ... OK`; after the `start` line was added, `-p test_edge_cases.py` reran: `Ran 18 tests ... OK`.
-- Touched unit tests: `python3 -m unittest discover -s tests/py -p "test_block*.py"` -> `Ran 243 tests ... OK`. Smoke command: exit 0.
-- commands.md Test command: left to the conductor's gate.
-
-### Decisions
-- No test was ruled wrong: all four follow spec lines (book chapters, 338, 166, 157).
-- The propose path validates itself rather than changing `admit`, because learnings (04) need `start` to keep reporting the unsafe/template STOPs first.
-
-### Shortcuts taken
-- Only a route to `stop` is sticky; the review step's `on_fail: stop` (block_targets.py) is not made sticky. It would be worth it if a test or the spec asks for it.
-
-### For later tickets
-- `chapters()` is a list now; only `block_api.book()` adds the `{"chapters": ...}` wrapper.

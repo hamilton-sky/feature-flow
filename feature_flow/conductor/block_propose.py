@@ -11,7 +11,7 @@ from feature_flow.conductor import block_admission as admission, block_commit, b
 from feature_flow.conductor.errors import Stop
 from feature_flow.infra import git
 from feature_flow.infra.block_evidence import digest, reject_constant, unique_object
-from feature_flow.plan import block_catalog, block_ratchet, lint, tickets as plan_tickets
+from feature_flow.plan import block_ratchet, lint, tickets as plan_tickets
 
 MARK = "propose:"  # `repair_add_check` of a repair this module manages: MARK + the change's digest
 LIMIT = 256 * 1024
@@ -148,13 +148,7 @@ def _sort(c, approved, old, new, files, head, tickets=(), problem=None):
     if new.get("version") != 2:
         return "forbidden", "a Block Flow proposal must stay a version 2 flow"
     try:
-        findings = block_catalog.validate_flow(new)
-        if not findings["valid"]:
-            issue = findings["issues"][0]
-            return "forbidden", "invalid Block Flow at %s: %s" % (issue["path"], issue["message"])
         admission.admit(c, files, head)
-    except block_catalog.BlockValidationUnavailable as err:
-        return "forbidden", "cannot admit Block Flow: %s" % err
     except Stop as err:
         return "forbidden", " ".join(str(err).split())
     found = block_ratchet.classify(old, new, checks=set(approved.commands), tickets=set(tickets))

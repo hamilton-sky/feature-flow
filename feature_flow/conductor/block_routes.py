@@ -104,10 +104,7 @@ class _Walk:
     def target(self, step, name, queue):
         if name == "stop":
             who = self.c.feature if self.ticket is None else self.ws.ticket_name()
-            stop = "%s stopped by Block Flow step %s: %s" % (who, step["id"], step["reason"])
-            self.c.all["block_stop"] = stop  # every later next prints it
-            self.c.save()
-            raise Stop(stop)
+            raise Stop("%s stopped by Block Flow step %s: %s" % (who, step["id"], step["reason"]))
         if name == "build":
             return self.rework(step)
         found = self.approved.routed.get(name)

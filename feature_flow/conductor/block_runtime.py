@@ -156,8 +156,6 @@ def before_next(c):
             raise Stop("start the approved Block Flow through scripts/flow-trust.py before running next")
         return
     _restore_checkout(c)
-    if c.all.get("block_stop"):
-        raise Stop(c.all["block_stop"])
     if not c.all.get("repair_sha"):
         _pinned(c, data)
         from feature_flow.conductor import block_decide
