@@ -1,0 +1,36 @@
+# Map: flow-interpreter
+
+## Destination
+
+The conductor executes a Block Flow document instead of a fixed Python path per mode. A new version 3 flow document holds every step of a run as a block: the agents (planner, plan reviewer, tester, builder, reviewers, scouts, consults) and the script checks (smoke, gate, floor guard, footprint, Done when, ticket acceptance, test-first, the end-of-run acceptance run and its fix tickets, plan repair, the handoff), plus the brainstorm as a pre-plan block. `mode_flow_v3(mode)` writes the five built-in modes out fully; a plan without `flow.json` runs the interpreter over its mode's template; version 1 and 2 flows run under their old rules. An approved version 3 flow may reorder and extend template steps within the ratchet, and the validator and the ratchet still refuse any flow that skips the floor. The catalog, the book and the MCP tools offer the new blocks with scaffolds. Ships as 0.51.0.
+
+**The bar.** `bash tests/run.sh` prints `0 failed` with every recording in `tests/py/golden/` unchanged (same conductor lines for each mode, for a plan without `flow.json`, and for a plan whose `flow.json` is each mode's template); and `python3 -m unittest discover -s plans/flow-interpreter/acceptance -v` ends with `OK`: a `flow.json` that moves the tester after ticket 1, adds a consult before review and makes the acceptance run an explicit block runs in that order. The last ticket runs both.
+
+## How to work this
+
+- See what is ready: `python3 scripts/flow-status.py flow-interpreter`. Take the lowest numbered READY ticket.
+- Claim: set `Status: claimed` in the ticket and save before starting.
+- Resolve: write the result under `## Answer`, set `Status: resolved`, then add one line to
+  Decisions so far below.
+- See the graph: `python3 scripts/flow-status.py flow-interpreter --mermaid` (coloured by status, drawn on demand).
+- Commands live in `commands.md` (frozen). Lessons live in `learnings.md` (append only).
+- Status lives only in the ticket files. This map never repeats it.
+- Never change `tests/py/golden/`, `tests/py/test_golden.py` or `scripts/flow-trust.py`: the recordings are the proof of Story 1 and the skills pin the runner's hash.
+- Tickets that edit feature-flow's own files carry `Floor: allow flow-edit`: the run is driven by the home install, so never run `install.py .` into this repo during the build.
+- Conductor modules stay under 400 lines and the facade under 300 (`tests/py/test_conductor_package.py`); other modules under 700 (`tests/py/test_layout.py`). New code goes into new modules (`feature_flow/conductor/handlers/`, `interpreter.py`).
+- Thirteen tickets in one round, one above the guide's twelve: they share one document design, one acceptance suite and one release; a second round would split the interpreter from the handlers it needs. Tickets 01 to 03 are the document and its rules, 04 the core, 05 to 09 the handlers, 10 to 12 surfaces, proof and docs.
+- Starts from the dynamic-flow state (0.50.0). If main has since moved, rebase first; nothing here depends on the two reverts in that history.
+
+## Decisions so far
+
+- (plan) A new version 3 document; versions 1 and 2 and `mode_flow` stay frozen (spec.md, Decisions).
+- (plan) A pure compiler (`block_program.py`) plus one runtime (`interpreter.py`); handlers wrap the existing phases, found by `(scope, type)`.
+- (plan) The evidence stays version 2; `BLOCK-STEP <id>` is logged only under a version 3 flow, and the interpreter adds no state key, so the recordings carry nothing new.
+- (plan) The tester's placement is an `after_ticket` input, not a split of `tickets` (lanes stay out of scope).
+- (plan) The pre-plan blocks come from the mode's template through `plan-steps` (brief, Decided).
+- (plan) Ratchet for reorder and extend: the brief's Unsure line kept (stricter adopted, looser needs the yes, forbidden refused); the class table is in ticket 03.
+- (plan) No outside research: every name in the brief is defined by this repository (the scout found nothing external; web search was not used).
+
+## Open questions
+
+- None blocking. If the user wants a version 3 flow with a `looser` class to need a separate yes at `start` (not only at plan approval, where `--lint` names it), that is a later change to ticket 03's admission rule.
