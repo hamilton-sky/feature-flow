@@ -8,15 +8,15 @@ replaces it, and two other modules claiming the same pair is an import error.
 """
 
 import importlib
-import pkgutil
+from pathlib import Path
 
 from feature_flow.conductor.handlers._result import Result  # noqa: F401  (re-exported for handlers)
 
 
 def _build():
     merged, owner = {}, {}
-    modules = [info.name for info in pkgutil.iter_modules(__path__)
-               if info.name == "_default" or not info.name.startswith("_")]
+    modules = [path.stem for path in Path(__file__).parent.glob("*.py")
+               if path.stem == "_default" or not path.stem.startswith("_")]
     for name in sorted(modules, key=lambda item: (item != "_default", item)):
         handles = getattr(importlib.import_module("%s.%s" % (__name__, name)), "HANDLES", {})
         for key, function in handles.items():

@@ -159,14 +159,14 @@ class HandlersTest(unittest.TestCase):
     def test_two_non_default_modules_claiming_one_key_is_an_import_error(self):
         from feature_flow.conductor import handlers
 
-        class Info:
-            def __init__(self, name):
-                self.name = name
+        def fake_path(names):
+            files = [SimpleNamespace(stem=name) for name in names]
+            return lambda _file: SimpleNamespace(parent=SimpleNamespace(glob=lambda pattern: files))
 
         def module(name):
             return SimpleNamespace(HANDLES={("run", "gate"): lambda c, s, x: None})
 
-        with mock.patch.object(handlers.pkgutil, "iter_modules", return_value=[Info("_default"), Info("a"), Info("b")]), \
+        with mock.patch.object(handlers, "Path", fake_path(["_default", "a", "b"])), \
                 mock.patch.object(handlers.importlib, "import_module",
                                   side_effect=lambda full: module(full) if not full.endswith("_default")
                                   else SimpleNamespace(HANDLES={("run", "gate"): None})):
@@ -176,14 +176,14 @@ class HandlersTest(unittest.TestCase):
     def test_a_module_replaces_the_default(self):
         from feature_flow.conductor import handlers
 
-        class Info:
-            def __init__(self, name):
-                self.name = name
+        def fake_path(names):
+            files = [SimpleNamespace(stem=name) for name in names]
+            return lambda _file: SimpleNamespace(parent=SimpleNamespace(glob=lambda pattern: files))
 
         mine = lambda c, s, x: None  # noqa: E731
         modules = {"_default": SimpleNamespace(HANDLES={("run", "gate"): None}),
                    "mine": SimpleNamespace(HANDLES={("run", "gate"): mine})}
-        with mock.patch.object(handlers.pkgutil, "iter_modules", return_value=[Info("mine"), Info("_default")]), \
+        with mock.patch.object(handlers, "Path", fake_path(["mine", "_default"])), \
                 mock.patch.object(handlers.importlib, "import_module",
                                   side_effect=lambda full: modules[full.rsplit(".", 1)[1]]):
             self.assertIs(handlers._build()[("run", "gate")], mine)
