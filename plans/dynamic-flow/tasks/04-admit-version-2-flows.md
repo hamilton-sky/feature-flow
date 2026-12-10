@@ -1,7 +1,7 @@
 # Admit version 2 flows, keep version 2 evidence and take FLOW_AUTO
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 03
 Test first: yes
 Level: 3
@@ -138,3 +138,9 @@ smoke-real.sh, the prepared demo driven through the checks
 ## Review findings (round 2, test first)
 
 no commit between base and HEAD changes only test files. Commit the failing test alone first, then the code. A test commit does not count when earlier commits already changed production files. If the test and the code are in one commit (or the test commit sits on top of code that is already there), recover: revert that commit, commit the test files alone, then restore the production files in a later commit (git checkout <the old commit> -- <paths>). Do not rewrite history.
+
+## Answer (round 2 fix)
+
+**Review fixes**: the test-first finding (the move commit `1a4ff39` changed production files before the test commit). Recovered as the finding says, without rewriting history: one commit reverted all production code to the base (`feature_flow/` back to `7b5e9b8`, test file removed), then `test(dynamic-flow): 04 failing test` adds only `tests/py/test_block_admission_v2.py` (17 of 17 fail on that tree), then this commit restores `feature_flow/` byte for byte from `b309f75`. The ticket's "commit the move alone first" step is not kept as its own earlier commit: the recovery order takes precedence, and the move is part of this restoring commit.
+
+**Proof** (fresh): `test_block_admission_v2.py` 17 tests `OK`; `test_block_execution.py` 19 `OK`; `test_golden.py` `OK`; `test_conductor_package.py` `OK`; moved check prints `moved True`. `bash tests/run.sh`: left to the conductor's gate. The Built, Decisions and Shortcuts of the first Answer stand. Extra file: none.

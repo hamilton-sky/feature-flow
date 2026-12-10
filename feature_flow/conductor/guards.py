@@ -13,7 +13,7 @@ from feature_flow.conductor import prompts
 from feature_flow.verify import checks, floorguard, gate
 from feature_flow.plan import modes, repaircheck, status, tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, budget, planning, repair, specialty_plan
+from feature_flow.conductor import block_repair, block_runtime, budget, planning, repair, specialty_plan
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.settings import MAX_LANES, _env_int, mode_ok
 
@@ -146,7 +146,7 @@ def replan_prompt(c, mode=None, consulted=None):
             raise Stop("Block Flow uses replan-prompt repair to add approved verification")
         if c.all.get("phase", "") not in ("", "build", "ask"):
             raise Stop("finish the pending phase before repairing Block Flow")
-        return block_runtime.repair_prompt(c, data, consulted)
+        return block_repair.repair_prompt(c, data, consulted)
     if mode == "repair":
         if c.all.get("phase", "") not in ("", "build", "ask"):
             raise Stop("a %s is pending. run replan-prompt repair when next stops on a ticket, or between tickets"
