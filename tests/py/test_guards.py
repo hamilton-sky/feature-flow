@@ -23,7 +23,8 @@ class Fake:
 
     def __init__(self, per_session=0, session_done=0, relay_handoff=""):
         self.per_session = per_session
-        self.settings = mock.Mock(base_gate=False)
+        self.settings = mock.Mock(base_gate=False, mode="fix")
+        self.all = {}
         self.values = {"session_done": session_done, "relay_handoff": relay_handoff}
         self.calls = []
 

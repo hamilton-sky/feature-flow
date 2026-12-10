@@ -123,9 +123,7 @@ class TicketStepsTest(unittest.TestCase):
         self.assertEqual(ran, [])
 
     def test_the_belt_stops_a_program_that_omits_the_floor_guard(self):
-        flow = mode_flow_v3("careful")
-        loop = next(s for s in flow["steps"] if s["type"] == "for_each_ticket")
-        flow = deepcopy(flow)
+        flow = deepcopy(mode_flow_v3("careful"))
         loop = next(s for s in flow["steps"] if s["type"] == "for_each_ticket")
         loop["inputs"]["steps"].remove("floor-guard")
         with self.assertRaises(Stop) as err:
@@ -138,7 +136,7 @@ class TicketStepsTest(unittest.TestCase):
                 guards, "smoke_command", return_value="x"):
             self.assertIsNone(guards.before_ticket(c, stage="start"))
             smoke.assert_called_once_with(c)
-            self.assertIsNone(guards.before_ticket(c, stage="pick"))
+            self.assertIsNone(guards.before_ticket(c, stage="pick", only=("smoke",)))
             smoke.assert_called_once_with(c)
             ran = []
             with checks_patched(c, ran):

@@ -339,7 +339,9 @@ class Smoke(Guard):
     stage = "start"
 
     def run(self, c, busy):
-        run_smoke(c)
+        from feature_flow.conductor import interpreter
+
+        interpreter.walk(c, "ticket", {"stage": "start"})
         return None
 
 

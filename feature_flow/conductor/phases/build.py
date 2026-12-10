@@ -65,7 +65,7 @@ class Build(Phase):
             raise Stop("working tree is dirty after %s, it should have been committed" % ws.ticket_name())
         if KEY in ws.all:
             ws.st.root.pop(ws.st.key("block_wait_user"), None)
-        source, report, notes = buildchecks.run(ws, buildchecks.pipeline(ws))
+        source, report, notes = buildchecks.walk(ws)
         if source:
             specialty.judged(ws, "rework", "Verification failed: " + source)
             report = block_routes.on_fail(ws, source, report)

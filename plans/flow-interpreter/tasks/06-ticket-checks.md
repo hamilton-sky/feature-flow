@@ -1,7 +1,7 @@
 # Run a ticket's smoke, gate and checks in the document's order
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -49,3 +49,15 @@ prints OK
 
 ## Answer
 
+
+**Built**: `feature_flow/conductor/handlers/ticket_steps.py` (new: `HANDLES` for ticket `command`, `gate`, `run_check`); `buildchecks.py` (`BUILT_IN`, `FLOOR`, `walk(c, gate=True)`); `phases/build.py` (`judge` calls `buildchecks.walk(ws)` in place of `run(ws, pipeline(ws))`); `guards.py` (`Smoke.run` walks the ticket steps with `{"stage": "start"}`); `tests/py/test_interpreter_ticket.py` (new, committed alone first as 1698e97).
+
+**Proof**: `python3 -m unittest discover -s tests/py -p test_interpreter_ticket.py` ran 9 tests, OK (it failed 8 of 9 at the test-only commit, for the missing `buildchecks.walk`). `test_golden.py` 14 tests OK, `test_conductor_package.py` 6 OK, `test_block_root_check.py` 4 OK, `test_buildchecks.py` 18 OK, `test_guards.py` 18 OK, `test_interpreter_program.py` 27 OK, floor tests 59 OK, checkpoint 12 OK, batch 6 OK, block routes 12 OK, gate 25 OK, layout 7 OK. The Smoke command of commands.md parses OK. `bash tests/run.sh`: left to the conductor's gate.
+
+**Decisions**: `ctx` is a dict: `stage` ("start" runs only the smoke, "judge" only the gate and checks), `gate`, `notes`, `failed` (source, report), `reached`, `approved`. The walk returns the first Result and stops, so a passing step returns None and the handler logs its own `BLOCK-STEP` (only when the program is approved); a failing step returns `Result(source, True)` and the walk logs it. Each handler applies the same conditions as `pipeline` (gate on, checkpointed gate), so the template order equals today's. The belt is in `buildchecks.walk`: it tracks the floor steps reached (even when skipped by a condition) and raises `Stop("Block Flow ticket step <id> was not reached")`. The checkpoint's second run (full gate, Done when, acceptance at level 3) and the batch path still use `run`/`pipeline` directly. A `run_check` with a registered check id returns None here and keeps going through `block_routes`/`routed_check`.
+
+**Shortcuts taken**: the same-session test is a unit-level comparison (patched checks, template with no flow vs the approved template) rather than a full golden session with `flow.json`; the golden recordings (no flow) pass unchanged. `BLOCK-STEP smoke` is logged only when a smoke command exists.
+
+**For later tickets**: `program_for` is called once more per handler batch only for the approved lookup (cached in `ctx`). `ctx["stage"]` must be set by any new caller of `walk(c, "ticket", ctx)`; handlers of other types (ticket 07) should ignore the stages they do not own.
+
+Extra file: tests/py/test_guards.py - its `Fake` conductor had no `all` or `settings.mode`, which the program lookup `Smoke.run` now reads; I added both to the fixture (no assertion changed).

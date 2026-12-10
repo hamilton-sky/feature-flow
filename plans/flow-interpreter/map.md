@@ -34,6 +34,7 @@ The conductor executes a Block Flow document instead of a fixed Python path per 
 - 02 — `mode_flow_v3` in `block_modes_v3.py`: `mode_flow` copy plus new steps; `feature-review.on_fail` is `build` (v3 has no template ids); `checkpoint` id kept for small.
 - 03 — version 3 gets the floor (`validate_flow` adds `floor`), ratchet `classify` on `mode_flow_v3`, `_admit_v3` and lint class warnings; evidence version stays 2.
 - 04 — `block_program.compile_program` (pre_plan/run_steps/ticket_steps/hooks), `interpreter.program_for`/`walk`, `handlers/` registry by `(scope, type)` with a no-op `_default`; no call site wired.
+- 06 — ticket smoke/gate/checks run as ticket steps (`handlers/ticket_steps.py`, `buildchecks.walk`, `Smoke.run` walks with `stage: start`); floor belt in `walk`.
 
 ## Open questions
 
