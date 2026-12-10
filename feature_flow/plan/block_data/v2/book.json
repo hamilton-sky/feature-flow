@@ -1,0 +1,1224 @@
+{
+  "chapters": [
+    {
+      "id": "reading-a-flow",
+      "title": "Reading a flow",
+      "text": "What a flow document is, how steps order themselves with `needs`, and where `at` hangs a step on the conductor's five boundaries.",
+      "pages": [
+        "flow-document",
+        "needs",
+        "at",
+        "boundaries"
+      ]
+    },
+    {
+      "id": "doing-work",
+      "title": "Doing work",
+      "text": "Blocks that run a role, a project command, an MCP tool or the live page.",
+      "pages": [
+        "agent",
+        "command",
+        "tool",
+        "page"
+      ]
+    },
+    {
+      "id": "proving",
+      "title": "Proving the work",
+      "text": "Blocks that measure instead of trust: registered checks, the plan's gates and independent reviews.",
+      "pages": [
+        "run_check",
+        "gate",
+        "review"
+      ]
+    },
+    {
+      "id": "scheduling",
+      "title": "Scheduling",
+      "text": "Blocks that decide how steps run: per ticket, side by side, or from a saved flow.",
+      "pages": [
+        "for_each_ticket",
+        "parallel",
+        "use_flow"
+      ]
+    },
+    {
+      "id": "choosing-the-path",
+      "title": "Choosing the path",
+      "text": "Blocks that route a run by measured facts, a fresh role's pick or the user's.",
+      "pages": [
+        "when",
+        "decide",
+        "ask_human"
+      ]
+    },
+    {
+      "id": "changing-a-running-flow",
+      "title": "Changing a running flow",
+      "text": "How a run's flow may change: the ratchet classes, `adopt`, `unsafe` and `blocks propose`.",
+      "pages": [
+        "ratchet-classes",
+        "adopt",
+        "unsafe",
+        "blocks-propose"
+      ]
+    },
+    {
+      "id": "recipes",
+      "title": "Recipes",
+      "text": "Whole examples to copy and adjust.",
+      "pages": [
+        "recipe-security-review",
+        "recipe-architect-after-two-failures",
+        "recipe-question-before-risky-ticket",
+        "recipe-check-at-end"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "flow-document",
+      "title": "The flow document",
+      "chapter": "reading-a-flow",
+      "block": null,
+      "version": null,
+      "purpose": "A version 2 flow names the built-in mode it extends in `flow`, sets `version` to 2 and lists the mode's own steps unchanged, then any appended steps. Start from `feature-flow blocks mode <mode>`, change `version` to 2 and append. Optional marks are `adopt` and `unsafe`.",
+      "evidence": "The approved `flow.json` is kept with the run; `blocks progress` shows its mode and revision.",
+      "example": {
+        "mode": "careful",
+        "steps": []
+      }
+    },
+    {
+      "id": "needs",
+      "title": "needs: order between steps",
+      "chapter": "reading-a-flow",
+      "block": null,
+      "version": null,
+      "purpose": "`needs` lists the step ids that must finish first. It keeps one meaning, order. A step reached only through a route has no `at` and runs when a route names it; `needs` orders the steps inside it.",
+      "evidence": "`blocks explain` previews each step's dependencies; `blocks progress` shows the order the conductor ran.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "auth-touch",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "touches": "src/auth/"
+              },
+              "then": [
+                "architect-look",
+                "security-review"
+              ]
+            },
+            "reason": "Sign-in code gets a security review even at level 2.",
+            "at": "after_review"
+          },
+          {
+            "id": "architect-look",
+            "type": "agent",
+            "version": 1,
+            "inputs": {
+              "role": "flow-architect",
+              "access": "read"
+            },
+            "reason": "Ask the architect first."
+          },
+          {
+            "id": "security-review",
+            "type": "review",
+            "version": 2,
+            "inputs": {
+              "reviewers": 1,
+              "rounds": 2,
+              "on_fail": "build",
+              "scope": "ticket",
+              "specialty": "security"
+            },
+            "reason": "Probe the sign-in change as a hostile caller.",
+            "needs": [
+              "architect-look"
+            ]
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "auth-touch"
+          ]
+        }
+      }
+    },
+    {
+      "id": "at",
+      "title": "at: the boundary a step hangs on",
+      "chapter": "reading-a-flow",
+      "block": null,
+      "version": null,
+      "purpose": "`at` names the boundary where an appended root step runs: `before_build`, `after_build`, `after_review`, `on_fail` or `after_tickets`. Only appended root steps take it. Steps reached through a route have none.",
+      "evidence": "Each route taken at a boundary is recorded as a `BLOCK-ROUTE` event and shows in `blocks progress`.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "big-change",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "diff_lines": {
+                  "at_least": 300
+                }
+              },
+              "then": [
+                "ask-architect"
+              ]
+            },
+            "reason": "A large diff gets an architect's read before the next step.",
+            "at": "after_build"
+          },
+          {
+            "id": "ask-architect",
+            "type": "agent",
+            "version": 1,
+            "inputs": {
+              "role": "flow-architect",
+              "access": "read"
+            },
+            "reason": "Ask the architect whether the change fits the design before building."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "big-change"
+          ]
+        }
+      }
+    },
+    {
+      "id": "boundaries",
+      "title": "The five boundaries",
+      "chapter": "reading-a-flow",
+      "block": null,
+      "version": null,
+      "purpose": "The conductor stops at five places to look at the appended flow: before the build of a ticket, after the build, after the review, when a ticket fails, and after all tickets. Steps for the first four are listed in `tickets.inputs.steps`; steps for `after_tickets` are listed in `build-approved.inputs.then`. Only `when` and `run_check` hang after tickets.",
+      "evidence": "`blocks replay` lists the routes taken at each boundary.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "risky-ticket",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "touches": "migrations/"
+              },
+              "then": [
+                "ask-before-risky"
+              ]
+            },
+            "reason": "A ticket that touches migrations asks the user first.",
+            "at": "before_build"
+          },
+          {
+            "id": "ask-before-risky",
+            "type": "ask_human",
+            "version": 2,
+            "inputs": {
+              "question": "This ticket changes migrations. Build it now?",
+              "options": [
+                {
+                  "id": "go",
+                  "label": "Build it"
+                },
+                {
+                  "id": "hold",
+                  "label": "Stop and wait",
+                  "then": [
+                    "stop"
+                  ]
+                }
+              ],
+              "default": "go",
+              "max": 1
+            },
+            "reason": "The user decides before a risky ticket is built."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "risky-ticket"
+          ]
+        }
+      }
+    },
+    {
+      "id": "agent",
+      "title": "agent: a role does work",
+      "chapter": "doing-work",
+      "block": "agent",
+      "version": 1,
+      "purpose": "Run a role as a fresh session. A consult is a read-only agent of `flow-architect`, `flow-designer` or `flow-po`; an agent with `access: workspace` may write and cannot be appended.",
+      "evidence": "The role's hand-off and outcome appear in `blocks progress` and `blocks consultations`.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "big-change",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "diff_lines": {
+                  "at_least": 300
+                }
+              },
+              "then": [
+                "ask-architect"
+              ]
+            },
+            "reason": "A large diff gets an architect's read before the next step.",
+            "at": "after_build"
+          },
+          {
+            "id": "ask-architect",
+            "type": "agent",
+            "version": 1,
+            "inputs": {
+              "role": "flow-architect",
+              "access": "read"
+            },
+            "reason": "Ask the architect whether the change fits the design before building."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "big-change"
+          ]
+        }
+      }
+    },
+    {
+      "id": "command",
+      "title": "command: run a named project command",
+      "chapter": "doing-work",
+      "block": "command",
+      "version": 1,
+      "purpose": "Run one of the commands the plan's `commands.md` names (`Build`, `Test`, `Lint`, `Smoke`, `Quick`, `Acceptance`). The template already runs them; appending one is not allowed.",
+      "evidence": "The exit status and output are kept as the step's result.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "lint-again",
+            "type": "command",
+            "version": 1,
+            "inputs": {
+              "name": "Lint",
+              "timeout_seconds": 600
+            },
+            "reason": "Run the lint command once more.",
+            "at": "after_review"
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "lint-again"
+          ]
+        }
+      }
+    },
+    {
+      "id": "tool",
+      "title": "tool: call an MCP tool",
+      "chapter": "doing-work",
+      "block": "tool",
+      "version": 1,
+      "purpose": "Call one tool of a configured MCP server with fixed arguments. Appending one is not allowed.",
+      "evidence": "The tool's reply is kept as the step's result.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "code-overview",
+            "type": "tool",
+            "version": 1,
+            "inputs": {
+              "server": "codeintel",
+              "tool": "code_query",
+              "arguments": {
+                "op": "overview"
+              },
+              "timeout_seconds": 30
+            },
+            "reason": "Read the code map before the build.",
+            "at": "before_build"
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "code-overview"
+          ]
+        }
+      }
+    },
+    {
+      "id": "page",
+      "title": "page: show the live page",
+      "chapter": "doing-work",
+      "block": "page",
+      "version": 1,
+      "purpose": "Open a tab of the live page for the person watching the run. Appending one is not allowed.",
+      "evidence": "The page shows the tab; nothing else is recorded.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "show-progress",
+            "type": "page",
+            "version": 1,
+            "inputs": {
+              "tab": "progress",
+              "provider": "local"
+            },
+            "reason": "Show the run's progress to the person watching.",
+            "at": "after_tickets"
+          }
+        ],
+        "listed": {
+          "build-approved": [
+            "show-progress"
+          ]
+        }
+      }
+    },
+    {
+      "id": "run_check",
+      "title": "run_check: run a registered check",
+      "chapter": "proving",
+      "block": "run_check",
+      "version": 1,
+      "purpose": "Run a check registered in `commands.md` and read its exit status. Appended at a ticket boundary with only `check_id`, it runs for each ticket. A check that is not registered is forbidden.",
+      "evidence": "Each attempt is kept with its exit code, output digest and checkout; `blocks progress` lists them.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "compat-check",
+            "type": "run_check",
+            "version": 1,
+            "inputs": {
+              "check_id": "compat"
+            },
+            "reason": "Run the project's compatibility check on every ticket.",
+            "at": "after_review"
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "compat-check"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gate",
+      "title": "gate: run the plan's commands",
+      "chapter": "proving",
+      "block": "gate",
+      "version": 1,
+      "purpose": "Run the plan's commands and checks at a cadence: `each`, `batch` or `end`. The template has the gates; appending one is not allowed.",
+      "evidence": "The gate's result and failing output are kept; a failure is sent back with the real output.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "end-gate",
+            "type": "gate",
+            "version": 1,
+            "inputs": {
+              "commands": [
+                "Test"
+              ],
+              "cadence": "end"
+            },
+            "reason": "Run the tests once more when all tickets are done.",
+            "at": "after_tickets"
+          }
+        ],
+        "listed": {
+          "build-approved": [
+            "end-gate"
+          ]
+        }
+      }
+    },
+    {
+      "id": "review",
+      "title": "review: an independent read",
+      "chapter": "proving",
+      "block": "review",
+      "version": 2,
+      "purpose": "Send a fresh reviewer, optionally a specialist (`specialty`), over a ticket or the feature. A ticket-scope review appended through a `when` makes the flow stricter.",
+      "evidence": "The verdict lands in `REVIEW.md` and the findings in the ticket; `blocks progress` shows the round.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "auth-touch",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "touches": "src/auth/"
+              },
+              "then": [
+                "security-review"
+              ]
+            },
+            "reason": "Sign-in code gets a security review even at level 2.",
+            "at": "after_review"
+          },
+          {
+            "id": "security-review",
+            "type": "review",
+            "version": 2,
+            "inputs": {
+              "reviewers": 1,
+              "rounds": 2,
+              "on_fail": "build",
+              "scope": "ticket",
+              "specialty": "security"
+            },
+            "reason": "Probe the sign-in change as a hostile caller."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "auth-touch"
+          ]
+        }
+      }
+    },
+    {
+      "id": "for_each_ticket",
+      "title": "for_each_ticket: build every ticket",
+      "chapter": "scheduling",
+      "block": "for_each_ticket",
+      "version": 1,
+      "purpose": "Run its steps for each ready ticket, in lanes. The template has one; appending another is not allowed.",
+      "evidence": "Per-ticket results and lanes are kept in the run's state; `blocks progress` shows them.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "late-build",
+            "type": "agent",
+            "version": 1,
+            "inputs": {
+              "role": "ticket-builder",
+              "access": "workspace"
+            },
+            "reason": "Build the ticket again."
+          },
+          {
+            "id": "late-floor",
+            "type": "run_check",
+            "version": 1,
+            "inputs": {
+              "check_id": "floor-guard"
+            },
+            "reason": "Protect the plan.",
+            "needs": [
+              "late-build"
+            ]
+          },
+          {
+            "id": "late-footprint",
+            "type": "run_check",
+            "version": 1,
+            "inputs": {
+              "check_id": "footprint"
+            },
+            "reason": "Check the footprint.",
+            "needs": [
+              "late-floor"
+            ]
+          },
+          {
+            "id": "late-acceptance",
+            "type": "run_check",
+            "version": 1,
+            "inputs": {
+              "check_id": "ticket-acceptance"
+            },
+            "reason": "Run the acceptance tests.",
+            "needs": [
+              "late-footprint"
+            ]
+          },
+          {
+            "id": "late-test-first",
+            "type": "run_check",
+            "version": 1,
+            "inputs": {
+              "check_id": "test-first"
+            },
+            "reason": "Prove the test failed first.",
+            "needs": [
+              "late-acceptance"
+            ]
+          },
+          {
+            "id": "late-review",
+            "type": "review",
+            "version": 1,
+            "inputs": {
+              "reviewers": 1,
+              "rounds": 2,
+              "scope": "ticket",
+              "on_fail": "build"
+            },
+            "reason": "Review the ticket.",
+            "needs": [
+              "late-test-first"
+            ]
+          },
+          {
+            "id": "second-pass",
+            "type": "for_each_ticket",
+            "version": 1,
+            "inputs": {
+              "lanes": "auto",
+              "max_lanes": 2,
+              "steps": [
+                "late-build",
+                "late-floor",
+                "late-footprint",
+                "late-acceptance",
+                "late-test-first",
+                "late-review"
+              ]
+            },
+            "reason": "A second round over the tickets.",
+            "at": "after_tickets"
+          }
+        ],
+        "listed": {
+          "build-approved": [
+            "second-pass"
+          ]
+        }
+      }
+    },
+    {
+      "id": "parallel",
+      "title": "parallel: run steps side by side",
+      "chapter": "scheduling",
+      "block": "parallel",
+      "version": 1,
+      "purpose": "Run listed steps side by side up to `limit`. Appending one is not allowed.",
+      "evidence": "Each child step records its own result.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "spec-look",
+            "type": "agent",
+            "version": 1,
+            "inputs": {
+              "role": "flow-po",
+              "access": "read"
+            },
+            "reason": "Ask the product owner whether the spec still holds."
+          },
+          {
+            "id": "design-look",
+            "type": "agent",
+            "version": 1,
+            "inputs": {
+              "role": "flow-designer",
+              "access": "read"
+            },
+            "reason": "Ask the designer whether the change looks right."
+          },
+          {
+            "id": "both-looks",
+            "type": "parallel",
+            "version": 1,
+            "inputs": {
+              "steps": [
+                "spec-look",
+                "design-look"
+              ],
+              "limit": 2
+            },
+            "reason": "Run both consults at once.",
+            "at": "after_build"
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "both-looks"
+          ]
+        }
+      }
+    },
+    {
+      "id": "use_flow",
+      "title": "use_flow: run a saved flow",
+      "chapter": "scheduling",
+      "block": "use_flow",
+      "version": 1,
+      "purpose": "Run another saved flow at a fixed revision with bindings. Appending one is not allowed.",
+      "evidence": "The used flow's id and revision are kept with the step.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "saved-plan",
+            "type": "use_flow",
+            "version": 1,
+            "inputs": {
+              "flow_id": "plan-with-brief",
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "bindings": {}
+            },
+            "reason": "Reuse the saved planning flow.",
+            "at": "before_build"
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "saved-plan"
+          ]
+        }
+      }
+    },
+    {
+      "id": "when",
+      "title": "when: route by what the script measures",
+      "chapter": "choosing-the-path",
+      "block": "when",
+      "version": 2,
+      "purpose": "Evaluate a condition on facts the script measures (`touches`, `failures`, `attempt`, `check`, `diff_lines`, `budget_spent`, `consult`) and route to `then`, or `otherwise`. Targets are step ids and the route words `build` and `stop`.",
+      "evidence": "Each route is recorded as `BLOCK-ROUTE <step> <selected> <by>`.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "auth-touch",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "touches": "src/auth/"
+              },
+              "then": [
+                "security-review"
+              ]
+            },
+            "reason": "Sign-in code gets a security review even at level 2.",
+            "at": "after_review"
+          },
+          {
+            "id": "security-review",
+            "type": "review",
+            "version": 2,
+            "inputs": {
+              "reviewers": 1,
+              "rounds": 2,
+              "on_fail": "build",
+              "scope": "ticket",
+              "specialty": "security"
+            },
+            "reason": "Probe the sign-in change as a hostile caller."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "auth-touch"
+          ]
+        }
+      }
+    },
+    {
+      "id": "decide",
+      "title": "decide: a fresh role picks",
+      "chapter": "choosing-the-path",
+      "block": "decide",
+      "version": 2,
+      "purpose": "Let a fresh read-only role (`by`) pick one of the options and route by its pick. An unattended run, a bad pick or `max` reached takes `default`. An option that routes to `build` needs `max`, and the default must not route to `build`.",
+      "evidence": "The `DECIDE` event and the pick with its reason are kept; `blocks progress` shows the pending decision.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "twice-failed",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "failures": {
+                  "at_least": 2
+                }
+              },
+              "then": [
+                "next-move"
+              ]
+            },
+            "reason": "Two failed rounds usually mean the plan, not the code.",
+            "at": "on_fail"
+          },
+          {
+            "id": "next-move",
+            "type": "decide",
+            "version": 2,
+            "inputs": {
+              "by": "flow-architect",
+              "question": "This ticket failed twice. What next?",
+              "options": [
+                {
+                  "id": "rebuild",
+                  "label": "Build again with the findings",
+                  "then": [
+                    "build"
+                  ]
+                },
+                {
+                  "id": "halt",
+                  "label": "Stop for the user",
+                  "then": [
+                    "stop"
+                  ]
+                }
+              ],
+              "default": "halt",
+              "max": 1
+            },
+            "reason": "A fresh architect reads the findings and picks the cheapest way on."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "twice-failed"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ask_human",
+      "title": "ask_human: the user picks",
+      "chapter": "choosing-the-path",
+      "block": "ask_human",
+      "version": 2,
+      "purpose": "Ask the user a question with options. Under auto the `default` is taken. Every `ask_human` outside the template needs a `default`.",
+      "evidence": "The `ASK-HUMAN` event and the answer are kept; an unattended run records that the default was taken.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "risky-ticket",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "touches": "migrations/"
+              },
+              "then": [
+                "ask-before-risky"
+              ]
+            },
+            "reason": "A ticket that touches migrations asks the user first.",
+            "at": "before_build"
+          },
+          {
+            "id": "ask-before-risky",
+            "type": "ask_human",
+            "version": 2,
+            "inputs": {
+              "question": "This ticket changes migrations. Build it now?",
+              "options": [
+                {
+                  "id": "go",
+                  "label": "Build it"
+                },
+                {
+                  "id": "hold",
+                  "label": "Stop and wait",
+                  "then": [
+                    "stop"
+                  ]
+                }
+              ],
+              "default": "go",
+              "max": 1
+            },
+            "reason": "The user decides before a risky ticket is built."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "risky-ticket"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ratchet-classes",
+      "title": "The ratchet classes",
+      "chapter": "changing-a-running-flow",
+      "block": null,
+      "version": null,
+      "purpose": "A change to the running flow is sorted by a pure classifier: `stricter` (adds a check, a ticket review, a read-only consult, a `when`, an `ask_human` or a `decide` by a read-only role), `scope` (adds a ticket), `looser` (removes or changes an appended step, adds `adopt`) and `forbidden` (changes a template step or the mode, adds `unsafe`, appends a step of another type or a writing agent, names an unregistered check). The overall class is the most severe.",
+      "evidence": "Each change is recorded as `BLOCK-CHANGE-<CLASS> <digest12> <outcome>`.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "auth-touch",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "touches": "src/auth/"
+              },
+              "then": [
+                "security-review"
+              ]
+            },
+            "reason": "Sign-in code gets a security review even at level 2.",
+            "at": "after_review"
+          },
+          {
+            "id": "security-review",
+            "type": "review",
+            "version": 2,
+            "inputs": {
+              "reviewers": 1,
+              "rounds": 2,
+              "on_fail": "build",
+              "scope": "ticket",
+              "specialty": "security"
+            },
+            "reason": "Probe the sign-in change as a hostile caller."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "auth-touch"
+          ]
+        }
+      }
+    },
+    {
+      "id": "adopt",
+      "title": "adopt: let stricter changes in",
+      "chapter": "changing-a-running-flow",
+      "block": null,
+      "version": null,
+      "purpose": "`\"adopt\": \"stricter\"` in the approved flow lets the run adopt a stricter proposal without asking. Without it, a stricter change waits for the user's yes, or is refused under auto.",
+      "evidence": "Adopted changes are committed and listed in `blocks progress` as changes.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "auth-touch",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "touches": "src/auth/"
+              },
+              "then": [
+                "security-review"
+              ]
+            },
+            "reason": "Sign-in code gets a security review even at level 2.",
+            "at": "after_review"
+          },
+          {
+            "id": "security-review",
+            "type": "review",
+            "version": 2,
+            "inputs": {
+              "reviewers": 1,
+              "rounds": 2,
+              "on_fail": "build",
+              "scope": "ticket",
+              "specialty": "security"
+            },
+            "reason": "Probe the sign-in change as a hostile caller."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "auth-touch"
+          ]
+        },
+        "adopt": "stricter"
+      }
+    },
+    {
+      "id": "unsafe",
+      "title": "unsafe: a flow looser than its mode",
+      "chapter": "changing-a-running-flow",
+      "block": null,
+      "version": null,
+      "purpose": "`\"unsafe\": \"<reason>\"` marks a flow that is looser than its mode's template. Even then it may not drop a floor item, and a proposal cannot add the mark.",
+      "evidence": "The mark and its reason are kept with the approved flow.",
+      "example": {
+        "mode": "careful",
+        "steps": [],
+        "unsafe": "This ticket set has no tests to run."
+      }
+    },
+    {
+      "id": "blocks-propose",
+      "title": "blocks propose: change a running flow",
+      "chapter": "changing-a-running-flow",
+      "block": null,
+      "version": null,
+      "purpose": "`feature-flow blocks propose <feature> <file>` sends `{reason, flow, tickets?}` to the run; the ratchet adopts, holds or refuses it. `--approve <digest>` commits a waiting change and `--discard <digest>` drops it. It needs the run's session and trust token.",
+      "evidence": "The diff, `CHANGE <class> <digest>` and the outcome are printed and recorded.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "auth-touch",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "touches": "src/auth/"
+              },
+              "then": [
+                "security-review"
+              ]
+            },
+            "reason": "Sign-in code gets a security review even at level 2.",
+            "at": "after_review"
+          },
+          {
+            "id": "security-review",
+            "type": "review",
+            "version": 2,
+            "inputs": {
+              "reviewers": 1,
+              "rounds": 2,
+              "on_fail": "build",
+              "scope": "ticket",
+              "specialty": "security"
+            },
+            "reason": "Probe the sign-in change as a hostile caller."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "auth-touch"
+          ]
+        }
+      }
+    },
+    {
+      "id": "recipe-security-review",
+      "title": "A security review on a touched path",
+      "chapter": "recipes",
+      "block": null,
+      "version": null,
+      "purpose": "Add a specialist review whenever a ticket touches sensitive code, whatever its level.",
+      "evidence": "A `BLOCK-ROUTE` for `auth-touch` and the review's verdict.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "auth-touch",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "touches": "src/auth/"
+              },
+              "then": [
+                "security-review"
+              ]
+            },
+            "reason": "Sign-in code gets a security review even at level 2.",
+            "at": "after_review"
+          },
+          {
+            "id": "security-review",
+            "type": "review",
+            "version": 2,
+            "inputs": {
+              "reviewers": 1,
+              "rounds": 2,
+              "on_fail": "build",
+              "scope": "ticket",
+              "specialty": "security"
+            },
+            "reason": "Probe the sign-in change as a hostile caller."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "auth-touch"
+          ]
+        }
+      }
+    },
+    {
+      "id": "recipe-architect-after-two-failures",
+      "title": "An architect after two failures",
+      "chapter": "recipes",
+      "block": null,
+      "version": null,
+      "purpose": "After two failed rounds, let a fresh architect pick between another build and stopping for the user.",
+      "evidence": "A `BLOCK-ROUTE` for `twice-failed`, then the `DECIDE` event with the pick.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "twice-failed",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "failures": {
+                  "at_least": 2
+                }
+              },
+              "then": [
+                "next-move"
+              ]
+            },
+            "reason": "Two failed rounds usually mean the plan, not the code.",
+            "at": "on_fail"
+          },
+          {
+            "id": "next-move",
+            "type": "decide",
+            "version": 2,
+            "inputs": {
+              "by": "flow-architect",
+              "question": "This ticket failed twice. What next?",
+              "options": [
+                {
+                  "id": "rebuild",
+                  "label": "Build again with the findings",
+                  "then": [
+                    "build"
+                  ]
+                },
+                {
+                  "id": "halt",
+                  "label": "Stop for the user",
+                  "then": [
+                    "stop"
+                  ]
+                }
+              ],
+              "default": "halt",
+              "max": 1
+            },
+            "reason": "A fresh architect reads the findings and picks the cheapest way on."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "twice-failed"
+          ]
+        }
+      }
+    },
+    {
+      "id": "recipe-question-before-risky-ticket",
+      "title": "A question before a risky ticket",
+      "chapter": "recipes",
+      "block": null,
+      "version": null,
+      "purpose": "Ask the user before a ticket that touches migrations is built; an unattended run takes the default.",
+      "evidence": "An `ASK-HUMAN` event and the user's pick, or the default under auto.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "risky-ticket",
+            "type": "when",
+            "version": 2,
+            "inputs": {
+              "condition": {
+                "touches": "migrations/"
+              },
+              "then": [
+                "ask-before-risky"
+              ]
+            },
+            "reason": "A ticket that touches migrations asks the user first.",
+            "at": "before_build"
+          },
+          {
+            "id": "ask-before-risky",
+            "type": "ask_human",
+            "version": 2,
+            "inputs": {
+              "question": "This ticket changes migrations. Build it now?",
+              "options": [
+                {
+                  "id": "go",
+                  "label": "Build it"
+                },
+                {
+                  "id": "hold",
+                  "label": "Stop and wait",
+                  "then": [
+                    "stop"
+                  ]
+                }
+              ],
+              "default": "go",
+              "max": 1
+            },
+            "reason": "The user decides before a risky ticket is built."
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "risky-ticket"
+          ]
+        }
+      }
+    },
+    {
+      "id": "recipe-check-at-end",
+      "title": "A check at the end",
+      "chapter": "recipes",
+      "block": null,
+      "version": null,
+      "purpose": "Run a registered check for each ticket after its review; register it in `commands.md` first.",
+      "evidence": "One check attempt per ticket with its exit code and output digest.",
+      "example": {
+        "mode": "careful",
+        "steps": [
+          {
+            "id": "compat-check",
+            "type": "run_check",
+            "version": 1,
+            "inputs": {
+              "check_id": "compat"
+            },
+            "reason": "Run the project's compatibility check on every ticket.",
+            "at": "after_review"
+          }
+        ],
+        "listed": {
+          "tickets": [
+            "compat-check"
+          ]
+        }
+      }
+    }
+  ]
+}

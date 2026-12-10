@@ -87,6 +87,9 @@ def _history(fields, available):
     )
 
 
+_PARAMETER = _record({"name": _TEXT, "type": _TEXT, "required": _BOOL, "description": _TEXT})
+_RATCHET = {"enum": ["none", "stricter", "scope", "looser", "forbidden", None]}
+
 OUTPUT_SCHEMAS = {
     "list": _record({"blocks": _array(_record({"type": _TEXT, "version": _VERSION, "description": _TEXT}))}),
     "profiles": _record({"profiles": _array(_record({
@@ -96,6 +99,15 @@ OUTPUT_SCHEMAS = {
         "input_schema": _SCHEMA, "result_schema": _SCHEMA, "scaffold": _STEP, "description": _TEXT,
     }),
     "mode": _record({"flow": _TEXT, "version": _VERSION, "steps": _array(_STEP)}),
+    "book": _record({"chapters": _array(_record({
+        "id": _TEXT, "title": _TEXT, "text": _TEXT, "pages": _array(_record({"id": _TEXT, "title": _TEXT})),
+    }))}),
+    "page": _record({
+        "id": _TEXT, "title": _TEXT, "chapter": _TEXT, "block": _NULLABLE_TEXT,
+        "version": {"type": ["integer", "null"]}, "purpose": _TEXT, "parameters": _array(_PARAMETER),
+        "example": {"type": "object", "description": "A whole flow that passes blocks_validate."},
+        "ratchet": _RATCHET, "evidence": _TEXT,
+    }),
     "validate": _VALIDATION,
     "explain": _choice(_PREVIEW, _record({**_VALIDATION["properties"], "valid": {"const": False}})),
     "progress": _history(

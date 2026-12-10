@@ -77,6 +77,9 @@ def _parser():
     waiting = propose.add_mutually_exclusive_group()
     waiting.add_argument("--approve", metavar="DIGEST", help="Commit the waiting change with this digest.")
     waiting.add_argument("--discard", metavar="DIGEST", help="Restore the files of the waiting change with this digest.")
+    book = commands.add_parser("book", help="Read the book of blocks: its chapters, or one page.")
+    book.add_argument("page", metavar="ID", nargs="?", help="A page id. Omit it to list the chapters.")
+    book.add_argument("--markdown", action="store_true", help="Print the whole book as the text of guides/flow-book.md.")
     for action, help_text in _EVIDENCE_HELP.items():
         commands.add_parser(action, help=help_text).add_argument("feature", metavar="FEATURE")
     mcp = commands.add_parser("mcp", help="Serve the read-only block tools over MCP stdio.")
@@ -106,6 +109,10 @@ def _run(args):
         return block_api.profiles(block_api.project_root(), args.feature)
     if args.action == "mode":
         return block_api.get_mode(args.mode)
+    if args.action == "book":
+        if args.markdown and args.page is not None:
+            raise BlockCommandError("usage", "--markdown prints the whole book; give no page id.")
+        return block_api.book_markdown() if args.markdown else block_api.book(args.page)
     if args.action == "list":
         return catalog_list()
     if args.action == "get":
@@ -255,5 +262,8 @@ def main(argv):
     except BlockCommandError as exc:
         print(json.dumps(exc.as_dict()), file=sys.stderr)
         return 2
+    if isinstance(result, str):
+        sys.stdout.write(result)
+        return 0
     print(json.dumps(result, indent=2, allow_nan=False))
     return 1 if result.get("valid") is False else 0

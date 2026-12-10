@@ -34,6 +34,9 @@ def _server(top):
         "mode": ("Show a built-in mode as a v1 flow definition.", {"mode": text}, block_api.get_mode),
         "validate": ("Validate an inline v1 flow document.", flow_input, block_api.validate),
         "explain": ("Preview an inline flow's steps, ownership and dependencies.", flow_input, block_api.explain),
+        "book": ("List the book of blocks: its chapters in order, with their pages.", {}, block_api.book),
+        "page": ("Read one page of the book: parameters, a valid example flow, its ratchet class and evidence.",
+                 {"page": text}, block_api.book),
         "progress": (
             "Read recorded run progress for a feature.",
             feature_input,

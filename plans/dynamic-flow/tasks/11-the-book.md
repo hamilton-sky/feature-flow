@@ -1,7 +1,7 @@
 # Write the book of blocks once and serve it as a guide, from the CLI and over the MCP
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02, 03, 08
 Test first: yes
 Level: 3
@@ -52,3 +52,23 @@ prints ['reading-a-flow', 'doing-work', 'proving', 'scheduling', 'choosing-the-p
 
 ## Answer
 
+**Built**: `feature_flow/plan/block_book.py` (`chapters()`, `page()`, `render_markdown()`), `feature_flow/plan/block_data/v2/book.json` (7 chapters, 26 pages), `guides/flow-book.md` (generated), `block_api.book/book_markdown`, `blocks book [ID] [--markdown]`, MCP tools `blocks_book` and `blocks_page` with output schemas, `tests/py/test_block_book.py`, and the pinned sets in `tests/py/test_trust_runner.py` and `tests/py/test_blocks_mcp.py`.
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_block_book.py" -v`: 12 tests, OK.
+- `test_trust_runner.py`: 77 tests, OK. `test_blocks_mcp.py`: 4 tests, OK. Also run: `test_blocks_cli.py`, `test_block_catalog.py`, `test_layout.py`, `test_install.py`: OK.
+- The `same` check printed `same True`; the chapters check printed `['reading-a-flow', 'doing-work', 'proving', 'scheduling', 'choosing-the-path', 'changing-a-running-flow', 'recipes']`.
+- Acceptance `test_story_7_*.py`: 7 tests, OK. Smoke command: ok.
+- `bash tests/run.sh`: left to the conductor's gate.
+
+**Decisions**:
+- Test-first commit e79e7dd holds all three test files, including the one-line expected-set changes in the trust and MCP tests.
+- `flow-book.md` is named in `test_trust_runner.py`'s expected set (`| {"flow-book.md"}`); `flow-trust.py` is unchanged.
+- A page's example in `book.json` is `{mode, steps, listed, adopt?, unsafe?}`; `listed` maps `tickets` or `build-approved` to the ids appended to that step's list. Route-only steps are owned by the `when` that names them and are not listed (a step listed and routed is "multiply owned").
+- Pages not about one block have `block`/`version`/`ratchet` null and `parameters` `[]`. `chapters()` entries also carry `text`.
+- `--markdown` prints the raw text (the CLI writes strings as they are, not JSON); `--markdown` with a page id is a `usage` error.
+- The `for_each_ticket` example has to carry a full floor (build, floor-guard, footprint, acceptance, test-first, review), since the floor layer checks any ticket loop.
+
+**Shortcuts taken**: none. The examples are checked by `validate_flow`, not by admission (`admit`); a page example may not be admissible as a proposal.
+
+**For later tickets**: 13 extends `block_mcp_schemas.py` and `block_mcp.py`: `OUTPUT_SCHEMAS` and `operations` now have `book` and `page` between `explain` and `progress`; the `fields` dict in `test_blocks_mcp.py` has them last. Changing `book.json` means regenerating the guide: `python3 -m feature_flow blocks book --markdown > guides/flow-book.md`. Ticket 12 (guides) can point the planner at `blocks book` and `guides/flow-book.md`.

@@ -28,6 +28,18 @@ def get_mode(mode):
     return _lookup(mode_flow, "unknown_mode", mode)
 
 
+def book(page=None):
+    from feature_flow.plan import block_book
+
+    return block_book.chapters() if page is None else _lookup(block_book.page, "unknown_page", page)
+
+
+def book_markdown():
+    from feature_flow.plan import block_book
+
+    return block_book.render_markdown()
+
+
 def validate(flow):
     return _inspect(block_catalog.validate_flow, flow)
 

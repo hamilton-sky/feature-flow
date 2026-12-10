@@ -42,3 +42,4 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 - 08 — `propose` shares add-check's repair bookkeeping via `block_commit`; adopt/approve record the revision at once (`settle`), refusals exit 1 through `Refused`; tickets in a proposal still stop (09)
 - 09 — a proposal with `tickets` is class `scope` (waits in every mode); new files ride beside flow.json in `block_commit.write_commit(extra=)`, listed in `c.all["repair_tickets"]`; the new ticket must pass `plan_problems(strict)` on a copy
 09 — a root run_check with only check_id runs for each ticket at its boundary and once at after_tickets; a proposed ticket needs no Level line or check block (plan check non-strict)
+11 — the book: one source `book.json` + schemas + classifier, served by `blocks book [ID] [--markdown]` and `blocks_book`/`blocks_page`, rendered to `guides/flow-book.md` (drift test)
