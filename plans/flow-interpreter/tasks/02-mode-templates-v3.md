@@ -1,7 +1,7 @@
 # Write the five modes out fully as version 3 documents
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -66,3 +66,40 @@ prints OK
 **Shortcuts taken**: none. Brainstorm type/role/limit values are my choice where spec only names the keys; ticket 04 or later may need other values.
 
 **For later tickets**: 03 (floor/ratchet) sees `feature-review.on_fail` as `build` in the template. If the interpreter should keep `tickets`, `_inspect` must pass template ids for version 3 and `test_block_schemas_v2.py` line 102 must change. Tickets 04+ read the step order from `needs` (declaration order also puts the end steps after the checkpoints).
+
+## Review findings (round 1, pair review)
+
+SPEC
+- `python3 -m unittest discover -s tests/py -p "test_block_modes_v3.py"` prints `OK`: MET (conductor). I also ran it: `Ran 14 tests ... OK`.
+- All five documents are valid version 3 flows: MET (conductor). I confirmed it separately: `validate_flow` returns valid for the `careful` document. Setting `feature-review.on_fail` back to `tickets` makes it invalid, as the finding below describes.
+- `python3 -m unittest discover -s tests/py -p "test_block_modes.py"` prints `OK` (version 1 untouched): MET (conductor). I also ran it: `Ran 12 tests ... OK`.
+- scope: OK. Range `a48fa57..e404976`; the ticket's last commit is e404976, which is also `HEAD`. It changes only `feature_flow/plan/block_modes_v3.py`, `tests/py/test_block_modes_v3.py`, `plans/flow-interpreter/map.md`, `plans/flow-interpreter/learnings.md` and the ticket file. `block_modes.py` is untouched.
+- test first: OK. Commit d07f4e2 adds the failing test first, and the conductor saw the Test command fail before the code. The test could not pass without `mode_flow_v3`. The only skip is the allowed `skipUnless(find_spec("jsonschema"))` guard.
+
+Content check of each mode's document against the ticket's list:
+- Ids and types match. Old steps keep version 1 and new steps carry version 3.
+- `build-scouts` sits before `build`. `ticket-ask` and `review-scouts` come after `test-first` and before the review.
+- Brainstorm is required in `careful` and `offer: true` in `feature`. `small` and `fix` have none. `plan-scouts` is in every mode but `fix`.
+- In `explore` mode, `explore` becomes a `brainstorm` block with the same id.
+- `tester` needs `base-gate` only where the mode has one. `acceptance-run`, `acceptance-fixes`, `plan-repair` and `handoff` are in every build mode. `feature-review-fixes` is in the three modes that have a feature review.
+
+Findings, none of which fail the ticket:
+- `feature-review.inputs.on_fail` changes from `tickets` to `build`. The ticket's exceptions list does not name this change, so it conflicts with "keeps its inputs". It is forced by the ticket's own Done when: a version 3 flow is checked without template ids, and the validator then accepts only `build` or `stop`. The author wrote this into `learnings.md`, and the test asserts it explicitly. If the architect wants the ticket's wording amended, that is a design call. (no rule)
+- `build-scouts`, `plan-scouts`, `tester` and `review-scouts` are added to the `needs` of existing steps (`build`, `plan`, `tickets`, `feature-review`). `boundary` and `ticket-review` have their `needs` replaced by `["review-scouts"]`, and `feature-review` gains `acceptance-fixes`. This rewiring is not listed either, but it follows from the order spec.md prescribes. (no rule)
+- `build-scouts` is `enabled: "by-mode"` in `small`. The "off" semantics appear only in the step's reason text, which matches the ticket wording "as the build reason says". (no rule)
+- The level is already 3 (boundary). The change touches the flow's own code, so I am not raising it.
+
+The conductor's acceptance run fails on tickets 03 and later (the `--version 3` CLI flag). That is not this ticket's work.
+
+REVIEW: PASS
+
+QUALITY
+1. major feature_flow/plan/block_modes_v3.py (line 93, `_run_level`): the document rewrites `feature-review`'s `on_fail` from `"tickets"` to `"build"` in small, feature and careful. The ticket and spec.md say a step already in `mode_flow` keeps its id and inputs, and this input is not among the listed exceptions. The cause is that `validate_flow` treats every `review` not in the empty v3 `template` set as an "appended" review, so it only accepts `build` or `stop`. I confirmed this by putting `"tickets"` back in careful: validation fails with "on_fail of an appended review must be build or stop." The change alters where a failed feature review routes, and the interpreter in ticket 04 will read it. The test enshrines it (`expect "tickets"` for the old value, `"build"` for the new), so it cannot catch the deviation. Fix the validator so a v3 template review keeps `"tickets"`, or send the question about the route to the architect. Do not edit the input in the document and pin it in the test. (rule: spec.md "Where a step already exists in `mode_flow` it keeps its id and inputs", and the ticket's list of exceptions)
+2. minor tests/py/test_block_modes_v3.py (`test_every_version_one_step_is_kept...`): the `needs` check is skipped for `explore` (`or step["id"] in ("explore",)`), and it only checks that the old needs are ancestors, not equal. Check the exact `needs` of kept steps, or at least check `explore`'s. (no rule)
+3. minor tests/py/timings.json: no entry for the new test file, although CONTRIBUTING asks for a refresh with `python3 tests/shard.py time`. (rule: CONTRIBUTING.md, refresh timings after adding a test file)
+
+Probes as a hostile caller (level 3): the only input is the `mode` string. An unknown or non-string name raises the same `ValueError` as `mode_flow`. The result is a `deepcopy`, so a caller cannot change shared state; a test covers a fresh document per call and `mode_flow` staying unchanged. No file, network, secret or run-limit surface is touched. I found nothing exploitable.
+
+I re-ran both test commands from Done when. `test_block_modes_v3.py` runs 14 tests and prints OK, and `test_block_modes.py` runs 12 tests and prints OK. I did not read the Answer. The commits for this ticket end at e404976, and there are no later commits. The acceptance failures the conductor reported were for ticket 08 (`--version 3`), not this ticket.
+
+REVIEW: FAIL
