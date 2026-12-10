@@ -1,15 +1,12 @@
 """Prepare and explicitly approve a named check through Block Flow repair."""
 
 import json
-import os
-import shlex
-import stat
-import subprocess
-import tempfile
-from difflib import unified_diff
-from pathlib import Path
 
-from feature_flow.conductor import block_admission as admission, block_runtime
+from feature_flow.conductor import block_admission as admission, block_repair, block_runtime
+from feature_flow.conductor.block_commit import (
+    discard as _discard, draft_diff as _draft_diff, recover_index as _recover_index, sync_index as _sync_index,
+    write_commit, write_draft as _write_draft,
+)
 from feature_flow.conductor.errors import Stop
 from feature_flow.infra import git
 from feature_flow.infra.block_evidence import digest
@@ -36,142 +33,6 @@ def _check_draft(c, files, check_id, reason):
     raw = (json.dumps(flow, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
     admission.admit(c, {**files, "flow.json": raw}, block_runtime._head(c))
     return raw
-
-
-def _write_draft(path, raw):
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".flow-repair-", delete=False) as stream:
-        tmp = Path(stream.name)
-        try:
-            stream.write(raw)
-            stream.close()
-            tmp.chmod(stat.S_IMODE(path.stat().st_mode))
-            tmp.replace(path)
-        finally:
-            tmp.unlink(missing_ok=True)
-
-
-def _clear_discarded(c, data, check_id):
-    data["next_action"] = c.all["repair_add_check_previous"]
-    block_runtime.clear_repair(c)
-    block_runtime._save(c, data)
-    return "DISCARDED Block Flow check %s" % check_id
-
-
-def _discard(c, data, check_id, approval, head, path, baseline):
-    """Restore our own unchanged draft without touching unrelated work or history."""
-    if (approval != c.all.get("repair_flow_verified") or
-            approval != c.all.get("repair_add_check_draft", approval)):
-        raise Stop("use the reviewed Block Flow draft's exact digest to discard it")
-    if (block_runtime._plan_tree(c, baseline, data["path"]) != c.all.get("repair_plan") or
-            admission._git(c, "merge-base", "--is-ancestor", baseline, head).returncode):
-        raise Stop("cannot identify the Block Flow repair baseline")
-    plan = admission.plan_path(c)
-    pinned = admission.blobs(c, plan, head)
-    if (plan != data["path"] or any(data[key] != value for key, value in admission.pins(pinned).items()) or
-            any(pinned[name] != admission._worktree_file(c.top / plan / name) for name in ("commands.md", "spec.md"))):
-        raise Stop("cannot discard the Block Flow draft because the pinned plan changed")
-    literal = ":(literal)" + path
-    modes = admission._git(c, "diff", "--summary", baseline, "--", literal)
-    if (admission._git(c, "diff", "--cached", "--quiet", "--", literal).returncode or
-            modes.returncode or modes.stdout):
-        raise Stop("cannot discard a Block Flow draft with staged or mode changes")
-    current = admission._worktree_file(c.top / path)
-    original = pinned["flow.json"]
-    if current != original:
-        if current is None or digest(current) != approval:
-            raise Stop("the Block Flow draft changed since review; leave it for manual review")
-        try:
-            _write_draft(c.top / path, original)
-        except OSError as err:
-            raise Stop("cannot restore the original Block Flow: %s" % err) from err
-    return _clear_discarded(c, data, check_id)
-
-
-def _draft_diff(path, original, draft):
-    lines = unified_diff(original.decode("utf-8").splitlines(keepends=True),
-                         draft.decode("utf-8").splitlines(keepends=True), "a/" + path, "b/" + path)
-    return "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines)
-
-
-def _commit_signing(c, path, message):
-    """Use Git's signing configuration and defer to ordinary commit when it has active hooks."""
-    hooks = ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit")
-    for hook in hooks:
-        result = admission._git(c, "rev-parse", "--git-path", "hooks/" + hook)
-        if result.returncode:
-            raise Stop("cannot locate the repository's commit hooks")
-        location = c.top / result.stdout.rstrip("\n")
-        if location.is_file() and os.access(location, os.X_OK):
-            raise Stop("the repository uses a %s hook. Run git commit --only -m %s -- %s, then retry --approve "
-                       "with the reviewed digest" % (hook, shlex.quote(message), shlex.quote(path)))
-    sign = admission._git(c, "config", "--type=bool", "--get", "commit.gpgSign")
-    if sign.returncode not in (0, 1):
-        raise Stop("cannot read Git's commit.gpgSign setting")
-    return ["-S"] if sign.stdout.strip() == "true" else []
-
-
-def _write_commit(c, check_id, head, path, raw, approval):
-    """Prepare a commit from the approved bytes and publish only at the expected HEAD."""
-    git_dir = git.git_dir(cwd=c.top)
-    operations = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer")
-    if git_dir is None or any((git_dir / name).exists() for name in operations):
-        raise Stop("finish the current Git operation before committing the approved Block Flow draft")
-    message = "Add approved Block Flow check %s" % check_id
-    signing = _commit_signing(c, path, message)
-    literal = ":(literal)" + path
-    entry = admission._git(c, "ls-tree", head, "--", literal)
-    if entry.returncode or not entry.stdout:
-        raise Stop("cannot read the Block Flow file mode at the approved baseline")
-    mode = entry.stdout.split(None, 1)[0]
-    with tempfile.TemporaryDirectory(prefix="feature-flow-index-") as temp:
-        env = dict(os.environ, GIT_INDEX_FILE=str(Path(temp) / "index"))
-
-        def run(*args, raw=None):
-            result = subprocess.run(
-                ["git", "--no-replace-objects", *args], cwd=c.top, env=env, input=raw, capture_output=True,
-            )
-            if result.returncode:
-                raise Stop("cannot create the approved Block Flow commit: %s"
-                           % result.stderr.decode("utf-8", "replace").strip())
-            return result.stdout.decode("ascii").strip()
-
-        blob = run("hash-object", "-w", "--stdin", raw=raw)
-        run("read-tree", head)
-        run("update-index", "--cacheinfo", mode, blob, path)
-        tree = run("write-tree")
-        commit = run("commit-tree", tree, "-p", head, *signing, "-m", message)
-    if (admission._worktree_file(c.top / path) != raw or
-            admission._git(c, "diff", "--cached", "--quiet", head).returncode or
-            set(git.changes(cwd=c.top)) != {path}):
-        raise Stop("the checkout changed before the approved Block Flow commit could be published")
-    c.all["repair_add_check_commit"] = commit
-    c.all["repair_add_check_approved"] = approval
-    c.save()
-    result = admission._git(c, "update-ref", "-m", message, "HEAD", commit, head)
-    if result.returncode:
-        raise Stop("cannot publish the approved Block Flow commit at the expected HEAD")
-    _sync_index(c, head, commit)
-
-
-def _sync_index(c, parent, commit):
-    if block_runtime._head(c) != commit:
-        raise Stop("HEAD moved after the approved Block Flow commit; inspect the checkout before continuing")
-    # Git locks the index and carries independent edits forward. A competing edit to the same entry conflicts.
-    result = admission._git(c, "read-tree", "-i", "-m", parent, commit)
-    if result.returncode:
-        raise Stop("cannot update the index for the approved Block Flow commit; retry --approve")
-
-
-def _recover_index(c, head, baseline, path, approval):
-    """Finish the index update if the process stopped just after moving HEAD."""
-    literal = ":(literal)" + path
-    if (not approval or c.all.get("repair_add_check_approved") != approval or
-            c.all.get("repair_add_check_commit") != head or
-            admission._git(c, "diff", "--cached", "--quiet", baseline, "--", literal).returncode or
-            admission._git(c, "diff", "--cached", "--quiet", "HEAD", "--", ".", ":(exclude,literal)" + path).returncode):
-        return False
-    _sync_index(c, baseline, head)
-    return True
 
 
 def add_check(c, check_id, reason="", *, approval=None, discard=False):
@@ -207,7 +68,7 @@ def add_check(c, check_id, reason="", *, approval=None, discard=False):
     head = block_runtime._head(c)
     path = data["path"] + "/flow.json"
     if discard:
-        return _discard(c, data, check_id, approval, head, path, pending)
+        return _discard(c, data, "check %s" % check_id, approval, head, path, pending)
     staged = admission._git(c, "diff", "--cached", "--quiet")
     if staged.returncode and not _recover_index(c, head, pending, path, approval):
         raise Stop("finish staged changes before adding a Block Flow check")
@@ -225,13 +86,13 @@ def add_check(c, check_id, reason="", *, approval=None, discard=False):
         raw = _check_draft(c, baseline, check_id, reason)
         if pending and c.all.get("repair_add_check_draft", digest(raw)) != digest(raw):
             raise Stop("retry the interrupted draft with the same reason")
-        block_runtime.repair_prompt(c, data, None, check_id=check_id, draft_digest=digest(raw))
+        block_repair.repair_prompt(c, data, None, check_id=check_id, draft_digest=digest(raw))
         try:
             _write_draft(c.top / path, raw)
         except OSError as err:
             raise Stop("cannot write the Block Flow repair draft: %s" % err) from err
 
-    _, files, added = block_runtime._repair_candidate(c, data, draft=True)
+    _, files, added = block_repair._repair_candidate(c, data, draft=True)
     if len(added) != 1 or added[0]["check_id"] != check_id or added[0]["boundary"] != "feature":
         raise Stop("another Block Flow repair is pending")
     if not added[0]["reason"].isprintable():
@@ -247,7 +108,7 @@ def add_check(c, check_id, reason="", *, approval=None, discard=False):
             raise Stop("the managed Block Flow draft changed; restore the generated draft before continuing")
         baseline = admission.blobs(c, data["path"], c.all["repair_sha"])
         diff = _draft_diff(path, baseline["flow.json"], files["flow.json"])
-        summary = block_runtime.repair_check(c, data, check_id=check_id) if c.all.get("repair_flow_verified") != candidate else (
+        summary = block_repair.repair_check(c, data, check_id=check_id) if c.all.get("repair_flow_verified") != candidate else (
             "OK repair check of %s\nAdd %s (%s): %s" % (
                 c.feature, added[0]["id"], check_id, added[0]["reason"],
             )
@@ -260,9 +121,9 @@ def add_check(c, check_id, reason="", *, approval=None, discard=False):
         raise Stop("the Block Flow draft changed since review; show the diff again before approving or discarding")
     if head != pending:
         # Resume an approved commit after interruption without creating another commit.
-        block_runtime._repair_candidate(c, data, draft=False)
+        block_repair._repair_candidate(c, data, draft=False)
     if head == pending:
-        _write_commit(c, check_id, head, path, files["flow.json"], candidate)
+        write_commit(c, "Add approved Block Flow check %s" % check_id, head, path, files["flow.json"], candidate)
     elif c.all.get("repair_add_check_approved") != candidate:
         c.all["repair_add_check_approved"] = candidate
         c.save()

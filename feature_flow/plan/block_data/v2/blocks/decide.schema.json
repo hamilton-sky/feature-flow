@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v2/blocks/decide.schema.json",
+  "title": "decide",
+  "description": "Let a fresh read-only role pick one of the listed options and route by its pick; an unattended or failed pick takes the default.",
+  "type": "object",
+  "properties": {
+    "by": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "then": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+            },
+            "minItems": 0,
+            "maxItems": 128,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "then"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 2,
+      "maxItems": 12,
+      "uniqueItems": true
+    },
+    "default": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "max": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    }
+  },
+  "required": [
+    "by",
+    "question",
+    "options",
+    "default"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "by": "flow-architect",
+      "question": "This ticket failed twice. What next?",
+      "options": [
+        {
+          "id": "rebuild",
+          "label": "Build again with the findings",
+          "then": [
+            "build"
+          ]
+        },
+        {
+          "id": "halt",
+          "label": "Stop for the user",
+          "then": [
+            "stop"
+          ]
+        }
+      ],
+      "default": "halt",
+      "max": 1
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "choice": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+      },
+      "by": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "choice",
+      "by",
+      "reason"
+    ],
+    "additionalProperties": false
+  }
+}

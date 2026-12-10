@@ -9,7 +9,7 @@ from pathlib import Path
 from feature_flow.infra import git, state, suggest
 from feature_flow.conductor import Conductor, NoPhase, Stop
 from feature_flow.conductor.planning import Planner
-from feature_flow.conductor import block_add_check, block_lock
+from feature_flow.conductor import block_add_check, block_decide, block_lock, block_propose
 from feature_flow.conductor import budget as time_budget, repair as run_repair, resume as run_resume
 
 USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt [lane] [file] | verdict <file> [lane] | fast on|off | mode <mode>\n"
@@ -18,13 +18,15 @@ USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt 
          "       python3 scripts/flow.py <feature> consult-prompt architect|designer|po <question file>\n"
          "       python3 scripts/flow.py <feature> brainstorm-prompt scout|web|architect|designer|po|skeptic <question file>\n"
          "       python3 scripts/flow.py <feature> asked setup|options|plan | reset [NN] | resume [NN] [--from <commit>]\n"
+         "       python3 scripts/flow.py <feature> decide <step> prompt|<file> [lane]\n"
+         "       python3 scripts/flow.py <feature> propose <file>|approval=<digest>|discard=<digest>\n"
          "       python3 scripts/flow.py <feature> plan-prompt <brief> [findings] | plan-review-prompt | plan-accept")
 COMMANDS = ("start", "next", "prompt", "verdict", "plan-prompt", "plan-review-prompt", "plan-accept", "reset", "resume", "fast", "scouts",
             "scout-prompt", "plan-scouts", "plan-scout-prompt", "consult-prompt", "budget", "replan-prompt",
-            "brainstorm-prompt", "asked", "repair-check", "mode", "add-check")
+            "brainstorm-prompt", "asked", "repair-check", "mode", "add-check", "decide", "propose")
 ARGS = {"verdict": (3, 4), "plan-prompt": (3, 4), "reset": (2, 3), "resume": (2, 3, 4, 5, 6, 7), "next": (2, 3), "prompt": (2, 3, 4), "fast": (3,), "scouts": (2, 3), "scout-prompt": (3, 4),
         "plan-scouts": (3,), "plan-scout-prompt": (3,), "consult-prompt": (4,), "brainstorm-prompt": (4,), "asked": (3,), "budget": (2, 3),
-        "replan-prompt": (2, 3, 4), "mode": (3,), "add-check": (4,)}
+        "replan-prompt": (2, 3, 4), "mode": (3,), "add-check": (4,), "decide": (4, 5), "propose": (3,)}
 WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file> [lane]"),
          "plan-prompt": ("the brief file", "<brief> [findings]"),
          "fast": ("on or off", "on|off"),
@@ -35,9 +37,12 @@ WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file>
          "consult-prompt": ("the role and the question file", "architect|designer|po <question file>"),
          "asked": ("the stop", "setup|options|plan"),
          "brainstorm-prompt": ("the helper and the question file",
-                               "scout|web|architect|designer|po|skeptic <question file>")}
+                               "scout|web|architect|designer|po|skeptic <question file>"),
+         "decide": ("the step and its prompt or the reply file", "<step> prompt|<file> [lane]"),
+         "propose": ("the proposal file, or the digest to approve or discard",
+                     "<file>|approval=<digest>|discard=<digest>")}
 RUNNER_ONLY = ("next", "prompt", "verdict", "fast", "mode", "scouts", "scout-prompt", "budget", "replan-prompt",
-               "repair-check", "add-check")
+               "repair-check", "add-check", "decide", "propose")
 
 
 def main(argv=None, scripts=None):
@@ -181,12 +186,28 @@ def run(args, scripts, trusted):
                 line = block_add_check.add_check(conductor, check_id, approval=action.removeprefix("discard="), discard=True)
             else:
                 raise Stop("use feature-flow blocks add-check to review and approve a check")
+        elif command == "propose":
+            action = args[2]
+            if action.startswith("approval="):
+                line = block_propose.propose(conductor, approval=action.removeprefix("approval="))
+            elif action.startswith("discard="):
+                line = block_propose.propose(conductor, approval=action.removeprefix("discard="), discard=True)
+            else:
+                line = block_propose.propose(conductor, action)
+        elif command == "decide":
+            line = block_decide.decide(conductor, args[2], args[3], args[4] if len(args) == 5 else None)
         elif command == "replan-prompt":
             line = conductor.replan_prompt(*args[2:])
         elif command == "start":
             line = conductor.start()
         else:
             line = conductor.next(*args[2:])
+    except block_decide.Handout as handout:  # a line a phase could not return: a decision, or the build after it
+        print(handout)
+        return 0
+    except block_propose.Refused as refused:  # a change the ratchet refused: recorded, and the run keeps its flow
+        print(refused)
+        return 1
     except NoPhase as err:
         print(err, file=sys.stderr)
         return 2
@@ -199,7 +220,7 @@ def run(args, scripts, trusted):
     finally:
         stack.close()
     out = sys.stdout
-    if command in ("plan-prompt", "plan-review-prompt", "plan-scout-prompt", "consult-prompt", "replan-prompt") and hasattr(out, "reconfigure"):
+    if command in ("plan-prompt", "plan-review-prompt", "plan-scout-prompt", "consult-prompt", "replan-prompt", "decide") and hasattr(out, "reconfigure"):
         # the plan guides hold non-ASCII text, which a Windows console code page cannot print
         out.reconfigure(encoding="utf-8")
     print(line, end="" if line.endswith("\n") else "\n", file=out)

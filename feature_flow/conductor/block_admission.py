@@ -4,16 +4,20 @@ import json
 import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from feature_flow.infra import git
 from feature_flow.infra.block_evidence import digest, encode, reject_constant, unique_object
 from feature_flow.conductor.errors import Stop
-from feature_flow.plan import block_catalog, block_modes, modes, tickets
+from feature_flow.plan import block_catalog, block_modes, block_ratchet, modes, specialties, tickets
 
 _MAX_INPUT = 256 * 1024
 _BINDING = re.compile(r"Block check ([A-Za-z][A-Za-z0-9_-]{0,63}):[ \t]+`([^`\r\n]+)`[ \t]*\Z")
+_TICKET_BOUNDARIES = ("before_build", "after_build", "after_review", "on_fail")
+BOUNDARIES = _TICKET_BOUNDARIES + ("after_tickets",)
+_ROOT_KINDS = {"ticket": ("when", "decide", "ask_human", "run_check"), "feature": ("when", "run_check")}
+_ROUTE_WORDS = ("build", "stop")
 
 
 @dataclass(frozen=True)
@@ -21,6 +25,9 @@ class Admission:
     mode: str
     checks: tuple
     commands: dict
+    version: int = 1
+    boundaries: dict = field(default_factory=dict)  # boundary -> root steps, in flow order (version 2)
+    routed: dict = field(default_factory=dict)  # step id -> step reached through a route (version 2)
 
 
 def _git(c, *args):
@@ -42,17 +49,23 @@ def blobs(c, path, revision, *, match_worktree=False, repair_draft=False):
     """Read exact committed plan blobs. A draft repair may replace only the flow blob."""
     names = ("flow.json", "commands.md", "spec.md")
     paths = {path + "/" + name: name for name in names}
-    found = _git(c, "ls-tree", "-z", "-r", revision, "--", *paths)
+    registry = path + "/" + specialties.REGISTRY_FILE
+    found = _git(c, "ls-tree", "-z", "-r", revision, "--", *paths, registry)
     if found.returncode != 0:
         raise Stop("cannot read the committed Block Flow plan at %s" % revision)
     objects = {}
     for entry in found.stdout.rstrip("\0").split("\0") if found.stdout else ():
         meta, _, rel = entry.partition("\t")
         mode, kind, obj = meta.split()
+        if rel == registry:
+            # Only a version 2 review specialty reads it, and a link or odd file cannot register profiles.
+            if mode in ("100644", "100755") and kind == "blob":
+                objects[specialties.REGISTRY_FILE] = obj
+            continue
         if mode not in ("100644", "100755") or kind != "blob" or rel not in paths:
             raise Stop("Block Flow requires a regular committed file at %s" % rel)
         objects[paths[rel]] = obj
-    files = dict.fromkeys(names)
+    files = dict.fromkeys(names + (specialties.REGISTRY_FILE,))
     files.update(_git_blobs(objects, cwd=c.top))
     if match_worktree:
         for rel, name in paths.items():
@@ -133,9 +146,14 @@ def admit(c, files, revision):
         findings = block_catalog.validate_flow(flow)
     except (ValueError, RecursionError, block_catalog.BlockValidationUnavailable) as err:
         raise Stop("cannot admit Block Flow: %s" % err) from err
+    v2 = isinstance(flow, dict) and flow.get("version") == 2
+    invalid = None
     if not findings["valid"]:
         issue = findings["issues"][0]
-        raise Stop("invalid Block Flow at %s: %s" % (issue["path"], issue["message"]))
+        invalid = "invalid Block Flow at %s: %s" % (issue["path"], issue["message"])
+        # A flow that only fails the floor still gets the unsafe and template messages first.
+        if not (v2 and all(item["code"] == "floor" for item in findings["issues"])):
+            raise Stop(invalid)
     try:
         mode, _ = modes.resolve({}, tickets.commands_text_value(commands, "Mode"),
                                 tickets.commands_text_value(commands, "Profile"))
@@ -144,27 +162,47 @@ def admit(c, files, revision):
     mode = mode or "fix"
     if files["commands.md"] is None or flow["flow"] != mode or (c.settings.mode or "fix") != mode:
         raise Stop("Block Flow must match the approved mode in commands.md and the conductor's effective mode")
+    if v2 and flow.get("unsafe"):
+        raise Stop("Block Flow marked unsafe cannot run: %s" % flow["unsafe"])
     template = block_modes.mode_flow(mode)
     steps = flow["steps"]
     base_count = len(template["steps"])
-    base, ownership = _base_steps(steps[:base_count], template["steps"])
-    if encode(flow["version"]) != encode(template["version"]) or encode(base) != encode(template["steps"]):
+    if v2:
+        base, ownership = block_ratchet.base_steps(steps[:base_count], template["steps"])
+        intact = encode(base) == encode(template["steps"])
+    else:
+        base, ownership = _base_steps(steps[:base_count], template["steps"])
+        intact = encode(flow["version"]) == encode(template["version"]) and encode(base) == encode(template["steps"])
+    if not intact:
         raise Stop("Block Flow must keep the built-in %s template intact" % mode)
+    if invalid:
+        raise Stop(invalid)
     bindings = _commands(commands)
     registered = set()
     extras = []
+    named = []  # every check row that names a ticket, scheduled or hung at a boundary
+    boundaries, routed = {name: [] for name in BOUNDARIES}, {}
     for step in steps[base_count:]:
-        check = _extra(step, ownership, bindings)
+        found = (_extra_v2(step, steps[base_count:], mode, ownership, bindings, files, boundaries, routed)
+                 if v2 else (_extra(step, ownership, bindings), True))
+        if found is None:
+            continue
+        check, scheduled = found
+        named.append(check)
+        if not scheduled:
+            continue
         if check["check_id"] in registered:
             raise Stop("Block Flow check %s is already scheduled" % check["check_id"])
         registered.add(check["check_id"])
         extras.append(check)
-    if any("ticket" in item for item in extras):
+    if any("ticket" in item for item in named):
         known = _ticket_numbers(c, revision)
-        for check in extras:
+        for check in named:
             if "ticket" in check and check["ticket"] not in known:
                 raise Stop("Block Flow check %s names unknown ticket %s" % (check["id"], check["ticket"]))
-    return Admission(mode, tuple(extras), bindings)
+    if not v2:
+        return Admission(mode, tuple(extras), bindings)
+    return Admission(mode, tuple(extras), bindings, 2, {name: tuple(found) for name, found in boundaries.items()}, routed)
 
 
 def _base_steps(steps, template):
@@ -196,6 +234,86 @@ def _extra(step, ownership, bindings):
         if scope == "ticket" and step.get("needs") == ["build"] and set(inputs) == {"check_id", "ticket"}:
             return _check(ident, scope, inputs, step["reason"], bindings)
     raise Stop("unsupported Block Flow step %s: add a named run_check at an approved verification boundary" % ident)
+
+
+def _unsupported(ident, why):
+    return Stop("unsupported Block Flow step %s: %s" % (ident, why))
+
+
+def _children(step):
+    inputs = step["inputs"]
+    if step["type"] == "when":
+        found = list(inputs["then"]) + list(inputs.get("otherwise", []))
+    else:
+        found = [child for option in inputs["options"] for child in option.get("then", [])]
+    return [child for child in found if child not in _ROUTE_WORDS]
+
+
+def _root_boundary(ident, appended, ownership, owners):
+    """The boundary of the root step that a route leads to, or None when no root owns the step."""
+    seen = set()
+    while ident not in ownership:
+        if ident in seen or ident not in owners:
+            return None
+        seen.add(ident)
+        ident = owners[ident]
+    return appended[ident].get("at")
+
+
+def _registered_specialties(files):
+    raw = files.get(specialties.REGISTRY_FILE)
+    try:
+        if raw is None:
+            return specialties.BUILTIN_SPECIALTIES["reviewer"]
+        return specialties.parse_registry(raw.decode("utf-8"))["reviewer"]
+    except (ValueError, UnicodeError) as err:
+        raise Stop("cannot admit Block Flow: %s" % err) from err
+
+
+def _extra_v2(step, appended, mode, ownership, bindings, files, boundaries, routed):
+    """Admit one appended step of a version 2 flow: None, or (check row, whether it is scheduled as a check)."""
+    ident, kind, inputs = step["id"], step["type"], step["inputs"]
+    scope = ownership.get(ident)
+    by_id = {item["id"]: item for item in appended}
+    owners = {child: item["id"] for item in appended if item["type"] in ("when", "decide", "ask_human")
+              for child in _children(item) if child in by_id}
+    if scope:
+        at = step.get("at")
+        if kind == "run_check" and at is None:
+            return _extra(step, ownership, bindings), True
+        if (kind == "run_check" and at in (_TICKET_BOUNDARIES if scope == "ticket" else ("after_tickets",))
+                and set(inputs) == {"check_id"} and "needs" not in step and step["reason"].strip()):
+            boundaries[at].append(step)  # names no ticket: the check runs for each ticket at its boundary
+            return _check(ident, scope, inputs, step["reason"], bindings), False
+        if at not in (_TICKET_BOUNDARIES if scope == "ticket" else ("after_tickets",)):
+            raise _unsupported(ident, "hang it at an approved boundary with at")
+        if mode == "small" and at == "after_review":
+            raise Stop("Block Flow step %s hangs after review, which small mode defers to the feature review" % ident)
+        if kind not in _ROOT_KINDS[scope]:
+            raise _unsupported(ident, "only %s hang at %s" % (", ".join(_ROOT_KINDS[scope]), at))
+        boundaries[at].append(step)
+        return (_extra(step, ownership, bindings), False) if kind == "run_check" else None
+    if mode == "explore":
+        raise _unsupported(ident, "an explore flow has no ticket boundary to hang it at")
+    at = _root_boundary(ident, by_id, ownership, owners)
+    if at is None or "at" in step:
+        raise _unsupported(ident, "hang it at an approved boundary or route to it from a step that is")
+    if at == "after_tickets" and kind not in ("run_check", "when"):
+        raise _unsupported(ident, "only run_check and when act after the tickets")
+    if kind == "run_check" and set(inputs) == {"check_id"} and step["reason"].strip():
+        _check(ident, "ticket", inputs, step["reason"], bindings)
+    elif kind == "review" and inputs.get("scope") == "ticket":
+        name = inputs.get("specialty")
+        if name is not None and name not in _registered_specialties(files):
+            raise Stop("Block Flow review %s names specialty %s, which is not a registered reviewer specialty"
+                       % (ident, name))
+    elif kind == "agent" and inputs.get("access") == "read" and inputs.get("role") in block_ratchet.CONSULT_ROLES:
+        pass
+    elif kind not in ("when", "decide", "ask_human"):
+        raise _unsupported(ident, "a route may reach a run_check, a ticket review, a read-only consult, "
+                                  "a when, a decide or an ask_human")
+    routed[ident] = step
+    return None
 
 
 def _check(ident, scope, inputs, reason, bindings):

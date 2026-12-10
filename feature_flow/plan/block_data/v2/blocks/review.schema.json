@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v2/blocks/review.schema.json",
+  "title": "review",
+  "description": "Request independent review and route a failed verdict to a bounded rework attempt.",
+  "type": "object",
+  "properties": {
+    "reviewers": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2
+    },
+    "rounds": {
+      "oneOf": [
+        {
+          "const": "by-level"
+        },
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      ]
+    },
+    "on_fail": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "scope": {
+      "enum": [
+        "ticket",
+        "feature"
+      ]
+    },
+    "specialty": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    }
+  },
+  "required": [
+    "reviewers",
+    "rounds",
+    "on_fail",
+    "scope"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "reviewers": 1,
+      "rounds": "by-level",
+      "on_fail": "build",
+      "scope": "ticket"
+    },
+    {
+      "reviewers": 1,
+      "rounds": 2,
+      "on_fail": "build",
+      "scope": "ticket",
+      "specialty": "security"
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "verdict": {
+        "enum": [
+          "pass",
+          "fail",
+          "ask"
+        ]
+      },
+      "findings_ref": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "verdict",
+      "findings_ref"
+    ],
+    "additionalProperties": false
+  }
+}

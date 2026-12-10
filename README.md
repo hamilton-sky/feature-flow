@@ -10,6 +10,8 @@ You describe a feature in the chat. feature-flow turns it into a plan of small *
 
 The five modes can also be inspected as typed block templates. An approved plan can add named checks and select different specialties for its builder, reviewer, tester, architect, designer and product owner. During a run the Build tab shows which specialist received the work and what the conductor accepted. [Full flow diagram and example](docs/block-flow-lifecycle.md)
 
+A version 2 flow can also route a run at the conductor's boundaries by measured facts, a fresh role's pick or your answer, and a run can propose a change to its own flow that a ratchet adopts, holds for your yes or refuses. Read the [routing guide](docs/block-flow.md#route-a-run) and the generated [book of blocks](guides/flow-book.md); a plan without `flow.json` runs as before.
+
 **Is it for me?** Use it for a feature that touches several files and that you would split into a few pull requests anyway. Skip it for a one-line fix.
 
 ## Why use it

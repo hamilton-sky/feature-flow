@@ -15,8 +15,12 @@ class BlockValidationUnavailable(RuntimeError):
     """The optional Draft 2020-12 validator could not be imported."""
 
 
-def _data():
-    return files(__package__) / "block_data" / "v1"
+_ROUTE_WORDS = ("build", "stop")
+_TICKET_FACTS = ("level", "touches", "ticket_field", "failures", "attempt", "check", "consult")
+
+
+def _data(version=1):
+    return files(__package__) / "block_data" / ("v2" if version == 2 else "v1")
 
 
 def _read(resource):
@@ -32,21 +36,38 @@ def _block_schemas():
     }
 
 
-def catalog_list():
-    """Return descriptions of the packaged v1 blocks."""
+@lru_cache(maxsize=1)
+def _block_schemas_v2():
+    resources = sorted((_data(2) / "blocks").iterdir(), key=lambda resource: resource.name)
+    return {
+        resource.name[:-len(".schema.json")]: _read(resource)
+        for resource in resources if resource.name.endswith(".schema.json")
+    }
+
+
+def _versioned_blocks(version):
+    """Map each block name to (schema, step version) for a catalog version."""
+    blocks = {name: (schema, 1) for name, schema in _block_schemas().items()}
+    if version == 2:
+        blocks.update({name: (schema, 2) for name, schema in _block_schemas_v2().items()})
+    return dict(sorted(blocks.items()))
+
+
+def catalog_list(version=1):
+    """Return descriptions of the packaged blocks (v1 unless version is 2)."""
     return {
         "blocks": [
-            {"type": name, "version": 1, "description": schema["description"]}
-            for name, schema in _block_schemas().items()
+            {"type": name, "version": step_version, "description": schema["description"]}
+            for name, (schema, step_version) in _versioned_blocks(version).items()
         ]
     }
 
 
-def catalog_get(name):
-    """Return the schemas and a fillable step scaffold for a v1 block."""
-    schema = _block_schemas().get(name)
+def catalog_get(name, version=1):
+    """Return the schemas and a fillable step scaffold for a block (v1 unless version is 2)."""
+    schema, step_version = _versioned_blocks(version).get(name, (None, 1))
     if schema is None:
-        raise ValueError("Unknown Block Flow v1 block: %s" % name)
+        raise ValueError("Unknown Block Flow v%d block: %s" % (2 if version == 2 else 1, name))
     inputs = {key: value for key, value in schema.items() if key != "x-resultSchema"}
     return {
         "input_schema": deepcopy(inputs),
@@ -55,7 +76,7 @@ def catalog_get(name):
         "scaffold": {
             "id": name,
             "type": name,
-            "version": 1,
+            "version": step_version,
             "inputs": deepcopy(schema["examples"][0]),
             "reason": "Describe why this step is needed.",
         },
@@ -67,8 +88,8 @@ def sample_flow():
     return _read(_data() / "examples" / "export.flow.json")
 
 
-@lru_cache(maxsize=1)
-def _validator():
+@lru_cache(maxsize=2)
+def _validator(version=1):
     try:
         from jsonschema import Draft202012Validator
         from referencing import Registry, Resource
@@ -78,11 +99,14 @@ def _validator():
             "`python -m pip install 'feature-flow-cli[blocks]'` using the Python that runs Feature Flow."
         ) from exc
 
-    flow = _read(_data() / "flow.schema.json")
+    flow = _read(_data(version) / "flow.schema.json")
+    schemas = list(_block_schemas().values())
+    if version == 2:
+        schemas += _block_schemas_v2().values()
     # Registry() rejects retrieval of references outside the supplied resources.
     registry = Registry().with_resources(
         (schema["$id"], Resource.from_contents(schema))
-        for schema in (flow, *_block_schemas().values())
+        for schema in (flow, *schemas)
     )
     return Draft202012Validator(flow, registry=registry)
 
@@ -97,7 +121,26 @@ def _decision_refs(condition):
             yield from _decision_refs(child)
 
 
-def _graph(steps):
+def _condition_keys(condition):
+    for key, value in condition.items():
+        yield key
+        if key == "not":
+            yield from _condition_keys(value)
+        elif key in ("all", "any"):
+            for child in value:
+                yield from _condition_keys(child)
+
+
+def _child_groups(step, v2):
+    inputs = step["inputs"]
+    if step["type"] == "when":
+        return [(group, inputs.get(group, [])) for group in ("then", "otherwise")]
+    if v2 and step["type"] in ("decide", "ask_human"):
+        return [("options", [name for option in inputs["options"] for name in option.get("then", [])])]
+    return [("steps", inputs.get("steps", []))]
+
+
+def _graph(steps, v2=False, template=frozenset()):
     """Check ownership, dependencies and local references in schema-valid steps."""
     indexed = {step["id"]: step for step in steps}
     if len(indexed) != len(steps):
@@ -109,15 +152,24 @@ def _graph(steps):
     def issue(step, message):
         issues.append({"path": paths[step], "code": "graph", "message": message})
 
+    if v2 and "stop" in indexed:
+        issue("stop", "A step may not be called stop: it is a route word.")
     for name, step in indexed.items():
-        inputs = step["inputs"]
-        groups = ("then", "otherwise") if step["type"] == "when" else ("steps",)
-        for group in groups:
-            for child in inputs.get(group, []):
+        for group, children in _child_groups(step, v2):
+            for child in children:
+                if v2 and group != "steps" and child in _ROUTE_WORDS:
+                    continue
+                if child in owners and v2 and group == "options" and owners[child] == (name, group):
+                    continue
                 if child not in indexed or child in owners:
                     issue(name, "Unknown or multiply owned child: " + child)
                 else:
                     owners[child] = (name, group)
+    if v2:
+        for name, step in indexed.items():
+            owner = owners.get(name, (None,))[0]
+            if "at" in step and owner not in template | {None} and indexed[owner]["type"] in ("when", "decide", "ask_human"):
+                issue(name, "at is allowed only on a step no when, decide or ask_human owns.")
 
     deps = {name: step.get("needs", []) for name, step in indexed.items()}
     for name, needs in deps.items():
@@ -148,22 +200,31 @@ def _graph(steps):
     for name, step in indexed.items():
         inputs = step["inputs"]
         kind = step["type"]
-        if kind == "review" and inputs["on_fail"] not in ancestors[name]:
+        if kind == "review" and v2 and name not in template:
+            if inputs["on_fail"] not in _ROUTE_WORDS:
+                issue(name, "on_fail of an appended review must be build or stop.")
+        elif kind == "review" and inputs["on_fail"] not in ancestors[name]:
             issue(name, "on_fail must name an earlier dependency in this scope.")
-        if kind == "ask_human":
+        if kind == "ask_human" or (v2 and kind == "decide"):
             choices = {option["id"] for option in inputs["options"]}
             if len(choices) != len(inputs["options"]):
                 issue(name, "Choice IDs must be unique.")
+            if "default" in inputs and inputs["default"] not in choices:
+                issue(name, "default must name one of the options: " + inputs["default"])
         if kind == "when":
             for ref in _decision_refs(inputs["condition"]):
                 source = ref.get("decision", ref.get("review"))
                 source_kind = "ask_human" if "decision" in ref else "review"
-                if source not in ancestors[name] or indexed[source]["type"] != source_kind:
-                    issue(name, "Condition requires a preceding %s step: %s" % (source_kind, source))
+                kinds = ("ask_human", "decide") if v2 and source_kind == "ask_human" else (source_kind,)
+                if source not in ancestors[name] or indexed[source]["type"] not in kinds:
+                    issue(name, "Condition requires a preceding %s step: %s" % (" or ".join(kinds), source))
                 elif source_kind == "ask_human" and ref["choice"] not in {
                     option["id"] for option in indexed[source]["inputs"]["options"]
                 }:
                     issue(name, "Unknown decision choice: " + ref["choice"])
+            if v2 and step.get("at") == "after_tickets":
+                for fact in sorted(set(_condition_keys(inputs["condition"])) & set(_TICKET_FACTS)):
+                    issue(name, "A when at after_tickets cannot use the ticket fact: " + fact)
         if kind == "for_each_ticket" and inputs["lanes"] != "auto" and inputs["lanes"] > inputs.get("max_lanes", 4):
             issue(name, "Requested lanes exceed max_lanes.")
     return owners, issues
@@ -171,7 +232,8 @@ def _graph(steps):
 
 def _inspect(flow):
     checks = ["schema"]
-    validator = _validator()
+    v2 = isinstance(flow, dict) and flow.get("version") == 2
+    validator = _validator(2 if v2 else 1)
     try:
         issues = [
             {"path": error.json_path, "code": "schema", "message": error.message}
@@ -182,7 +244,17 @@ def _inspect(flow):
     owners = {}
     if not issues:
         checks.append("local_graph")
-        owners, issues = _graph(flow["steps"])
+        if v2:
+            from feature_flow.plan.block_modes import mode_flow
+
+            owners, issues = _graph(flow["steps"], True, {step["id"] for step in mode_flow(flow["flow"])["steps"]})
+            if not issues:
+                from feature_flow.plan.block_floor import check
+
+                checks.append("floor")
+                issues = check(flow)
+        else:
+            owners, issues = _graph(flow["steps"])
     return owners, {"valid": not issues, "checks": checks, "issues": issues[:_MAX_ISSUES]}
 
 
@@ -197,15 +269,17 @@ def explain_flow(flow):
     owners, result = _inspect(flow)
     if not result["valid"]:
         return result
-    return {
-        "steps": [
-            {
-                "id": step["id"],
-                "type": step["type"],
-                "owner": owners[step["id"]][0] if step["id"] in owners else None,
-                "needs": list(step.get("needs", [])),
-                "reason": step["reason"],
-            }
-            for step in flow["steps"]
-        ]
-    }
+    preview = [
+        {
+            "id": step["id"],
+            "type": step["type"],
+            "owner": owners[step["id"]][0] if step["id"] in owners else None,
+            "needs": list(step.get("needs", [])),
+            "reason": step["reason"],
+        }
+        for step in flow["steps"]
+    ]
+    if flow.get("version") == 2:
+        for entry, step in zip(preview, flow["steps"]):
+            entry["version"] = step["version"]
+    return {"steps": preview}

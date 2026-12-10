@@ -56,6 +56,10 @@ flowchart TD
 
 Review cadence follows the approved mode and ticket risk. A failed verification can return work to the builder. Exhausted retry budgets, an unresolved user decision, or an integrity failure can stop the run for operator action. A mid-run block repair can add a named check whose command the plan already approved. [Modes](modes.md) · [Block flow guide](block-flow.md)
 
+## Routes, decisions and changes in a run
+
+A run with a version 2 flow records, beside its check attempts, each route it took (the step, the boundary, the ticket, what was selected and by whom: the script, a fresh role, the user, the default or the limit), each change proposed to the flow (its class, digest and outcome: adopted, approved, pending, refused or discarded) and the decisions waiting for an answer. `feature-flow blocks progress` adds `routes`, `changes`, `pending` and `current_step`, and `blocks replay` interleaves routes and changes with check attempts by sequence. `feature-flow report` and the evaluation summarize them. The Build tab's Flow section shows the same record, with a waiting change's digest and the commands to approve or discard it. A run whose flow is version 1, or has none, shows none of this. See [routing a run and changing it](block-flow.md#route-a-run).
+
 ## Choosing a specialist
 
 A role owns an action. Its specialty adds focus topics to the prompt while the role keeps its existing tools, write access and decision authority. For example, a sign-in change could use these feature defaults in `commands.md`:

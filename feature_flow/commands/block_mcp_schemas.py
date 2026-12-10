@@ -33,7 +33,8 @@ _STEP = _record({
 _PREVIEW = _record({
     "steps": _array(_record({
         "id": _TEXT, "type": _TEXT, "owner": _NULLABLE_TEXT, "needs": _TEXTS, "reason": _TEXT,
-    })),
+        "version": {"enum": [1, 2]},
+    }, "version")),
 })
 
 _CHECKOUT = {"head": _TEXT, "checkout": _TEXT, "command_digest": _TEXT}
@@ -64,8 +65,26 @@ _HANDOFFS = _array(_record({
                      "handoff", "prompt_sha256"), _TEXT),
     "lane": _INTEGER, "focus": _TEXTS, "outcome": _record({"status": _TEXT, "evidence": _TEXT, "revision": _TEXT}),
 }, "focus", "outcome"))
+_ROUTE = {"sequence": _INTEGER, "step": _TEXT, "boundary": _TEXT, "ticket": _NULLABLE_TEXT, "selected": _TEXT,
+          "by": _TEXT, "reason": _TEXT}
+_CHANGE = {"sequence": _INTEGER, "digest": _TEXT, "class": _TEXT, "outcome": _TEXT, "by": _TEXT, "summary": _TEXT}
+_PENDING = _record({
+    "decisions": _array(_record({
+        "step": _TEXT, "ticket": _NULLABLE_TEXT, "kind": _TEXT, "by": _TEXT, "options": _TEXTS,
+        "default": _TEXT, "asked": _INTEGER,
+    })),
+    "change": {"anyOf": [_record({**dict.fromkeys(("digest", "class", "summary", "approve", "discard"), _TEXT)}),
+                         {"type": "null"}]},
+})
+_FLOW = {
+    "routes": _array(_record({**_ROUTE, "kind": _TEXT, "plan_revision": _TEXT})),
+    "changes": _array(_record({**_CHANGE, "old_revision": _TEXT, "new_revision": _NULLABLE_TEXT})),
+    "pending": _PENDING, "current_step": _NULLABLE_TEXT,
+}
 _EVENTS = _array(_choice(
     _record({"kind": {"const": "repair"}, **_REPAIR}),
+    _record({"kind": {"const": "route"}, **_ROUTE, "route_kind": _TEXT}),
+    _record({"kind": {"const": "change"}, **_CHANGE}),
     _record({
         "kind": {"const": "check"}, **_ATTEMPT, "step": _TEXT, "check_id": _TEXT,
         "ticket": _NULLABLE_TEXT, "reason": _TEXT,
@@ -78,13 +97,21 @@ _CONSULTATIONS = _array(_record({
 }))
 
 
-def _history(fields, available):
+def _history(fields, available, *optional):
     common = {"feature": _TEXT, "next_action": _NULLABLE_TEXT, **fields}
     return _choice(
-        _record({**common, "status": {"const": "available"}, **available}),
-        _record({**common, "status": {"enum": ["unavailable", "unknown"]}, "reason": _TEXT}),
+        _record({**common, "status": {"const": "available"}, **available}, *optional),
+        _record({**common, "status": {"enum": ["unavailable", "unknown"]}, "reason": _TEXT}, *optional),
     )
 
+
+_PARAMETER = _record({"name": _TEXT, "type": _TEXT, "required": _BOOL, "description": _TEXT})
+_RATCHET = {"enum": ["none", "stricter", "scope", "looser", "forbidden", None]}
+
+_DIFF = _record({
+    "mode": _TEXT, "class": {"enum": ["none", "stricter", "scope", "looser", "forbidden"]},
+    "changes": _array(_record({"step": _NULLABLE_TEXT, "change": _TEXT, "class": _TEXT, "why": _TEXT})),
+})
 
 OUTPUT_SCHEMAS = {
     "list": _record({"blocks": _array(_record({"type": _TEXT, "version": _VERSION, "description": _TEXT}))}),
@@ -95,18 +122,36 @@ OUTPUT_SCHEMAS = {
         "input_schema": _SCHEMA, "result_schema": _SCHEMA, "scaffold": _STEP, "description": _TEXT,
     }),
     "mode": _record({"flow": _TEXT, "version": _VERSION, "steps": _array(_STEP)}),
+    "book": _record({"chapters": _array(_record({
+        "id": _TEXT, "title": _TEXT, "text": _TEXT, "pages": _array(_record({"id": _TEXT, "title": _TEXT})),
+    }))}),
+    "page": _record({
+        "id": _TEXT, "title": _TEXT, "chapter": _TEXT, "block": _NULLABLE_TEXT,
+        "version": {"type": ["integer", "null"]}, "purpose": _TEXT, "parameters": _array(_PARAMETER),
+        "example": {"type": "object", "description": "A whole flow that passes blocks_validate."},
+        "ratchet": _RATCHET, "evidence": _TEXT,
+    }),
     "validate": _VALIDATION,
     "explain": _choice(_PREVIEW, _record({**_VALIDATION["properties"], "valid": {"const": False}})),
     "progress": _history(
-        {"state_integrity": _TEXT, "conductor": _CONDUCTOR, "specialty_handoffs": _HANDOFFS, "checks": _CHECKS, "revisions": _array(_record(_REPAIR))},
+        {"state_integrity": _TEXT, "conductor": _CONDUCTOR, "specialty_handoffs": _HANDOFFS, "checks": _CHECKS, "revisions": _array(_record(_REPAIR)), **_FLOW},
         {
-            **_PLAN, "version": _VERSION, "path": _TEXT, "initial_revision": _TEXT,
+            **_PLAN, "version": {"enum": [1, 2]}, "path": _TEXT, "initial_revision": _TEXT,
             "commands_digest": _TEXT, "spec_digest": _NULLABLE_TEXT,
         },
+        *_FLOW,
     ),
     "replay": _history({"events": _EVENTS}, _PLAN),
     "consultations": _record({
         "feature": _TEXT, "status": {"enum": ["available", "unavailable", "unknown"]},
         "entries": _CONSULTATIONS, "reason": _TEXT,
     }, "reason"),
+    "diff": _choice(_DIFF, _record({**_VALIDATION["properties"], "valid": {"const": False}})),
+    "pending": _PENDING,
+    "save_draft": _record({"saved": {"const": True}, "path": _TEXT}),
+    "propose": _record({
+        "class": _TEXT, "digest": _TEXT, "outcome": {"enum": ["adopted", "pending", "refused"]},
+        "lines": _TEXTS, "trust": _NULLABLE_TEXT,
+    }),
+    "decide": _record({"step": _TEXT, "pick": _TEXT, "lines": _TEXTS, "trust": _NULLABLE_TEXT}),
 }

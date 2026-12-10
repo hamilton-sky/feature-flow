@@ -273,7 +273,7 @@ def build_section(folder, top, feature):
         out.append({"title": "Plan vs reality", "kind": "text", "markdown": reality.markdown(items, run), "items": [],
                     "step": "Build"})
     flow = block_progress.collect(top, feature, plan_folder=folder)
-    if flow["conductor"]:
+    if flow["conductor"] or flow.get("pending", {}).get("decisions") or flow.get("pending", {}).get("change"):
         state = "current"
     if any(check["status"] != "passed" for check in flow["checks"]):
         state = "current"
@@ -302,7 +302,22 @@ def flow_markdown(flow):
               ("Flow digest", flow.get("flow_digest")), ("Evidence", flow["status"].capitalize()),
               ("State integrity", flow["state_integrity"].replace("_", " ").capitalize()),
               ("Reason", flow.get("reason")), ("Next action", flow.get("next_action") or "Not recorded")]
+    if "pending" in flow:
+        fields.insert(0, ("Current step", flow["current_step"] or "none"))
     parts = [literal(fields)]
+    for item in flow.get("pending", {}).get("decisions", []):
+        parts.append(literal([("Decision", item["step"]), ("Ticket", item["ticket"]), ("Answered by", item["by"]),
+                              ("Options", ", ".join(item["options"])), ("Default", item["default"])]))
+    for row in flow.get("changes", []):
+        fields = [("Change", row["digest"][:12]), ("Class", row["class"]), ("Outcome", row["outcome"]),
+                  ("Digest", row["digest"]), ("By", row["by"]), ("Summary", row["summary"])]
+        if row["outcome"] == "pending":
+            fields += [("Approve", "feature-flow blocks propose %s --approve %s" % (flow["feature"], row["digest"])),
+                       ("Discard", "feature-flow blocks propose %s --discard %s" % (flow["feature"], row["digest"]))]
+        parts.append(literal(fields))
+    for row in flow.get("routes", []):
+        parts.append(literal([("Route", row["step"]), ("Ticket", row["ticket"]), ("Boundary", row["boundary"]),
+                              ("Selected", row["selected"]), ("By", row["by"]), ("Reason", row["reason"])]))
     for active in flow["conductor"]:
         fields = [("Conductor phase", active["phase"]), ("Role", active["role"]), ("Ticket", active["ticket"]),
                   ("Lane", active["lane"]), ("Status", active["status"].replace("_", " ")),

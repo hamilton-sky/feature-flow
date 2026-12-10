@@ -67,10 +67,29 @@ def _parser():
     action.add_argument("--reason", help="Why the check belongs in this feature.")
     action.add_argument("--approve", metavar="DIGEST", help="Approve the exact draft previously shown for review.")
     action.add_argument("--discard", metavar="DIGEST", help="Discard the exact uncommitted draft shown for review.")
+    propose = commands.add_parser(
+        "propose", help="Propose a change to the running flow; a ratchet adopts, holds or refuses it.",
+        description="Send a proposal file {reason, flow} to the run. Stricter changes the flow allows are adopted, "
+        "others wait for the user's yes: approve or discard the waiting change by its digest.",
+    )
+    propose.add_argument("feature", metavar="FEATURE")
+    propose.add_argument("file", metavar="FILE", nargs="?", help="The proposal file.")
+    waiting = propose.add_mutually_exclusive_group()
+    waiting.add_argument("--approve", metavar="DIGEST", help="Commit the waiting change with this digest.")
+    waiting.add_argument("--discard", metavar="DIGEST", help="Restore the files of the waiting change with this digest.")
+    book = commands.add_parser("book", help="Read the book of blocks: its chapters, or one page.")
+    book.add_argument("page", metavar="ID", nargs="?", help="A page id. Omit it to list the chapters.")
+    book.add_argument("--markdown", action="store_true", help="Print the whole book as the text of guides/flow-book.md.")
     for action, help_text in _EVIDENCE_HELP.items():
         commands.add_parser(action, help=help_text).add_argument("feature", metavar="FEATURE")
-    mcp = commands.add_parser("mcp", help="Serve the read-only block tools over MCP stdio.")
+    commands.add_parser("diff", help="Classify flow JSON against its mode's template.").add_argument(
+        "file", metavar="FILE|-", help="Read the named file or use - for standard input.")
+    commands.add_parser("pending", help="Show the decisions and the change waiting for an answer.").add_argument(
+        "feature", metavar="FEATURE")
+    mcp = commands.add_parser("mcp", help="Serve the block tools over MCP stdio: read-only unless --write.")
     mcp.add_argument("--repo", metavar="PATH", help="Set the repository for evidence reads. Defaults to the current directory.")
+    mcp.add_argument("--write", action="store_true",
+                     help="Also offer diff, pending and the tools that save a draft, propose a change and record a decision.")
     return parser
 
 
@@ -92,27 +111,33 @@ def _read_flow(filename):
 def _run(args):
     if args.action in _EVIDENCE_HELP:
         return block_api.read_evidence(args.action, block_api.project_root(), args.feature)
+    if args.action == "pending":
+        return block_api.pending(block_api.project_root(), args.feature)
     if args.action == "profiles":
         return block_api.profiles(block_api.project_root(), args.feature)
     if args.action == "mode":
         return block_api.get_mode(args.mode)
+    if args.action == "book":
+        if args.markdown and args.page is not None:
+            raise BlockCommandError("usage", "--markdown prints the whole book; give no page id.")
+        return block_api.book_markdown() if args.markdown else block_api.book(args.page)
     if args.action == "list":
         return catalog_list()
     if args.action == "get":
         return block_api.get_block(args.type)
 
     flow = _read_flow(args.file)
-    return block_api.validate(flow) if args.action == "validate" else block_api.explain(flow)
+    return getattr(block_api, args.action)(flow)
 
 
-def _start_mcp(repo):
+def _start_mcp(repo, write=False):
     from feature_flow.commands import block_mcp
 
     top = block_api.project_root(repo)
     if repo is not None and top is None:
         raise BlockCommandError("not_git_repo", "The --repo directory must be inside a Git repository.")
     try:
-        block_mcp.run(top)
+        block_mcp.run(top, write)
     except ImportError as exc:
         raise BlockCommandError(
             "mcp_unavailable",
@@ -181,6 +206,35 @@ def _add_check(args):
             return _trusted_check(command, action + approval[1], env=env).returncode
 
 
+def _propose(args):
+    from feature_flow.commands.doctor import scripts_folder
+    from feature_flow.infra.state import plain_feature
+
+    if not plain_feature(args.feature) or not args.feature.isprintable():
+        raise BlockCommandError("invalid_feature", "The feature must be a plain folder name.")
+    digest = args.approve if args.approve is not None else args.discard
+    if (args.file is None) == (digest is None):
+        raise BlockCommandError("invalid_arguments", "Give a proposal FILE, or --approve DIGEST, or --discard DIGEST.")
+    if digest is not None and not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise BlockCommandError("invalid_approval", "Use the 64-character digest the proposal printed.")
+    top = block_api.project_root()
+    if top is None:
+        raise BlockCommandError("not_git_repo", "Run from the feature's Git worktree.")
+    if Path.cwd().resolve() != top:
+        raise BlockCommandError("not_worktree_root", "Run from the top of the feature's Git worktree.")
+    runner = scripts_folder(top, require_package=True) / "flow-trust.py"
+    if not runner.is_file():
+        raise BlockCommandError("runner_unavailable", "Install Feature Flow's trusted runner before proposing a change.")
+    if not os.environ.get("FLOW_SESSION") or not os.environ.get("FLOW_TRUST"):
+        raise BlockCommandError("session_required", "Pass FLOW_SESSION and the latest FLOW_TRUST for the active run.")
+    command = [sys.executable, "-I", "-c", _RUNNER_LOADER, str(runner.resolve()), _RUNNER_PIN, args.feature, "propose"]
+    if digest is None:
+        action = str(Path(args.file).resolve())  # an absolute path never starts with approval= or discard=
+    else:
+        action = ("approval=" if args.approve is not None else "discard=") + digest
+    return _trusted_check(command, action).returncode
+
+
 def _trusted_check(command, action, env=None):
     try:
         result = subprocess.run(command + [action], capture_output=True, encoding="utf-8", errors="replace", env=env)
@@ -204,15 +258,28 @@ def main(argv):
     try:
         args = _parser().parse_args(argv)
         if args.action == "mcp":
-            _start_mcp(args.repo)
+            _start_mcp(args.repo, args.write)
             return 0
         if args.action == "add-check":
             return _add_check(args)
+        if args.action == "propose":
+            return _propose(args)
         result = _run(args)
     except SystemExit as exc:
         return exc.code
     except BlockCommandError as exc:
         print(json.dumps(exc.as_dict()), file=sys.stderr)
         return 2
+    if isinstance(result, str):
+        # As UTF-8 bytes: text mode on Windows would turn each \n into \r\n (and use the console's code
+        # page), so `blocks book --markdown > guides/flow-book.md` would not reproduce the committed file.
+        out = getattr(sys.stdout, "buffer", None)
+        if out is None:
+            sys.stdout.write(result)
+        else:
+            sys.stdout.flush()
+            out.write(result.encode("utf-8"))
+            out.flush()
+        return 0
     print(json.dumps(result, indent=2, allow_nan=False))
     return 1 if result.get("valid") is False else 0

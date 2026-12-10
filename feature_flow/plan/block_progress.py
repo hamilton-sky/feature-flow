@@ -128,6 +128,33 @@ def _specialty_handoffs(run):
     return rows
 
 
+def _command(feature, flag, ident):
+    return "feature-flow blocks propose %s --%s %s" % (feature, flag, ident)
+
+
+def _flow_view(progress, feature):
+    """Version 2 evidence: its routes and changes, what waits, and the step the run is at. {} for version 1."""
+    if progress["version"] != 2:
+        return {}
+    decisions = [{key: item[key] for key in ("step", "ticket", "kind", "by", "options", "default", "asked")
+                  if key in item} for item in progress["pending"]]
+    waiting = next((row for row in reversed(progress["changes"]) if row["outcome"] == "pending"), None)
+    change = None if waiting is None else {
+        "digest": waiting["digest"], "class": waiting["class"], "summary": waiting["summary"],
+        "approve": _command(feature, "approve", waiting["digest"]),
+        "discard": _command(feature, "discard", waiting["digest"])}
+    routes = progress["routes"]
+    step = decisions[0]["step"] if decisions else routes[-1]["step"] if routes else None
+    view = {"routes": routes, "changes": progress["changes"], "pending": {"decisions": decisions, "change": change},
+            "current_step": step}
+    if decisions:
+        view["next_action"] = "Answer the Block Flow decision %s and advance the conductor." % decisions[0]["step"]
+    elif change:
+        view["next_action"] = "Approve or discard the Block Flow change %s: %s or %s" % (
+            change["digest"][:12], change["approve"], change["discard"])
+    return view
+
+
 def collect(top, feature, *, plan_folder=None):
     """Project saved evidence for the CLI and page, distinguishing missing and damaged records."""
     if not state.plain_feature(feature):
@@ -152,7 +179,9 @@ def collect(top, feature, *, plan_folder=None):
         if not human and (run.get("repair_sha") or not next_action or
                           any(check["status"] == "failed" for check in progress["checks"])):
             next_action = progress["next_action"]
-        return {**progress, **context, "status": "available", "next_action": next_action}
+        view = _flow_view(progress, feature)
+        return {**progress, **context, **view, "status": "available",
+                "next_action": view.get("next_action", next_action)}
 
     plan = Path(plan_folder) if plan_folder is not None else Path(top) / (os.environ.get("FLOW_DIR") or "plans") / feature
     if (plan / "flow.json").is_file():

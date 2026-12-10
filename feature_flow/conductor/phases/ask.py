@@ -5,7 +5,7 @@ import json
 import re
 import shlex
 
-from feature_flow.conductor import prompts, scouts
+from feature_flow.conductor import block_routes, block_targets, prompts, scouts
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import consultations, git, state
@@ -87,7 +87,7 @@ class Ask(Phase):
                 question = "(for the %s, but this ticket asked its consultants %d times already)\n\n%s" % (
                     role, MAX_ASKS, question)
             return cls.ask_user(ws, source, question)
-        if source == "build":
+        if source in ("build", "block"):  # a Block Flow route's consult is no attempt either
             ws.st["attempt"] = ws.num("attempt") - 1
         else:
             ws.st["review_attempt"] = ws.num("review_attempt") - 1
@@ -97,7 +97,7 @@ class Ask(Phase):
         ws.st.update({"phase": "ask", "asks": ws.num("asks") + 1, "ask_role": role, "ask_from": source,
                       "ask_attempt": 1, "verdict": "", "ask_sha": git.head(cwd=ws.folder),
                       "ask_routed": "1" if routed else ""})
-        consultations.open_question(ws, source, role, question, ws.get("ask_sha"))
+        consultations.open_question(ws, "build" if source == "block" else source, role, question, ws.get("ask_sha"))
         ws.save()
         return cls.emit_ask(ws)
 
@@ -123,17 +123,20 @@ class Ask(Phase):
     def ask_user(cls, ws, source, question):
         """Stop for the user. The question goes into the ticket as `## Ask: user` (once), which keeps the run
         stopped until the user answers under `## Consulted (user)`; the ticket is then built again."""
+        if source == "block":
+            block_targets.abandon(ws)  # a consult sent to the user leaves no route parked behind it
         role, _ = cls.open_ask(ws)
         if role != "user":
             tickets.append_section(ws.at(ws.ticket()), "Ask: user", demote(question))
-            if source == "review":
+            if source in ("review", "block"):
                 tickets.set_open(ws.at(ws.ticket()))
             if not git.commit_file(ws.ticket(), "chore(%s): %s question for the user" % (ws.feature, ws.get("num")),
                                    cwd=ws.folder):
                 raise Stop("cannot commit the question to %s. this session must be allowed to run git commit"
                            % ws.ticket_name())
         if not ws.get("consult_user_pending"):
-            consultations.open_question(ws, source, "user", question, git.head(cwd=ws.folder))
+            consultations.open_question(ws, "build" if source == "block" else source, "user", question,
+                                        git.head(cwd=ws.folder))
             consultations.answered(ws, "user", "", "A user decision is required.")
             ws.st["consult_user_pending"] = "1"
         ws.st.update({"phase": "build", "attempt": min(ws.num("attempt"), ws.max_retries - 1)})
@@ -218,6 +221,7 @@ class Ask(Phase):
         specialty.judged(ws, "advised" if verdict == "given" else "user_required",
                          "Consultation " + ws.get("consultation_id", "") + ": " + why, revision=ws.get("ask_sha"))
         ws.log("ASK-%s-%s" % (role.upper(), verdict.upper()))
+        block_targets.answered(ws, verdict)
         if verdict == "user":
             return Outcome(cls.ask_user(ws, source, "%s\n\nThe %s says only you can decide. Its options:\n\n%s"
                                         % (question, role, answer)))
@@ -248,7 +252,8 @@ class Ask(Phase):
             raise Stop("cannot commit the %s's answer to %s. this session must be allowed to run git commit"
                        % (role, ws.ticket_name()))
         ws.st["phase"] = "build"
-        return Outcome(build_phase.Build.hand_out(ws))
+        rerouted = block_routes.resume(ws)  # what a Block Flow route still had to do after its consult
+        return Outcome(rerouted or build_phase.Build.hand_out(ws))
 
     @classmethod
     def log_decision(cls, ws, role, question, answer):
@@ -273,7 +278,7 @@ class Ask(Phase):
         role = ws.get("ask_role")
         question = cls.part(ws, "question").strip("\n")
         rel = proof.repo_relative(ws.ticket(), cwd=ws.folder)
-        asker = {"build": "builder", "review": "reviewer"}.get(ws.get("ask_from"), "builder")
+        asker = {"build": "builder", "review": "reviewer", "block": "Block Flow route"}.get(ws.get("ask_from"), "builder")
         task = ("Your question comes from the %s of ticket %s of the feature `%s`. Read the plan in `%s` (`spec.md`, "
                 "`map.md`, and the mock-ups if there are any) and the ticket as it was planned, with `git show %s:%s`. "
                 "The work started at commit `%s`.\n\nThe question:\n\n%s\n\nDo not edit any file or create a "

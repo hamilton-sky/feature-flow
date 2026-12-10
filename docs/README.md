@@ -25,3 +25,4 @@ The README covers what feature-flow is and how to start. These pages hold the re
 | | [Releases](releases.md) | you want to know what each version added |
 | **Project** | [Contributing](contributing.md) | you want to run the tests, try it by hand, or release |
 | **Research** | [Block-based agent flows](research/block-flows.md) | you want the original design proposal and alternatives considered. See the lifecycle guide above for shipped behavior |
+| | [Dynamic block flows](research/dynamic-block-flows.md) | you want the sketch for runs that route by facts, a role's pick or yours, and change their own flow under a ratchet (not built yet) |

@@ -28,6 +28,18 @@ def get_mode(mode):
     return _lookup(mode_flow, "unknown_mode", mode)
 
 
+def book(page=None):
+    from feature_flow.plan import block_book
+
+    return {"chapters": block_book.chapters()} if page is None else _lookup(block_book.page, "unknown_page", page)
+
+
+def book_markdown():
+    from feature_flow.plan import block_book
+
+    return block_book.render_markdown()
+
+
 def validate(flow):
     return _inspect(block_catalog.validate_flow, flow)
 
@@ -41,6 +53,20 @@ def _inspect(check_flow, flow):
         return check_flow(flow)
     except block_catalog.BlockValidationUnavailable as exc:
         raise BlockCommandError("validator_unavailable", str(exc)) from exc
+
+
+def diff(flow):
+    """How a flow differs from its mode's template, or the validation result of a flow that is not valid."""
+    from feature_flow.plan.block_ratchet import classify
+
+    if isinstance(flow, dict) and isinstance(flow.get("flow"), str):
+        _lookup(mode_flow, "no_template", flow["flow"])
+    result = validate(flow)
+    if result.get("valid") is not True:
+        return result
+    mode = flow["flow"]
+    template = _lookup(mode_flow, "no_template", mode)
+    return {"mode": mode, **classify(template, flow)}
 
 
 def project_root(directory=None):
@@ -93,3 +119,8 @@ def read_evidence(action, top, feature):
 
     read = block_history.replay if action == "replay" else block_history.consultations
     return _lookup(read, "invalid_feature", top, feature)
+
+
+def pending(top, feature):
+    """What waits for an answer: the decisions and the proposed change, from the feature's recorded progress."""
+    return read_evidence("progress", top, feature).get("pending") or {"decisions": [], "change": None}

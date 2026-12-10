@@ -102,6 +102,41 @@ For a check tied to one ticket, use the trusted runner's manual repair path. Run
 
 A flow-only repair preserves prior passing results. A later implementation commit can cause the check to run again against the new revision. If a check fails, review its saved output, commit the implementation fix, then advance the run with `next`.
 
+### Route a run
+
+A version 2 flow (`"version": 2`) can route a run at the conductor's five boundaries. Each appended root step names its boundary with `at`: `before_build` (before each build is handed out), `after_build` (after the build checks pass, before review), `after_review` (after the reviews pass, before the ticket resolves), `on_fail` (when a failed check or review sends the ticket back) and `after_tickets` (once, when every ticket is resolved; only `when` and `run_check` hang there). A flow without `at` steps runs as before.
+
+A `when` step routes by facts the script measured: the ticket's `level`, a `touches` match against paths the ticket changed, `failures` and `attempt` counts, a `check` result, `diff_lines`, `budget_spent`, a `consult` outcome, and the version 1 conditions. Its `then` and `otherwise` lists name the targets to run in order: a `run_check` step, a ticket `review` (optionally with a `specialty`), a read-only consult `agent`, another `when`, `decide` or `ask_human`, or the route words `build` (send the ticket back with the step's reason) and `stop` (stop for the user).
+
+A `decide` step asks a fresh read-only role to pick one of its options. `next` prints `DECIDE <role> <ticket> <step>`; the session gives the role the prompt from `decide <step> prompt` and records the reply, whose last line is `DECIDE: <option id> <reason>`, with `decide <step> <file>`. An `ask_human` step asks the user in the same way (`ASK-HUMAN <ticket> <step>`). Both need a `default` option. An `ask_human` in an unattended run (`FLOW_AUTO=1` or `FLOW_DRIVER=agent`) takes its default, and so does either step once it has asked its `max` times for a ticket. A pick outside the options stops the run. Every pick is recorded as a route with who chose it (`script`, the role, `user`, `default` or `limit`).
+
+A validator for a version 2 flow refuses any path to done that skips the floor: a build with the floor guard, footprint and test-first checks, a review of every ticket, a gate that runs `Test` and each ticket's acceptance. A flow looser than its template needs an `unsafe` mark and may still not drop a floor item.
+
+Each block's parameters, a valid example and its ratchet class are in the generated book, [`guides/flow-book.md`](../guides/flow-book.md), or from `feature-flow blocks book [ID]`. This guide does not repeat them.
+
+### Change a running flow
+
+An agent can propose a change to the flow it runs, or a new ticket, with `blocks propose`. The proposal file is `{"reason": "<one line>", "flow": {<the whole new flow>}, "tickets": {"NN-slug.md": "<text>"}}`; `tickets` is optional. Like `blocks add-check`, it needs the run's `FLOW_SESSION` and the latest `FLOW_TRUST`.
+
+```sh
+feature-flow blocks propose export proposal.json
+feature-flow blocks propose export --approve "$digest"
+feature-flow blocks propose export --discard "$digest"
+```
+
+A pure ratchet sorts the change into one of four classes:
+
+| Class | A change that... | Who adopts it |
+|---|---|---|
+| stricter | appends a registered `run_check`, a `review`, a consult `agent`, a `when`, a `decide` or an `ask_human`, or removes `adopt` or `unsafe` | the script, when the approved flow says `"adopt": "stricter"` (any mode); otherwise the user's yes, and refused in an unattended run |
+| scope | adds a ticket | the user's yes, in every mode |
+| looser | removes or changes an appended step, or adds `adopt` | the user's yes; refused in an unattended run |
+| forbidden | changes, removes or adds a template step, changes the mode, adds `unsafe`, names a check `commands.md` does not register, or fails validation | nobody; refused and recorded |
+
+The command prints the diff, then `CHANGE <class> <digest>`, then `ADOPTED` (committed), `APPROVAL <digest>` (waiting for the user) or `REFUSED` (exit 1). The user answers a waiting change with `--approve DIGEST`, which commits it, or `--discard DIGEST`. Approval is by the digest of the exact change shown; a changed proposal needs a new review. A new ticket must pass the plan check, may not carry a `Floor:` line and may not reuse a number or edit an existing ticket.
+
+Two read-only commands help. `feature-flow blocks diff FILE|-` classifies a flow against its mode's template without touching a run. `feature-flow blocks pending FEATURE` lists the decisions and the change waiting for an answer, with the commands to approve or discard it. `feature-flow blocks book [ID] [--markdown]` prints the chapters of the book, one page, or the whole book as the text of `guides/flow-book.md`.
+
 ### Read progress and evidence
 
 ```sh

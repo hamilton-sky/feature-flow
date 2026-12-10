@@ -1,0 +1,493 @@
+{
+  "active_minutes": 614,
+  "brainstorm": {
+    "credit": {
+      "chosen": {},
+      "ideas": {}
+    },
+    "helpers": {},
+    "picked_by": "person",
+    "type": "standard"
+  },
+  "codeintel": null,
+  "driver": "person",
+  "feature": "dynamic-flow",
+  "feature_flow": "0.50.0",
+  "generated": "2026-12-10T15:26:33Z",
+  "tickets": {
+    "04": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "05": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "06": {
+      "builds": 3,
+      "catches": {
+        "FOOTPRINT-FAIL": 1,
+        "VERDICT-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 2
+    },
+    "07": {
+      "builds": 2,
+      "catches": {
+        "GATE-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "08": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "09": {
+      "builds": 3,
+      "catches": {
+        "FOOTPRINT-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "10": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "11": {
+      "builds": 2,
+      "catches": {
+        "GUARD-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "12": {
+      "builds": 2,
+      "catches": {
+        "GUARD-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "13": {
+      "builds": 2,
+      "catches": {
+        "GATE-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "14": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "15": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 1,
+      "questions": 0,
+      "reviews": 1
+    },
+    "16": {
+      "builds": 2,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    }
+  },
+  "timing": {
+    "by_level": {
+      "1": 50,
+      "3": 535
+    },
+    "by_phase": {
+      "build": 244,
+      "checks": 265,
+      "review": 97,
+      "waiting": 14
+    },
+    "by_ticket": {
+      "04": {
+        "build": 4,
+        "checks": 17,
+        "review": 4
+      },
+      "05": {
+        "build": 16,
+        "checks": 16,
+        "review": 3
+      },
+      "06": {
+        "build": 21,
+        "checks": 33,
+        "review": 9
+      },
+      "07": {
+        "build": 30,
+        "checks": 23,
+        "review": 2
+      },
+      "08": {
+        "build": 24,
+        "checks": 20,
+        "review": 7
+      },
+      "09": {
+        "build": 31,
+        "checks": 25,
+        "review": 5
+      },
+      "10": {
+        "build": 7,
+        "checks": 18,
+        "review": 10
+      },
+      "11": {
+        "build": 9,
+        "checks": 23,
+        "review": 1
+      },
+      "12": {
+        "build": 6,
+        "checks": 22,
+        "review": 1
+      },
+      "13": {
+        "build": 8,
+        "checks": 22,
+        "review": 1
+      },
+      "14": {
+        "build": 2,
+        "checks": 12,
+        "review": 2
+      },
+      "15": {
+        "build": 15,
+        "checks": 22,
+        "review": 13
+      },
+      "16": {
+        "build": 70,
+        "checks": 12,
+        "review": 18
+      }
+    },
+    "finding_to_fix": {
+      "each": [
+        {
+          "check": "FOOTPRINT-FAIL",
+          "ticket": "06",
+          "to_fix": 44.3,
+          "to_review": 15.2
+        },
+        {
+          "check": "VERDICT-FAIL",
+          "ticket": "06",
+          "to_fix": 22.4,
+          "to_review": 19.7
+        },
+        {
+          "check": "GATE-FAIL",
+          "ticket": "07",
+          "to_fix": 27.8,
+          "to_review": 25.6
+        },
+        {
+          "check": "FOOTPRINT-FAIL",
+          "ticket": "09",
+          "to_fix": 48.7,
+          "to_review": 44.0
+        },
+        {
+          "check": "GUARD-FAIL",
+          "ticket": "11",
+          "to_fix": 18.7,
+          "to_review": 17.9
+        },
+        {
+          "check": "GUARD-FAIL",
+          "ticket": "12",
+          "to_fix": 17.0,
+          "to_review": 15.9
+        },
+        {
+          "check": "GATE-FAIL",
+          "ticket": "13",
+          "to_fix": 17.1,
+          "to_review": 16.4
+        },
+        {
+          "check": "ACCEPT-FAIL",
+          "ticket": "accept",
+          "to_fix": null,
+          "to_review": null
+        }
+      ],
+      "findings": 8,
+      "longest_to_fix_minutes": 48.7,
+      "median_to_fix_minutes": 22.4,
+      "median_to_review_minutes": 17.9,
+      "open": 1
+    },
+    "full_test_runs": {
+      "04": 1,
+      "05": 1,
+      "06": 3,
+      "07": 2,
+      "08": 1,
+      "09": 2,
+      "10": 1,
+      "11": 2,
+      "12": 2,
+      "13": 2,
+      "14": 1,
+      "15": 1,
+      "16": 1
+    },
+    "gate_minutes": {
+      "Test": 145.4
+    },
+    "gate_runs": {
+      "longest_seconds": 496,
+      "median_seconds": 423,
+      "runs": 21,
+      "total_seconds": 8723
+    },
+    "slowest": {
+      "minutes": 100,
+      "most_in": "build",
+      "ticket": "16"
+    },
+    "testfirst_runs": {
+      "longest_seconds": 515,
+      "median_seconds": 409,
+      "runs": 11,
+      "total_seconds": 4441
+    },
+    "wall_minutes": 620
+  },
+  "tokens": {
+    "by_model": {
+      "claude-haiku-5-5": {
+        "cache_read": 4347222,
+        "cache_write": 886128,
+        "input": 294,
+        "output": 115015
+      },
+      "claude-opus-5-5": {
+        "cache_read": 111934645,
+        "cache_write": 682279,
+        "input": 1104,
+        "output": 189802
+      },
+      "claude-sonnet-5-5": {
+        "cache_read": 51278821,
+        "cache_write": 3855753,
+        "input": 1464,
+        "output": 582943
+      }
+    },
+    "by_ticket": {
+      "-": {
+        "cache_read": 1164495,
+        "cache_write": 7512,
+        "input": 12,
+        "output": 3084
+      },
+      "04": {
+        "cache_read": 6034532,
+        "cache_write": 302614,
+        "input": 154,
+        "output": 33009
+      },
+      "05": {
+        "cache_read": 11868974,
+        "cache_write": 409834,
+        "input": 230,
+        "output": 88559
+      },
+      "06": {
+        "cache_read": 15940210,
+        "cache_write": 612756,
+        "input": 314,
+        "output": 101063
+      },
+      "07": {
+        "cache_read": 16347427,
+        "cache_write": 552119,
+        "input": 246,
+        "output": 103582
+      },
+      "08": {
+        "cache_read": 17237544,
+        "cache_write": 559528,
+        "input": 264,
+        "output": 120858
+      },
+      "09": {
+        "cache_read": 20141602,
+        "cache_write": 583659,
+        "input": 328,
+        "output": 100027
+      },
+      "10": {
+        "cache_read": 8988654,
+        "cache_write": 284634,
+        "input": 162,
+        "output": 47794
+      },
+      "11": {
+        "cache_read": 7180931,
+        "cache_write": 256216,
+        "input": 130,
+        "output": 38387
+      },
+      "12": {
+        "cache_read": 6857116,
+        "cache_write": 221986,
+        "input": 116,
+        "output": 23225
+      },
+      "13": {
+        "cache_read": 9564091,
+        "cache_write": 256752,
+        "input": 160,
+        "output": 32569
+      },
+      "14": {
+        "cache_read": 8386264,
+        "cache_write": 250574,
+        "input": 126,
+        "output": 27280
+      },
+      "15": {
+        "cache_read": 6598318,
+        "cache_write": 230322,
+        "input": 112,
+        "output": 13751
+      },
+      "16": {
+        "cache_read": 29737463,
+        "cache_write": 800046,
+        "input": 468,
+        "output": 146776
+      },
+      "accept": {
+        "cache_read": 387756,
+        "cache_write": 4466,
+        "input": 6,
+        "output": 566
+      },
+      "all": {
+        "cache_read": 1125311,
+        "cache_write": 91142,
+        "input": 34,
+        "output": 7230
+      }
+    },
+    "by_ticket_note": "approximate: split by the time between log lines",
+    "files": 74,
+    "source": "claude-code transcripts",
+    "total": {
+      "cache_read": 167560688,
+      "cache_write": 5424160,
+      "input": 2862,
+      "output": 887760
+    }
+  },
+  "totals": {
+    "builds": 22,
+    "catches": 8,
+    "catches_by_check": {
+      "ACCEPT-FAIL": 1,
+      "FOOTPRINT-FAIL": 2,
+      "GATE-FAIL": 2,
+      "GUARD-FAIL": 2,
+      "VERDICT-FAIL": 1
+    },
+    "deferred_checks": 0,
+    "fast": false,
+    "floor_relaxed": [],
+    "followups": 42,
+    "gate_off": false,
+    "lanes": false,
+    "rebuilds_by_lane": {},
+    "reviews": 15,
+    "reworked": [
+      "06",
+      "07",
+      "09",
+      "11",
+      "12",
+      "13",
+      "16"
+    ],
+    "settled_at_plan": [
+      "01",
+      "02",
+      "03"
+    ],
+    "tickets": 13
+  },
+  "verdict": null,
+  "window": [
+    "2026-12-10T05:06:26Z",
+    "2026-12-10T15:26:24Z"
+  ],
+  "you": {
+    "guided_stops": [],
+    "handoffs": 0,
+    "questions_to_user": 0,
+    "resets": 1,
+    "stops": [
+      {
+        "reason": "ticket 04 is resolved. `feature-flow reset dynamic-flow 04` reopens it",
+        "ticket": "-"
+      },
+      {
+        "reason": "no lane dynamic-flow: this run has lanes 1 to 0",
+        "ticket": "09"
+      }
+    ],
+    "takeovers": 0
+  }
+}

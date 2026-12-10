@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v2/blocks/ask_human.schema.json",
+  "title": "ask_human",
+  "description": "Pause the affected work until the user answers a named decision; an unattended run takes the default.",
+  "type": "object",
+  "properties": {
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "then": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+            },
+            "minItems": 0,
+            "maxItems": 128,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 2,
+      "maxItems": 12,
+      "uniqueItems": true
+    },
+    "card": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "default": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "max": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    }
+  },
+  "required": [
+    "question",
+    "options",
+    "default"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "question": "Keep the old export format?",
+      "options": [
+        {
+          "id": "keep",
+          "label": "Keep compatibility"
+        },
+        {
+          "id": "change",
+          "label": "Change the contract",
+          "then": [
+            "stop"
+          ]
+        }
+      ],
+      "default": "keep"
+    },
+    {
+      "question": "Ship the revised plan?",
+      "card": "plan-yes",
+      "options": [
+        {
+          "id": "approve",
+          "label": "Approve"
+        },
+        {
+          "id": "revise",
+          "label": "Revise the plan",
+          "then": [
+            "build"
+          ]
+        }
+      ],
+      "default": "approve",
+      "max": 2
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "choice": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+      },
+      "decision_ref": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "choice",
+      "decision_ref"
+    ],
+    "additionalProperties": false
+  }
+}

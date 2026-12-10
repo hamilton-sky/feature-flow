@@ -3,7 +3,7 @@
 import os
 import re
 
-from feature_flow.conductor import scouts
+from feature_flow.conductor import block_routes, block_targets, scouts
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
@@ -121,6 +121,12 @@ class Review(Phase):
             return Outcome(cls.hand_out(ws))
         ws.st["edit_note"] = ""
         verdict = take_verdict(ws, ws.ticket_name())
+        if verdict in ("pass", "fail") and block_targets.extra(ws):  # a Block Flow step's one more review
+            if verdict == "fail" and ws.lane and ws.get("findings_for") != str(ws.lane):
+                raise Stop("the review findings on file are not lane %d's: run verdict for this lane, then next %d"
+                           % (ws.lane, ws.lane))
+            line = block_targets.reviewed(ws, verdict, state.read_text(ws.findings_file, "findings") or "")
+            return Outcome(line) if line else Outcome(ws.pass_ticket(), True)
         review_pass = ws.get("review_pass", "spec")
         raised = review_pass == "single" and ws.get("level_raised") == "1"  # a reviewer raised it to 3 in this pass
         ws.st["level_raised"] = ""
@@ -130,7 +136,8 @@ class Review(Phase):
             ws.st["spec_ok"] = "1"
             return Outcome(cls.hand_out(ws))
         if verdict == "pass":
-            return Outcome(ws.pass_ticket(), True)
+            rerouted = block_routes.at(ws, "after_review")
+            return Outcome(rerouted) if rerouted else Outcome(ws.pass_ticket(), True)
         if verdict.startswith("ask:"):
             return Outcome(ask_phase.Ask.hand_out(ws, "review", verdict[4:],
                                                   ask_phase.Ask.part(ws, "question")))
@@ -143,6 +150,7 @@ class Review(Phase):
                       "pair": "pair review"}.get(review_pass, "spec review")
             if review.on_fail(ws.num("level"), ws.num("round"), review_pass, findings) == "followups":
                 return Outcome(ws.pass_with_followups(source, findings), True)
+            findings = block_routes.on_fail(ws, source, findings)
             return Outcome(ws.send_back(source, findings))
         if ws.num("review_attempt") >= ws.max_retries:
             raise Stop("no review verdict for %s after %d attempt(s)" % (ws.ticket_name(), ws.max_retries))
@@ -152,7 +160,7 @@ class Review(Phase):
     def prompt(cls, ws):
         word = "review"
         if ws.get("review_pass") == "pair":
-            notes = review_notes(ws)
+            notes = review_notes(ws) + block_targets.review_notes(ws)
             return (ticket_prompt(ws, "review-quality", notes + [
                         "a second reviewer checks the ticket's Done when and scope at the same time: do the quality "
                         "review only" + (", and probe the change as a hostile caller, as the guide says for level 3"
@@ -162,7 +170,7 @@ class Review(Phase):
                         "a second reviewer checks the code's quality at the same time: do the spec checklist only"]))
         if ws.get("review_pass") in ("quality", "single"):
             word = "review-" + ws.get("review_pass")
-        return ticket_prompt(ws, word, review_notes(ws))
+        return ticket_prompt(ws, word, review_notes(ws) + block_targets.review_notes(ws))
 
     @classmethod
     def record(cls, ws, reply):

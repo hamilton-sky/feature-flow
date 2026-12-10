@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from feature_flow.conductor import prompts, specialty_plan
+from feature_flow.conductor import block_targets, prompts, specialty_plan
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.replies import SECOND, prompt_files
 from feature_flow.infra import git
@@ -20,9 +20,25 @@ def select(ws, role, *, ticket=None, baseline=""):
     revision = approved_revision(ws, baseline)
     if not revision:
         return None
+    step = block_targets.extra(ws) if role == "reviewer" and ticket == ws.ticket() else None
+    if step and step["specialty"]:  # a Block Flow step's one more review names its own specialty
+        return named(ws, role, step["specialty"], revision)
     # Lanes share the main worktree's Git objects and use its plan paths.
     chosen = specialty_plan.read_selection(ws.top, Path.cwd(), revision, ws.plan, ws.commands, ticket).get(role)
     return (chosen, revision) if chosen else None
+
+
+def named(ws, role, name, revision):
+    """The approved registry's specialty `name` of a role, with the plan revision it was read at."""
+    text = specialty_plan.read_text(ws.top, Path.cwd(), revision, ws.plan / specialties.REGISTRY_FILE)
+    try:
+        registry = specialties.parse_registry(text) if text else specialties.BUILTIN_SPECIALTIES
+    except ValueError as err:
+        raise Stop("invalid specialty configuration at %s: %s" % (revision[:12], err)) from err
+    focus = registry.get(role, {}).get(name)
+    if focus is None:
+        raise Stop("Block Flow names the %s specialty %s, which the plan does not register" % (role, name))
+    return specialties.Selection(role, name, tuple(focus), "named by a Block Flow review step", "block"), revision
 
 
 def approved_revision(ws, baseline):
