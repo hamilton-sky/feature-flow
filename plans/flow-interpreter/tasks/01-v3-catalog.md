@@ -1,7 +1,7 @@
 # Add the version 3 flow schema and the eight new blocks to the catalog
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -70,3 +70,9 @@ prints OK
 
 **For later tickets**: ticket 02's `mode_flow_v3` must produce flows that pass `validate_flow` (rules above, reviews with route-word `on_fail`, tester/acceptance_run/fix_tickets wired with `needs`); explore-mode documents have no `tickets` step. Ticket 03 adds the floor layer to the v3 branch of `_inspect` after `rules`. Ticket 10 adds `block_data/v3/book.json` (the globs already cover it) and the `--version 3` flag. Test-only helper note: `access` values for `agent` are `read|workspace`.
 
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+skip: tests/py/test_blocks_v3.py: needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), "jsonschema is not installed")
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
