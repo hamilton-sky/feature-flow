@@ -271,7 +271,15 @@ def main(argv):
         print(json.dumps(exc.as_dict()), file=sys.stderr)
         return 2
     if isinstance(result, str):
-        sys.stdout.write(result)
+        # As UTF-8 bytes: text mode on Windows would turn each \n into \r\n (and use the console's code
+        # page), so `blocks book --markdown > guides/flow-book.md` would not reproduce the committed file.
+        out = getattr(sys.stdout, "buffer", None)
+        if out is None:
+            sys.stdout.write(result)
+        else:
+            sys.stdout.flush()
+            out.write(result.encode("utf-8"))
+            out.flush()
         return 0
     print(json.dumps(result, indent=2, allow_nan=False))
     return 1 if result.get("valid") is False else 0
