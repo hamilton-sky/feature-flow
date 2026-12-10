@@ -39,3 +39,4 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 - 06 — review (after_review only) and consult (after_build/after_review) targets via Review/Ask hand-outs; route rest parked in state and resumed by block_routes.resume; outcomes kept in state `block_done`, not in routes
 - 06 (round 3) — a consult that escalates to the user clears its parked route (`block_targets.abandon`); extra-review FAIL checks lane findings
 - 07 — `decide`/`ask_human` pause the ticket (pending in the evidence, rest of the route parked); `next` prints DECIDE/ASK-HUMAN through `Handout` and `block_decide.wait`; `decide <step> prompt|<file> [lane]` records the pick, defaults under auto or at `max`
+- 08 — `propose` shares add-check's repair bookkeeping via `block_commit`; adopt/approve record the revision at once (`settle`), refusals exit 1 through `Refused`; tickets in a proposal still stop (09)

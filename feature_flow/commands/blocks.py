@@ -67,6 +67,16 @@ def _parser():
     action.add_argument("--reason", help="Why the check belongs in this feature.")
     action.add_argument("--approve", metavar="DIGEST", help="Approve the exact draft previously shown for review.")
     action.add_argument("--discard", metavar="DIGEST", help="Discard the exact uncommitted draft shown for review.")
+    propose = commands.add_parser(
+        "propose", help="Propose a change to the running flow; a ratchet adopts, holds or refuses it.",
+        description="Send a proposal file {reason, flow} to the run. Stricter changes the flow allows are adopted, "
+        "others wait for the user's yes: approve or discard the waiting change by its digest.",
+    )
+    propose.add_argument("feature", metavar="FEATURE")
+    propose.add_argument("file", metavar="FILE", nargs="?", help="The proposal file.")
+    waiting = propose.add_mutually_exclusive_group()
+    waiting.add_argument("--approve", metavar="DIGEST", help="Commit the waiting change with this digest.")
+    waiting.add_argument("--discard", metavar="DIGEST", help="Restore the files of the waiting change with this digest.")
     for action, help_text in _EVIDENCE_HELP.items():
         commands.add_parser(action, help=help_text).add_argument("feature", metavar="FEATURE")
     mcp = commands.add_parser("mcp", help="Serve the read-only block tools over MCP stdio.")
@@ -181,6 +191,35 @@ def _add_check(args):
             return _trusted_check(command, action + approval[1], env=env).returncode
 
 
+def _propose(args):
+    from feature_flow.commands.doctor import scripts_folder
+    from feature_flow.infra.state import plain_feature
+
+    if not plain_feature(args.feature) or not args.feature.isprintable():
+        raise BlockCommandError("invalid_feature", "The feature must be a plain folder name.")
+    digest = args.approve if args.approve is not None else args.discard
+    if (args.file is None) == (digest is None):
+        raise BlockCommandError("invalid_arguments", "Give a proposal FILE, or --approve DIGEST, or --discard DIGEST.")
+    if digest is not None and not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise BlockCommandError("invalid_approval", "Use the 64-character digest the proposal printed.")
+    top = block_api.project_root()
+    if top is None:
+        raise BlockCommandError("not_git_repo", "Run from the feature's Git worktree.")
+    if Path.cwd().resolve() != top:
+        raise BlockCommandError("not_worktree_root", "Run from the top of the feature's Git worktree.")
+    runner = scripts_folder(top, require_package=True) / "flow-trust.py"
+    if not runner.is_file():
+        raise BlockCommandError("runner_unavailable", "Install Feature Flow's trusted runner before proposing a change.")
+    if not os.environ.get("FLOW_SESSION") or not os.environ.get("FLOW_TRUST"):
+        raise BlockCommandError("session_required", "Pass FLOW_SESSION and the latest FLOW_TRUST for the active run.")
+    command = [sys.executable, "-I", "-c", _RUNNER_LOADER, str(runner.resolve()), _RUNNER_PIN, args.feature, "propose"]
+    if digest is None:
+        action = str(Path(args.file).resolve())  # an absolute path never starts with approval= or discard=
+    else:
+        action = ("approval=" if args.approve is not None else "discard=") + digest
+    return _trusted_check(command, action).returncode
+
+
 def _trusted_check(command, action, env=None):
     try:
         result = subprocess.run(command + [action], capture_output=True, encoding="utf-8", errors="replace", env=env)
@@ -208,6 +247,8 @@ def main(argv):
             return 0
         if args.action == "add-check":
             return _add_check(args)
+        if args.action == "propose":
+            return _propose(args)
         result = _run(args)
     except SystemExit as exc:
         return exc.code

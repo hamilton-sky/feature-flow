@@ -163,6 +163,10 @@ def before_next(c):
         block_decide.wait(c, data)
         return
     managed = c.all.get("repair_add_check")
+    if managed and managed.startswith("propose:"):
+        from feature_flow.conductor import block_propose
+
+        return block_propose.settle(c, data)
     if managed and not c.all.get("repair_add_check_approved"):
         raise Stop("approve the reviewed Block Flow draft with feature-flow blocks add-check --approve before next")
     from feature_flow.conductor import block_repair

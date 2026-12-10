@@ -33,9 +33,15 @@ VERIFY = (
 )
 
 
-def check(name, command="compat", at="after_build"):
-    return {"id": name, "type": "run_check", "version": 1, "at": at, "inputs": {"check_id": command},
-            "reason": "Verify the %s behaviour of the ticket." % command}
+def routed(command="compat"):
+    """A `when` hung after every build that always routes to a registered check: the two steps a run appends."""
+    return [
+        {"id": command + "-when", "type": "when", "version": 2, "at": "after_build",
+         "inputs": {"condition": {"mode": "fix"}, "then": [command + "-check"]},
+         "reason": "Always look at the %s behaviour." % command},
+        {"id": command + "-check", "type": "run_check", "version": 1, "inputs": {"check_id": command},
+         "reason": "Verify the %s behaviour of the ticket." % command},
+    ]
 
 
 def append(flow, step):
@@ -119,6 +125,12 @@ class BlockPropose(unittest.TestCase):
             append(flow, copy.deepcopy(step))
         return flow
 
+    @staticmethod
+    def append_all(flow, steps):
+        for step in steps:
+            append(flow, copy.deepcopy(step))
+        return flow
+
     def flow_file(self):
         return json.loads(self.repo.path(FLOW).read_text(encoding="utf-8"))
 
@@ -135,17 +147,20 @@ class BlockPropose(unittest.TestCase):
         self.assertIsNotNone(found, out)
         return found[1], found[2]
 
-    def with_step(self, step):
-        return append(self.flow_file(), copy.deepcopy(step))
-
-    def without_step(self, name):
+    def with_steps(self, *steps):
         flow = self.flow_file()
-        flow["steps"] = [step for step in flow["steps"] if step["id"] != name]
+        for step in steps:
+            append(flow, copy.deepcopy(step))
+        return flow
+
+    def without_steps(self, *names):
+        flow = self.flow_file()
+        flow["steps"] = [step for step in flow["steps"] if step["id"] not in names]
         for step in flow["steps"]:
             for key in ("steps", "then"):
                 inputs = step.get("inputs", {})
-                if isinstance(inputs.get(key), list) and name in inputs[key]:
-                    inputs[key].remove(name)
+                if isinstance(inputs.get(key), list):
+                    inputs[key] = [item for item in inputs[key] if item not in names]
         return flow
 
     def build(self):
@@ -175,7 +190,7 @@ class BlockPropose(unittest.TestCase):
     def test_a_stricter_proposal_is_adopted_and_the_ticket_in_progress_runs_the_check(self):
         self.start(self.base())
         self.assertTrue(self.run_flow("next").startswith("BUILD "))
-        out = self.propose(self.with_step(check("compat-check")))
+        out = self.propose(self.with_steps(*routed()))
         cls, digest = self.digest(out)
         self.assertEqual(cls, "stricter")
         self.assertIn("+++ b/" + FLOW, out)
@@ -202,7 +217,7 @@ class BlockPropose(unittest.TestCase):
 
     def test_an_adopted_change_applies_to_the_next_ticket_too(self):
         self.start(self.base())
-        self.propose(self.with_step(check("compat-check")))
+        self.propose(self.with_steps(*routed()))
         self.assertTrue(self.run_flow("next").startswith("BUILD "))
         self.build()
         out = self.pass_reviews(self.run_flow("next"))
@@ -229,7 +244,7 @@ class BlockPropose(unittest.TestCase):
 
     def waiting(self, **kwargs):
         self.start(self.base(adopt=False), **kwargs)
-        out = self.propose(self.with_step(check("compat-check")))
+        out = self.propose(self.with_steps(*routed()))
         cls, digest = self.digest(out)
         self.assertEqual(cls, "stricter")
         self.assertRegex(out, r"(?m)^APPROVAL %s$" % digest)
@@ -246,7 +261,7 @@ class BlockPropose(unittest.TestCase):
         stop = self.run_flow("next", want=1)
         self.assertEqual(stop, "STOP a Block Flow change %s (stricter) waits for the user's yes: feature-flow blocks "
                                "propose f --approve %s or --discard %s" % (digest[:12], digest, digest))
-        second = self.run_flow("propose", self.proposal(self.with_step(check("boundary-check", "boundary"))), want=1)
+        second = self.run_flow("propose", self.proposal(self.with_steps(*routed("boundary"))), want=1)
         self.assertEqual(second, "STOP a Block Flow change %s is already waiting" % digest[:12])
         self.assertEqual(self.repo.head(), self.initial)
 
@@ -296,8 +311,8 @@ class BlockPropose(unittest.TestCase):
         self.assertTrue(self.run_flow("next").startswith("BUILD "))
 
     def test_a_looser_change_waits_without_auto(self):
-        self.start(self.base(check("compat-check")))
-        out = self.propose(self.without_step("compat-check"))
+        self.start(self.base(*routed()))
+        out = self.propose(self.without_steps("compat-when", "compat-check"))
         cls, digest = self.digest(out)
         self.assertEqual(cls, "looser")
         self.assertRegex(out, r"(?m)^APPROVAL %s$" % digest)
@@ -320,8 +335,8 @@ class BlockPropose(unittest.TestCase):
         return found[1]
 
     def test_under_auto_a_looser_change_is_refused_and_the_run_goes_on(self):
-        self.start(self.base(check("compat-check")), auto=True)
-        self.refused(self.without_step("compat-check"), "looser")
+        self.start(self.base(*routed()), auto=True)
+        self.refused(self.without_steps("compat-when", "compat-check"), "looser")
         self.assertTrue(self.run_flow("next").startswith("BUILD "))
         self.build()
         self.assertTrue(self.run_flow("next").startswith("REVIEW "))
@@ -329,7 +344,7 @@ class BlockPropose(unittest.TestCase):
 
     def test_under_auto_a_stricter_change_without_adopt_is_refused(self):
         self.start(self.base(adopt=False), auto=True)
-        self.refused(self.with_step(check("compat-check")), "stricter")
+        self.refused(self.with_steps(*routed()), "stricter")
         self.assertTrue(self.run_flow("next").startswith("BUILD "))
 
     def test_a_forbidden_change_is_refused_in_every_mode(self):
@@ -343,7 +358,7 @@ class BlockPropose(unittest.TestCase):
         cases = {
             "command step": lambda flow: append(flow, command),
             "template step edited": edited,
-            "unregistered check": lambda flow: append(flow, check("nope-check", "nope")),
+            "unregistered check": lambda flow: self.append_all(flow, routed("nope")),
             "version 1 flow": lambda flow: dict(flow, version=1),
         }
         for auto in (False, True):
@@ -367,13 +382,13 @@ class BlockPropose(unittest.TestCase):
 
     def test_a_proposal_with_tickets_stops_for_now(self):
         self.start(self.base())
-        out = self.propose(self.with_step(check("compat-check")), want=1, tickets={"03-c.md": "# C\n"})
+        out = self.propose(self.with_steps(*routed()), want=1, tickets={"03-c.md": "# C\n"})
         self.assertEqual(out, "STOP Block Flow proposals cannot add tickets yet")
         self.assertEqual(self.repo.head(), self.initial)
 
     def test_a_bad_proposal_file_stops_and_changes_nothing(self):
         self.start(self.base())
-        flow = json.dumps(self.with_step(check("compat-check")))
+        flow = json.dumps(self.with_steps(*routed()))
         cases = {
             "missing": str(self.proposals / "nothing.json"),
             "not json": None,
@@ -405,7 +420,7 @@ class BlockPropose(unittest.TestCase):
     def test_a_proposal_needs_the_owner_and_a_version_2_run(self):
         self.start(self.base())
         self.token = "wrong"
-        out = self.run_flow("propose", self.proposal(self.with_step(check("compat-check"))), want=1)
+        out = self.run_flow("propose", self.proposal(self.with_steps(*routed())), want=1)
         self.assertTrue(out.startswith("STOP"), out)
         self.assertEqual(self.repo.head(), self.initial)
 
@@ -433,7 +448,7 @@ class BlockPropose(unittest.TestCase):
 
     def test_the_blocks_propose_cli_previews_approves_and_discards_by_digest(self):
         self.start(self.base(adopt=False))
-        path = self.proposal(self.with_step(check("compat-check")))
+        path = self.proposal(self.with_steps(*routed()))
         preview = self.blocks_cli("propose", "f", path)
         self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
         found = re.search(r"(?m)^APPROVAL ([0-9a-f]{64})$", preview.stdout)
@@ -453,7 +468,7 @@ class BlockPropose(unittest.TestCase):
 
     def test_the_blocks_propose_cli_checks_its_arguments_and_session(self):
         self.start(self.base())
-        path = self.proposal(self.with_step(check("compat-check")))
+        path = self.proposal(self.with_steps(*routed()))
         bad_feature = self.blocks_cli("propose", "../f", path)
         self.assertEqual(bad_feature.returncode, 2, bad_feature.stdout)
         bad_digest = self.blocks_cli("propose", "f", "--approve", "abc")

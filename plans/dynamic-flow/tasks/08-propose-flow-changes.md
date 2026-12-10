@@ -1,7 +1,7 @@
 # Let a run propose a change to its own flow, sorted by the ratchet
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 04, 07
 Test first: yes
 Level: 3
@@ -57,4 +57,39 @@ prints copies True
 - `feature_flow/conductor/block_add_check.py` (`add_check`, `_check_draft`, `_write_draft`, `_write_commit`, `_discard`), `feature_flow/commands/blocks.py` (`_add_check`, `_trusted_check`), `docs/block-flow.md` (how add-check is documented)
 
 ## Answer
+
+**Built**
+- `feature_flow/conductor/block_commit.py` (new, own commit): `write_draft`, `draft_diff`, `commit_signing`, `write_commit(c, message, ...)`, `sync_index`, `recover_index` and `discard(c, data, label, ...)`, moved out of `block_add_check.py`, which imports them back (`_sync_index` stays importable from it). `discard` moved too (the ticket's list did not name it; propose needs it) and takes the label of the `DISCARDED` line.
+- `feature_flow/conductor/block_propose.py` (new): `propose(c, file | approval=, discard=)`, `settle`, `Refused`, `change_digest`.
+- `feature_flow/cli.py`: `propose` in `COMMANDS`, `ARGS`, `WANTS`, `RUNNER_ONLY`, usage; `Refused` prints its lines and exits 1.
+- `feature_flow/conductor/block_runtime.py`: `before_next` hands a `propose:` repair to `block_propose.settle` (4 lines).
+- `feature_flow/commands/blocks.py`: `blocks propose FEATURE FILE | --approve D | --discard D` (`_propose`, same checks and `_trusted_check` as add-check; the file is passed as an absolute path so it can never read as `approval=`).
+- The four skill copies: one sentence added to the `DECIDE` bullet (proposal file, the outputs, never approve a change the user did not see, never approve under `auto`). Runner pin unchanged, copies byte equal.
+- `tests/py/test_block_propose.py`: 20 tests. The test-only commit came first and failed on the unknown command; later edits to it only swapped the appended check for a `when` plus routed check (see Decisions).
+
+**Proof**
+- `python3 -m unittest discover -s tests/py -p "test_block_propose.py" -v`: `Ran 20 tests ... OK`.
+- `test_block_execution.py` (unchanged): `Ran 19 tests ... OK`. `test_conductor_package.py`: `Ran 6 tests ... OK` (block_propose 263 lines, block_runtime 364).
+- CLI check printed `propose True`; copies check printed `copies True`.
+- Also run and OK: `test_blocks_cli` (7), `test_layout` (7), `test_skill_trust` (10), `test_block_ratchet` (20), `test_trust_runner` (77), `test_install` (28), and the Smoke command (exit 0).
+- `bash tests/run.sh`: left to the conductor's gate.
+
+**Decisions**
+- A pending change reuses add-check's repair bookkeeping: `repair_sha`, `repair_plan`, `repair_flow_verified` and the `repair_add_check_*` keys, with `repair_add_check` = `propose:<digest>` (not a legal check id, so add-check refuses with "another repair is pending" and the reverse). The approval digest is the change digest; the flow-file digest is kept in `repair_flow_verified`.
+- The revision is recorded at once on approve/adopt (`settle`), not on the next `next`; `before_next` calls `settle` too, so an interrupted approval finishes on `next`, and an unapproved one stops with the ticket's STOP line. `settle` needs no `c.next()`: after_repair does nothing once `repair_sha` is cleared.
+- `block_repair._repair_candidate` insists on a new check and `block_repair.py` is outside Touches, so `block_propose._candidate` repeats its baseline checks (flow.json only changes, ancestor, pins) without that rule. A change that adds no check records a revision with `added: []` and `change: <digest>` (the evidence schema already allows it).
+- `changes` rows: `pending` is written when the draft is, then updated in place to `adopted`/`approved`/`discarded`; `refused` is written alone. `summary` is the proposal's reason. `pending` (the evidence list of decisions) is not used for the change: `block_decide.wait` reads every entry as a decision.
+- Anything `admit` stops on for the proposed bytes (invalid, floor, unsafe, template edited, unregistered check, unsupported step) is `REFUSED forbidden` with its message; a flow that is not version 2 is forbidden too. Unattended = `data["auto"]` or `FLOW_AUTO`/agent driver now. A change that drops or reorders a scheduled check stops (`STOP a Block Flow change cannot drop or reorder a check the run already schedules`) at approval time because the evidence keeps one row per check. A proposal that changes nothing stops, unrecorded.
+- My tests append a `when` hung at `after_build` plus a routed `run_check`, not a bare `run_check` with `at`: see For later tickets.
+
+**Shortcuts taken**
+- The proposal file is read from a path in the worktree's cwd; inside the repo it makes the worktree dirty and propose stops. The skill says to write it outside.
+- A hardware crash between `repair_prompt` and the draft write leaves a pending row with no draft; `--discard <digest>` clears it. Not automated.
+- Duplicated baseline checks in `_candidate` (above): worth merging into `block_repair` when that file is open to change.
+
+**For later tickets**
+- Ticket 09 (tickets in a proposal): replace the `STOP Block Flow proposals cannot add tickets yet` line in `block_propose._read`; the digest helper already takes a path-to-bytes map, `_candidate` limits changes to flow.json (extend its allowed set and `write_commit`/`discard`, which handle one path today), and the `scope` class already waits even under auto.
+- Acceptance story 5 (`plans/dynamic-flow/acceptance/test_story_5_*`) uses `s.check_step`, a `run_check` with `at: after_build` and no `ticket`. `block_admission._extra_v2` sends that to `_extra`, which wants `ticket` and `needs: ["build"]`, so `start` itself stops with `unsupported Block Flow step migration-check`. That is admission (ticket 04/05), not propose; `test_a_stricter_proposal_is_adopted_at_once` and the looser/forbidden-with-floor cases cannot pass until admission accepts it (or the acceptance step changes). The ticket cases in that file wait for 09. I did not touch either.
+- Views (blocks progress/replay/report/Flow tab): a waiting change is the `changes` row with outcome `pending`; its digest is also in `repair_add_check` after `propose:`.
+- `docs/block-flow.md` has no `propose` section yet (not in Touches).
 
