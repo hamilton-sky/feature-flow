@@ -1,7 +1,7 @@
 # Admit version 2 flows, keep version 2 evidence and take FLOW_AUTO
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01, 03
 Test first: yes
 Level: 3
