@@ -1,7 +1,7 @@
 # Add the version 3 flow schema and the eight new blocks to the catalog
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -71,6 +71,9 @@ prints OK
 **Shortcuts taken**: none. The v3 schema loader copies the v2 one (`_block_schemas_v3`) rather than refactoring the existing two.
 
 **For later tickets**: ticket 02's `mode_flow_v3` must produce flows that pass `validate_flow` (rules above, reviews with route-word `on_fail`, tester/acceptance_run/fix_tickets wired with `needs`); explore-mode documents have no `tickets` step. Ticket 03 adds the floor layer to the v3 branch of `_inspect` after `rules`. Ticket 10 adds `block_data/v3/book.json` (the globs already cover it) and the `--version 3` flag. Test-only helper note: `access` values for `agent` are `read|workspace`.
+
+
+**Review fixes (round 2)**: the round 1 finding was the `skipUnless(find_spec("jsonschema"))` guard in `tests/py/test_blocks_v3.py`. The plan now says `Floor: allow flow-edit, skip` and allows only the optional-extra guard. I checked the diff against 9ab2b4d for every skip: the only one is `needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), ...)` (used on 2 test classes), which is that guard. The only other "skipped" in the diff is a result enum value in `block_data/v3/blocks/acceptance_run.schema.json`, not a test skip. No code change was needed. Re-ran: test_blocks_v3 OK (16), test_block_catalog OK (7), test_block_schemas_v2 OK (15), the v3 check prints `v3 True`.
 
 
 ## Review findings (round 1, floor guard)
