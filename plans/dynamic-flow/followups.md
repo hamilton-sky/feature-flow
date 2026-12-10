@@ -56,3 +56,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/plan/block_book.py: `_example` assigns `source[key]` for `adopt` and `unsafe` straight into the returned flow. That value belongs to the `lru_cache`d book dict, so a caller who mutates a returned page could change the cached book. Wrap it in `deepcopy(source[key])`. (no rule) (pair review)
 - 2. minor feature_flow/plan/block_book.py: `chapters()` and `page()` index `pages[ident]` and `item["example"]` directly. A malformed `book.json` would raise `KeyError` rather than a clear error. The file ships with the package, so no caller can reach this, and the tests cover every page. (no rule) (pair review)
+
+## 12-planner-proposes-a-flow (left for later)
+
+- 1. minor feature_flow/plan/lint.py: `flow_problems` follows a symlinked `flow.json`, so a plan folder can make the check read a file outside it. Only JSON that parses is echoed back (as schema messages), so I found no real leak. If you care, use `os.path.islink` to refuse it or `os.path.realpath` to confine the path to the plan folder. (no rule) (pair review)
+- 2. minor feature_flow/plan/lint.py: the issue list is cut to the first 3. The message is still one line with the first issue leading, as the ticket asks. Nothing to change. (pair review)
