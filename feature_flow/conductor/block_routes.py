@@ -49,7 +49,7 @@ class _Walk:
         if kind == "when":
             return self.when(step, queue)
         if kind == "run_check":
-            if self.ticket is not None and step["inputs"].get("ticket") != self.ticket:
+            if self.ticket is not None and "ticket" in step["inputs"] and step["inputs"]["ticket"] != self.ticket:
                 return None
             return self.check(step)
         if kind in ("decide", "ask_human"):

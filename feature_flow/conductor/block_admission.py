@@ -281,6 +281,10 @@ def _extra_v2(step, appended, mode, ownership, bindings, files, boundaries, rout
         at = step.get("at")
         if kind == "run_check" and at is None:
             return _extra(step, ownership, bindings), True
+        if (kind == "run_check" and at in (_TICKET_BOUNDARIES if scope == "ticket" else ("after_tickets",))
+                and set(inputs) == {"check_id"} and "needs" not in step and step["reason"].strip()):
+            boundaries[at].append(step)  # names no ticket: the check runs for each ticket at its boundary
+            return _check(ident, scope, inputs, step["reason"], bindings), False
         if at not in (_TICKET_BOUNDARIES if scope == "ticket" else ("after_tickets",)):
             raise _unsupported(ident, "hang it at an approved boundary with at")
         if mode == "small" and at == "after_review":

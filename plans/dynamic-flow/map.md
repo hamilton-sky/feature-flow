@@ -41,3 +41,4 @@ An approved Block Flow routes a run at the conductor's five boundaries (before b
 - 07 — `decide`/`ask_human` pause the ticket (pending in the evidence, rest of the route parked); `next` prints DECIDE/ASK-HUMAN through `Handout` and `block_decide.wait`; `decide <step> prompt|<file> [lane]` records the pick, defaults under auto or at `max`
 - 08 — `propose` shares add-check's repair bookkeeping via `block_commit`; adopt/approve record the revision at once (`settle`), refusals exit 1 through `Refused`; tickets in a proposal still stop (09)
 - 09 — a proposal with `tickets` is class `scope` (waits in every mode); new files ride beside flow.json in `block_commit.write_commit(extra=)`, listed in `c.all["repair_tickets"]`; the new ticket must pass `plan_problems(strict)` on a copy
+09 — a root run_check with only check_id runs for each ticket at its boundary and once at after_tickets; a proposed ticket needs no Level line or check block (plan check non-strict)

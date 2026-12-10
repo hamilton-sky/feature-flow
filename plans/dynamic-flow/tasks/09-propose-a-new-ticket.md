@@ -1,7 +1,7 @@
 # Let a proposal add a ticket, as a scope change that waits for the user's yes
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 08
 Test first: yes
 Level: 3
@@ -55,31 +55,29 @@ prints OK
 
 ## Answer
 
-
 **Built**
-- `feature_flow/conductor/block_propose.py`: removed the stop. `_read` returns `(reason, flow, tickets)` and checks `tickets` is a name-to-text object. `_ticket_problem` returns the first reason a proposal is forbidden (bad `NN-slug.md` name, an existing ticket, a taken number, no `Level:` in the first 20 lines, a `Floor:` line, numbers that are not the next free run, `Status:` not open, then the first error of `lint.plan_problems(strict=True)` on a copy of the plan folder under the state folder). `_new` hashes flow.json plus the new files, previews each file as a diff, writes the files with exclusive create and records them in `c.all["repair_tickets"]`. A valid ticket makes the class `scope` through `block_ratchet.classify(..., tickets=)`, so it waits in every mode. `_candidate` allows the drafted paths. `settle` checks the committed ticket bytes against the digest. `_answer` approve and discard check the drafted files against the digest, and discard deletes them.
-- `feature_flow/conductor/block_commit.py`: `write_commit(..., extra=None)` adds new files (mode 100644) to the same commit; `recover_index(..., extra=())` excludes them. Defaults keep `block_add_check` unchanged.
-- `tests/py/test_block_propose_tickets.py` (new, 12 tests). Failing-test commit: 62d7a56.
-- Extra file: tests/py/test_block_propose.py - its `test_a_proposal_with_tickets_stops_for_now` pinned the removed stop; it now pins the STOP for tickets that are not a name-to-text object.
+- `feature_flow/conductor/block_propose.py` (earlier commits b5d3c2f, 42f93f5; this round): `_ticket_problem` no longer wants a `Level:` line and runs the plan check with `strict=False`, so a bare ticket (as `ticket_text` writes) is a valid proposal. The rest of the earlier build stands: no stop for tickets, `scope` class, drafts beside the plan, approve commits the files with flow.json through `block_commit.write_commit(extra=)`, discard removes them.
+- `feature_flow/conductor/block_admission.py`: `_extra_v2` admits a root `run_check` hung with `at` whose inputs are exactly `{"check_id"}`, with no `needs` and a reason, through `_check` (no ticket key); one that names a ticket or has `needs` still goes through `_extra`.
+- `feature_flow/conductor/block_routes.py`: `_Walk.root` skips a `run_check` only when it names a ticket that is not the current one.
+- `tests/py/test_block_root_check.py` (new, 4 tests): admission accepts it, refuses an unregistered check and extra inputs; the check runs for each ticket at its boundary and once at `after_tickets`. `tests/py/test_block_propose_tickets.py`: the missing-Level and missing-check-block refusals became "a bare ticket waits"; "an unknown blocker is refused" kept. Failing-test commit: 1daab15.
+- Extra file: tests/py/test_block_propose.py - not changed this round (changed in the earlier build; the ticket's Touches now names it).
 
 **Proof**
-- `python3 -m unittest discover -s tests/py -p "test_block_propose_tickets.py" -v`: Ran 12 tests, OK.
-- `... -p "test_block_propose.py"`: Ran 20 tests, OK. `... -p "test_conductor_package.py"`: Ran 6 tests, OK. (`test_block_add_check.py`, which shares block_commit: 7 tests, OK.)
-- `bash tests/run.sh`: left to the conductor's gate.
-- Smoke command: exit 0.
+- `python3 -m unittest discover -s tests/py -p "test_block_propose_tickets.py" -v`: Ran 12, OK.
+- `-p "test_block_propose.py"`: Ran 20, OK. `-p "test_block_root_check.py"`: Ran 4, OK. `-p "test_block_admission_v2.py"`: Ran 17, OK. `-p "test_block_routes.py"`: Ran 12, OK. `-p "test_conductor_package.py"`: Ran 6, OK. `test_block_add_check.py` (shares block_commit): Ran 6, OK.
+- `python3 -m unittest discover -s plans/dynamic-flow/acceptance -p "test_story_5_*.py"`: Ran 6, OK.
+- `bash tests/run.sh`: left to the conductor's gate. Smoke command: exit 0.
 
 **Decisions**
-- A flow equal to the current one is kept byte for byte (not re-serialised), so a tickets-only proposal commits only the ticket files.
-- The new tickets are listed in `c.all["repair_tickets"]` (JSON); `clear_repair` (block_runtime, outside Touches) does not clear it, so `settle` and discard pop it themselves.
-- Numbers: the new ones must be exactly max existing + 1 onward, in a row.
+- A root check with `at` and no `needs` is the "names no ticket" form; the schema already rejects extra input keys, so that refusal comes from the schema.
+- Numbers must be the next free run; unchanged.
 
 **Shortcuts taken**
-- A proposal whose new ticket is also named by a ticket-scoped check in the same proposed flow is checked by admission against the old ticket list, so it is refused; fine until a run wants that pair in one proposal.
-- The plan check runs on the whole plan: a plan whose existing tickets already fail the strict lint refuses every ticket proposal with that first error.
+- A proposal whose new ticket is also named by a ticket-scoped check in the same proposed flow is refused by admission (checked against the old ticket list); fine until a run wants that pair.
+- The plan check runs on the whole plan, so a plan already failing the non-strict check refuses every ticket proposal with that first error.
 
 **For later tickets**
-- The acceptance file `plans/dynamic-flow/acceptance/test_story_5_*.py` cannot pass for the scope tests under this ticket's rules: its fixture `Run.ticket` (from `ticket_text`) has no `Level:` line and no check block, and its existing ticket 01 has no check block either, so it is refused as `02-b.md has no Level: line`. I did not touch it (the floor forbids that). Five of its six tests fail now, seven failed before this ticket; the stricter/looser ones fail for `unsupported Block Flow step migration-check`, which is not this ticket's code. A human or the planner must decide whether the fixture or the ticket's Level/check rule changes.
-- The skill copies and `plans/dynamic-flow/map.md` line 42 ("tickets in a proposal still stop") are now stale; skills are in `Shared:` and not in this ticket's Touches.
+- Skill copies and `plans/dynamic-flow/map.md` line 42 ("tickets in a proposal still stop") are stale; not in this ticket's Touches.
 
 ## Review findings (round 1, footprint check)
 

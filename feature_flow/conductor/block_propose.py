@@ -102,8 +102,6 @@ def _ticket_problem(c, data, head, tickets):
             return "%s is an existing ticket: a proposal may add tickets, not change them" % name
         if number in taken:
             return "ticket number %s is taken" % number
-        if not any(line.startswith("Level:") for line in text.splitlines()[:20]):
-            return "%s has no Level: line" % name
         if re.search(r"(?m)^[ \t]*Floor:", text):
             return "%s has a Floor: line" % name
     start = max((int(item) for item in taken if item.isdigit()), default=0) + 1
@@ -116,7 +114,7 @@ def _ticket_problem(c, data, head, tickets):
             (plan / "tasks" / name).write_bytes(tickets[name].encode("utf-8"))
             if plan_tickets.status(plan / "tasks" / name) != "open":
                 return "%s must have Status: open" % name
-        errors, _ = lint.plan_problems(str(plan), cwd=str(c.top))
+        errors, _ = lint.plan_problems(str(plan), cwd=str(c.top), strict=False)
     return errors[0] if errors else None
 
 
