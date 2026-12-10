@@ -1,7 +1,7 @@
 # Let a proposal add a ticket, as a scope change that waits for the user's yes
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 08
 Test first: yes
 Level: 3
@@ -72,3 +72,7 @@ prints OK
 **For later tickets**
 - The acceptance file `plans/dynamic-flow/acceptance/test_story_5_*.py` cannot pass for the scope tests under this ticket's rules: its fixture `Run.ticket` (from `ticket_text`) has no `Level:` line and no check block, and its existing ticket 01 has no check block either, so it is refused as `02-b.md has no Level: line`. I did not touch it (the floor forbids that). Five of its six tests fail now, seven failed before this ticket; the stricter/looser ones fail for `unsupported Block Flow step migration-check`, which is not this ticket's code. A human or the planner must decide whether the fixture or the ticket's Level/check rule changes.
 - The skill copies and `plans/dynamic-flow/map.md` line 42 ("tickets in a proposal still stop") are now stale; skills are in `Shared:` and not in this ticket's Touches.
+
+## Review findings (round 1, footprint check)
+
+the build changed paths outside the ticket's `Touches:` line (feature_flow/conductor/block_propose.py feature_flow/conductor/block_commit.py tests/py/test_block_propose_tickets.py): tests/py/test_block_propose.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
