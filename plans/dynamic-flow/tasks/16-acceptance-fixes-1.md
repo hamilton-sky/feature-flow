@@ -4,12 +4,23 @@ Type: task
 Status: open
 Blocked by: —
 Test first: no
-Level: 2
+Level: 3
+Floor: allow flow-edit
+Touches: feature_flow/plan/block_book.py, feature_flow/commands/block_api.py, feature_flow/commands/blocks.py, feature_flow/commands/block_mcp.py, feature_flow/commands/block_mcp_schemas.py, feature_flow/conductor/block_propose.py, feature_flow/conductor/block_admission.py, feature_flow/conductor/block_routes.py, feature_flow/conductor/block_runtime.py, feature_flow/conductor/facade.py, tests/py/test_block_book.py, tests/py/test_blocks_mcp.py, tests/py/test_blocks_cli.py, tests/py/test_blocks_write.py, tests/py/test_block_propose.py, tests/py/test_block_routes.py, guides/flow-book.md
 Check: none the conductor runs the acceptance tests again once every ticket is resolved
 
 Every ticket is resolved, but the acceptance tests fail. The tester wrote them in `plans/dynamic-flow/acceptance/` from spec.md before the build, so they check what the product owner asked for, not how it was built. Fix the code so they pass. You may run them with `python3 -m unittest discover -s plans/dynamic-flow/acceptance -v`.
 
 If you are sure a test asks for something spec.md does not say, do not work around it, and do not change the test: the floor guard fails any change under `plans/dynamic-flow/acceptance/`. Add a `## Ask: po` section to this ticket that names the test, what it expects and the spec.md line it disagrees with, and stop. The product owner rules on it. A test it rules wrong is left failing here and goes back to the tester once this ticket is resolved.
+
+## What the first build missed
+
+The first build (reverted) was refused by the trusted runner because this ticket had no `Floor: allow flow-edit` line and every fix is a change to feature-flow's own code under `feature_flow/`; the line is now above. It also failed `bash tests/run.sh`, so rebuild with these in mind:
+
+- `block_book.chapters()` must return the list of chapters (the acceptance test reads `chapter["id"]`); the `{"chapters": [...]}` wrapper belongs to `block_api` (`blocks book`) and the MCP. Change `block_book.render_markdown`, `block_api` and `tests/py/test_block_book.py` (which pins the old dict) together, and keep `blocks book` and `blocks_book` printing `{"chapters": [...]}` (spec.md line 341, 346).
+- Do not add a key to the run state (for example an empty `block_stop`): `tests/py/golden` lists the state keys and the acceptance ticket requires the recordings to stay as they are. Record a route to `stop` only when it happens, or outside the saved state.
+- `feature_flow/conductor/facade.py` is at 299 lines and `test_conductor_package` requires under 300: put new code in `block_routes.py` or `block_runtime.py`, never grow the facade.
+- Run `bash tests/run.sh` in full before reporting done, not only the acceptance tests.
 
 ## Not in this ticket
 
