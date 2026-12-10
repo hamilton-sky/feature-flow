@@ -1,7 +1,7 @@
 # Write the book of blocks once and serve it as a guide, from the CLI and over the MCP
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01, 02, 03, 08
 Test first: yes
 Level: 3
@@ -72,3 +72,9 @@ prints ['reading-a-flow', 'doing-work', 'proving', 'scheduling', 'choosing-the-p
 **Shortcuts taken**: none. The examples are checked by `validate_flow`, not by admission (`admit`); a page example may not be admissible as a proposal.
 
 **For later tickets**: 13 extends `block_mcp_schemas.py` and `block_mcp.py`: `OUTPUT_SCHEMAS` and `operations` now have `book` and `page` between `explain` and `progress`; the `fields` dict in `test_blocks_mcp.py` has them last. Changing `book.json` means regenerating the guide: `python3 -m feature_flow blocks book --markdown > guides/flow-book.md`. Ticket 12 (guides) can point the planner at `blocks book` and `guides/flow-book.md`.
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+suppress: tests/py/test_block_book.py: from feature_flow.plan import block_book, block_catalog  # noqa: E402
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
