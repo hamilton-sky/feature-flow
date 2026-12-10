@@ -203,6 +203,36 @@ class RouteTargets(unittest.TestCase):
         self.assertIn("## Ask: user", self.repo.path(TICKET).read_text(encoding="utf-8"))
         self.assertEqual(self.done()["01:ask-po"]["outcome"], "user")
 
+    def test_a_consult_that_escalates_to_the_user_leaves_no_parked_route(self):
+        self.start(consult_when("after_build"), ASK_PO)
+        self.flow("next")
+        for round_ in range(2):  # the same question asked in two rounds, both answered
+            self.build({"src/auth/r%d.py" % round_: "x = 1\n"})
+            self.assertTrue(self.flow("next").startswith("ASK po "))
+            self.assertTrue(self.verdict(GIVEN).startswith("BUILD "))
+            self.build({"src/auth/s%d.py" % round_: "x = 1\n"})
+            out = self.flow("next")
+            self.assertTrue(out.startswith("REVIEW "), out)
+            self.assertTrue(self.verdict(FAIL).startswith("BUILD "))
+        self.build({"src/auth/last.py": "x = 1\n"})
+        stop = self.flow("next", want=1)  # the third ask of the same question goes to the user
+        self.assertIn("asks you", stop)
+        state = self.repo.state()
+        self.assertFalse(state.get("block_todo"))
+        self.assertFalse(state.get("block_consult"))
+
+    def test_a_routed_review_with_an_on_fail_other_than_build_or_stop_is_refused_at_start(self):
+        step = json.loads(json.dumps(SECURITY_REVIEW))
+        step["inputs"]["on_fail"] = "review-spec"
+        flow = mode_flow("careful")
+        flow["version"] = 2
+        flow["steps"] += [AUTH_TOUCH, step]
+        self.repo.path(FLOW).write_text(json.dumps(flow, indent=2) + "\n", encoding="utf-8")
+        self.repo.commit("plan(f): approve flow")
+        code, out = self.repo.flow("start")
+        self.assertEqual(code, 1, out)
+        self.assertIn("on_fail", out)
+
 
 if __name__ == "__main__":
     unittest.main()
