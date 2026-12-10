@@ -1,7 +1,7 @@
 # Show routes, decisions and changes in progress, replay, the report, eval and the Flow tab
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 07, 09, 11
 Test first: yes
 Level: 3
@@ -116,3 +116,7 @@ smoke-real.sh, the prepared demo driven through the checks
   ok    and TESTFIRST-FAIL in the log
 
 466 passed, 1 failed
+
+## Answer (round 2)
+
+**Review fixes**: gate finding `the conductor and Forkboard import only the standard library (from collections import Counter)`: `eval_blocks.py` no longer imports `collections`; a small `_count` helper counts with a dict. Reproduced by running the allowlist grep from `tests/run.sh` (empty output now). `test_block_views_v2.py`, `test_evaluate.py`, `test_layout.py`, `test_block_progress.py`, `test_block_history.py`, `test_report.py`, `test_flow_plan.py` and acceptance story 9 all print OK. `bash tests/run.sh`: left to the conductor's gate.

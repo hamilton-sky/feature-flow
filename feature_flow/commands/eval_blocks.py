@@ -1,8 +1,13 @@
 """The Block Flow summary of eval.json: how many routes who decided and how the changes ended."""
 
-from collections import Counter
-
 from feature_flow.plan import block_progress
+
+
+def _count(rows, key):
+    counts = {}
+    for row in rows:
+        counts[row[key]] = counts.get(row[key], 0) + 1
+    return counts
 
 
 def summary(top, feature):
@@ -14,7 +19,7 @@ def summary(top, feature):
     if "routes" not in flow:
         return {}
     return {"block_flow": {
-        "routes": {"total": len(flow["routes"]), "by": dict(Counter(row["by"] for row in flow["routes"]))},
+        "routes": {"total": len(flow["routes"]), "by": _count(flow["routes"], "by")},
         "changes": {"total": len(flow["changes"]),
-                    "by_outcome": dict(Counter(row["outcome"] for row in flow["changes"])),
-                    "by_class": dict(Counter(row["class"] for row in flow["changes"]))}}}
+                    "by_outcome": _count(flow["changes"], "outcome"),
+                    "by_class": _count(flow["changes"], "class")}}}
