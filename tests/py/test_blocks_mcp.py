@@ -134,6 +134,29 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
                 ))
         self.assertEqual(list(self.cwd.iterdir()), [])
 
+    async def test_write_flag_adds_the_diff_pending_and_write_tools(self):
+        from jsonschema import Draft202012Validator
+
+        added = {
+            "diff": ["flow"], "pending": ["feature"], "save_draft": ["feature", "flow"],
+            "propose": ["feature", "proposal", "session", "trust"],
+            "decide": ["feature", "step", "role", "pick", "reason", "session", "trust", "lane"],
+        }
+        async with self.client() as client:
+            plain = {tool.name for tool in (await client.list_tools()).tools}
+        async with self.client("--write") as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        self.assertEqual(set(tools) - plain, {f"blocks_{name}" for name in added})
+        for name, arguments in added.items():
+            tool = tools[f"blocks_{name}"]
+            Draft202012Validator.check_schema(tool.inputSchema)
+            Draft202012Validator.check_schema(tool.outputSchema)
+            self.assertEqual(list(tool.inputSchema["properties"]), arguments)
+            self.assertEqual(tool.inputSchema["required"], [a for a in arguments if a != "lane"])
+            self.assertFalse(tool.inputSchema["additionalProperties"])
+            self.assertEqual(tool.annotations.readOnlyHint, name in ("diff", "pending"))
+            self.assertFalse(tool.annotations.openWorldHint)
+
     async def test_structured_errors_match_cli(self):
         from jsonschema import Draft202012Validator
 

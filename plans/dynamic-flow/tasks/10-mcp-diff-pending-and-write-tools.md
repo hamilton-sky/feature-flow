@@ -1,7 +1,7 @@
 # Add blocks diff and pending, and the MCP write tools behind --write and the run's token
 
 Type: task
-Status: open
+Status: claimed
 Blocked by: 11, 13
 Test first: yes
 Level: 3
