@@ -5,7 +5,7 @@ Status: open
 Blocked by: —
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Touches: feature_flow/plan/block_catalog.py, feature_flow/plan/block_data/v3/ (new), feature_flow/plan/block_rules_v3.py (new), tests/py/test_blocks_v3.py (new), pyproject.toml, tests/package_smoke.py
 
@@ -18,6 +18,8 @@ The catalog learns a version 3 (spec.md, Interfaces: The version 3 flow document
 - `pyproject.toml`: `[tool.setuptools.package-data]` for `feature_flow.plan` gains `block_data/v3/*.json` and `block_data/v3/blocks/*.json` (this also ships ticket 10's `v3/book.json`). `tests/package_smoke.py`: a `BLOCK_DATA_V3` / `BLOCK_RESOURCES_V3` set (flow schema, the eight new block schemas) checked like `BLOCK_RESOURCES_V2`. The trust digest (`scripts/flow-trust.py`, `tree(parent / "feature_flow")`) walks the whole `feature_flow` folder, so a new `v3/` folder is covered with no edit; the test below proves it.
 
 Add `tests/py/test_blocks_v3.py` (new): each new block's scaffold from `catalog_get(name, 3)` validates placed in a minimal version 3 flow; each rule above has one passing and one failing flow; `catalog_list(1)` and `catalog_list(2)` are unchanged (same names as before); a version 1 and a version 2 sample flow still validate; every `block_data/v3/**/*.json` file appears in the `pyproject.toml` package-data globs; and the trust digest changes when a file is added under `block_data/v3/` (use the digest helper `tests/py/test_trust_runner.py` uses, in a temp copy).
+
+The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
 ## Not in this ticket
 

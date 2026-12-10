@@ -5,7 +5,7 @@ Status: open
 Blocked by: 06
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Reviewer: security
 Acceptance: python3 -m unittest discover -s plans/flow-interpreter/acceptance -p "test_story_3_*.py"
@@ -18,6 +18,8 @@ The agent steps of a ticket become handlers. Today scouts are listed by `Phase.s
 - In a lane the step runs in the lane's own workspace (`ws`), as the lane's ASK does today.
 
 Tests (`tests/py/test_interpreter_agents.py`, new): a `careful` session with the template as `flow.json` prints the same lines as without; a flow with `consult` (`role: "architect"`, a `question`) placed before `ticket-review` prints `ASK` between the build's checks and `REVIEW`, and after the answer is recorded (`asked`), `REVIEW`; the same flow without the step prints no `ASK`; a reactive `ASK:` from a builder still works; `small` mode's `build-scouts` stays off by default; a version 2 flow's consult route still works (existing `tests/py/test_block_targets.py`).
+
+The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
 ## Not in this ticket
 

@@ -5,7 +5,7 @@ Status: open
 Blocked by: 04
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Touches: feature_flow/conductor/handlers/ticket_steps.py (new), feature_flow/conductor/buildchecks.py, feature_flow/conductor/phases/build.py, feature_flow/conductor/guards.py, tests/py/test_interpreter_ticket.py (new)
 
@@ -16,6 +16,8 @@ After a build, `Build.judge` and `buildchecks.py` run the gate and the checks in
 - A version 3 flow that swaps `done-when` and `ticket-acceptance` runs them in that order: the log shows `DONEWHEN-*` after `ACCEPT-TICKET-*` and `BLOCK-STEP done-when` after `BLOCK-STEP ticket-acceptance`.
 
 Tests (`tests/py/test_interpreter_ticket.py`, new): the swap above; the same session with `flow.json = mode_flow_v3("careful")` prints the same `next` lines and the same log events apart from `BLOCK-STEP` lines as without a flow; a failing `floor-guard` still sends the ticket back; a registered extra check still runs; the walk's belt stops a hand-built program that omits `floor-guard`.
+
+The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
 ## Not in this ticket
 

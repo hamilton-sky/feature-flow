@@ -5,7 +5,7 @@ Status: open
 Blocked by: 01
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Touches: feature_flow/plan/block_modes_v3.py (new), tests/py/test_block_modes_v3.py (new)
 
@@ -16,6 +16,8 @@ Touches: feature_flow/plan/block_modes_v3.py (new), tests/py/test_block_modes_v3
 - `ValueError` for an unknown mode, with `mode_flow`'s message.
 
 `tests/py/test_block_modes_v3.py` (new): each mode's document passes `validate_flow` (schema, graph, ticket 01's rules); for each mode every step of `mode_flow(mode)` is present in the version 3 document with the same inputs apart from the listed exceptions; the brainstorm rule per mode; ids unique; a plain `mode_flow(mode)` is byte for byte what it was (compare with the existing `tests/py/test_block_modes.py`, which must still pass).
+
+The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
 ## Not in this ticket
 

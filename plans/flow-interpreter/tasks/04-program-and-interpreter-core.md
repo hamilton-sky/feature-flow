@@ -5,7 +5,7 @@ Status: open
 Blocked by: 02, 03
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Touches: feature_flow/plan/block_program.py (new), feature_flow/conductor/interpreter.py (new), feature_flow/conductor/handlers/ (new), pyproject.toml, tests/py/test_interpreter_program.py (new)
 
@@ -18,6 +18,8 @@ The core of the interpreter, with no call site wired yet (the conductor behaves 
 New code only goes in new files (conductor modules stay under 400 lines). `pyproject.toml` lists every package by name under `[tool.setuptools] packages`: add `"feature_flow.conductor.handlers"` after `"feature_flow.conductor.schedulers"`, or the built wheel ships without the handlers.
 
 Tests (`tests/py/test_interpreter_program.py`, new): `compile_program` of each mode's document gives the run-level order below and the ticket steps equal `tickets.inputs.steps`; a document with `tester.after_ticket` puts the tester in `hooks` and not in `run_steps`; a document with `acceptance-run` moved before `feature-review` compiles in that order; the walk, with fake handlers, calls them in document order, returns the first `Result`, logs `BLOCK-STEP` only with a version 3 flow (a fake conductor with `log`), and `STOP`s on a missing handler. Run-level order for `feature`: `base-gate, tester, tickets, remainder-checkpoint, acceptance-run, acceptance-fixes, feature-review, feature-review-fixes`, plus `plan-repair` and `handoff` where `mode_flow_v3` puts them.
+
+The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
 ## Not in this ticket
 

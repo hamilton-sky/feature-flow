@@ -5,7 +5,7 @@ Status: open
 Blocked by: 03
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Acceptance: python3 -m unittest discover -s plans/flow-interpreter/acceptance -p "test_story_8_*.py"
 Touches: feature_flow/plan/block_book.py, feature_flow/plan/block_data/v3/book.json (new), feature_flow/commands/block_api.py, feature_flow/commands/blocks.py, feature_flow/commands/block_mcp.py, feature_flow/commands/block_mcp_schemas.py, guides/flow-book.md, tests/py/test_block_book.py, tests/py/test_blocks_cli.py, tests/py/test_blocks_mcp.py, tests/py/test_blocks_v3_surface.py (new)
@@ -17,6 +17,8 @@ The planner and an MCP client author version 3 documents through the surfaces th
 - **MCP** (`block_mcp.py`, `block_mcp_schemas.py`): `blocks_list`, `blocks_get`, `blocks_mode`, `blocks_book` and `blocks_page` accept an optional `version` argument (1, 2 or 3) and the output schemas allow the new fields; a call without it answers as before.
 
 Tests: `tests/py/test_blocks_v3_surface.py` (new) covers the CLI flags, the pages (each of the eight pages' example validates and its ratchet class is one of the five), the MCP calls over stdio as `tests/py/test_blocks_mcp.py` makes them; the existing CLI, MCP and book tests pass unchanged (edit them only to add cases).
+
+The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
 ## Not in this ticket
 

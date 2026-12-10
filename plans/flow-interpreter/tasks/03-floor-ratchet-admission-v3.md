@@ -5,7 +5,7 @@ Status: open
 Blocked by: 02
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Reviewer: security
 Acceptance: python3 -m unittest discover -s plans/flow-interpreter/acceptance -p "test_story_6_the_floor_cannot_be_skipped.py"
 Touches: feature_flow/plan/block_floor.py, feature_flow/plan/block_ratchet.py, feature_flow/plan/block_catalog.py, feature_flow/plan/lint.py, feature_flow/conductor/block_admission.py, feature_flow/conductor/block_runtime.py, feature_flow/conductor/block_propose.py, tests/py/test_block_floor_v3.py (new), tests/py/test_block_admission_v3.py (new)
@@ -18,6 +18,8 @@ The three rules that make a version 3 flow safe to run (spec.md, Stories 5 and 6
 - **Lint.** `--lint` and `plan-accept` print the class of a version 3 `flow.json` against its mode template as a warning when it is `looser` or `scope` (the user sees it when approving the plan, which is the yes it needs).
 
 Tests (new files): the floor with one passing and several failing reorders; each ratchet row above; admission of the unchanged template of each mode, of a stricter and a looser flow, refusal of a forbidden one and of an unknown `after_ticket`; a version 1 and a version 2 flow still admitted and still refused as today.
+
+The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
 ## Not in this ticket
 

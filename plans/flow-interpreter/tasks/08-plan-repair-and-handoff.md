@@ -5,7 +5,7 @@ Status: open
 Blocked by: 06
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Touches: feature_flow/conductor/handlers/session_steps.py (new), feature_flow/conductor/guards.py, feature_flow/conductor/repair.py, tests/py/test_interpreter_session.py (new)
 
@@ -16,6 +16,8 @@ Two hard-wired pieces of the run become run-level blocks.
 - `guards.py` and `repair.py` call the walk where they hard-code these; move code behind the handlers, keep STOP texts and log events.
 
 Tests (`tests/py/test_interpreter_session.py`, new): a version 3 flow with `handoff.after_tickets: 1` hands off after the first ticket (`HANDOFF` line), the template hands off as before; a flow without `plan_repair` refuses the repair command with the STOP above, the template allows it (a short repair session as `tests/py/test_repair*.py` plays); a relay session still hands off after each phase.
+
+The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
 ## Not in this ticket
 

@@ -5,7 +5,7 @@ Status: open
 Blocked by: 04
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Reviewer: security
 Acceptance: python3 -m unittest discover -s plans/flow-interpreter/acceptance -p "test_story_[24]_*.py"
@@ -18,6 +18,8 @@ The run-level order moves from Python to the program. Today it is spread over `S
 - `BLOCK-STEP <id>` logs only under a version 3 flow, so the golden recordings (no `flow.json`) carry no new event.
 
 Tests (`tests/py/test_interpreter_run.py`, new), as `tests/py/test_golden.py` drives sessions (`Session`, `Repo` from `tests/py/helpers.py`): the same session with `flow.json = mode_flow_v3("feature")` prints the same `next` lines as without one; a flow with `tester.after_ticket: "01"` prints `BUILD ... 01`, then (after 01's review passes) `TEST`, then `BUILD ... 02`; a flow that moves `acceptance-run` before `feature-review` runs it there (log: `ACCEPT-PASS` before `FEATURE-PASS`, `BLOCK-STEP acceptance-run` before `BLOCK-STEP feature-review`); a failing acceptance run writes `NN-acceptance-fixes-1.md` through the `acceptance-fixes` step; no Acceptance command means no `TEST`, no `BLOCK-STEP tester`.
+
+The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
 ## Not in this ticket
 

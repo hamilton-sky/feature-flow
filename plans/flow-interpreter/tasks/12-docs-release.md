@@ -5,7 +5,7 @@ Status: open
 Blocked by: 09, 10
 Test first: no
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Touches: docs/block-flow.md, docs/block-flow-lifecycle.md, docs/modes.md, docs/commands-and-settings.md, docs/limits.md, docs/releases.md, README.md, feature_flow/command.py, feature_flow/__init__.py, .claude-plugin/plugin.json, tests/run.sh
 
 Docs follow the code as it now is; check each claim against it (spec.md is the contract). Level 3 because `feature_flow/__init__.py` is on the `Sensitive:` line; the change there is the version string only.
@@ -19,6 +19,8 @@ Docs follow the code as it now is; check each claim against it (spec.md is the c
 - Version 0.51.0 in `feature_flow/__init__.py` and `.claude-plugin/plugin.json` (`tests/py/test_plugin.py` checks they match), and the pinned `feature-flow 0.50.0` in `tests/run.sh` (the `--version prints the version` line) changed to `feature-flow 0.51.0`.
 
 `docs/research/dynamic-block-flows.md` stays as written (a dated record).
+
+The only skip allowed in this ticket is the optional-extra guard, `unittest.skipUnless(find_spec("jsonschema"), ...)` or the same for `mcp`; any other skip, or a skip of another kind, is a floor failure.
 
 ## Not in this ticket
 
