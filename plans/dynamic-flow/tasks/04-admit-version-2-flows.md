@@ -1,7 +1,7 @@
 # Admit version 2 flows, keep version 2 evidence and take FLOW_AUTO
 
 Type: task
-Status: claimed
+Status: resolved
 Blocked by: 01, 03
 Test first: yes
 Level: 3
@@ -60,4 +60,24 @@ prints moved True
 - `feature_flow/conductor/block_admission.py` (`admit`, `_base_steps`, `_extra`, `_check`), `feature_flow/conductor/block_runtime.py` (`start`, `_save`, `_sequence`), `feature_flow/infra/block_evidence.py` (`read_progress`, `_verify_checks`), `feature_flow/plan/specialties.py` (the registry)
 
 ## Answer
+
+**Built**: `feature_flow/conductor/block_repair.py` (new: `repair_prompt`, `_repair_candidate`, `repair_check`, moved unchanged in its own commit `1a4ff39`; `block_runtime.py` 397 -> 314 lines, callers in `block_add_check.py`, `guards.py`, `repair.py` re-pointed). `block_admission.py` (version 2 admission, `Admission.version/boundaries/routed`, `blobs` also reads `specialties.json`), `block_runtime.py` (`start` writes version 2 evidence and `auto`, `_sequence` counts routes and changes), `feature_flow/infra/block_evidence.py` (version 2 `read_progress`), `tests/py/test_block_admission_v2.py` (new, 17 tests, committed first and failing 17/17 without the code).
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_block_admission_v2.py" -v`: `Ran 17 tests ... OK`.
+- `test_block_execution.py` (19), `test_golden.py` (14), `test_conductor_package.py` (6): each `OK`, unchanged. Also `OK`: `test_recovery`, `test_block_progress`, `test_block_ratchet`, `test_block_floor`, `test_block_schemas_v2`, `test_layout`.
+- moved check: `moved True`. Smoke (Python 3.9 parse) exit 0.
+- `bash tests/run.sh`: left to the conductor's gate.
+
+**Decisions**:
+- Order for a version 2 flow: validate, mode, `unsafe` stop, template-intact stop, then any floor-only validation issue. Without this the acceptance tests' two cases fail (`test_edge_cases.py`: an unsafe flow with a changed template must say unsafe; a changed `build` reason with no `unsafe` must say "keep the built-in ... intact", but the floor layer refuses it first). A non-floor validation issue still stops first, as today.
+- A root `run_check` without `at` stays a version 1 check row (`Admission.checks`, run after build or at the end). A root `run_check` with `at` keeps the same shape rule (names its ticket / feature) but goes only to `boundaries`, not `checks`, so the existing runner does not also run it.
+- `Admission.boundaries` maps all five boundaries to root steps in flow order; `Admission.routed` maps id to every step reached through a route. Steps routed from an `after_tickets` root may only be `run_check` or `when`.
+- `specialties.json` is read by `blobs` into `files["specialties.json"]` only when it is a regular blob (a link is ignored, as `load_specialties` ignores it) and is not compared with the worktree, so a version 1 plan behaves as before; it is parsed only when a review names a specialty.
+- Evidence: `pending` entries carry no sequence (only revisions, check attempts, routes and changes share the counter). A version 2 revision may have `added: []` only with a `change` digest that matches an entry of `changes`. `FLOW_AUTO=1` or `c.driver() == "agent"`; a resumed (`FLOW_TAKEOVER=1`) start of an active version 2 run records `auto` and logs `BLOCK-AUTO` once.
+- `block_runtime.before_next` imports `block_repair` inside the function (it calls `_repair_candidate`; a top-level import would be a cycle).
+
+**Shortcuts taken**: route entries validate shape and enumerations only (`kind`, text fields, `plan_revision` known), not that `selected` is one of the step's options; the later routing ticket may tighten that. A routed step's `needs` is not constrained beyond the validator's same-scope rule.
+
+**For later tickets**: ticket 05 and later read `admission.admit(...).boundaries[<at>]` and `.routed[<id>]`, and must allocate sequences with `block_runtime._sequence(data)` (routes and changes are counted; `pending` is not, so a `pending` `asked` field cannot be a sequence). A version 2 revision from a change must carry `change: <digest>` and have a matching `changes` entry saved in the same write. `_repair_candidate`/`repair_prompt`/`repair_check` now live in `block_repair`; repair prompt text still says "version 1 run_check" and plan repair of a version 2 flow works through the same path. Extra file: none.
 

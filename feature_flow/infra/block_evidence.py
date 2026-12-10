@@ -8,6 +8,10 @@ KEY = "block_run"
 _SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _ATTEMPTS = ("running", "passed", "failed", "interrupted")
+_ROUTE_KINDS = ("when", "decide", "ask_human")
+_CHANGE_CLASSES = ("stricter", "scope", "looser", "forbidden")
+_CHANGE_OUTCOMES = ("adopted", "approved", "pending", "refused", "discarded")
+_CHANGE_BY = ("script", "user", "auto")
 
 
 def digest(data):
@@ -86,6 +90,30 @@ def _verify_checks(rows, revisions, sequences):
     return added
 
 
+def _verify_routes(rows, revisions, sequences):
+    last = 0
+    for row in rows:
+        _need(type(row["sequence"]) is int and row["sequence"] > last)
+        last = row["sequence"]
+        sequences.append(last)
+        _need(_text(row["step"]) and _text(row["boundary"]) and row["kind"] in _ROUTE_KINDS)
+        _need(row["ticket"] is None or _text(row["ticket"]))
+        _need(_text(row["selected"]) and _text(row["by"]) and isinstance(row["reason"], str))
+        _need(row["plan_revision"] in revisions)
+
+
+def _verify_changes(rows, revisions, sequences):
+    last = 0
+    for row in rows:
+        _need(type(row["sequence"]) is int and row["sequence"] > last)
+        last = row["sequence"]
+        sequences.append(last)
+        _need(_hash(row["digest"]) and row["class"] in _CHANGE_CLASSES and row["outcome"] in _CHANGE_OUTCOMES)
+        _need(row["by"] in _CHANGE_BY and isinstance(row["summary"], str))
+        _need(_hash(row["old_revision"], _SHA) and (row["new_revision"] is None or _hash(row["new_revision"], _SHA)))
+    return {row["digest"] for row in rows}
+
+
 def read_progress(run_state):
     """Return the decoded checkpoint, None before opt-in, or ValueError for inconsistent evidence."""
     raw = run_state.get(KEY)
@@ -93,7 +121,8 @@ def read_progress(run_state):
         return None
     try:
         data = json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
-        _need(type(data["version"]) is int and data["version"] == 1)
+        version = data["version"]
+        _need(type(version) is int and version in (1, 2))
         _need(_text(data["mode"]) and _text(data["next_action"]) and _text(data["path"]))
         _need(_hash(data["flow_digest"]) and _hash(data["commands_digest"]))
         _need(data["spec_digest"] is None or _hash(data["spec_digest"]))
@@ -104,11 +133,20 @@ def read_progress(run_state):
         for event in data["revisions"]:
             _need(event["old_revision"] == revisions[-1] and _hash(event["new_revision"], _SHA))
             _need(event["new_revision"] not in revisions and _text(event["reason"]))
-            _need(isinstance(event["added"], list) and bool(event["added"]) and type(event["sequence"]) is int)
+            _need(isinstance(event["added"], list) and type(event["sequence"]) is int)
+            _need(bool(event["added"]) or (version == 2 and _hash(event.get("change"))))
+            _need(version == 2 or "change" not in event)
             _need(not sequences or sequences[-1] < event["sequence"])
             sequences.append(event["sequence"])
             revisions.append(event["new_revision"])
         _need(revisions[-1] == data["plan_revision"])
+        if version == 2:
+            _need(type(data["auto"]) is bool)
+            _need(all(isinstance(data[key], list) for key in ("routes", "changes", "pending")))
+            _need(all(isinstance(item, dict) for item in data["pending"]))
+            _verify_routes(data["routes"], revisions, sequences)
+            digests = _verify_changes(data["changes"], revisions, sequences)
+            _need(all(event["change"] in digests for event in data["revisions"] if "change" in event))
         added = _verify_checks(data["checks"], revisions, sequences)
         for event in data["revisions"]:
             _need(event["added"] == [name for name in added if added[name] == event["new_revision"]])

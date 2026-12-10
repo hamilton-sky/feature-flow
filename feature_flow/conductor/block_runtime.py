@@ -62,7 +62,8 @@ def _definitions(data):
 
 
 def _sequence(data):
-    return 1 + len(data["revisions"]) + sum(len(item["attempts"]) for item in data["checks"])
+    return (1 + len(data["revisions"]) + sum(len(item["attempts"]) for item in data["checks"])
+            + len(data.get("routes", ())) + len(data.get("changes", ())))
 
 
 def _save(c, data):
@@ -107,11 +108,19 @@ def _restore_checkout(c):
         c.scheduler().put_back()
 
 
+def _unattended(c):
+    return os.environ.get("FLOW_AUTO") == "1" or c.driver() == "agent"
+
+
 def start(c):
     data = active(c)
     if data is not None:
         _restore_checkout(c)
         _pinned(c, data, repair=bool(c.all.get("repair_sha")))
+        if data["version"] == 2 and not data["auto"] and _unattended(c):
+            data["auto"] = True
+            _save(c, data)
+            c.log("BLOCK-AUTO")
         return
     if not _flow_present(c):
         return
@@ -123,12 +132,16 @@ def start(c):
     files = admission.blobs(c, path, head, match_worktree=True)
     config = admission.admit(c, files, head)
     data = {
-        "version": 1, "path": path, "mode": config.mode, "initial_revision": head, "plan_revision": head,
+        "version": config.version, "path": path, "mode": config.mode, "initial_revision": head, "plan_revision": head,
         "checks": _rows(config.checks, head), "revisions": [], "next_action": _CONTINUE,
         **admission.pins(files),
     }
+    if config.version == 2:
+        data.update(auto=_unattended(c), routes=[], changes=[], pending=[])
     # The ordinary start saves the owner and the pin together.
     c.all[KEY] = encode(data)
+    if data.get("auto"):
+        c.log("BLOCK-AUTO")
 
 
 def before_next(c):
