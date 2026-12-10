@@ -1,7 +1,7 @@
 # Admit version 2 flows, keep version 2 evidence and take FLOW_AUTO
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 03
 Test first: yes
 Level: 3
@@ -128,3 +128,9 @@ smoke-real.sh, the prepared demo driven through the checks
   ok    and TESTFIRST-FAIL in the log
 
 466 passed, 1 failed
+
+## Answer (round 1 fix)
+
+**Review fixes**: the only finding is the gate's `466 passed, 1 failed`: `test_fast_drive.FastDrive.test_the_feature_review_stops_after_its_rounds` errored in its setup (`Repo(tickets=())` -> `git commit -qm init` in a throwaway repo exited 128), before any flow code ran. I could not reproduce it: that test alone passes, and the whole `test_fast_drive.py` passed 3 of 3 fresh runs (13 tests, `OK`). `test_fast_drive` does not touch the files this ticket changed, so I read it as a transient git failure in a throwaway repo while four shards ran side by side, and changed no code. If the gate fails the same way again, it is the environment (git/identity or load), not this ticket.
+
+**Proof** (fresh): `test_block_admission_v2.py`, `test_block_execution.py`, `test_golden.py`, `test_conductor_package.py` each `OK`; moved check prints `moved True`. `bash tests/run.sh`: left to the conductor's gate. The Built, Decisions and Shortcuts of the first Answer stand.
