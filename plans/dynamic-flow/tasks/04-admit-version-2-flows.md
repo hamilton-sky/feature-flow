@@ -1,7 +1,7 @@
 # Admit version 2 flows, keep version 2 evidence and take FLOW_AUTO
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 03
 Test first: yes
 Level: 3
@@ -144,3 +144,19 @@ no commit between base and HEAD changes only test files. Commit the failing test
 **Review fixes**: the test-first finding (the move commit `1a4ff39` changed production files before the test commit). Recovered as the finding says, without rewriting history: one commit reverted all production code to the base (`feature_flow/` back to `7b5e9b8`, test file removed), then `test(dynamic-flow): 04 failing test` adds only `tests/py/test_block_admission_v2.py` (17 of 17 fail on that tree), then this commit restores `feature_flow/` byte for byte from `b309f75`. The ticket's "commit the move alone first" step is not kept as its own earlier commit: the recovery order takes precedence, and the move is part of this restoring commit.
 
 **Proof** (fresh): `test_block_admission_v2.py` 17 tests `OK`; `test_block_execution.py` 19 `OK`; `test_golden.py` `OK`; `test_conductor_package.py` `OK`; moved check prints `moved True`. `bash tests/run.sh`: left to the conductor's gate. The Built, Decisions and Shortcuts of the first Answer stand. Extra file: none.
+
+## Answer (round 3, rebuild from open)
+
+**Built**: nothing new. At `df2ad05` the tree already holds the whole ticket (`cfc0423` restored the production code after `a1a96f3`, the test-only commit). I checked the tree against the ticket and changed no code: `block_repair.py` (move), `block_admission.py` (version 2 admission), `block_runtime.py` (version 2 evidence, `auto`, `BLOCK-AUTO`), `infra/block_evidence.py` (version 2 `read_progress`), `tests/py/test_block_admission_v2.py`.
+
+**Proof** (fresh, this session):
+- `python3 -m unittest discover -s tests/py -p "test_block_admission_v2.py" -v`: `Ran 17 tests ... OK`.
+- `test_block_execution.py`: 19 tests `OK`. `test_golden.py`: 14 tests `OK`. `test_conductor_package.py`: 6 tests `OK`.
+- moved check: `moved True`.
+- `bash tests/run.sh`: left to the conductor's gate.
+
+**Decisions**: the earlier Answers' decisions and shortcuts stand. I did not rewrite history to change the commit order: the history between `7b5e9b8` and the test commit `a1a96f3` contains earlier production commits (`d753c3e`, `1a4ff39`) that `9c325bb` reverts; the test commit `a1a96f3` sits on a tree whose production files equal the base, so the Test command fails there.
+
+**Shortcuts taken**: none new (see the first Answer).
+
+**For later tickets**: see the first Answer. Extra file: none.
