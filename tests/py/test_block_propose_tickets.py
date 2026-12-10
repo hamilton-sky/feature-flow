@@ -21,7 +21,7 @@ from feature_flow.plan.block_modes import mode_flow
 FLOW = "plans/f/flow.json"
 NEW = "03-add-rate-limit.md"
 NEW_PATH = "plans/f/tasks/" + NEW
-CHECK = "\n```check\n$ true\nprints OK\n```\n"
+CHECK = "\n```check\n$ echo OK\nprints OK\n```\n"
 
 
 def ticket(title, blocked, extra=""):
@@ -147,11 +147,11 @@ class BlockProposeTickets(unittest.TestCase):
         self.assertEqual((change["class"], change["outcome"], change["by"], change["new_revision"]),
                          ("scope", "approved", "user", head))
         self.assertIn("BLOCK-CHANGE-SCOPE %s approved" % digest[:12], self.repo.log())
-        for number in ("01", "02"):
-            self.assertTrue(self.run_flow("next").startswith("BUILD "))
-            self.repo.resolve("plans/f/tasks/%s-%s.md" % (number, "a" if number == "01" else "b"))
-            self.pass_reviews(self.run_flow("next"))
         out = self.run_flow("next")
+        for name in ("01-a", "02-b"):
+            self.assertTrue(out.startswith("BUILD "), out)
+            self.repo.resolve("plans/f/tasks/%s.md" % name)
+            out = self.pass_reviews(self.run_flow("next"))
         self.assertTrue(out.startswith("BUILD "), out)
         self.assertIn(NEW, out)
 
@@ -211,7 +211,7 @@ class BlockProposeTickets(unittest.TestCase):
 
     def test_an_unknown_blocker_and_a_missing_check_block_are_refused(self):
         self.start()
-        self.refused({NEW: ticket("Three", "09")}, "09")
+        self.refused({NEW: ticket("Three", "09")}, "blocked by 9")
         self.refused({NEW: ticket("Three", "02").replace(CHECK, "\n")}, "check block")
 
     def test_a_bad_file_name_or_a_non_text_ticket_is_refused_or_stops(self):

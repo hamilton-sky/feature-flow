@@ -86,8 +86,10 @@ def commit_signing(c, path, message):
     return ["-S"] if sign.stdout.strip() == "true" else []
 
 
-def write_commit(c, message, head, path, raw, approval):
-    """Prepare a commit from the approved bytes and publish only at the expected HEAD."""
+def write_commit(c, message, head, path, raw, approval, extra=None):
+    """Prepare a commit from the approved bytes and publish only at the expected HEAD. `extra` maps new file
+    paths (already written to the worktree) to the bytes the commit adds beside `path`."""
+    extra = extra or {}
     git_dir = git.git_dir(cwd=c.top)
     operations = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer")
     if git_dir is None or any((git_dir / name).exists() for name in operations):
@@ -97,7 +99,7 @@ def write_commit(c, message, head, path, raw, approval):
     entry = admission._git(c, "ls-tree", head, "--", literal)
     if entry.returncode or not entry.stdout:
         raise Stop("cannot read the Block Flow file mode at the approved baseline")
-    mode = entry.stdout.split(None, 1)[0]
+    mode, _, old = entry.stdout.split(None, 3)[:3]
     with tempfile.TemporaryDirectory(prefix="feature-flow-index-") as temp:
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(temp) / "index"))
 
@@ -113,11 +115,16 @@ def write_commit(c, message, head, path, raw, approval):
         blob = run("hash-object", "-w", "--stdin", raw=raw)
         run("read-tree", head)
         run("update-index", "--cacheinfo", mode, blob, path)
+        for name in sorted(extra):
+            run("update-index", "--add", "--cacheinfo", "100644", run("hash-object", "-w", "--stdin", raw=extra[name]),
+                name)
         tree = run("write-tree")
         commit = run("commit-tree", tree, "-p", head, *signing, "-m", message)
+    dirty = ({path} if blob != old else set()) | set(extra)
     if (admission._worktree_file(c.top / path) != raw or
+            any(admission._worktree_file(c.top / name) != extra[name] for name in extra) or
             admission._git(c, "diff", "--cached", "--quiet", head).returncode or
-            set(git.changes(cwd=c.top)) != {path}):
+            set(git.changes(cwd=c.top)) != dirty):
         raise Stop("the checkout changed before the approved Block Flow commit could be published")
     c.all["repair_add_check_commit"] = commit
     c.all["repair_add_check_approved"] = approval
@@ -137,13 +144,15 @@ def sync_index(c, parent, commit):
         raise Stop("cannot update the index for the approved Block Flow commit; retry --approve")
 
 
-def recover_index(c, head, baseline, path, approval):
+def recover_index(c, head, baseline, path, approval, extra=()):
     """Finish the index update if the process stopped just after moving HEAD."""
     literal = ":(literal)" + path
+    rest = tuple(":(exclude,literal)" + name for name in extra)
     if (not approval or c.all.get("repair_add_check_approved") != approval or
             c.all.get("repair_add_check_commit") != head or
             admission._git(c, "diff", "--cached", "--quiet", baseline, "--", literal).returncode or
-            admission._git(c, "diff", "--cached", "--quiet", "HEAD", "--", ".", ":(exclude,literal)" + path).returncode):
+            admission._git(c, "diff", "--cached", "--quiet", "HEAD", "--", ".", ":(exclude,literal)" + path,
+                       *rest).returncode):
         return False
     sync_index(c, baseline, head)
     return True

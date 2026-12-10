@@ -380,10 +380,10 @@ class BlockPropose(unittest.TestCase):
 
     # ---- the proposal file and the preconditions ----------------------------------
 
-    def test_a_proposal_with_tickets_stops_for_now(self):
+    def test_a_proposal_whose_tickets_are_not_text_by_file_name_stops(self):
         self.start(self.base())
-        out = self.propose(self.with_steps(*routed()), want=1, tickets={"03-c.md": "# C\n"})
-        self.assertEqual(out, "STOP Block Flow proposals cannot add tickets yet")
+        out = self.propose(self.with_steps(*routed()), want=1, tickets={"03-c.md": 3})
+        self.assertEqual(out, "STOP the proposal's tickets must map new ticket file names to their text")
         self.assertEqual(self.repo.head(), self.initial)
 
     def test_a_bad_proposal_file_stops_and_changes_nothing(self):
