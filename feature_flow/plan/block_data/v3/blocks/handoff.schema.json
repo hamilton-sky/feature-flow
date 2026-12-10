@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v3/blocks/handoff.schema.json",
+  "title": "handoff",
+  "description": "Stop the session cleanly after a number of tickets so a fresh session continues the run.",
+  "type": "object",
+  "properties": {
+    "after_tickets": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        {
+          "const": "by-mode"
+        }
+      ]
+    }
+  },
+  "required": [
+    "after_tickets"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "after_tickets": "by-mode"
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "handed_off": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "handed_off"
+    ],
+    "additionalProperties": false
+  }
+}

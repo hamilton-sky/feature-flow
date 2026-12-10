@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v3/blocks/consult.schema.json",
+  "title": "consult",
+  "description": "Ask one read-only role a question mid-run and hand the answer to the next agent.",
+  "type": "object",
+  "properties": {
+    "role": {
+      "enum": [
+        "architect",
+        "designer",
+        "po"
+      ]
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "from": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    }
+  },
+  "required": [
+    "role",
+    "question"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "role": "architect",
+      "question": "Is this design choice safe for the callers?",
+      "from": "agent"
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "answer_ref": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "answer_ref"
+    ],
+    "additionalProperties": false
+  }
+}

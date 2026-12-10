@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v3/blocks/acceptance_run.schema.json",
+  "title": "acceptance_run",
+  "description": "Run the plan's acceptance command once every ticket is resolved and route a failure to a fix_tickets step.",
+  "type": "object",
+  "properties": {
+    "on_fail": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    }
+  },
+  "required": [
+    "on_fail"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "on_fail": "acceptance-fixes"
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "enum": [
+          "pass",
+          "fail",
+          "skipped"
+        ]
+      },
+      "output_ref": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "outcome"
+    ],
+    "additionalProperties": false
+  }
+}

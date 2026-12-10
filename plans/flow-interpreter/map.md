@@ -30,6 +30,7 @@ The conductor executes a Block Flow document instead of a fixed Python path per 
 - (plan) The pre-plan blocks come from the mode's template through `plan-steps` (brief, Decided).
 - (plan) Ratchet for reorder and extend: the brief's Unsure line kept (stricter adopted, looser needs the yes, forbidden refused); the class table is in ticket 03.
 - (plan) No outside research: every name in the brief is defined by this repository (the scout found nothing external; web search was not used).
+- 01 — version 3 catalog: schema + eight blocks in `block_data/v3/`, `block_rules_v3.check`, `_inspect` v3 branch (graph with no template ids, then rules; no floor yet).
 
 ## Open questions
 

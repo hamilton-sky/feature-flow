@@ -1,7 +1,7 @@
 # Add the version 3 flow schema and the eight new blocks to the catalog
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -50,4 +50,23 @@ prints OK
 - `feature_flow/plan/block_catalog.py` (`_versioned_blocks`, `_validator`, `_graph`, `_inspect`), `feature_flow/plan/block_data/v2/` (the shape to copy), `tests/py/test_block_schemas_v2.py`
 
 ## Answer
+
+**Built**: `feature_flow/plan/block_data/v3/flow.schema.json` and `blocks/{brainstorm,scout,tester,acceptance_run,fix_tickets,consult,plan_repair,handoff}.schema.json` (new); `feature_flow/plan/block_rules_v3.py` (new, pure `check(flow)`); `feature_flow/plan/block_catalog.py` (`_data(3)`, `_block_schemas_v3`, `_versioned_blocks(3)`, error text, `_validator(3)` with maxsize 3, `_inspect` v3 branch, `explain_flow` adds `version` for v3); `pyproject.toml` (v3 globs); `tests/package_smoke.py` (`BLOCK_RESOURCES_V3`, wheel check); `tests/py/test_blocks_v3.py` (new, 16 tests). Test-only commit f39e936 came first and failed on the missing `block_rules_v3` import.
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_blocks_v3.py"`: Ran 16 tests, OK.
+- The v3 catalog check printed `v3 True`.
+- Package data: `test_package_data_globs_cover_every_v3_file` passes (every `block_data/v3/**/*.json` matches a glob); `tests/package_smoke.py` has `BLOCK_RESOURCES_V3` checked on the wheel (the script builds a wheel and a venv, so I did not run it; I only parsed it).
+- `test_block_catalog.py` OK (7), `test_block_schemas_v2.py` OK (15). Also run and OK: test_block_book, test_block_modes, test_block_floor, test_blocks_cli, test_blocks_mcp, test_plan_flow_lint, test_layout. Smoke command exits 0.
+
+**Decisions**:
+- v3 flow schema is the v2 one with `$id` v3, `version` const 3, step `version` enum 1-3, and eight more types. Step version 3 allows only the eight new types; a new type allows only step version 3. v2 block schemas are referenced by absolute v2 `$id`; v1/v2 blocks keep their step versions (1 or 2) inside a v3 flow, and `catalog_get("decide", 3)` scaffolds version 2.
+- `_graph(steps, True)` is called with no template ids, as the ticket says: so every review in a v3 flow is checked as "appended" (`on_fail` must be `build` or `stop`). Ticket 02 or 03 must relax this when `mode_flow_v3` templates use `on_fail` naming an earlier step.
+- Input shapes chosen where the spec names only the keys: scout `limit` 1-8, handoff `after_tickets` int 1-64 or "by-mode", fix_tickets `source` in `acceptance|feature-review`, `max_rounds` 1-5, brainstorm requires only `type`, tester requires nothing, `consult.from` is a step id (so "agent" fits).
+- v3 `_inspect` appends check name `rules` after `local_graph`. No floor layer, as the ticket says.
+- "Source step" of fix_tickets means it appears in the step's transitive `needs` (an `acceptance_run`, or a `review` with `scope: feature`). `acceptance_run` needs `tickets` through its transitive `needs` too.
+
+**Shortcuts taken**: none. The v3 schema loader copies the v2 one (`_block_schemas_v3`) rather than refactoring the existing two.
+
+**For later tickets**: ticket 02's `mode_flow_v3` must produce flows that pass `validate_flow` (rules above, reviews with route-word `on_fail`, tester/acceptance_run/fix_tickets wired with `needs`); explore-mode documents have no `tickets` step. Ticket 03 adds the floor layer to the v3 branch of `_inspect` after `rules`. Ticket 10 adds `block_data/v3/book.json` (the globs already cover it) and the `--version 3` flag. Test-only helper note: `access` values for `agent` are `read|workspace`.
 

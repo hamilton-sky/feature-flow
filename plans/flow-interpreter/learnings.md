@@ -1,0 +1,1 @@
+- (01) `agent.access` is `read|workspace`, not `write`. `tests/py/test_trust_runner.py` takes over 2 minutes: run it in the background. `_graph(steps, True)` with no template ids makes every review an appended one (`on_fail` must be build or stop).

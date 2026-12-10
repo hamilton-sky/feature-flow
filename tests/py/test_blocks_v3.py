@@ -26,7 +26,7 @@ def flow3(mode="careful"):
     return {"flow": mode, "version": 3, "steps": [
         {"id": "tickets", "type": "for_each_ticket", "version": 1,
          "inputs": {"steps": ["build"], "lanes": 1}, "reason": "Build each ticket."},
-        {"id": "build", "type": "agent", "version": 1, "inputs": {"role": "flow-builder", "access": "write"},
+        {"id": "build", "type": "agent", "version": 1, "inputs": {"role": "flow-builder", "access": "workspace"},
          "reason": "Build the ticket."},
     ]}
 
@@ -143,7 +143,7 @@ class V3Validation(unittest.TestCase):
         flow = flow3()
         del flow["steps"][0]
         flow["steps"] = [s for s in flow["steps"] if s["id"] != "tickets"]
-        flow["steps"][0]["inputs"] = {"role": "flow-builder", "access": "write"}
+        flow["steps"][0]["inputs"] = {"role": "flow-builder", "access": "workspace"}
         self.assertTrue(any("for_each_ticket" in i["message"] for i in graph_issues(flow)))
         explore = deepcopy(flow)
         explore["flow"] = "explore"
@@ -155,7 +155,9 @@ class V3Validation(unittest.TestCase):
         self.assertTrue(any(i["path"] == "$.steps[3]" for i in graph_issues(two_testers)))
         self.assertEqual(graph_issues(with_steps(step("t1", "tester", {}))), [])
         second = with_steps({"id": "more", "type": "for_each_ticket", "version": 1,
-                             "inputs": {"steps": [], "lanes": 1}, "reason": "A second loop."})
+                             "inputs": {"steps": ["again"], "lanes": 1}, "reason": "A second loop."},
+                            {"id": "again", "type": "agent", "version": 1,
+                             "inputs": {"role": "flow-builder", "access": "workspace"}, "reason": "Build again."})
         self.assertTrue(any(i["path"] == "$.steps[2]" for i in graph_issues(second)))
         fix = step("fixes", "fix_tickets", {"source": "acceptance", "max_rounds": 1}, needs=["a1"])
         ok = with_steps(step("a1", "acceptance_run", {"on_fail": "fixes"}, needs=["tickets"]), fix)

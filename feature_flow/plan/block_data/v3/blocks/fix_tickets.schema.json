@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v3/blocks/fix_tickets.schema.json",
+  "title": "fix_tickets",
+  "description": "Write bounded fix tickets from a failed acceptance run or feature review and build them.",
+  "type": "object",
+  "properties": {
+    "source": {
+      "enum": [
+        "acceptance",
+        "feature-review"
+      ]
+    },
+    "max_rounds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    }
+  },
+  "required": [
+    "source",
+    "max_rounds"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "source": "acceptance",
+      "max_rounds": 2
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "tickets": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "maxItems": 64
+      }
+    },
+    "required": [
+      "tickets"
+    ],
+    "additionalProperties": false
+  }
+}

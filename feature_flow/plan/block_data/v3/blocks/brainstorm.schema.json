@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v3/blocks/brainstorm.schema.json",
+  "title": "brainstorm",
+  "description": "Ask the planner's brainstorm questions before the plan is written, in the chosen style, optionally offering the user the choice first.",
+  "type": "object",
+  "properties": {
+    "type": {
+      "enum": [
+        "learn",
+        "map",
+        "quick",
+        "explore",
+        "by-user"
+      ]
+    },
+    "offer": {
+      "type": "boolean"
+    },
+    "helpers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+      },
+      "minItems": 0,
+      "maxItems": 8,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "type"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "type": "learn",
+      "offer": true,
+      "helpers": []
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "notes_ref": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "notes_ref"
+    ],
+    "additionalProperties": false
+  }
+}

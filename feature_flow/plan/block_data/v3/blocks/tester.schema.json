@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v3/blocks/tester.schema.json",
+  "title": "tester",
+  "description": "Have a tester write the acceptance tests from the spec, before the build or after a named ticket.",
+  "type": "object",
+  "properties": {
+    "after_ticket": {
+      "type": "string",
+      "pattern": "^[0-9]{2}$"
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "examples": [
+    {},
+    {
+      "after_ticket": "01"
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "tests_ref": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "tests_ref"
+    ],
+    "additionalProperties": false
+  }
+}
