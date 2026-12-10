@@ -1,7 +1,7 @@
 # Admit version 2 flows, keep version 2 evidence and take FLOW_AUTO
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01, 03
 Test first: yes
 Level: 3
@@ -81,3 +81,50 @@ prints moved True
 
 **For later tickets**: ticket 05 and later read `admission.admit(...).boundaries[<at>]` and `.routed[<id>]`, and must allocate sequences with `block_runtime._sequence(data)` (routes and changes are counted; `pending` is not, so a `pending` `asked` field cannot be a sequence). A version 2 revision from a change must carry `change: <digest>` and have a matching `changes` entry saved in the same write. `_repair_candidate`/`repair_prompt`/`repair_check` now live in `block_repair`; repair prompt text still says "version 1 run_check" and plan repair of a version 2 flow works through the same path. Extra file: none.
 
+
+## Review findings (round 1, gate (full))
+
+gate: output in /home/user/feature-flow/.feature-flow/state/gate-dynamic-flow.log
+gate: attempt output in /home/user/feature-flow/.feature-flow/state/gate-attempts/gate-dynamic-flow.log.d/tmpyg751n5e.log
+gate: Test: bash tests/run.sh
+gate: Test failed after 5m41s. the last lines of its output:
+  ok    the Codex skill saves the review reply in .feature-flow/state/
+smoke-real.sh, prepare only
+  ok    --prepare builds the project without any model installed
+  ok    it says no model was called
+  ok    and tells a codex user what to type
+  ok    the project is installed for codex only
+  ok    the plan passes the ticket check
+  ok    and the first ticket is the one that is ready
+  ok    it is one clean commit
+  ok    a folder that is not empty is refused
+  ok    --prepare defaults to claude
+  ok    and tells a claude user what to type
+  ok    the project is installed for claude only
+  ok    without RUN_REAL or --prepare nothing runs
+  ok    RUN_REAL=1 without --interactive runs nothing either
+  ok    an unknown FLOW_AGENT is refused
+  ok    and the script itself says what is allowed
+  ok    and it creates nothing
+  ok    --prepare without a folder is refused
+  ok    --interactive without RUN_REAL is refused
+  ok    an unknown option is refused
+  ok    --interactive: a session that ends without HANDOFF, DONE or STOP exits 1
+  ok    and says so
+  ok    and prints the recovery command
+  ok    and starts no second session
+  ok    the session is started as a user would type it
+smoke-real.sh, the prepared demo driven through the checks
+  ok    the demo drive: next hands out BUILD for 01
+  ok    the demo reaches REVIEW with the checks on
+  ok    and the log has GATE-PASS
+  ok    and GUARD-PASS
+  ok    and DONEWHEN-PASS
+  ok    and TESTFIRST-PASS
+  ok    after one PASS the demo gets its second REVIEW
+  ok    after the second PASS it gets BUILD for 02
+  ok    the demo with test and code in one commit is built again
+  ok    with a test first finding
+  ok    and TESTFIRST-FAIL in the log
+
+466 passed, 1 failed
