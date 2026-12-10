@@ -1,7 +1,7 @@
 # Compile a flow into a program and add the interpreter core
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02, 03
 Test first: yes
 Level: 3
@@ -72,3 +72,50 @@ prints listed
 **Shortcuts taken**: `program_for` does not call `_pinned` (it needs `FLOW_TRUSTED` and the cwd); it only re-checks the flow digest. The call sites in tickets 05 to 08 run after `start` already pinned the revision. If a call site can run before `start`, add `_pinned` there. `_default` registers every type for every scope, including types that make no sense in a scope; those are harmless no-ops.
 
 **For later tickets**: a handler is `function(c, step, ctx)` returning `None` or `Result(line, ran)` (import from `feature_flow.conductor.handlers._result`). A new handler module defines `HANDLES = {(scope, type): fn}` and needs no registry edit. `ctx` is passed through untouched. The tester hook is `program.hooks[number]`, and `plan-repair`/`handoff` sit in `run_steps` last. `interpreter.py` is a conductor module (400-line cap).
+
+## Review findings (round 1, gate (full))
+
+gate: output in /home/user/feature-flow-interp/.feature-flow/state/gate-flow-interpreter.log
+gate: attempt output in /home/user/feature-flow-interp/.feature-flow/state/gate-attempts/gate-flow-interpreter.log.d/tmpkvqtydk0.log
+gate: Test: bash tests/run.sh
+gate: Test failed after 8m42s. the last lines of its output:
+  ok    the Codex skill saves the review reply in .feature-flow/state/
+smoke-real.sh, prepare only
+  ok    --prepare builds the project without any model installed
+  ok    it says no model was called
+  ok    and tells a codex user what to type
+  ok    the project is installed for codex only
+  ok    the plan passes the ticket check
+  ok    and the first ticket is the one that is ready
+  ok    it is one clean commit
+  ok    a folder that is not empty is refused
+  ok    --prepare defaults to claude
+  ok    and tells a claude user what to type
+  ok    the project is installed for claude only
+  ok    without RUN_REAL or --prepare nothing runs
+  ok    RUN_REAL=1 without --interactive runs nothing either
+  ok    an unknown FLOW_AGENT is refused
+  ok    and the script itself says what is allowed
+  ok    and it creates nothing
+  ok    --prepare without a folder is refused
+  ok    --interactive without RUN_REAL is refused
+  ok    an unknown option is refused
+  ok    --interactive: a session that ends without HANDOFF, DONE or STOP exits 1
+  ok    and says so
+  ok    and prints the recovery command
+  ok    and starts no second session
+  ok    the session is started as a user would type it
+smoke-real.sh, the prepared demo driven through the checks
+  ok    the demo drive: next hands out BUILD for 01
+  ok    the demo reaches REVIEW with the checks on
+  ok    and the log has GATE-PASS
+  ok    and GUARD-PASS
+  ok    and DONEWHEN-PASS
+  ok    and TESTFIRST-PASS
+  ok    after one PASS the demo gets its second REVIEW
+  ok    after the second PASS it gets BUILD for 02
+  ok    the demo with test and code in one commit is built again
+  ok    with a test first finding
+  ok    and TESTFIRST-FAIL in the log
+
+466 passed, 1 failed
