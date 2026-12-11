@@ -1,7 +1,7 @@
 # Give the consult, scout and tester prompts the step's context
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01, 03
 Test first: yes
 Level: 3
