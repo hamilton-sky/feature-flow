@@ -4,6 +4,7 @@ import json
 import sys
 import unittest
 from copy import deepcopy
+from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest import mock
 
@@ -61,6 +62,7 @@ def shape(lines):
     return [line.split()[0] for line in lines]
 
 
+@unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 class TicketAgentsSession(unittest.TestCase):
     def test_the_template_as_flow_json_prints_the_same_lines_as_no_flow(self):
         plain, _ = played(self, None)
