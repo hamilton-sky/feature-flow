@@ -1,7 +1,7 @@
 # Serve version 3 in the CLI, the book and the MCP tools
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -52,9 +52,17 @@ prints OK
 
 ## Answer
 
-## Attempt note
+**Built**: `--version 1|2|3` on `blocks list|get|mode|book`; `feature_flow/plan/block_data/v3/book.json` (new: eight block pages, chapter "Program steps", chapter "Recipes for a version 3 flow" with the three bar cases); `block_book.py` merges it with the version 2 book; `block_api.py`, `blocks.py`; MCP `version` argument on `blocks_list|get|mode|book|page` with widened output schemas (`block_mcp.py`, `block_mcp_schemas.py`); `guides/flow-book.md` regenerated; tests in `tests/py/test_blocks_v3_surface.py` (new) plus added cases in the book, CLI and MCP tests. Commits b9e00f8 (failing test), faf5743 (code).
 
-Built and committed: `--version` on `blocks list|get|mode|book`, `block_data/v3/book.json` (8 block pages, 3 recipes, chapters "Program steps" and "Recipes for a version 3 flow"), `block_book.py` merge, `blocks diff` choosing the version 3 template for a version 3 flow, MCP `version` argument and widened output schemas, `guides/flow-book.md` regenerated. Proven fresh: `test_blocks_v3_surface.py` (10 tests), `test_block_book.py`, `test_blocks_cli.py`, `test_blocks_mcp.py` all print OK; `blocks list --version 3` names `tester`; story 6 acceptance: 18 tests OK. Story 8: 3 of 4 pass; one fails (below), so the ticket is not resolved.
+**Proof** (all run fresh): `test_blocks_v3_surface.py` Ran 10, OK; `test_block_book.py` Ran 12, OK; `test_blocks_cli.py` Ran 7, OK; `test_blocks_mcp.py` Ran 5, OK; `blocks list --version 3` prints the `tester` entry. Acceptance `test_story_[68]_*.py`: Ran 22, 8 failures, all subtests of one test (below); story 6 all pass.
+
+**Decisions**:
+- `blocks diff` for a version 3 flow compares against the version 3 template (`mode_flow_v3`). The ticket's wording only said diff already reads the flow's version; the version 2 template made it report every v3 step as added, so I changed it. Beyond the ticket's wording.
+- Acceptance `Catalog::test_get_version_3_gives_a_scaffold_that_validates_once_placed_in_a_flow` (8 subtests) fails and is left failing. po ruling: TEST WRONG. "Placed in a flow" means the scaffold is added as a new step; the test's `place()` replaces a template step, which the version 3 floor forbids. No code change (`block_floor.py` and the v3 schema examples stay). The tester rewrites `place()` at the end of the run, as the po's note describes (new id `placed-<name>`, inputs and reason as returned, links filled; `tester` and `acceptance_run` replace the template's single step in its slot).
+
+**Shortcuts taken**: none.
+
+**For later tickets**: ticket 12 (docs) can cite `blocks get/mode/list/book --version 3` and the regenerated `guides/flow-book.md`. Run-end tester: rewrite that `place()` per the po's ruling in `## Consulted (po)` below.
 
 ## Ask: po
 

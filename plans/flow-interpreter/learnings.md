@@ -6,3 +6,4 @@
 - (08) `tests/run.sh` import allow-list is line ~601 (grep it by hand); the whole run.sh and `test_block_execution` take minutes, so run them in the background. A repair needs `agents/` and `guides/` copied into a test Repo.
 - (09) The acceptance regex for `plan-steps` is `STEP (\S+) (\S+)\Z`: any suffix fails it. The four SKILL.md copies differ in front matter and line 8, so edit them with the same string replace, not a copy.
 - (09) tests/run.sh requires each feature-flow SKILL.md under 90 lines (89 max): add skill text by folding it into an existing line, not a new bullet.
+- (10) A scaffold from `blocks get --version 3` must be added as a NEW step: the v3 floor refuses any change to a template step, so replacing one in place never validates. Regenerate the book with `blocks book --markdown` after editing `v3/book.json`.
