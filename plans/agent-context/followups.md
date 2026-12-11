@@ -26,3 +26,7 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/conductor/step_context.py: scout_phase returns None for any pending phase outside SCOUT_PHASES. of(c, "scout", None) then matches a scout step whose inputs.phase is also None. I did not verify that the schema forbids such a step. Skip the context call in planning.one_scout when scout_phase(ws) is None. (no rule) (pair review)
 - 2. minor feature_flow/conductor/phases/ask.py: ask_step is cleared on escalation (line 86) and when an answer is consumed (line 221). One path is still open: a consult step sets ask_step, the consultant never answers, and the ask stops at max_retries. The id then stays set, and a later reactive ask would take the stale step's context instead of ticket-ask's. Reset ask_step in the non-escalating hand_out path when the ask is not from a consult step. (no rule) (pair review)
+
+## 06-show-the-context (left for later)
+
+- 1. minor feature_flow/plan/lint.py: `_context_warnings` flattens only `\r\n`, `\n` and `\r`. The context schema pattern (`block_context.PROPERTY`) still allows `\x85`, ` (pair review)
