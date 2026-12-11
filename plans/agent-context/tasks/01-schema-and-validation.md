@@ -1,7 +1,7 @@
 # Add the context input to the version 3 schemas and validator
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -84,3 +84,7 @@ skip: tests/py/test_step_context_schema.py: @unittest.skipUnless(find_spec("json
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
 
 **Review fixes (round 2)**: the plan repair added `Floor: allow flow-edit, skip` to the ticket. The test file already uses only the allowed form, `@unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")`, so there was no code change. I ran the four check commands again: `test_step_context_schema.py`, `test_blocks_v3.py`, `test_block_catalog.py` and `test_block_schemas_v2.py` all print OK.
+
+## Review findings (round 1, footprint check)
+
+the build changed paths outside the ticket's `Touches:` line (feature_flow/plan/block_context.py (new) feature_flow/plan/block_catalog.py feature_flow/plan/block_rules_v3.py tests/py/test_step_context_schema.py (new) tests/py/test_blocks_v3.py): guides/flow-book.md. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
