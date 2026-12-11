@@ -178,3 +178,16 @@ AssertionError: -1 not greater than or equal to 0
 Ran 6 tests in 4.421s
 
 FAILED (failures=1)
+
+## Ask: po
+
+The acceptance test asks for something spec.md does not say, and I cannot change the test.
+
+- Test: `plans/flow-interpreter/acceptance/test_story_7_the_brainstorm_is_a_pre_plan_block.py`, `BrainstormInTheTemplate.test_careful_and_explore_have_a_brainstorm_step_before_plan`, the `explore` subtest only (`careful` passes). It finds the single `brainstorm`-type step, then looks for a step with the id `plan` (`position(flow, "plan")`) and asserts the brainstorm comes before it. In `mode_flow_v3("explore")` there is no step with id `plan`, so it fails with `-1 not greater than or equal to 0`. This is the only failing test of the Story 7 Acceptance command (6 run, 1 failure).
+- Spec lines at stake:
+  - spec.md line 72 (Story 7's acceptance bullet): "`mode_flow_v3("careful")` and `mode_flow_v3("explore")` contain a `brainstorm` step before `plan`". It names no step id for explore's plan.
+  - spec.md line 148: "Where a step already exists in `mode_flow` it keeps its id and inputs." Explore's plan steps already exist in `mode_flow` as `feature-planning` and `careful-planning`, so they keep those ids.
+- The architect's reading (the answer under `## Consulted (architect)`): "Explore: the template is right, and the explore half of the acceptance test is wrong. ... Explore's brainstorm is step `explore` (type `brainstorm`). Its plan steps are `feature-planning` and `careful-planning`. Both keep their version 1 ids, as the spec requires. Adding a `plan` id would not work: a `when` named `plan` that wraps `feature-on-go` and `careful-on-go` fails validation with `Dependency must be a step in the same scope: setup` / `go-no-go` ... The only form that validates is a second `feature-planner` agent, which would put a duplicate planner in the document." The architect's proposed test check: for explore, the single `brainstorm`-type step comes before `feature-planning` and `careful-planning` (index 1, before 4 and 6); the careful half stays as it is.
+- What I checked: the ticket's code and tests are done and pass; `mode_flow_v3("explore")` is ticket 02's and has the steps `setup`, `explore`, `go-no-go`, `feature-on-go`, `careful-on-go` (plan steps `feature-planning`, `careful-planning` inside the `when` branches). I changed no code and no test in this round.
+- Question: does spec.md line 72 mean the explore template must hold a step with the id `plan`, or only that its brainstorm-type step comes before its plan steps? Please rule whether the explore half of that test should check that the single brainstorm-type step comes before `feature-planning` and `careful-planning` instead of an id `plan`.
+- Options: (a) rule the test wrong for explore (matches line 148 and the architect); the tester then changes only that subtest. (b) rule that explore needs a step id `plan`: then spec.md line 148 and ticket 02's template must change, and the architect says only a duplicate planner validates.
