@@ -1,7 +1,7 @@
 # Add the context input to the version 3 schemas and validator
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
