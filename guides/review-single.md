@@ -10,16 +10,16 @@ You are given: the feature, the ticket number (two digits), and optionally the c
 
 The author writes the `## Answer` into the ticket itself, so the ticket as it stands now carries their account of the change, and so does the ticket's own hunk in the diff. Both routes leak it into your context before you notice. Avoid both:
 
-**The ticket, as it was before the work.** At `<base>` the `## Answer` heading is still empty, so this gives you the whole ticket with none of the claim. Resolve the exact filename first, then ask for that one blob:
+**The ticket, as the conductor checks it.** `<ticket-rev>` is the commit the conductor reads this ticket at: `<base>`, or, when a plan repair changed the ticket after the work started, the repaired plan. Judge the work against that text. The command below leaves out the `## Answer` section, which is empty before the work and can hold an earlier attempt's claim after a repair, so you get the whole ticket with none of the claim. Resolve the exact filename first, then ask for that one blob:
 
 ```
 TICKET=$(git ls-files 'plans/<feature>/tasks/NN-*.md')   # exactly one path, or fix the pattern
-git show "<base>:$TICKET"
+git show "<ticket-rev>:$TICKET" | awk '/^## /{answer = /^## Answer/} !answer'   # the ticket without its Answer
 ```
 
-Never put a `*` inside the `<rev>:<path>` argument. `git show '<base>:plans/<feature>/tasks/NN-*.md'` does not glob and does not fail: git rereads it as a pathspec, prints the **HEAD** commit instead, and hands you the ticket hunk with the Answer in it. Exit status is 0 either way, so the only tell is the commit header at the top of the output.
+Never put a `*` inside the `<rev>:<path>` argument. `git show '<ticket-rev>:plans/<feature>/tasks/NN-*.md'` does not glob and does not fail: git rereads it as a pathspec, prints the **HEAD** commit instead, and hands you the ticket hunk with the Answer in it. Exit status is 0 either way, so the only tell is the commit header at the top of the output.
 
-Take from the ticket the description, `Type`, `Test first`, `Not in this ticket`, `Done when`, `Reference`, and any `## Review findings` from earlier rounds. If the ticket did not exist at `<base>` (it was added later), read the working copy but cut it off at the Answer: `sed '/^## Answer/q' "$TICKET"`.
+Take from the ticket the description, `Type`, `Test first`, `Not in this ticket`, `Done when`, `Reference`, and any `## Review findings` from earlier rounds. If the ticket did not exist at `<ticket-rev>` (it was added later), read the working copy but cut it off at the Answer: `sed '/^## Answer/q' "$TICKET"`.
 
 **The range: stop at the ticket's own last commit, not at `HEAD`.** `HEAD` keeps moving. A later ticket, a tooling change, anything committed after this ticket lands inside `<base>..HEAD`, and the scope check then charges it to an author who never touched it. Find where this ticket's work actually ends:
 

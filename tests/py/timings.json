@@ -58,6 +58,7 @@
  "test_resume": 16.9,
  "test_review_line": 0.2,
  "test_review_pass": 22.9,
+ "test_review_ticket_rev": 9.1,
  "test_schedulers": 11.6,
  "test_scouts_drive": 27.7,
  "test_settings": 0.2,

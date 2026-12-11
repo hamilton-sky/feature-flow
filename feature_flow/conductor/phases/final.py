@@ -41,6 +41,15 @@ class Final(Phase):
         return result.stdout.strip()
 
     @classmethod
+    def ticket_rev(cls, ws):
+        """The commit the feature reviewer reads the tickets' text at: the run's approved plan, pinned at the start and
+        moved by each accepted re-plan or plan repair, so a repaired ticket reads as the repair left it. The review's
+        base when the run pinned none."""
+        base = ws.all["final_base"]
+        rev = specialty.approved_revision(ws, base)
+        return rev if rev != base and git.is_ancestor(rev, "HEAD") else base
+
+    @classmethod
     def hand_out(cls, ws, retry=False):
         """Every ticket is resolved but some skipped their own review: review the whole feature once."""
         ws.count_run()
@@ -133,7 +142,7 @@ class Final(Phase):
                 [n for n in [cls.checkpoint_note(ws), cls.final_note(ws), ws.all.get("edit_note", "")] if n],
                 tasks, ws.prompts_top, specialty=selected[0] if selected else None,
                 deferred=[(num, pick[0] if pick else None) for num, pick in deferred],
-                python=prompts.python_word(ws.at(ws.commands)))
+                python=prompts.python_word(ws.at(ws.commands)), ticket_rev=cls.ticket_rev(ws))
             text += prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
         except FileNotFoundError as err:
             raise Stop(str(err))
