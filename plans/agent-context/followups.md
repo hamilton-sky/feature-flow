@@ -21,3 +21,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/conductor/step_context.py: `_nested` calls the private `interpreter._approved_v3` and re-reads the approved `flow.json` from git. `of` has just done the same through `program_for`, so a keyed lookup that finds nothing in the program reads it twice. Expose a public accessor, or keep the raw flow on the `Program`, instead of reaching into a private function. (no rule) (pair review)
 - 2. minor feature_flow/conductor/step_context.py: `of(ws, ...)` is passed a conductor (`ws.c`) by every caller, but the parameter is still named `ws`. `learnings.md` records this, but the signature doesn't say it. Rename the parameter. (no rule) (pair review)
+
+## 05-ask-scout-tester-prompts (left for later)
+
+- 1. minor feature_flow/conductor/step_context.py: scout_phase returns None for any pending phase outside SCOUT_PHASES. of(c, "scout", None) then matches a scout step whose inputs.phase is also None. I did not verify that the schema forbids such a step. Skip the context call in planning.one_scout when scout_phase(ws) is None. (no rule) (pair review)
+- 2. minor feature_flow/conductor/phases/ask.py: ask_step is cleared on escalation (line 86) and when an answer is consumed (line 221). One path is still open: a consult step sets ask_step, the consultant never answers, and the ask stops at max_retries. The id then stays set, and a later reactive ask would take the stale step's context instead of ticket-ask's. Reset ask_step in the non-escalating hand_out path when the ask is not from a consult step. (no rule) (pair review)
