@@ -64,3 +64,30 @@ What I checked: for `tester`, `handoff` and `plan_repair` the scaffold's inputs 
 
 Options: (a) the test is wrong: a scaffold is placed as a new step (appended, with a fresh id), as `blocks get` for version 2 blocks is used, so the test should append; (b) the floor ignores a template step's `reason` (prose, not behaviour), and the scaffold examples of the template-carried blocks match the careful template's inputs; (c) the spec means "validates once placed" only for blocks the template lacks (`consult`, `scout` beyond the template's own), and the test should say so. Which does the spec mean?
 
+
+## Consulted (po)
+
+**Question:**
+
+Acceptance `test_story_8_...::Catalog::test_get_version_3_gives_a_scaffold_that_validates_once_placed_in_a_flow` fails for all eight blocks. Its `place()` helper takes the scaffold from `blocks get <name> --version 3`, and for a type the template already carries (all eight do in `careful`; for `scout` and `consult` the first step of that type) replaces the template's step in place, keeping only its id and `needs`, and expects `blocks validate` to pass. It does not: the version 3 floor (ticket 03, `block_floor.py`) refuses any change to a template step, so the validation says `floor: ... template step <id> was changed` and exits 1.
+
+What I checked: for `tester`, `handoff` and `plan_repair` the scaffold's inputs equal the template step's, and the only difference is the scaffold's `reason` ("Describe why this step is needed."); copying the template's reason makes the same flow valid. For `brainstorm`, `scout`, `consult`, `acceptance_run` and `fix_tickets` the scaffold's example inputs also differ from the template step's (for example brainstorm `learn` against `by-user`, scout phase `build` against `plan`). The spec (Story 8) says only "a scaffold that validates once placed in a flow"; it does not say replacing a template step is allowed, and Story 3 and the floor say a template step may not change. Fixing it needs files outside this ticket's Touches (`block_floor.py`, the `block_data/v3/blocks/*.schema.json` examples).
+
+Options: (a) the test is wrong: a scaffold is placed as a new step (appended, with a fresh id), as `blocks get` for version 2 blocks is used, so the test should append; (b) the floor ignores a template step's `reason` (prose, not behaviour), and the scaffold examples of the template-carried blocks match the careful template's inputs; (c) the spec means "validates once placed" only for blocks the template lacks (`consult`, `scout` beyond the template's own), and the test should say so. Which does the spec mean?
+
+**Answer:**
+
+The test is wrong, close to option (a). In Story 8, "placed in a flow" means the planner adds the scaffold to the template as a new step. It does not mean the scaffold overwrites a template step. Replacing the template step under its own id changes that step, and the spec never says such a flow is valid. `block_floor.py`, the `v3/blocks/*.schema.json` examples and the rest of this ticket's code stay as they are. I reject (b): one scaffold cannot match every mode's template step. Careful's brainstorm is `by-user, offer:false`, feature's is `offer:true` and explore's is `explore`. I reject (c): careful already has a step of all eight types, so (c) would leave nothing to test.
+
+**Builder, now:** change no code for this. Leave `Catalog::test_get_version_3_gives_a_scaffold_that_validates_once_placed_in_a_flow` failing, finish the rest of the ticket, and record this ruling in the ticket's Answer.
+
+**Tester, once ticket 10 is resolved:** rewrite `place()` in `/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/test_story_8_the_catalog_and_the_book_list_the_new_blocks.py`. Remove the branch that replaces the template step.
+- Give every scaffold a new id, `placed-<name>`. Keep its `inputs` and `reason` exactly as `blocks get` returns them. Fill in only the links a planner would fill: `needs`, and the list that owns the step.
+- `consult` and `scout`: insert before `ticket-review` in `tickets.inputs.steps`, as the existing `elif` branch already does.
+- `brainstorm`, `plan_repair` and `handoff`: append at run level.
+- `fix_tickets`: add its id to `build-approved.inputs.then` and set `needs: ["acceptance-run"]`.
+- `tester` and `acceptance_run`: a flow may have only one of each (spec line 113). Remove the template's `tester` or `acceptance-run` step, both from `steps` and from `build-approved.then`. Put the placed step in its slot in `then`, with the removed step's `needs` (`["base-gate"]` or `["tickets"]`). Then point `tickets` or `acceptance-fixes` at the placed step.
+
+I checked this shape read-only against the current code by piping each flow into `blocks validate -`. All eight blocks gave exit 0, `valid: true` and no issues. The script is `/tmp/claude-0/s/926887201700/scratchpad/place_try2.py`.
+
+The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
