@@ -169,10 +169,13 @@ def rules_note(commands, phase):
 
 
 def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, workdir=None, top=".", gate_on=True,
-          *, specialty=None, approved_builder_notes=None, python="python3"):
+          *, specialty=None, approved_builder_notes=None, python="python3", ticket_rev=None):
+    """The build or review prompt of one ticket. sha is where its work started (the diff range); ticket_rev is the
+    commit a reviewer reads the ticket's text at (`<ticket-rev>`): sha, or the repaired plan after a plan repair."""
     role_text = role(scripts, ROLES[phase], top, python)
     guide = _runner(_body(find_file(scripts, "guides", GUIDES[phase], top)), scripts, python)
     for placeholder, value in (("<feature>", feature), ("<NN>", num), ("<ticket>", ticket), ("<sha>", sha),
+                               ("<ticket-rev>", ticket_rev or sha),
                                ("<base>", sha), ("<base-commit>", sha), ("<start-commit>", sha)):
         guide = guide.replace(placeholder, value)
     fresh = ("Run `git log` and `git status` yourself before you start: a git snapshot taken when your "
@@ -222,11 +225,13 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
 
 
 def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", top=".",
-                   *, specialty=None, deferred=(), python="python3"):
-    """The prompt for the one review of a whole feature that fast mode defers the reviews of tickets nums to."""
+                   *, specialty=None, deferred=(), python="python3", ticket_rev=None):
+    """The prompt for the one review of a whole feature that fast mode defers the reviews of tickets nums to. base
+    starts the diff range; ticket_rev is the commit the tickets' text is read at (`<ticket-rev>`, base when None)."""
     role_text = role(scripts, ROLES["review-feature"], top, python)
     guide = _runner(_body(find_file(scripts, "guides", GUIDES["review-feature"], top)), scripts, python)
-    for placeholder, value in (("<feature>", feature), ("<tasks>", plan + "/" + tasks), ("<plan>", plan), ("<base>", base)):
+    for placeholder, value in (("<feature>", feature), ("<tasks>", plan + "/" + tasks), ("<plan>", plan),
+                               ("<ticket-rev>", ticket_rev or base), ("<base>", base)):
         guide = guide.replace(placeholder, value)
     task = ("Your task: review the whole feature `%s` (feature pass), from commit `%s` to HEAD. The plan is in `%s`. "
             "These tickets were built in fast mode without a review of their own: %s.\n"

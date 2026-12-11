@@ -4,6 +4,10 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.51.1 — Reviewers read the repaired ticket
+
+After a plan repair that keeps a ticket's start, the ticket's reviewers now read the ticket as the repair left it, the text the conductor checks, instead of the ticket from before the repair. The feature review reads every ticket at the run's approved plan, so a repair or re-plan during the run counts there too. The diff a reviewer judges still starts where the work started, and the review guides leave out the ticket's `## Answer`, which after a repair can hold the stopped attempt's claim. [Speed and recovery](speed.md#when-a-run-stops)
+
 ## 0.51.0 — The flow is the program
 
 The conductor now runs the Block Flow document step by step. A plan without `flow.json`, or with a version 1 or 2 flow, runs as in 0.50.0, with the same `next` lines. [The version 3 flow](block-flow.md#version-3-the-flow-is-the-program)
