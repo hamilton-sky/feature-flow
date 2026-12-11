@@ -63,3 +63,7 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor tests/py/test_golden_flow.py: `recording()` drops everything after the log section, including the keys section (`KEYS_MARK`), so a difference there would go unnoticed. The ticket asks only for the calls and the log, so this is within scope. Compare the keys section too if the author wants a stricter check. (no rule) (pair review)
 - 2. minor tests/py/test_golden_flow.py: the class-wide `skipUnless(find_spec("jsonschema"))` guard is the skip kind the ticket allows. It would also skip the `fix` and `explore` cases if `mode_flow_v3` does not need jsonschema. This is harmless. (no rule) (pair review)
+
+## 12-docs-release (left for later)
+
+- 1. minor docs/block-flow.md: the Floor bullet says `blocks validate` "names the step". The floor messages name the `for_each_ticket` step or the check id (e.g. "no path to done runs the check floor-guard for each ticket" at the tickets step's path), not the missing or moved step itself. Say "names the tickets step and the check" so the doc doesn't overstate. This is near the known refusal-message gap, but it doesn't claim the gap is fixed. (no rule) (pair review)
