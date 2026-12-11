@@ -3,6 +3,7 @@
 import re
 
 from feature_flow.plan.block_modes import mode_flow
+from feature_flow.plan.block_context import context_of
 from feature_flow.plan.block_modes_v3 import mode_flow_v3
 
 READ_ONLY_ROLES = ("ticket-reviewer", "flow-architect", "flow-designer", "flow-po", "flow-skeptic")
@@ -134,11 +135,25 @@ def _base_v3(steps, template):
 
 
 def _core_v3(step):
-    """A template step without what a version 3 flow may change: its links, and the tester's after_ticket."""
+    """A template step without what a version 3 flow may change: its links, its context and the tester's after_ticket."""
     core = {key: value for key, value in step.items() if key != "needs"}
-    if step.get("type") == "tester" and isinstance(core.get("inputs"), dict):
-        core["inputs"] = {key: value for key, value in core["inputs"].items() if key != "after_ticket"}
+    if isinstance(core.get("inputs"), dict):
+        dropped = ("after_ticket", "context") if step.get("type") == "tester" else ("context",)
+        core["inputs"] = {key: value for key, value in core["inputs"].items() if key not in dropped}
     return core
+
+
+def _context_changes(old_steps, new_steps):
+    """One looser change for each step id whose context was added, changed or removed."""
+    old = {item.get("id"): context_of(item) for item in old_steps if isinstance(item.get("inputs"), dict)}
+    new = {item.get("id"): context_of(item) for item in new_steps if isinstance(item.get("inputs"), dict)}
+    out = []
+    for ident in sorted(set(old) | set(new), key=str):
+        had, has = old.get(ident), new.get(ident)
+        if had != has:
+            how = "added" if had is None else "removed" if has is None else "changed"
+            out.append(_change(ident, "context", "looser", "the context of step %s was %s" % (ident, how)))
+    return out
 
 
 def _after(step):
@@ -248,6 +263,7 @@ def classify(old, new, *, checks=None, tickets=()):
     if v3:
         kinds = {item.get("id"): item.get("type") for item in old_base}
         changes.extend(_moves_v3(old.get("steps", []), new.get("steps", []), template_ids, kinds))
+        changes.extend(_context_changes(old.get("steps", []), new.get("steps", [])))
     else:
         changes.extend(_order_changes(old_base, new_base, template_ids))
     seen = set()

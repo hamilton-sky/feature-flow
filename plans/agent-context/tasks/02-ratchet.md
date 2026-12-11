@@ -1,7 +1,7 @@
 # Class every change of a context as looser in the ratchet
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -51,3 +51,16 @@ prints OK
 
 ## Answer
 
+**Built**: `feature_flow/plan/block_ratchet.py` (`_core_v3` drops `context` from every template step's inputs; new `_context_changes`, called from `classify` for version 3 only; imports `context_of`), `tests/py/test_step_context_ratchet.py` (new, 8 tests, the only skip is the `jsonschema` guard). `tests/py/test_block_ratchet.py` is unchanged (no change was needed).
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_step_context_ratchet.py"`: `Ran 8 tests ... OK`.
+- The `classify` one-liner for `build` of `mode_flow_v3('feature')` printed `looser`.
+- `test_block_ratchet.py` OK (20), `test_block_propose.py` OK (20, 88 s), `test_block_floor_v3.py` OK (25). Also run: `test_block_floor.py`, `test_block_admission_v3.py`, `test_block_book.py`, `test_blocks_v3_surface.py`, `test_lint.py`, `test_step_context_schema.py`, all OK.
+- `block_floor.check` of a `feature` flow with a context on `build` returns `[]`: the floor accepts it, so `block_floor` needed no change.
+
+**Decisions**: the context check runs on every step id of old or new that has an `inputs` dict, so a new appended step with a context adds a `looser` change next to its `_added_v3` class (the worst wins). Propose test uses `mode_flow_v3("fix")` because the harness's `commands.md` says `Mode: fix`; the harness `BlockPropose` is reused by composition (its `setUp`), not subclassed, so its tests do not run twice. The propose path accepts a v3 flow because the run state stores version 2 for it.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: a context on a template step is now admitted (only `forbidden` stops admission) and gives the `looser` warning in `lint._class_warnings`; ticket 06 adds the per-step wording. The floor-removal test uses `floor-guard`: removing a `feature-review` is only `looser`, not forbidden. I did not wait for the acceptance suite (long); the conductor runs it.

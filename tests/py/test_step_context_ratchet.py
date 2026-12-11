@@ -95,7 +95,9 @@ class ContextRatchet(unittest.TestCase):
     def test_a_context_next_to_a_removed_floor_step_stays_forbidden(self):
         old = mode_flow_v3("careful")
         new = with_context(old, "build", NOTE)
-        new["steps"] = [item for item in new["steps"] if item["id"] != "feature-review"]
+        new["steps"] = [item for item in new["steps"] if item["id"] != "floor-guard"]
+        for item in new["steps"]:
+            item["needs"] = [n for n in item.get("needs", []) if n != "floor-guard"]
         found = classify(old, new)
         self.assertEqual(found["class"], "forbidden", found)
         self.assertIn("context", [item["change"] for item in found["changes"]])
@@ -118,7 +120,7 @@ class ContextPropose(unittest.TestCase):
         self.addCleanup(self.harness.doCleanups)
 
     def flow(self):
-        flow = mode_flow_v3("small")
+        flow = mode_flow_v3("fix")
         flow["adopt"] = "stricter"
         return flow
 

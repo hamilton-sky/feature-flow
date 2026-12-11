@@ -1,1 +1,2 @@
 (01) Floor refuses a context added to a template step ("template step build was changed") until ticket 02: tests filter code floor, or append a copied step. Adding a v3 schema property changes guides/flow-book.md: regenerate with block_book.render_markdown().
+(02) Propose tests can run a v3 flow: use `mode_flow_v3("fix")` (commands.md says Mode: fix) and compose `test_block_propose.BlockPropose("start").setUp()` instead of subclassing, or its tests rerun.
