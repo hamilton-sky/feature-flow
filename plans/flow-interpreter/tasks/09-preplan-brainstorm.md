@@ -64,3 +64,40 @@ Options: (a) keep the spec line format and drop ` offer` from the output; the sk
 Also found, not caused by this ticket: `test_careful_and_explore_have_a_brainstorm_step_before_plan` fails for `explore` because `mode_flow_v3("explore")` (ticket 02) has no `plan` step, only `setup`, `explore` (type `brainstorm`), `go-no-go`, `feature-on-go`, `careful-on-go`. The ticket's explore list (`setup`, `brainstorm`, `go-no-go`, `feature-planning`) does not match the template either; my test pins the template's real ids.
 
 What is built and committed (everything else in the ticket passes): `feature_flow/conductor/plan_steps.py`, `handlers/preplan_steps.py`, the `plan-steps` command in `cli.py` (optional `<brief>` argument, exit 2 on an unknown mode or an unreadable brief, not runner-only), a `plan-steps` bullet and command-list entry in the four SKILL.md copies, a paragraph in `guides/brief.md`, and `tests/py/test_interpreter_preplan.py` (12 tests, OK). The four skill copies were not identical before (the codex copies differ in the front matter and line 8), so the same text was added to each. `planning.py` is unchanged: the brainstorm block's inputs carry only `type` (`by-user` or `explore`) and `offer`, no limits, and `by-user` is not one of `brainstorm_mode.TYPES`, so nothing coincides to read. Done-when checks run: preplan 12 OK, brainstorm_mode OK, skill_trust OK, golden OK, conductor_package, layout, install, plugin, policy, prompts, shadow, workspace OK.
+
+## Consulted (architect)
+
+**Question:**
+
+The ticket and the acceptance test for Story 7 disagree about the `offer` suffix, and I cannot change the acceptance test.
+
+- Ticket 09 says `plan-steps` prints `STEP <id> <type>` "plus ` offer` for `brainstorm` with `offer: true`", and its test expects `STEP brainstorm brainstorm offer` for `feature`.
+- `spec.md` (Conductor commands, line 189) and the acceptance test `plans/flow-interpreter/acceptance/test_story_7_the_brainstorm_is_a_pre_plan_block.py` allow only `STEP <id> <type>`: its regex is `STEP (\S+) (\S+)\Z`. With the suffix, `test_plan_steps_prints_the_pre_plan_steps_of_each_mode_in_template_order` fails for `feature` (`not a STEP <id> <type> line: 'STEP brainstorm brainstorm offer'`).
+
+Options: (a) keep the spec line format and drop ` offer` from the output; the skill text then says `feature` offers the brainstorm and `careful`/`explore` require it, by mode name (the ticket's tests change); (b) keep the suffix and change the spec and the acceptance regex (a human or the tester changes those, not the builder); (c) print the offer on a separate line, for example `OFFER brainstorm`, which the acceptance regex would also reject unless the tester relaxes it.
+
+Also found, not caused by this ticket: `test_careful_and_explore_have_a_brainstorm_step_before_plan` fails for `explore` because `mode_flow_v3("explore")` (ticket 02) has no `plan` step, only `setup`, `explore` (type `brainstorm`), `go-no-go`, `feature-on-go`, `careful-on-go`. The ticket's explore list (`setup`, `brainstorm`, `go-no-go`, `feature-planning`) does not match the template either; my test pins the template's real ids.
+
+What is built and committed (everything else in the ticket passes): `feature_flow/conductor/plan_steps.py`, `handlers/preplan_steps.py`, the `plan-steps` command in `cli.py` (optional `<brief>` argument, exit 2 on an unknown mode or an unreadable brief, not runner-only), a `plan-steps` bullet and command-list entry in the four SKILL.md copies, a paragraph in `guides/brief.md`, and `tests/py/test_interpreter_preplan.py` (12 tests, OK). The four skill copies were not identical before (the codex copies differ in the front matter and line 8), so the same text was added to each. `planning.py` is unchanged: the brainstorm block's inputs carry only `type` (`by-user` or `explore`) and `offer`, no limits, and `by-user` is not one of `brainstorm_mode.TYPES`, so nothing coincides to read. Done-when checks run: preplan 12 OK, brainstorm_mode OK, skill_trust OK, golden OK, conductor_package, layout, install, plugin, policy, prompts, shadow, workspace OK.
+
+**Answer:**
+
+**1. The ` offer` suffix: take option (a).** `plan-steps` prints only `STEP <id> <type>`. Do this now, all inside ticket 09's Touches:
+- In `/home/user/feature-flow-interp/feature_flow/conductor/plan_steps.py`, delete the `offer` variable and the suffix.
+- In `/home/user/feature-flow-interp/tests/py/test_interpreter_preplan.py`, expect `STEP brainstorm brainstorm` for `feature`.
+- Reword the `plan-steps` sentence in the four SKILL.md copies and in `guides/brief.md` so it names the modes. Right now it says "without `offer`" and "with `offer`", which the output no longer shows. Suggested text: "a `brainstorm`-type step is required before the brief in `careful` and `explore`, and offered for a fuzzy idea in `feature`; `small` and `fix` have none". `plan-steps` reads only the template, so "offered" always means `feature`. Nothing is lost.
+- Note the change from the ticket text in the ticket's Answer.
+- Option (c) is rejected: the acceptance regex refuses every line that is not a `STEP` line.
+
+**2. Explore: the template is right, and the explore half of the acceptance test is wrong.**
+- Do not touch ticket 02's files (`/home/user/feature-flow-interp/feature_flow/plan/block_modes_v3.py`, `/home/user/feature-flow-interp/tests/py/test_block_modes_v3.py`). No plan repair is needed.
+- Explore's brainstorm is step `explore` (type `brainstorm`). Its plan steps are `feature-planning` and `careful-planning`. Both keep their version 1 ids, as the spec requires.
+- Adding a `plan` id would not work:
+  - A `when` named `plan` that wraps `feature-on-go` and `careful-on-go` fails validation with `Dependency must be a step in the same scope: setup` / `go-no-go`. I checked this in memory, and those `needs` must stay.
+  - The only form that validates is a second `feature-planner` agent, which would put a duplicate planner in the document.
+- The one file that must change is `/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/test_story_7_the_brainstorm_is_a_pre_plan_block.py`, in the `explore` subtest of `test_careful_and_explore_have_a_brainstorm_step_before_plan` only. For explore it should check that the single `brainstorm`-type step comes before `feature-planning` and `careful-planning` (index 1, before 4 and 6), not look for the id `plan`. Leave the careful half as it is.
+- That edit is the tester's or a human's, not yours. The documented route is a dispute the `po` rules on from spec.md, after which the tester changes only the named test (`guides/test.md` line 43). If the flow has no such route for a non-fix ticket, hand it to the user as an acceptance-test correction.
+- What you do now:
+  - Keep your own test pinning the template's real explore ids (`setup`, `explore`, `go-no-go`, `feature-on-go`, `careful-on-go`). The ticket's explore list is wrong.
+  - Finish ticket 09.
+  - Report that its Acceptance command fails only on that explore subtest, pending the test change.
