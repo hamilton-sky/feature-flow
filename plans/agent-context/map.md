@@ -1,0 +1,37 @@
+# Map: agent-context
+
+## Destination
+
+A version 3 Block Flow step that dispatches an agent (the builder, the ticket and feature reviews, a consult, a scout, the tester) can carry an optional `context`: a plain text note of at most 2000 characters. The conductor adds it to that agent's prompt under `## Context from the flow for this step`, after the guide, saying it is the flow author's note and the guide's rules win. A step without context gets exactly today's prompt. `blocks validate` refuses a bad context; any change of a context through `blocks propose` is class looser and needs the user's yes; the plan reviewer and approval 2 show each one; the catalog, book, MCP tools and docs describe it. Ships as 0.52.0, after 0.51.0.
+
+**The bar.** `python3 -m unittest discover -s plans/agent-context/acceptance -v` ends with `OK` (a version 3 flow whose build step carries a context is approved and the BUILD prompt holds it under the heading, while a step without one is byte-identical to the same session without `flow.json`; validate refuses a context over the limit; propose of a context on a template step is looser), and `bash tests/run.sh` prints `0 failed` with every recording in `tests/py/golden/` unchanged. The last ticket runs both.
+
+## How to work this
+
+- See what is ready: `python3 scripts/flow-status.py agent-context`. Take the lowest numbered READY ticket.
+- Claim: set `Status: claimed` in the ticket and save before starting.
+- Resolve: write the result under `## Answer`, set `Status: resolved`, then add one line to
+  Decisions so far below.
+- See the graph: `python3 scripts/flow-status.py agent-context --mermaid` (coloured by status, drawn on demand).
+- Commands live in `commands.md` (frozen). Lessons live in `learnings.md` (append only).
+- Status lives only in the ticket files. This map never repeats it.
+- Never change `tests/py/golden/`, `tests/py/test_golden.py` or `scripts/flow-trust.py`.
+- Read `plans/flow-interpreter/learnings.md` first: it holds the traps of this code (v3 floor, `Session.text()` log format, the 7 minute `tests/run.sh`; run it in the background).
+- Conductor modules stay under 400 lines and the facade under 300 (`tests/py/test_conductor_package.py`); other modules under 700 (`tests/py/test_layout.py`). New code goes into new modules.
+- Tickets that edit feature-flow's own files carry `Floor: allow flow-edit`: the run is driven by the home install, so never run `install.py .` into this repo during the build.
+- Eight tickets in one round. 01 and 03 are independent; 02 follows 01; 04 and 05 follow both 01 and 03; 06 follows 02; 07 documents; 08 proves the bar.
+
+## Decisions so far
+
+- (plan) No `flow.json` in this plan: the feature adds an input, not a step (spec.md, Design).
+- (plan) Schemas by overlay (`block_context.with_context`), not copies of the v1/v2 schema files (spec.md, Decisions).
+- (plan) Limit 2000 characters; the brief's Unsure line kept.
+- (plan) Heading after the guide and before the builder notes and task; the brief's Unsure line kept, with the exact place chosen (spec.md, Decisions).
+- (plan) Pinning by the approved `flow.json` digest, as for every input; the brief's Unsure line kept (`interpreter.program_for` already checks the digest).
+- (plan) Scout context is read from the scout steps of the phase asked; refused on a `plan` phase scout, since no approved flow exists then.
+- (plan) No outside research: every name is defined by this repository. The scouts found nothing external and web search was not used.
+- (plan) No brainstorm, as the brief says.
+
+## Open questions
+
+- None blocking.
