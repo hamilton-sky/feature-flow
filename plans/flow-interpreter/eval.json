@@ -1,0 +1,500 @@
+{
+  "active_minutes": 831,
+  "brainstorm": null,
+  "codeintel": null,
+  "driver": "person",
+  "feature": "flow-interpreter",
+  "feature_flow": "0.51.0",
+  "generated": "2026-12-11T05:51:44Z",
+  "tickets": {
+    "01": {
+      "builds": 3,
+      "catches": {
+        "GUARD-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "02": {
+      "builds": 3,
+      "catches": {
+        "VERDICT-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 1,
+      "reviews": 2
+    },
+    "03": {
+      "builds": 5,
+      "catches": {
+        "ACCEPT-GATE-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "04": {
+      "builds": 3,
+      "catches": {
+        "GATE-FAIL": 1,
+        "GUARD-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "05": {
+      "builds": 2,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 1,
+      "reviews": 1
+    },
+    "06": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "07": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "08": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "09": {
+      "builds": 5,
+      "catches": {
+        "ACCEPT-GATE-FAIL": 1,
+        "GATE-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 2,
+      "reviews": 1
+    },
+    "10": {
+      "builds": 2,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 1,
+      "reviews": 1
+    },
+    "11": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 2,
+      "questions": 0,
+      "reviews": 1
+    },
+    "12": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "13": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 1,
+      "questions": 0,
+      "reviews": 1
+    },
+    "14": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    }
+  },
+  "timing": {
+    "by_level": {
+      "1": 39,
+      "2": 28,
+      "3": 680
+    },
+    "by_phase": {
+      "ask": 11,
+      "build": 361,
+      "checks": 315,
+      "review": 73,
+      "test": 65,
+      "waiting": 98
+    },
+    "by_ticket": {
+      "01": {
+        "build": 58,
+        "checks": 28,
+        "review": 1
+      },
+      "02": {
+        "ask": 1,
+        "build": 7,
+        "checks": 37,
+        "review": 3
+      },
+      "03": {
+        "build": 146,
+        "checks": 33,
+        "review": 4
+      },
+      "04": {
+        "build": 7,
+        "checks": 39,
+        "review": 2
+      },
+      "05": {
+        "ask": 2,
+        "build": 41,
+        "checks": 18,
+        "review": 2
+      },
+      "06": {
+        "build": 8,
+        "checks": 22,
+        "review": 10
+      },
+      "07": {
+        "build": 16,
+        "checks": 18,
+        "review": 3
+      },
+      "08": {
+        "build": 7,
+        "checks": 20,
+        "review": 4
+      },
+      "09": {
+        "ask": 6,
+        "build": 11,
+        "checks": 32,
+        "review": 2
+      },
+      "10": {
+        "ask": 3,
+        "build": 12,
+        "checks": 17,
+        "review": 1
+      },
+      "11": {
+        "build": 14,
+        "checks": 12,
+        "review": 2
+      },
+      "12": {
+        "build": 10,
+        "checks": 10,
+        "review": 1
+      },
+      "13": {
+        "build": 11,
+        "checks": 18,
+        "review": 10
+      },
+      "14": {
+        "build": 12,
+        "checks": 10,
+        "review": 14
+      }
+    },
+    "finding_to_fix": {
+      "each": [
+        {
+          "check": "GUARD-FAIL",
+          "ticket": "01",
+          "to_fix": 71.0,
+          "to_review": 69.8
+        },
+        {
+          "check": "VERDICT-FAIL",
+          "ticket": "02",
+          "to_fix": 22.7,
+          "to_review": 21.5
+        },
+        {
+          "check": "ACCEPT-GATE-FAIL",
+          "ticket": "03",
+          "to_fix": 91.8,
+          "to_review": 88.0
+        },
+        {
+          "check": "GATE-FAIL",
+          "ticket": "04",
+          "to_fix": 35.4,
+          "to_review": 33.6
+        },
+        {
+          "check": "GUARD-FAIL",
+          "ticket": "04",
+          "to_fix": 24.3,
+          "to_review": 22.5
+        },
+        {
+          "check": "GATE-FAIL",
+          "ticket": "09",
+          "to_fix": 32.9,
+          "to_review": 30.7
+        },
+        {
+          "check": "ACCEPT-GATE-FAIL",
+          "ticket": "09",
+          "to_fix": 22.7,
+          "to_review": 20.6
+        },
+        {
+          "check": "ACCEPT-FAIL",
+          "ticket": "accept",
+          "to_fix": null,
+          "to_review": null
+        }
+      ],
+      "findings": 8,
+      "longest_to_fix_minutes": 91.8,
+      "median_to_fix_minutes": 32.9,
+      "median_to_review_minutes": 30.7,
+      "open": 1
+    },
+    "full_test_runs": {
+      "01": 2,
+      "02": 2,
+      "03": 2,
+      "04": 3,
+      "05": 1,
+      "06": 1,
+      "07": 1,
+      "08": 1,
+      "09": 3,
+      "10": 1,
+      "11": 1,
+      "12": 1,
+      "13": 1,
+      "14": 1
+    },
+    "gate_minutes": {
+      "Test": 207.1
+    },
+    "gate_runs": {
+      "longest_seconds": 587,
+      "median_seconds": 518,
+      "runs": 24,
+      "total_seconds": 12427
+    },
+    "slowest": {
+      "minutes": 182,
+      "most_in": "build",
+      "ticket": "03"
+    },
+    "testfirst_runs": {
+      "longest_seconds": 619,
+      "median_seconds": 520,
+      "runs": 11,
+      "total_seconds": 5796
+    },
+    "wall_minutes": 923
+  },
+  "tokens": {
+    "by_model": {
+      "claude-haiku-5-5": {
+        "cache_read": 7668529,
+        "cache_write": 1511993,
+        "input": 506,
+        "output": 197328
+      },
+      "claude-opus-5-5": {
+        "cache_read": 110320962,
+        "cache_write": 904653,
+        "input": 1256,
+        "output": 166476
+      },
+      "claude-sonnet-5-5": {
+        "cache_read": 44833621,
+        "cache_write": 5038247,
+        "input": 1538,
+        "output": 549778
+      }
+    },
+    "by_ticket": {
+      "-": {
+        "cache_read": 2188780,
+        "cache_write": 8156,
+        "input": 24,
+        "output": 2916
+      },
+      "01": {
+        "cache_read": 12480620,
+        "cache_write": 407443,
+        "input": 210,
+        "output": 61122
+      },
+      "02": {
+        "cache_read": 16049024,
+        "cache_write": 552646,
+        "input": 262,
+        "output": 69531
+      },
+      "03": {
+        "cache_read": 22214634,
+        "cache_write": 1110611,
+        "input": 456,
+        "output": 132230
+      },
+      "04": {
+        "cache_read": 9514686,
+        "cache_write": 360695,
+        "input": 220,
+        "output": 55461
+      },
+      "05": {
+        "cache_read": 10941856,
+        "cache_write": 907532,
+        "input": 282,
+        "output": 92351
+      },
+      "06": {
+        "cache_read": 5651249,
+        "cache_write": 374667,
+        "input": 140,
+        "output": 47794
+      },
+      "07": {
+        "cache_read": 7611167,
+        "cache_write": 506189,
+        "input": 210,
+        "output": 57002
+      },
+      "08": {
+        "cache_read": 7144292,
+        "cache_write": 355653,
+        "input": 172,
+        "output": 49802
+      },
+      "09": {
+        "cache_read": 18238533,
+        "cache_write": 640877,
+        "input": 316,
+        "output": 73811
+      },
+      "10": {
+        "cache_read": 14704749,
+        "cache_write": 461621,
+        "input": 246,
+        "output": 83341
+      },
+      "11": {
+        "cache_read": 4313072,
+        "cache_write": 255715,
+        "input": 102,
+        "output": 23058
+      },
+      "12": {
+        "cache_read": 7310133,
+        "cache_write": 415560,
+        "input": 166,
+        "output": 37517
+      },
+      "13": {
+        "cache_read": 3794161,
+        "cache_write": 161557,
+        "input": 84,
+        "output": 9878
+      },
+      "14": {
+        "cache_read": 7549517,
+        "cache_write": 439071,
+        "input": 172,
+        "output": 34263
+      },
+      "accept": {
+        "cache_read": 9822869,
+        "cache_write": 356507,
+        "input": 178,
+        "output": 74004
+      },
+      "all": {
+        "cache_read": 3293770,
+        "cache_write": 140393,
+        "input": 60,
+        "output": 9501
+      }
+    },
+    "by_ticket_note": "approximate: split by the time between log lines",
+    "files": 101,
+    "source": "claude-code transcripts",
+    "total": {
+      "cache_read": 162823112,
+      "cache_write": 7454893,
+      "input": 3300,
+      "output": 913582
+    }
+  },
+  "totals": {
+    "builds": 30,
+    "catches": 8,
+    "catches_by_check": {
+      "ACCEPT-FAIL": 1,
+      "ACCEPT-GATE-FAIL": 2,
+      "GATE-FAIL": 2,
+      "GUARD-FAIL": 2,
+      "VERDICT-FAIL": 1
+    },
+    "deferred_checks": 0,
+    "fast": false,
+    "floor_relaxed": [],
+    "followups": 38,
+    "gate_off": false,
+    "lanes": false,
+    "rebuilds_by_lane": {},
+    "reviews": 16,
+    "reworked": [
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
+      "09",
+      "10"
+    ],
+    "settled_at_plan": [],
+    "tickets": 14
+  },
+  "verdict": null,
+  "window": [
+    "2026-12-10T14:28:22Z",
+    "2026-12-11T05:51:30Z"
+  ],
+  "you": {
+    "guided_stops": [
+      "plan"
+    ],
+    "handoffs": 0,
+    "questions_to_user": 0,
+    "resets": 0,
+    "stops": [],
+    "takeovers": 0
+  }
+}
