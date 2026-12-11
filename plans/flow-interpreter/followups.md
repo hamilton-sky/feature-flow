@@ -40,3 +40,9 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/cli.py: `from feature_flow.conductor import plan_steps` is a separate import line just after the `planning` import. Merge it into the neighbouring `feature_flow.conductor` imports. (no rule) (pair review)
 - 2. minor feature_flow/conductor/handlers/preplan_steps.py: the `when`, `agent` and `ask_human` handlers only return None, and `ctx["command"]` is written only when the caller's ctx is a dict. Nothing outside the test reads it. This is the ticket's stated pass-through design, so I am not rating it higher. If a later ticket relies on `ctx["command"]`, it must set a dict ctx itself. (no rule) (pair review)
+
+## 10-surfaces-v3 (left for later)
+
+- 1. minor feature_flow/plan/block_book.py (`render_markdown`) and feature_flow/commands/blocks.py: `blocks book --markdown` with no `--version` renders the version 3 book, because `render_markdown` defaults to 3. `blocks book` with no `--version` lists the version 2 chapters, and the `--version` help says "default: 2". The generated guide therefore differs from what the default `book` call shows. Pick one default, or say in the help text that `--markdown` defaults to 3. (no rule) (pair review)
+- 2. minor feature_flow/commands/block_mcp.py: the `validate` tool description still says "inline v1 flow document", though it now accepts version 3 flows. Update the wording. (no rule) (pair review)
+- 3. minor feature_flow/plan/block_book.py: `page()` called with `version=None` searches the whole version 3 book, so `blocks book tester` works without `--version 3`. The docstring and the test say this is intended. It differs from `blocks get`, which needs `--version 3`. This is a design note, not a defect. (no rule) (pair review)
