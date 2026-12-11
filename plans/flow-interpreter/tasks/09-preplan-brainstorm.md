@@ -1,7 +1,7 @@
 # Add `plan-steps`: the pre-plan blocks come from the mode's template
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02, 04
 Test first: yes
 Level: 3
@@ -159,3 +159,22 @@ smoke-real.sh, the prepared demo driven through the checks
   ok    and TESTFIRST-FAIL in the log
 
 466 passed, 1 failed
+
+## Review findings (round 2, acceptance tests)
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m unittest discover -s plans/flow-interpreter/acceptance -p "test_story_7_*.py"`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+F.....
+======================================================================
+FAIL: test_careful_and_explore_have_a_brainstorm_step_before_plan (test_story_7_the_brainstorm_is_a_pre_plan_block.BrainstormInTheTemplate.test_careful_and_explore_have_a_brainstorm_step_before_plan) (mode='explore')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/feature-flow-interp/plans/flow-interpreter/acceptance/test_story_7_the_brainstorm_is_a_pre_plan_block.py", line 24, in test_careful_and_explore_have_a_brainstorm_step_before_plan
+    self.assertGreaterEqual(plan, 0)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+AssertionError: -1 not greater than or equal to 0
+
+----------------------------------------------------------------------
+Ran 6 tests in 4.421s
+
+FAILED (failures=1)
