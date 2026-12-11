@@ -30,3 +30,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 ## 06-show-the-context (left for later)
 
 - 1. minor feature_flow/plan/lint.py: `_context_warnings` flattens only `\r\n`, `\n` and `\r`. The context schema pattern (`block_context.PROPERTY`) still allows `\x85`, ` (pair review)
+
+## 07-book-docs-release (left for later)
+
+- 1. minor feature_flow/plan/block_data/v3/book.json: the ticket asked for one new page, `context`. The change also adds v3 `agent` and `review` pages, which is why guides/flow-book.md changed by about 800 lines. The extra pages are accurate and the block docs point to them, and the book tests pass. Leave them in, but note the scope in the release record. (no rule) (pair review)
+- 2. minor tests/py/test_blocks_v3_surface.py: this file is outside the ticket's Touches line, but the edit was needed. Line 101 pinned the exact page list of `program-steps`, and the new `context` page changes that list. The edit is the minimum, `list(NEW) + ["context"]`, and the file passes. (no rule) (pair review)
