@@ -12,3 +12,7 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 1. minor feature_flow/plan/block_ratchet.py: `classify` returns `none` when a template step's `context` is a non-string, for example `['x']`. `_core_v3` drops the key and `context_of` returns None for non-strings, so it sees no change. `block_propose` runs `validate_flow` first and calls an invalid flow forbidden, so this is not reachable through propose. To be safe when `classify` is called alone, treat a present non-string context as a change in `_context_changes`. (no rule) (pair review)
 - 2. minor tests/py/timings.json: it has no entry for `test_step_context_ratchet`. Refresh it with `python3 tests/shard.py time`. (rule: CONTRIBUTING.md: refresh `tests/py/timings.json` after adding a test file) (pair review)
 - 3. minor tests/py/test_step_context_ratchet.py: the first test calls `classify(added, with_context(added, ident, "Another note."))` twice. Store the result once. (no rule) (pair review)
+
+## 03-prompt-section (left for later)
+
+- 1. minor feature_flow/conductor/step_context.py: `lookup` with `kind="scout"` and `key=None` matches scout steps that have no `inputs.phase`. Nobody calls it that way yet. Tickets 04 and 05 should always pass a phase, or `lookup` should return `""` for a scout with no key. (no rule) (pair review)
