@@ -12,7 +12,8 @@
     "fix_tickets",
     "consult",
     "plan_repair",
-    "handoff"
+    "handoff",
+    "context"
    ]
   },
   {
@@ -298,6 +299,25 @@
    "example": {
     "mode": "careful",
     "steps": []
+   }
+  },
+  {
+   "id": "context",
+   "title": "context: a note for an agent step",
+   "chapter": "program-steps",
+   "block": null,
+   "version": null,
+   "flow_version": 3,
+   "purpose": "Any `agent`, `review`, `scout`, `tester` or `consult` step of a version 3 flow may carry an `inputs.context`: a plain text note, at most 2000 characters, from the flow author to that step's agent. The conductor adds it to the prompt after the guide, under the heading `## Context from the flow for this step`. It adds to the guide and cannot change the agent's role, model, access or tools; where it disagrees with the guide, the guide wins. Adding, changing or removing a context is always `looser`, so it needs the user's yes, and the plan lint and the approval show it.",
+   "evidence": "The note appears in the step's prompt file under the heading, in `blocks explain`, and as a `carries a context` line in the plan's lint warnings.",
+   "example": {
+    "mode": "careful",
+    "steps": [],
+    "set_inputs": {
+     "build": {
+      "context": "This repo targets Python 3.9: keep new code free of newer syntax."
+     }
+    }
    }
   }
  ]

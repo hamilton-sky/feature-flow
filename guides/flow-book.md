@@ -10367,6 +10367,412 @@ Example:
 }
 ```
 
+### context: a note for an agent step
+
+Page id: `context`
+
+Any `agent`, `review`, `scout`, `tester` or `consult` step of a version 3 flow may carry an `inputs.context`: a plain text note, at most 2000 characters, from the flow author to that step's agent. The conductor adds it to the prompt after the guide, under the heading `## Context from the flow for this step`. It adds to the guide and cannot change the agent's role, model, access or tools; where it disagrees with the guide, the guide wins. Adding, changing or removing a context is always `looser`, so it needs the user's yes, and the plan lint and the approval show it.
+
+Evidence: The note appears in the step's prompt file under the heading, in `blocks explain`, and as a `carries a context` line in the plan's lint warnings.
+
+Example:
+
+```json
+{
+  "flow": "careful",
+  "version": 3,
+  "steps": [
+    {
+      "id": "brainstorm",
+      "type": "brainstorm",
+      "version": 3,
+      "inputs": {
+        "type": "by-user",
+        "offer": false
+      },
+      "reason": "Ask the brainstorm questions before the plan is written. Required in careful mode."
+    },
+    {
+      "id": "plan-scouts",
+      "type": "scout",
+      "version": 3,
+      "inputs": {
+        "phase": "plan",
+        "limit": 2,
+        "enabled": "by-mode"
+      },
+      "reason": "Cheap read-only helpers look at the code before the plan is written when the mode enables scouts.",
+      "needs": [
+        "brainstorm"
+      ]
+    },
+    {
+      "id": "plan",
+      "type": "agent",
+      "version": 1,
+      "inputs": {
+        "role": "feature-planner",
+        "guide": "plan",
+        "access": "workspace"
+      },
+      "reason": "Start from the approved brief. Offer a brainstorm and plan acceptance tests and mappings.",
+      "needs": [
+        "plan-scouts"
+      ]
+    },
+    {
+      "id": "plan-review",
+      "type": "agent",
+      "version": 1,
+      "inputs": {
+        "role": "plan-reviewer",
+        "guide": "plan-review",
+        "access": "read"
+      },
+      "reason": "Review the draft plan independently.",
+      "needs": [
+        "plan"
+      ]
+    },
+    {
+      "id": "plan-approval",
+      "type": "ask_human",
+      "version": 1,
+      "inputs": {
+        "question": "Build the reviewed plan?",
+        "options": [
+          {
+            "id": "approve",
+            "label": "Build the plan"
+          },
+          {
+            "id": "revise",
+            "label": "Revise the plan"
+          }
+        ]
+      },
+      "reason": "The guided workflow waits for approval unless the session is unattended.",
+      "needs": [
+        "plan-review"
+      ]
+    },
+    {
+      "id": "build-approved",
+      "type": "when",
+      "version": 1,
+      "inputs": {
+        "condition": {
+          "decision": "plan-approval",
+          "choice": "approve"
+        },
+        "then": [
+          "base-gate",
+          "tickets",
+          "feature-review",
+          "tester",
+          "acceptance-run",
+          "acceptance-fixes",
+          "feature-review-fixes",
+          "plan-repair",
+          "handoff"
+        ]
+      },
+      "reason": "Start the build of the approved plan. Already frozen plans enter at the build stage.",
+      "needs": [
+        "plan-approval"
+      ]
+    },
+    {
+      "id": "base-gate",
+      "type": "gate",
+      "version": 1,
+      "inputs": {
+        "commands": [
+          "Build",
+          "Test",
+          "Lint"
+        ],
+        "cadence": "each"
+      },
+      "reason": "Run the approved full gate once before the tester or first ticket. A red base stops the run. The legacy gate also reads Typecheck, Security and path checks."
+    },
+    {
+      "id": "tester",
+      "type": "tester",
+      "version": 3,
+      "inputs": {},
+      "reason": "Have the tester write the acceptance tests from the spec before the first ticket.",
+      "needs": [
+        "base-gate"
+      ]
+    },
+    {
+      "id": "tickets",
+      "type": "for_each_ticket",
+      "version": 1,
+      "inputs": {
+        "lanes": "auto",
+        "max_lanes": 2,
+        "steps": [
+          "smoke",
+          "build-scouts",
+          "build",
+          "ticket-gate",
+          "floor-guard",
+          "footprint",
+          "done-when",
+          "ticket-acceptance",
+          "test-first",
+          "ticket-ask",
+          "review-scouts",
+          "ticket-review"
+        ]
+      },
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "needs": [
+        "base-gate",
+        "tester"
+      ]
+    },
+    {
+      "id": "acceptance-run",
+      "type": "acceptance_run",
+      "version": 3,
+      "inputs": {
+        "on_fail": "acceptance-fixes"
+      },
+      "reason": "Run the approved acceptance command once every ticket is resolved.",
+      "needs": [
+        "tickets"
+      ]
+    },
+    {
+      "id": "acceptance-fixes",
+      "type": "fix_tickets",
+      "version": 3,
+      "inputs": {
+        "source": "acceptance",
+        "max_rounds": 2
+      },
+      "reason": "A failed acceptance run opens bounded fix tickets and builds them.",
+      "needs": [
+        "acceptance-run"
+      ]
+    },
+    {
+      "id": "feature-review",
+      "type": "review",
+      "version": 1,
+      "inputs": {
+        "reviewers": 1,
+        "rounds": 3,
+        "scope": "feature",
+        "on_fail": "build"
+      },
+      "reason": "Review the completed round when it contains deferred or already reviewed tickets. On failure the conductor opens a fix ticket and schedules it before reviewing again.",
+      "needs": [
+        "tickets",
+        "acceptance-fixes"
+      ]
+    },
+    {
+      "id": "feature-review-fixes",
+      "type": "fix_tickets",
+      "version": 3,
+      "inputs": {
+        "source": "feature-review",
+        "max_rounds": 2
+      },
+      "reason": "A failed feature review opens bounded fix tickets and builds them.",
+      "needs": [
+        "feature-review"
+      ]
+    },
+    {
+      "id": "plan-repair",
+      "type": "plan_repair",
+      "version": 3,
+      "inputs": {
+        "on": "stuck"
+      },
+      "reason": "A stuck ticket repairs the plan once, then is built again from the repaired plan."
+    },
+    {
+      "id": "handoff",
+      "type": "handoff",
+      "version": 3,
+      "inputs": {
+        "after_tickets": "by-mode"
+      },
+      "reason": "Hand off after the mode's default number of tickets so a fresh session continues.",
+      "needs": [
+        "feature-review-fixes"
+      ]
+    },
+    {
+      "id": "smoke",
+      "type": "command",
+      "version": 1,
+      "inputs": {
+        "name": "Smoke",
+        "timeout_seconds": 1800
+      },
+      "reason": "Run the plan's smoke check before work when configured. A failure stops the build handoff."
+    },
+    {
+      "id": "build-scouts",
+      "type": "scout",
+      "version": 3,
+      "inputs": {
+        "phase": "build",
+        "limit": 2,
+        "enabled": "by-mode"
+      },
+      "reason": "Code and web scouts help the first attempt of a ticket when the mode enables them. The mode's settings decide.",
+      "needs": [
+        "smoke"
+      ]
+    },
+    {
+      "id": "build",
+      "type": "agent",
+      "version": 1,
+      "inputs": {
+        "role": "ticket-builder",
+        "guide": "build",
+        "access": "workspace",
+        "context": "This repo targets Python 3.9: keep new code free of newer syntax."
+      },
+      "reason": "Implement and commit the approved ticket. Code and web scouts can help eligible first attempts when enabled.",
+      "needs": [
+        "smoke",
+        "build-scouts"
+      ]
+    },
+    {
+      "id": "ticket-gate",
+      "type": "gate",
+      "version": 1,
+      "inputs": {
+        "commands": [
+          "Build",
+          "Test",
+          "Lint"
+        ],
+        "cadence": "each"
+      },
+      "reason": "Use the approved full gate on every ticket, including the plan's Typecheck, Security and path checks.",
+      "needs": [
+        "build"
+      ]
+    },
+    {
+      "id": "floor-guard",
+      "type": "run_check",
+      "version": 1,
+      "inputs": {
+        "check_id": "floor-guard"
+      },
+      "reason": "Protect the approved plan, tests and verification settings.",
+      "needs": [
+        "ticket-gate"
+      ]
+    },
+    {
+      "id": "footprint",
+      "type": "run_check",
+      "version": 1,
+      "inputs": {
+        "check_id": "footprint"
+      },
+      "reason": "Check the diff against approved Touches paths when present.",
+      "needs": [
+        "floor-guard"
+      ]
+    },
+    {
+      "id": "done-when",
+      "type": "run_check",
+      "version": 1,
+      "inputs": {
+        "check_id": "done-when"
+      },
+      "reason": "Run the ticket's declared checks when present.",
+      "needs": [
+        "footprint"
+      ]
+    },
+    {
+      "id": "ticket-acceptance",
+      "type": "run_check",
+      "version": 1,
+      "inputs": {
+        "check_id": "ticket-acceptance"
+      },
+      "reason": "Run mapped acceptance tests when available, retaining skips and product-owner rulings.",
+      "needs": [
+        "done-when"
+      ]
+    },
+    {
+      "id": "test-first",
+      "type": "run_check",
+      "version": 1,
+      "inputs": {
+        "check_id": "test-first"
+      },
+      "reason": "When required by the ticket, prove the test failed before the fix.",
+      "needs": [
+        "ticket-acceptance"
+      ]
+    },
+    {
+      "id": "ticket-ask",
+      "type": "consult",
+      "version": 3,
+      "inputs": {
+        "role": "architect",
+        "from": "agent",
+        "question": "Does the change hold a design choice the ticket does not settle?"
+      },
+      "reason": "When the builder raised a question, ask one read-only role and hand the answer to the review.",
+      "needs": [
+        "test-first"
+      ]
+    },
+    {
+      "id": "review-scouts",
+      "type": "scout",
+      "version": 3,
+      "inputs": {
+        "phase": "review",
+        "limit": 2,
+        "enabled": "by-mode"
+      },
+      "reason": "Cheap helpers read the change before the reviewer when the mode enables scouts.",
+      "needs": [
+        "ticket-ask"
+      ]
+    },
+    {
+      "id": "ticket-review",
+      "type": "review",
+      "version": 1,
+      "inputs": {
+        "reviewers": 2,
+        "rounds": "by-level",
+        "scope": "ticket",
+        "on_fail": "build"
+      },
+      "reason": "Review the checked change. Review: full uses sequential specification and quality passes. Unlevelled tickets normally use those passes too, with a single pass for eligible small changes. A lane uses one reviewer for an ordinary leveled ticket.",
+      "needs": [
+        "review-scouts"
+      ]
+    }
+  ]
+}
+```
+
 ## Recipes for a version 3 flow
 
 Whole version 3 examples to copy and adjust.

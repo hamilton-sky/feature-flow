@@ -4,6 +4,13 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.52.0 — A note for an agent step
+
+A version 3 flow can now put a note on a step. A plan without a context, and version 1 and 2 flows, run as in 0.51.0.
+
+- An `agent`, `review`, `scout`, `tester` or `consult` step takes `inputs.context`, a plain text note of up to 2000 characters. It goes into that step's prompt under `## Context from the flow for this step`, and the guide wins where they differ. [Context for an agent step](block-flow.md#version-3-the-flow-is-the-program)
+- Every change to a context is `looser`, so it needs your yes, and it is shown in the plan lint and at approval. The [book of blocks](../guides/flow-book.md) has a `context` page with a whole example flow.
+
 ## 0.51.0 — The flow is the program
 
 The conductor now runs the Block Flow document step by step. A plan without `flow.json`, or with a version 1 or 2 flow, runs as in 0.50.0, with the same `next` lines. [The version 3 flow](block-flow.md#version-3-the-flow-is-the-program)

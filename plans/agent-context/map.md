@@ -41,3 +41,4 @@ A version 3 Block Flow step that dispatches an agent (the builder, the ticket an
 
 - None blocking.
 06 — explain, `--lint` warnings and plan-accept show each step's context; the three guides ask for it
+- 07 - context page in the v3 book (block null), docs, 0.52.0; test_blocks_v3_surface pins program-steps page list.

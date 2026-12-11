@@ -1,7 +1,7 @@
 # Document the context input and release 0.52.0
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04, 05, 06
 Test first: no
 Level: 3
@@ -53,3 +53,9 @@ prints 0.52.0
 
 ## Answer
 
+- **Built**: `feature_flow/plan/block_data/v3/book.json` (new `context` page in `program-steps`, `block: null`, example is the careful template with a context set on `build`), `guides/flow-book.md` (regenerated), `docs/block-flow.md`, `docs/limits.md`, `docs/releases.md` (0.52.0), `README.md`, version 0.52.0 in `feature_flow/__init__.py`, `.claude-plugin/plugin.json`, `tests/run.sh`.
+- **Proof**: version prints `0.52.0` and `feature-flow --version` prints `feature-flow 0.52.0`; `test_plugin.py`, `test_block_book.py` and `test_blocks_v3_surface.py` print OK; `blocks validate` on the page's example returns `"valid": true`; `book in sync True`; first `docs/releases.md` match is `0.52.0`. The whole suite is left to the conductor's gate.
+- **Decisions**: `block: null` and `version: null` like the recipe pages, so the one-page-per-block-type test is unaffected and no ratchet class is computed. `test_block_book.py` needed no change (it has no page count).
+Extra file: tests/py/test_blocks_v3_surface.py - line 101 pinned the exact page list of program-steps; it now expects the eight block pages plus `context`.
+- **Shortcuts taken**: none.
+- **For later tickets**: ticket 08 runs the full suite and acceptance tests.
