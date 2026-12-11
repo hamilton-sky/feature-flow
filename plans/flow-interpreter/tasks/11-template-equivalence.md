@@ -1,7 +1,7 @@
 # Prove each mode's template as flow.json equals the same session without it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05, 06, 07, 08, 09
 Test first: no
 Level: 2
@@ -37,3 +37,15 @@ prints OK
 
 ## Answer
 
+**Built**: `tests/py/test_golden_flow.py` (new, 140 lines). Five tests (fix, explore, small, feature, careful), each plays its scenario twice in fresh `Session` repos (imported from `test_golden`), both with the same `Mode:` line, once with no `flow.json` and once with `plans/f/flow.json` = `mode_flow_v3(<mode>)` committed with the plan, under FLOW_TRUSTED=1. The recordings (`Session.text()`) are compared with `test_golden.compare` on the calls and the log events with every `BLOCK-STEP` line removed (state keys are cut off). Only skip: `skipUnless(find_spec("jsonschema"), ...)`.
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_golden_flow.py"`: Ran 5 tests, OK. (Before I filtered BLOCK-STEP lines, the same comparison failed on exactly those lines, so the flow is exercised and the comparison bites.)
+- `python3 -m unittest discover -s tests/py -p "test_golden.py"`: Ran 14 tests, OK.
+- `bash tests/run.sh`: 467 passed, 0 failed, exit 0.
+
+**Decisions**: scenarios per mode: fix and explore = one ticket, serial; small = fast two-ticket run (as `test_fast`); feature = tester-written acceptance tests, two tickets, checkpoint, failing feature review and its fix ticket; careful = two lanes with scouts (as `test_lanes`). The plain run also carries the `Mode:` line so only `flow.json` differs. No difference between the runs in any of the five modes.
+
+**Shortcuts taken**: a serial careful-mode scenario with a failing ticket review is not covered (careful reviews in pairs, so the golden serial script does not apply); the lanes scenario stands for careful. `tests/py/timings.json` not refreshed: it is outside `Touches` and run.sh passes without it.
+
+**For later tickets**: none.
