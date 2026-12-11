@@ -35,3 +35,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/conductor/handlers/session_steps.py: `_plan_repair` ignores the step's `on` input (`stuck` or `gap`). A document with `on: stuck` still allows a gap repair, and `on: gap` still allows a stuck-ticket repair. The ticket describes `on` as selecting which case the step covers. Either honour `on` when `replan-prompt repair` is called, or say in the docstring that `on` is advisory. (no rule) (pair review)
 - 2. minor feature_flow/conductor/handlers/session_steps.py: `_limit` writes the document's `after_tickets` into `c.per_session` as a side effect, and only the handoff guard triggers it. `gate_quick` in `workspace.py` and `batch_for` in `schedulers/batch.py` read `c.per_session`. They see the document's limit only if `SessionHandoff` ran earlier in the same process. It is the first entry of `BEFORE_TICKET`, so that holds today. The coupling is implicit, so a short comment on the ordering would help. (no rule) (pair review)
+
+## 09-preplan-brainstorm (left for later)
+
+- 1. minor feature_flow/cli.py: `from feature_flow.conductor import plan_steps` is a separate import line just after the `planning` import. Merge it into the neighbouring `feature_flow.conductor` imports. (no rule) (pair review)
+- 2. minor feature_flow/conductor/handlers/preplan_steps.py: the `when`, `agent` and `ask_human` handlers only return None, and `ctx["command"]` is written only when the caller's ctx is a dict. Nothing outside the test reads it. This is the ticket's stated pass-through design, so I am not rating it higher. If a later ticket relies on `ctx["command"]`, it must set a dict ctx itself. (no rule) (pair review)
