@@ -4,7 +4,7 @@ _TEXT = {"type": "string"}
 _NULLABLE_TEXT = {"type": ["string", "null"]}
 _INTEGER = {"type": "integer"}
 _BOOL = {"type": "boolean"}
-_VERSION = {"const": 1}
+_VERSION = {"enum": [1, 2, 3]}
 _SCHEMA = {"type": "object", "description": "A JSON Schema document."}
 
 
@@ -33,7 +33,7 @@ _STEP = _record({
 _PREVIEW = _record({
     "steps": _array(_record({
         "id": _TEXT, "type": _TEXT, "owner": _NULLABLE_TEXT, "needs": _TEXTS, "reason": _TEXT,
-        "version": {"enum": [1, 2]},
+        "version": {"enum": [1, 2, 3]},
     }, "version")),
 })
 
@@ -136,7 +136,7 @@ OUTPUT_SCHEMAS = {
     "progress": _history(
         {"state_integrity": _TEXT, "conductor": _CONDUCTOR, "specialty_handoffs": _HANDOFFS, "checks": _CHECKS, "revisions": _array(_record(_REPAIR)), **_FLOW},
         {
-            **_PLAN, "version": {"enum": [1, 2]}, "path": _TEXT, "initial_revision": _TEXT,
+            **_PLAN, "version": {"enum": [1, 2, 3]}, "path": _TEXT, "initial_revision": _TEXT,
             "commands_digest": _TEXT, "spec_digest": _NULLABLE_TEXT,
         },
         *_FLOW,

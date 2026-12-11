@@ -20,24 +20,36 @@ def _lookup(load, code, *args):
         raise BlockCommandError(code, str(exc)) from exc
 
 
-def get_block(type):
-    return _lookup(block_catalog.catalog_get, "unknown_block", type)
+def get_block(type, version=None):
+    return _lookup(block_catalog.catalog_get, "unknown_block", type, version or 1)
 
 
-def get_mode(mode):
+def get_mode(mode, version=None):
+    """A built-in mode as a flow: the version 3 template for version 3, else the frozen version 1 one."""
+    if version == 3:
+        return _lookup(get_mode_v3, "unknown_mode", mode)
     return _lookup(mode_flow, "unknown_mode", mode)
 
 
-def book(page=None):
+def get_mode_v3(mode):
+    from feature_flow.plan.block_modes_v3 import mode_flow_v3
+
+    return mode_flow_v3(mode)
+
+
+def book(page=None, version=None):
+    """The chapters (version 3 adds the program chapters) or one page; a page id is found in any version's book."""
     from feature_flow.plan import block_book
 
-    return {"chapters": block_book.chapters()} if page is None else _lookup(block_book.page, "unknown_page", page)
+    if page is None:
+        return {"chapters": block_book.chapters(version)}
+    return _lookup(block_book.page, "unknown_page", page, version)
 
 
-def book_markdown():
+def book_markdown(version=None):
     from feature_flow.plan import block_book
 
-    return block_book.render_markdown()
+    return block_book.render_markdown(*(() if version is None else (version,)))
 
 
 def validate(flow):
@@ -59,13 +71,14 @@ def diff(flow):
     """How a flow differs from its mode's template, or the validation result of a flow that is not valid."""
     from feature_flow.plan.block_ratchet import classify
 
+    template_of = get_mode_v3 if isinstance(flow, dict) and flow.get("version") == 3 else mode_flow
     if isinstance(flow, dict) and isinstance(flow.get("flow"), str):
-        _lookup(mode_flow, "no_template", flow["flow"])
+        _lookup(template_of, "no_template", flow["flow"])
     result = validate(flow)
     if result.get("valid") is not True:
         return result
     mode = flow["flow"]
-    template = _lookup(mode_flow, "no_template", mode)
+    template = _lookup(template_of, "no_template", mode)
     return {"mode": mode, **classify(template, flow)}
 
 

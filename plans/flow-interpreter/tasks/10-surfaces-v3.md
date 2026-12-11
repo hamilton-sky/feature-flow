@@ -52,3 +52,15 @@ prints OK
 
 ## Answer
 
+## Attempt note
+
+Built and committed: `--version` on `blocks list|get|mode|book`, `block_data/v3/book.json` (8 block pages, 3 recipes, chapters "Program steps" and "Recipes for a version 3 flow"), `block_book.py` merge, `blocks diff` choosing the version 3 template for a version 3 flow, MCP `version` argument and widened output schemas, `guides/flow-book.md` regenerated. Proven fresh: `test_blocks_v3_surface.py` (10 tests), `test_block_book.py`, `test_blocks_cli.py`, `test_blocks_mcp.py` all print OK; `blocks list --version 3` names `tester`; story 6 acceptance: 18 tests OK. Story 8: 3 of 4 pass; one fails (below), so the ticket is not resolved.
+
+## Ask: po
+
+Acceptance `test_story_8_...::Catalog::test_get_version_3_gives_a_scaffold_that_validates_once_placed_in_a_flow` fails for all eight blocks. Its `place()` helper takes the scaffold from `blocks get <name> --version 3`, and for a type the template already carries (all eight do in `careful`; for `scout` and `consult` the first step of that type) replaces the template's step in place, keeping only its id and `needs`, and expects `blocks validate` to pass. It does not: the version 3 floor (ticket 03, `block_floor.py`) refuses any change to a template step, so the validation says `floor: ... template step <id> was changed` and exits 1.
+
+What I checked: for `tester`, `handoff` and `plan_repair` the scaffold's inputs equal the template step's, and the only difference is the scaffold's `reason` ("Describe why this step is needed."); copying the template's reason makes the same flow valid. For `brainstorm`, `scout`, `consult`, `acceptance_run` and `fix_tickets` the scaffold's example inputs also differ from the template step's (for example brainstorm `learn` against `by-user`, scout phase `build` against `plan`). The spec (Story 8) says only "a scaffold that validates once placed in a flow"; it does not say replacing a template step is allowed, and Story 3 and the floor say a template step may not change. Fixing it needs files outside this ticket's Touches (`block_floor.py`, the `block_data/v3/blocks/*.schema.json` examples).
+
+Options: (a) the test is wrong: a scaffold is placed as a new step (appended, with a fresh id), as `blocks get` for version 2 blocks is used, so the test should append; (b) the floor ignores a template step's `reason` (prose, not behaviour), and the scaffold examples of the template-carried blocks match the careful template's inputs; (c) the spec means "validates once placed" only for blocks the template lacks (`consult`, `scout` beyond the template's own), and the test should say so. Which does the spec mean?
+
