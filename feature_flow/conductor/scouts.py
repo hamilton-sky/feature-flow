@@ -84,7 +84,7 @@ def listing(folder, feature, slot, found):
                      for k, (agent, _, _) in enumerate(found, 1))
 
 
-def prompt(role_text, role, question, workdir=None, codeintel=False, top="."):
+def prompt(role_text, role, question, workdir=None, codeintel=False, top=".", *, context=""):
     """A scout's whole prompt: its role file, then the role it scouts for and the question, and with codeintel
     the section on asking codeintel when it is ready (about the repo at top, the main worktree)."""
     task = "ROLE: %s\n\n%s\n\nReply in the shape your role gives, and change nothing." % (role, question)
@@ -94,6 +94,8 @@ def prompt(role_text, role, question, workdir=None, codeintel=False, top="."):
         task = ("Work in the folder `%s`: it is the worktree the %s will work in. Run `cd %s` before any git "
                 "command, and read every path here relative to it, as `%s/<path>`.\n\n%s"
                 % (workdir, role, shlex.quote(workdir), workdir, task))
+    if context:
+        task = "%s\n\n%s" % (context, task)
     return "%s\n\n---\n\n%s\n" % (role_text, task)
 
 

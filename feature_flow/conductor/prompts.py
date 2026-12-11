@@ -169,7 +169,7 @@ def rules_note(commands, phase):
 
 
 def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, workdir=None, top=".", gate_on=True,
-          *, specialty=None, approved_builder_notes=None, python="python3"):
+          *, specialty=None, approved_builder_notes=None, python="python3", context=""):
     role_text = role(scripts, ROLES[phase], top, python)
     guide = _runner(_body(find_file(scripts, "guides", GUIDES[phase], top)), scripts, python)
     for placeholder, value in (("<feature>", feature), ("<NN>", num), ("<ticket>", ticket), ("<sha>", sha),
@@ -204,6 +204,8 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
                                             "Never change a file" if phase == "build" else "Read only; never change a file",
                                             task))
     parts = [role_text, "---", intro, guide]
+    if context:
+        parts.append(context)
     if phase == "build":
         if approved_builder_notes is None:
             approved_builder_notes = builder_note(scripts, Path(workdir[0]) / ticket
@@ -222,7 +224,7 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
 
 
 def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", top=".",
-                   *, specialty=None, deferred=(), python="python3"):
+                   *, specialty=None, deferred=(), python="python3", context=""):
     """The prompt for the one review of a whole feature that fast mode defers the reviews of tickets nums to."""
     role_text = role(scripts, ROLES["review-feature"], top, python)
     guide = _runner(_body(find_file(scripts, "guides", GUIDES["review-feature"], top)), scripts, python)
@@ -237,6 +239,8 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
         task += "\nThe conductor notes: %s" % note
     task += codeintel.note("reviewer", top, base)
     parts = [role_text, "---", "The feature review guide follows. Follow it exactly.", guide]
+    if context:
+        parts.append(context)
     if specialty:
         parts += specialty_parts(specialty)
         if deferred:
@@ -252,7 +256,7 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
 
 
 def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), top=".", *, specialty=None,
-           python="python3"):
+           python="python3", context=""):
     """The tester's prompt: write the acceptance tests from the plan's spec, or (with rulings) change the ones the
     product owner ruled wrong. It never gets the tickets or anything a builder wrote."""
     role_text = role(scripts, ROLES["test"], top, python)
@@ -274,6 +278,8 @@ def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), 
     for note in notes:
         task += "\nThe conductor notes: %s" % note
     parts = [role_text, "---", "The test guide follows. Follow it exactly.", guide]
+    if context:
+        parts.append(context)
     parts += specialty_parts(specialty, spec_only=True) + ["---", task]
     return "\n\n".join(parts) + "\n"
 

@@ -1,7 +1,7 @@
 # Write the context section and let the prompt builders take it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -48,3 +48,8 @@ prints OK
 
 ## Answer
 
+- **Built**: `feature_flow/conductor/step_context.py` (new: `HEADING`, `section`, `lookup`, `of`); `context=""` keyword on `prompts.build`, `prompts.feature_review`, `prompts.tester`, and keyword-only `context=""` on `scouts.prompt`; `tests/py/test_step_context_prompts.py` (new, 17 tests).
+- **Proof**: `python3 -m unittest discover -s tests/py -p "test_step_context_prompts.py"` Ran 17, OK; `test_golden.py` Ran 14, OK; `test_conductor_package.py` Ran 6, OK; also `test_prompts.py`, `test_codeintel.py`, `test_builders.py`, `test_scouts_drive.py` OK. The whole Test command is left to the conductor's gate.
+- **Decisions**: the builders take the already-built section string as `context` (as the ticket says) and add it as one part right after the guide. `of(ws, ...)` passes its argument straight to `interpreter.program_for`, which takes the conductor `c`; the name `ws` is kept from the ticket. The scout section is joined to the task by a blank line, before any worktree sentence, so no extra `---`. The `of` tests patch `interpreter.program_for`.
+- **Shortcuts taken**: none.
+- **For later tickets**: tickets 04 and 05 pass the conductor object (what `program_for` takes) to `step_context.of(c, kind, key)` and hand the result to `context=`. `lookup` kind `review` with no key joins every ticket-scope review step; pass the step id to pick one.

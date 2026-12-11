@@ -33,6 +33,7 @@ A version 3 Block Flow step that dispatches an agent (the builder, the ticket an
 - (plan) No brainstorm, as the brief says.
 - 01 — `block_context.with_context` overlays a `context` string (max 2000) on five v3 schemas; `block_rules_v3.check` refuses it on non-builder agents and plan scouts; a context on a template step still trips the floor until ticket 02; `guides/flow-book.md` regenerated.
 - 02 — `block_ratchet` drops `context` from template-step comparison and classes every added/changed/removed context of a v3 flow as `looser` (one `context` change per step id); propose of a v3 flow works since the run state stores version 2.
+- 03 — `step_context` (`section`, `lookup`, `of`) builds the heading section from a compiled program; `prompts.build/feature_review/tester` and `scouts.prompt` take `context=""` and add it after the guide (scout: before the task); nothing calls it yet.
 
 ## Open questions
 

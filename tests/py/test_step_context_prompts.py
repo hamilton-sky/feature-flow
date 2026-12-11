@@ -110,8 +110,7 @@ class Prompts(unittest.TestCase):
         s, t = self.scripts, self.top
         return {
             "build": lambda **kw: prompts.build("build", s, "f", "plans/f/tasks/01-a.md", "01", "abc123", top=t, **kw),
-            "review": lambda **kw: prompts.build("review", s, "f", "plans/f/tasks/01-a.md", "01", "abc123", top=t, **kw)
-            if False else prompts.feature_review(s, "f", "plans/f", "b4se", ["01"], top=t, **kw),
+            "feature-review": lambda **kw: prompts.feature_review(s, "f", "plans/f", "b4se", ["01"], top=t, **kw),
             "tester": lambda **kw: prompts.tester(s, "f", "plans/f", "b4se", "cmd", "plans/f/acceptance", top=t, **kw),
         }
 
@@ -122,8 +121,8 @@ class Prompts(unittest.TestCase):
                 plain, with_context = call(), call(context=text_section)
                 self.assertEqual(with_context.count(HEADING), 1)
                 self.assertNotIn(HEADING, plain)
-                before, after = with_context.split(HEADING)
-                self.assertTrue(before.rstrip().endswith(("follows. Follow it exactly.", "---")) or len(before) > 100)
+                guide_end = plain.index("Follow it exactly.")
+                self.assertLess(guide_end, with_context.index(HEADING))
                 self.assertLess(with_context.index(HEADING), with_context.index("Your task:"))
                 self.assertEqual(with_context.replace("\n\n" + text_section, "", 1), plain)
 
@@ -141,7 +140,7 @@ class ScoutPrompt(unittest.TestCase):
     def test_the_section_sits_between_the_role_and_the_task(self):
         section = step_context.section("Look at the parser first.")
         text = scouts.prompt("ROLE TEXT", "builder", "q?", context=section)
-        self.assertEqual(text, "ROLE TEXT\n\n---\n\n%s\n\n---\n\n%s" % (section, text.split("\n\n---\n\n")[2]))
+        self.assertTrue(text.startswith("ROLE TEXT\n\n---\n\n%s\n\nROLE: builder" % section))
         self.assertEqual(text.count(HEADING), 1)
         self.assertLess(text.index(HEADING), text.index("ROLE: builder"))
 
