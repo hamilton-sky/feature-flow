@@ -16,3 +16,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 ## 03-prompt-section (left for later)
 
 - 1. minor feature_flow/conductor/step_context.py: `lookup` with `kind="scout"` and `key=None` matches scout steps that have no `inputs.phase`. Nobody calls it that way yet. Tickets 04 and 05 should always pass a phase, or `lookup` should return `""` for a scout with no key. (no rule) (pair review)
+
+## 04-build-and-review-prompts (left for later)
+
+- 1. minor feature_flow/conductor/step_context.py: `_nested` calls the private `interpreter._approved_v3` and re-reads the approved `flow.json` from git. `of` has just done the same through `program_for`, so a keyed lookup that finds nothing in the program reads it twice. Expose a public accessor, or keep the raw flow on the `Program`, instead of reaching into a private function. (no rule) (pair review)
+- 2. minor feature_flow/conductor/step_context.py: `of(ws, ...)` is passed a conductor (`ws.c`) by every caller, but the parameter is still named `ws`. `learnings.md` records this, but the signature doesn't say it. Rename the parameter. (no rule) (pair review)
