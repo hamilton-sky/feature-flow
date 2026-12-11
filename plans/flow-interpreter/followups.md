@@ -67,3 +67,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 ## 12-docs-release (left for later)
 
 - 1. minor docs/block-flow.md: the Floor bullet says `blocks validate` "names the step". The floor messages name the `for_each_ticket` step or the check id (e.g. "no path to done runs the check floor-guard for each ticket" at the tickets step's path), not the missing or moved step itself. Say "names the tickets step and the check" so the doc doesn't overstate. This is near the known refusal-message gap, but it doesn't claim the gap is fixed. (no rule) (pair review)
+
+## 14-acceptance-fixes-1 (left for later)
+
+- 1. minor /home/user/feature-flow-interp/feature_flow/conductor/buildchecks.py: the new early-return branch in `walk` has no direct unit test in this diff. Only the explore parity case in tests/py/test_golden_flow.py exercises it. Add a small test in tests/py/test_buildchecks.py that `walk` falls back to `pipeline` when `ticket_steps` is empty and still raises Stop when a loop's floor steps are not reached. (no rule) (pair review)
+- 2. minor /home/user/feature-flow-interp/feature_flow/conductor/buildchecks.py: the guard relies on validation always requiring a ticket loop for non-explore flows, and `walk` does not check that itself. If validation changes, `walk` would quietly run the old built-in checks. Add a one-line comment saying so, or a stricter condition (the mode is explore). (no rule) (pair review)
