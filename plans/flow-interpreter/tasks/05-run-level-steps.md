@@ -1,7 +1,7 @@
 # Run the run-level steps from the program: tester, acceptance run, fix tickets, feature review
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04, 10
 Test first: yes
 Level: 3
@@ -51,6 +51,20 @@ prints OK
 - `feature_flow/conductor/schedulers/serial.py` (`pick_ticket`), `end.py` (`EndOfRun`), `lane.py` (`next`), `batch.py`, `feature_flow/conductor/phases/test.py`, `feature_flow/conductor/phases/final.py`, `tests/py/test_golden.py` (`test_acceptance`, `test_failing_feature_review`, `test_lanes_acceptance`), `tests/py/golden/` (read-only: never change a recording)
 
 ## Answer
+
+**Built**: `feature_flow/conductor/handlers/run_steps.py` (new: `HANDLES` for run `tester`, `for_each_ticket`, `gate`, `acceptance_run`, `fix_tickets`, `review`); `schedulers/end.py` (`before`, `finish` walk the program; `fix_acceptance` split from `check_acceptance`); `schedulers/serial.py` and `lane.py` call `end.before`; `phases/test.py` (rule "each test must fail now" waived after the last ticket); `phases/final.py` (fix ticket through the step); `tests/py/test_interpreter_run.py` (new, committed first in ac33b93).
+Extra file: `feature_flow/conductor/block_routes.py` - `_open` returned a version 2 walk for an admitted version 3 flow, so every version 3 session crashed with `KeyError: 'before_build'` at the first build; it now returns None for it.
+
+**Proof** (run fresh, after the ruling):
+- `test_interpreter_run.py`: `Ran 6 tests ... OK`.
+- `test_golden.py`: `Ran 14 tests ... OK` (no recording changed); `test_conductor_package.py`: `Ran 6 tests ... OK`; `test_interpreter_program.py`: `Ran 27 tests ... OK`.
+- `bash tests/run.sh`: `467 passed, 0 failed` (also left to the conductor's gate).
+
+**Decisions**: the po ruled `test_an_acceptance_run_placed_after_a_consult_runs_after_the_answer` wrong (spec has no run-level consult); no code change for it, the tester rewrites it to place the consult inside the ticket steps. The two acceptance tests that fail only on `BLOCK-STEP build` wait on ticket 07 (the build agent handler).
+
+**Shortcuts taken**: none.
+
+**For later tickets**: ticket 07 logs `BLOCK-STEP build`; Story 2 `test_no_block_step_tester...` and Story 4 `test_no_acceptance_command...` pass once it does. `lacks_gate` keeps the setting-driven base gate and `Gate:` checkpoint running for a mode whose template has no such step.
 
 
 ## Ask: po

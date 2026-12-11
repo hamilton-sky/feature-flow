@@ -42,3 +42,4 @@ The conductor executes a Block Flow document instead of a fixed Python path per 
 - None blocking. If the user wants a version 3 flow with a `looser` class to need a separate yes at `start` (not only at plan approval, where `--lint` names it), that is a later change to ticket 03's admission rule.
 09 — `plan-steps` prints `STEP <id> <type>` of the mode's template pre-plan (no offer suffix); the Story 7 explore subtest expects a `plan` id the template lacks and needs a tester fix
 10 — `--version 3` on the blocks CLI/MCP, a v3 book (8 pages, 3 recipes), `blocks diff` uses the v3 template for a v3 flow; po ruled the story 8 scaffold `place()` test wrong (tester fixes it)
+05 — run-level steps walk the program (tester, acceptance run, fix tickets, feature review, base gate, checkpoint) through handlers/run_steps.py; tester after_ticket handed out by the ticket loop; v3 flows no longer open as v2 walks
