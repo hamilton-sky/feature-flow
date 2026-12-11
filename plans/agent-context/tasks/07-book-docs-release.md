@@ -1,7 +1,7 @@
 # Document the context input and release 0.52.0
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04, 05, 06
 Test first: no
 Level: 3
@@ -107,3 +107,11 @@ I formed the verdict from the ticket as it stood at the base commit and from the
 
 LEVEL: 3
 REVIEW: FAIL
+
+## Answer (round 2)
+
+- **Built**: `feature_flow/plan/block_data/v3/book.json` gained v3 pages `agent` and `review` (block version 3, `flow_version` 3, same ids and chapters as the v2 pages, the careful template with a `context` set as the example); `guides/flow-book.md` regenerated; `docs/block-flow.md` bullet reworded.
+- **Proof**: `blocks book agent --version 3` and `review --version 3` list `context`; `agent --version 2` has no `context` (v2 book file untouched); `chapters(2)` 25 ids/25 unique, `chapters(3)` 37/37; `test_block_book.py`, `test_blocks_v3_surface.py`, `test_plugin.py` print OK; `book in sync True`. The story 6 book acceptance test no longer fails. The acceptance run still has 3 failures, all in story 4 `test_an_appended_step_with_a_context_is_looser_where_it_would_be_stricter` (scout, consult, review); that is ratchet behaviour, not the book, and not in this ticket's Touches.
+- **Review fixes**: 1 fixed by v3 pages (a v3 page replaces the v2 entry in the version 3 lookup by id; the chapter lists stay in the v2 chapters, so no duplicate ids). 2 fixed by rewording the `docs/block-flow.md` sentence to say where the parameter is listed (the five step pages) and that the `context` page has the whole example. 3 and 4 need no change.
+- **Shortcuts taken**: none.
+- **For later tickets**: story 4 acceptance failure for scout, consult and review needs a look in ticket 08 or a ratchet ticket.

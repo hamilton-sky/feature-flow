@@ -4,3 +4,4 @@
 (05) A stale ask_step needs the third same-question ask (MAX_ASKS=2) to escalate in a test: answer two asks with `s.verdict`, inject the id into `.feature-flow/state/flow-f.state`, then append a third. A moved tester (`after_ticket`="01") is how a test reaches TEST after a ticket.
 (06) plan-accept printed no lint warnings; it now appends the `carries a context` ones. The plan-review guide needs the words `each context` in item 13's paragraph for acceptance.
 (07) Adding a page to program-steps breaks tests/py/test_blocks_v3_surface.py line 101 (exact page list); book.json had no trailing newline, keep one.
+(07) A v3 book page with the same id replaces the v2 page in the version 3 lookup (`_pages` is a dict by id); add it to v3/book.json only, not to a v3 chapter list, to avoid duplicate ids.

@@ -319,6 +319,44 @@
      }
     }
    }
+  },
+  {
+   "id": "agent",
+   "title": "agent: a role does work",
+   "chapter": "doing-work",
+   "block": "agent",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Run a role as a fresh session. A consult is a read-only agent of `flow-architect`, `flow-designer` or `flow-po`; an agent with `access: workspace` may write and cannot be appended. A version 3 agent step may also carry a `context` note of at most 2000 characters, added to its prompt after the guide.",
+   "evidence": "The role's hand-off and outcome appear in `blocks progress` and `blocks consultations`.",
+   "example": {
+    "mode": "careful",
+    "steps": [],
+    "set_inputs": {
+     "build": {
+      "context": "This repo targets Python 3.9: keep new code free of newer syntax."
+     }
+    }
+   }
+  },
+  {
+   "id": "review",
+   "title": "review: an independent read",
+   "chapter": "proving",
+   "block": "review",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Send a fresh reviewer, optionally a specialist (`specialty`), over a ticket or the feature. A ticket-scope review appended through a `when` makes the flow stricter. A version 3 review step may also carry a `context` note of at most 2000 characters, added to the reviewer's prompt after the guide.",
+   "evidence": "The verdict lands in `REVIEW.md` and the findings in the ticket; `blocks progress` shows the round.",
+   "example": {
+    "mode": "careful",
+    "steps": [],
+    "set_inputs": {
+     "ticket-review": {
+      "context": "Check the new input handling against the spec's limits first."
+     }
+    }
+   }
   }
  ]
 }
