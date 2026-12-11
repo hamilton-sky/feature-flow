@@ -1,7 +1,7 @@
 # Add the context input to the version 3 schemas and validator
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -72,4 +72,11 @@ prints OK
 
 floor guard: the diff weakens the bar instead of meeting it
 skip: tests/py/test_step_context_schema.py: needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), "jsonschema is not installed")
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+## Review findings (round 2, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+skip: tests/py/test_step_context_schema.py: @unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
+skip: tests/py/test_step_context_schema.py: @unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
