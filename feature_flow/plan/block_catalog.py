@@ -305,6 +305,8 @@ def explain_flow(flow):
     owners, result = _inspect(flow)
     if not result["valid"]:
         return result
+    from feature_flow.plan import block_context
+
     preview = [
         {
             "id": step["id"],
@@ -318,4 +320,8 @@ def explain_flow(flow):
     if flow.get("version") in (2, 3):
         for entry, step in zip(preview, flow["steps"]):
             entry["version"] = step["version"]
+    for entry, step in zip(preview, flow["steps"]):
+        text = block_context.context_of(step)
+        if text is not None:
+            entry["context"] = text
     return {"steps": preview}

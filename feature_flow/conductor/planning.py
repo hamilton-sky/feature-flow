@@ -274,6 +274,7 @@ class Planner:
         if not check.ok:
             raise Stop("the draft fails the plan check, fix it first: %s"
                        % " ".join(check.out.split())[:400])
+        lint_out = check.out
         try:
             with plan_lock.lock(git.toplevel() or os.getcwd(), self.feature):
                 self.no_plan_yet()
@@ -286,4 +287,5 @@ class Planner:
         except ValueError as err:
             raise Stop(str(err))
         self.log("PLAN-ACCEPT")
-        return "OK %s" % self.plan.as_posix()
+        shown = [line for line in lint_out.splitlines() if "carries a context" in line]
+        return "\n".join(["OK %s" % self.plan.as_posix()] + shown)

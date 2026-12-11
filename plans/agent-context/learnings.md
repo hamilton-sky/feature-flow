@@ -2,3 +2,4 @@
 (02) Propose tests can run a v3 flow: use `mode_flow_v3("fix")` (commands.md says Mode: fix) and compose `test_block_propose.BlockPropose("start").setUp()` instead of subclassing, or its tests rerun.
 (04) step_context.of takes the conductor (`ws.c`), not a lane Workspace. v3 `when` steps are pass-through, so an extra review cannot be parked by a flow in a test: write `block_extra` and `review_pass=single` into `.feature-flow/state/flow-f.state`. Steps nested under a `when` are not in `Program`.
 (05) A stale ask_step needs the third same-question ask (MAX_ASKS=2) to escalate in a test: answer two asks with `s.verdict`, inject the id into `.feature-flow/state/flow-f.state`, then append a third. A moved tester (`after_ticket`="01") is how a test reaches TEST after a ticket.
+(06) plan-accept printed no lint warnings; it now appends the `carries a context` ones. The plan-review guide needs the words `each context` in item 13's paragraph for acceptance.

@@ -1,7 +1,7 @@
 # Show each step's context to the plan reviewer and at approval 2
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02
 Test first: yes
 Level: 3
@@ -51,3 +51,14 @@ prints OK
 
 ## Answer
 
+**Built**: `explain_flow` adds `context` per preview step only when the step has one (`block_catalog.py`); `_PREVIEW` has `context` as an optional text field (`block_mcp_schemas.py`); `lint._context_warnings` (version 3 only) gives one warning per context step, 200 characters, newlines as spaces, `...` when cut, placed before the class warning; item 13 of `guides/plan-review.md`, Approval 2 of `guides/brief.md` and the `flow.json` paragraph of `guides/plan.md`; new `tests/py/test_step_context_show.py` (committed alone first as the failing test, 6 errors/failures).
+
+**Proof**: `test_step_context_show.py` prints OK (8 tests); the explain one-liner prints `['Use the retry helper.']`; `test_plan_flow_lint.py`, `test_lint.py`, `test_blocks_mcp.py` print OK; also OK: test_block_catalog, test_block_schemas_v2, test_block_admission_v3, test_plan, test_flow_plan, test_interpreter_preplan; `test_story_5_*.py` acceptance: 6 tests OK. `test_trust_runner`/`test_proof` (guide pins) were left to the conductor's gate (too slow to finish here).
+
+**Decisions**: the existing lint, MCP and catalog tests needed no change (the field is optional), so they are untouched. plan-accept did not print lint warnings, which Story 5 needs; I made it append only the `carries a context` lines to its `OK <path>` result rather than all warnings, so no other output changes.
+
+**Shortcuts taken**: plan-accept shows only the context warnings, not other lint warnings; it matches on the text "carries a context". It would be worth a proper warnings channel if more warnings must reach plan-accept.
+
+**For later tickets**: none; guides/flow-book.md is unchanged (no schema change).
+
+Extra file: feature_flow/conductor/planning.py - plan-accept must print the context warnings (acceptance Story 5), which no file in Touches could do

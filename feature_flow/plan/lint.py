@@ -88,9 +88,25 @@ def flow_problems(plan_dir, cwd=None):
     except (OSError, ValueError, RecursionError) as err:
         return ["flow.json: %s" % err], []
     if found["valid"]:
-        return [], _class_warnings(flow)
+        return [], _context_warnings(flow) + _class_warnings(flow)
     # One line, the first issue leading: a floor failure has two (the changed step, then the skipped check).
     return ["flow.json: " + "; ".join("%s: %s" % (i["path"], i["message"]) for i in found["issues"][:3])], []
+
+
+def _context_warnings(flow):
+    """One warning per step of a version 3 flow that carries a context: its step, length and first 200 characters."""
+    if not isinstance(flow, dict) or flow.get("version") != 3:
+        return []
+    from feature_flow.plan.block_context import context_of
+
+    found = []
+    for step in flow["steps"]:
+        text = context_of(step)
+        if text is not None:
+            cut = text[:200].replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+            found.append('flow.json step %s carries a context (%d characters): "%s%s"' % (
+                step["id"], len(text), cut, "..." if len(text) > 200 else ""))
+    return found
 
 
 def _class_warnings(flow):
