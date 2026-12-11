@@ -46,3 +46,4 @@ The conductor executes a Block Flow document instead of a fixed Python path per 
 07 — ticket agents as steps (handlers/ticket_agents.py): build logs BLOCK-STEP, a consult step hands out ASK before the review (source review, answered then onward), scout steps gate the pulled scouts; all only under an approved flow (KEY in ws.all)
 11 — tests/py/test_golden_flow.py plays five mode scenarios with and without flow.json (mode_flow_v3); calls and log minus BLOCK-STEP are equal
 12 — docs for the version 3 flow, plan-steps and BLOCK-STEP; release 0.51.0 (version in three places)
+13 — bar proved: run.sh 467 passed/0 failed, golden equal; acceptance 56 run, 12 fail (10 ruled-wrong tests, 2 real gaps: explore floor-guard step, acceptance-run step id in issue message)
