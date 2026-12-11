@@ -11,7 +11,6 @@ from feature_flow.plan import block_catalog as catalog
 from feature_flow.plan.block_modes import mode_flow
 from feature_flow.plan.block_modes_v3 import mode_flow_v3
 
-needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), "jsonschema is not installed")
 BLOCKS = ("agent", "review", "scout", "tester", "consult")
 
 
@@ -27,7 +26,7 @@ def issues(flow):
     return [i for i in catalog.validate_flow(flow)["issues"] if i["code"] != "floor"]
 
 
-@needs_jsonschema
+@unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 class ContextIsAccepted(unittest.TestCase):
     def test_a_context_is_valid_on_each_step_that_dispatches_an_agent(self):
         for name in ("build", "ticket-review", "feature-review", "ticket-ask",
@@ -52,7 +51,7 @@ class ContextIsAccepted(unittest.TestCase):
         self.assertEqual(issues(with_context("build", "one\n\ttwo")), [])
 
 
-@needs_jsonschema
+@unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 class ContextIsRefused(unittest.TestCase):
     def test_a_bad_value_is_refused(self):
         for value in (5, None, ["a"], "", "   ", "a\x00b", "a\x07b"):
