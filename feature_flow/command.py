@@ -28,7 +28,7 @@ usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [-
        feature-flow report <feature>
        feature-flow eval <feature> [--later] [--out DIR] [--claude-home DIR]
        feature-flow import <spec-kit or openspec folder, or its tasks.md> <feature> [--dry-run]
-       feature-flow blocks list | get TYPE | validate FILE|- | explain FILE|- | mode MODE
+       feature-flow blocks list [--version N] | get TYPE [--version N] | validate FILE|- | explain FILE|- | mode MODE [--version N]
        feature-flow blocks progress FEATURE | replay FEATURE | consultations FEATURE
        feature-flow blocks add-check FEATURE CHECK_ID --after tickets [--reason TEXT | --approve DIGEST | --discard DIGEST]
        feature-flow blocks diff FILE|-

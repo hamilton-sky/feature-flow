@@ -1,7 +1,7 @@
 # Document the interpreter and release 0.51.0
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 09, 10
 Test first: no
 Level: 3
@@ -51,3 +51,13 @@ prints run.sh True
 
 ## Answer
 
+
+Built: docs/block-flow.md (new "Version 3: the flow is the program" section), docs/block-flow-lifecycle.md ("BLOCK-STEP in the log"), docs/modes.md, docs/commands-and-settings.md (`plan-steps`, `--version`), docs/limits.md, docs/releases.md (0.51.0 entry), README.md, `USAGE` in feature_flow/command.py (`blocks list|get|mode ... [--version N]`), version 0.51.0 in feature_flow/__init__.py, .claude-plugin/plugin.json and the pin in tests/run.sh.
+
+Proof: check block run fresh: version print `0.51.0 0.51.0`; test_plugin OK; `docs True`; `run.sh True`. After the USAGE edit: test_blocks_cli, test_config, test_report all OK. `bash tests/run.sh`: 467 passed, 0 failed, exit 0.
+
+Decisions: claims checked against `blocks list --version 3`, `plan_steps.py`, `block_ratchet.py`, `blocks.py` argparse and the handlers. The two known gaps (explore's first build stop, the acceptance-run refusal naming the type) are not documented. docs/README.md still says dynamic flows are "(not built yet)"; it is outside Touches.
+
+Shortcuts taken: none.
+
+For later tickets: none.

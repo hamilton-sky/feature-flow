@@ -12,6 +12,8 @@ The five modes can also be inspected as typed block templates. An approved plan 
 
 A version 2 flow can also route a run at the conductor's boundaries by measured facts, a fresh role's pick or your answer, and a run can propose a change to its own flow that a ratchet adopts, holds for your yes or refuses. Read the [routing guide](docs/block-flow.md#route-a-run) and the generated [book of blocks](guides/flow-book.md); a plan without `flow.json` runs as before.
 
+A version 3 flow goes further: every step of a run is a block, the five modes are full documents, and the conductor's interpreter runs the document, so a flow can place the tester after a ticket or add a consult before a review within the floor. See [the version 3 flow](docs/block-flow.md#version-3-the-flow-is-the-program).
+
 **Is it for me?** Use it for a feature that touches several files and that you would split into a few pull requests anyway. Skip it for a one-line fix.
 
 ## Why use it

@@ -24,6 +24,8 @@ Every script command and every `FLOW_` setting. The skill runs these for you; yo
 
 For a version 2 flow the conductor also takes two commands through the runner: `decide <step> prompt|<file> [lane]` prints a decision's prompt or records its pick (the reply's last line is `DECIDE: <option id> <reason>`), and `propose <file>|approval=<digest>|discard=<digest>` is what `blocks propose` runs. `next` prints `DECIDE <role> <ticket> <step>` when a fresh role must pick, and `ASK-HUMAN <ticket> <step>` when the user must. `FLOW_AUTO=1` on `start` marks the run unattended (as does `FLOW_DRIVER=agent`): an `ask_human` takes its default and a looser change is refused. [Route a run](block-flow.md#route-a-run)
 
+`plan-steps [<brief>]` is a conductor command, run through the trusted runner: it prints the mode's pre-plan steps from its version 3 template, one `STEP <id> <type>` line each (the brainstorm, plan scouts, plan, plan review and approvals), for the mode in `FLOW_MODE`, the brief's `Mode:` line, the plan's `commands.md`, else `feature`. The skills follow those lines. `blocks list`, `blocks get` and `blocks mode` take `--version 1|2|3` (`blocks book` takes it too, and `--version 3` adds the program chapters). [Version 3](block-flow.md#version-3-the-flow-is-the-program)
+
 The trusted conductor runs the approved build. The block CLI also inspects definitions and evidence. [Block CLI](block-flow.md) · [MCP configuration](block-integrations.md)
 
 ## Commands
