@@ -1,7 +1,7 @@
 # Give the consult, scout and tester prompts the step's context
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 03
 Test first: yes
 Level: 3
@@ -47,6 +47,8 @@ prints OK
 - `feature_flow/conductor/phases/ask.py`, `test.py`, `feature_flow/conductor/planning.py` (`one_scout`), `feature_flow/conductor/handlers/ticket_agents.py` (read-only)
 
 ## Answer
+
+Resumed after an interrupted run: the checks were re-run at HEAD and pass, no code change.
 
 **Built**: `feature_flow/conductor/phases/ask.py` (context between focus and task, key = `ask_step` or `ticket-ask`; `ask_step` cleared when a question goes to the user), `phases/test.py` (`context=step_context.of(ws.c, "tester")`), `planning.py` (`one_scout` takes `ws=None`; context only when a phase ws is given, so plan scouts get none), `facade.py` (passes `ws`, line count still 299), new `tests/py/test_step_context_ask_scout_tester.py` (13 tests, committed alone first as `test(agent-context): 05 failing test`; 9 failed for the right reason).
 Extra file: feature_flow/conductor/step_context.py - the ticket allows the scout phase mapping there (`SCOUT_PHASES`, `scout_phase`).
