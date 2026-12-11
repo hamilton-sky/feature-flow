@@ -1,7 +1,7 @@
 # Add `plan-steps`: the pre-plan blocks come from the mode's template
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 04
 Test first: yes
 Level: 3
@@ -58,6 +58,8 @@ prints OK
 **Decisions**: change from the ticket text: `plan-steps` prints only `STEP <id> <type>`, with no ` offer` suffix, because spec.md line 189 and the acceptance regex allow nothing else (architect, option a). The explore test pins the template's real ids (`setup`, `explore`, `go-no-go`, `feature-on-go`, `careful-on-go`), not the ticket's list. `planning.py` is unchanged: the brainstorm block's inputs carry no limits, and `by-user` is not in `brainstorm_mode.TYPES`, so nothing coincides.
 
 **Shortcuts taken**: none.
+
+**Review fixes**: gate failure `tests/run.sh` "it is under 90 lines": the `plan-steps` bullet had taken each feature-flow SKILL.md to exactly 90 lines. I folded its sentence into the end of the `## Plan` opening paragraph (one line fewer, no text lost, loader line untouched), so all four copies are 89 lines; `skills/` and `.claude/` are byte-identical, as are `adapters/codex/` and `.agents/`. Checked by hand: `wc -l` 89 each, the Claude and Codex skills still hold every `plan-*` word the run.sh loop greps, and `test_skill_trust.py` 10 OK, `test_interpreter_preplan.py` 12 OK. The whole `tests/run.sh` is left to the conductor's gate.
 
 **For later tickets**: the explore subtest of the Story 7 acceptance test is wrong per the architect (explore's brainstorm is step `explore`, its plan steps are `feature-planning` and `careful-planning`; it should check the one `brainstorm`-type step precedes them). A tester or human must correct that subtest; ticket 02's files stay as they are. Until then the Story 7 Acceptance command fails on that subtest only.
 
