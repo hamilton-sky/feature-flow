@@ -1,0 +1,1 @@
+(01) Floor refuses a context added to a template step ("template step build was changed") until ticket 02: tests filter code floor, or append a copied step. Adding a v3 schema property changes guides/flow-book.md: regenerate with block_book.render_markdown().

@@ -7700,6 +7700,7 @@ Parameters:
 - `phase` (one of plan, build, review, consult, required)
 - `limit` (integer, required)
 - `enabled` (boolean or the value "by-mode", required)
+- `context` (string, optional): A plain text note from the flow author to the agent of this step, at most 2000 characters. The conductor adds it to the prompt after the guide; the guide's rules win.
 
 Evidence: A `BLOCK-STEP` line for the scout and the helpers' findings in the next agent's prompt, marked unverified.
 
@@ -8126,6 +8127,7 @@ Block: `tester` (version 3). Ratchet class of adding it: `none`.
 Parameters:
 
 - `after_ticket` (string, optional)
+- `context` (string, optional): A plain text note from the flow author to the agent of this step, at most 2000 characters. The conductor adds it to the prompt after the guide; the guide's rules win.
 
 Evidence: A `BLOCK-STEP tester` line and the acceptance tests under the plan's acceptance folder.
 
@@ -9362,6 +9364,7 @@ Parameters:
 - `role` (one of architect, designer, po, required)
 - `question` (string, required)
 - `from` (string, optional)
+- `context` (string, optional): A plain text note from the flow author to the agent of this step, at most 2000 characters. The conductor adds it to the prompt after the guide; the guide's rules win.
 
 Evidence: A `BLOCK-STEP` line and the role's answer, recorded as a consultation.
 

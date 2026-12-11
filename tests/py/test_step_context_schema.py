@@ -23,7 +23,8 @@ def with_context(step_id, context, mode="careful"):
 
 
 def issues(flow):
-    return catalog.validate_flow(flow)["issues"]
+    """Every issue except the floor's: a changed template step is the ratchet's concern (ticket 02)."""
+    return [i for i in catalog.validate_flow(flow)["issues"] if i["code"] != "floor"]
 
 
 @needs_jsonschema
@@ -33,6 +34,13 @@ class ContextIsAccepted(unittest.TestCase):
                      "build-scouts", "review-scouts", "tester"):
             with self.subTest(step=name):
                 self.assertEqual(issues(with_context(name, "Prefer the small change.")), [])
+
+    def test_an_appended_step_with_a_context_passes_the_whole_validation(self):
+        flow = mode_flow_v3("careful")
+        extra = dict(next(s for s in flow["steps"] if s["id"] == "build"), id="build-again", needs=[])
+        extra["inputs"] = dict(extra["inputs"], context="Prefer the small change.")
+        flow["steps"].append(extra)
+        self.assertEqual(catalog.validate_flow(flow)["issues"], [])
 
     def test_the_limit_is_2000_characters(self):
         self.assertEqual(issues(with_context("build", "x" * 2000)), [])

@@ -61,7 +61,14 @@ def _versioned_blocks(version):
         blocks.update({name: (schema, 2) for name, schema in _block_schemas_v2().items()})
     if version == 3:
         blocks.update({name: (schema, 3) for name, schema in _block_schemas_v3().items()})
+        blocks = {name: (_overlaid(name, schema), step_version) for name, (schema, step_version) in blocks.items()}
     return dict(sorted(blocks.items()))
+
+
+def _overlaid(name, schema):
+    """The version 3 schema of a block that takes a context: a copy with the property added."""
+    from feature_flow.plan import block_context
+    return block_context.with_context(schema) if name in block_context.BLOCKS else schema
 
 
 def catalog_list(version=1):
@@ -116,6 +123,8 @@ def _validator(version=1):
         schemas += _block_schemas_v2().values()
     if version == 3:
         schemas += _block_schemas_v3().values()
+        from feature_flow.plan import block_context
+        schemas = [block_context.with_context(s) if s["title"] in block_context.BLOCKS else s for s in schemas]
     # Registry() rejects retrieval of references outside the supplied resources.
     registry = Registry().with_resources(
         (schema["$id"], Resource.from_contents(schema))

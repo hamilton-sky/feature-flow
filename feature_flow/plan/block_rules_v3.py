@@ -2,6 +2,8 @@
 
 import re
 
+from feature_flow.plan import block_context
+
 _TICKET = re.compile(r"^[0-9]{2}$")
 
 
@@ -67,4 +69,14 @@ def check(flow):
         if not found:
             issues.append(_issue(index, "A fix_tickets step needs its source step (%s) in its needs." % (
                 "an acceptance_run" if source == "acceptance" else "the feature review")))
+    for index, step in enumerate(steps):
+        if block_context.context_of(step) is None:
+            continue
+        inputs = step["inputs"]
+        if step["type"] == "agent" and inputs.get("role") != "ticket-builder":
+            issues.append(_issue(index, "The step %s has a context but its role is not ticket-builder: "
+                                        "only the builder takes one." % step["id"]))
+        if step["type"] == "scout" and inputs.get("phase") == "plan":
+            issues.append(_issue(index, "The step %s is a plan scout: no approved flow exists yet "
+                                        "when it runs, so it takes no context." % step["id"]))
     return issues

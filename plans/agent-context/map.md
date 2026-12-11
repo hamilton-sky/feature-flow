@@ -31,6 +31,7 @@ A version 3 Block Flow step that dispatches an agent (the builder, the ticket an
 - (plan) Scout context is read from the scout steps of the phase asked; refused on a `plan` phase scout, since no approved flow exists then.
 - (plan) No outside research: every name is defined by this repository. The scouts found nothing external and web search was not used.
 - (plan) No brainstorm, as the brief says.
+- 01 — `block_context.with_context` overlays a `context` string (max 2000) on five v3 schemas; `block_rules_v3.check` refuses it on non-builder agents and plan scouts; a context on a template step still trips the floor until ticket 02; `guides/flow-book.md` regenerated.
 
 ## Open questions
 
