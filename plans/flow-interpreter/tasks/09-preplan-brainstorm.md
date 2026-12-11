@@ -1,7 +1,7 @@
 # Add `plan-steps`: the pre-plan blocks come from the mode's template
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 04
 Test first: yes
 Level: 3
@@ -62,6 +62,8 @@ prints OK
 **Review fixes**: gate failure `tests/run.sh` "it is under 90 lines": the `plan-steps` bullet had taken each feature-flow SKILL.md to exactly 90 lines. I folded its sentence into the end of the `## Plan` opening paragraph (one line fewer, no text lost, loader line untouched), so all four copies are 89 lines; `skills/` and `.claude/` are byte-identical, as are `adapters/codex/` and `.agents/`. Checked by hand: `wc -l` 89 each, the Claude and Codex skills still hold every `plan-*` word the run.sh loop greps, and `test_skill_trust.py` 10 OK, `test_interpreter_preplan.py` 12 OK. The whole `tests/run.sh` is left to the conductor's gate.
 
 **For later tickets**: the explore subtest of the Story 7 acceptance test is wrong per the architect (explore's brainstorm is step `explore`, its plan steps are `feature-planning` and `careful-planning`; it should check the one `brainstorm`-type step precedes them). A tester or human must correct that subtest; ticket 02's files stay as they are. Until then the Story 7 Acceptance command fails on that subtest only.
+
+**Po ruling (round 2)**: the product owner ruled the explore subtest of the Story 7 acceptance test wrong (option a). No code or test changed; the tester changes that subtest at the end of the run. Re-ran the Done when checks: preplan 12 OK, careful True, brainstorm_mode 23 OK, skill_trust 10 OK, golden 14 OK; Story 7 acceptance still 6 run, 1 failure (the explore subtest only).
 
 ## Ask: architect
 
