@@ -1,7 +1,7 @@
 # Prove the bar: acceptance tests and the whole suite
 
 Type: task
-Status: open
+Status: parked
 Blocked by: 04, 05, 06, 07
 Test first: no
 Level: 1
@@ -30,3 +30,13 @@ The last ticket runs the map's bar end to end. It changes no code: if a command 
 
 ## Answer
 
+
+- **Built**: nothing (no code changed).
+- **Proof**:
+  - `python3 -m unittest discover -s plans/agent-context/acceptance -v`: `Ran 52 tests in 143.679s` then `FAILED (failures=3)`. NOT OK.
+    The three failures are subtests (step='scout', 'consult', 'review') of `test_story_4_a_context_change_mid_run_needs_the_yes.ContextChangeNeedsTheYes.test_an_appended_step_with_a_context_is_looser_where_it_would_be_stricter`. Each fails on an AssertionError ("Items in the first set but not the second"). Example change list: `{'class': 'looser', 'changes': [{'step': 'extra-review', 'change': 'added', 'class': 'stricter', 'why': 'step extra-review appends a review of every ticket'}, {'step': 'extra-review', 'change': 'context', 'class': 'looser', 'why': 'the context of step extra-review was added'}]}`. The overall class is `looser`, but the `added` entry is classed `stricter`, and the test's `only_change` wants every entry `looser`.
+  - `bash tests/run.sh`: last line `467 passed, 0 failed`. OK.
+  - `git diff --stat 428941c^..HEAD -- tests/py/golden` (428941c is the first commit of this plan, "docs(agent-context): plan"): prints nothing, exit 0. OK.
+- **Decisions**: parked, not resolved, because the acceptance run is not OK. No Decisions line added to map.md, since the bar is not met.
+- **Shortcuts taken**: none.
+- **For later tickets**: the owner is ticket 02 (feature_flow/plan/block_ratchet.py). When a step is appended with a context, the ratchet classes the `added` entry `stricter` next to a `looser` `context` entry. The acceptance test wants the appended step with a context to classify as looser throughout. Reopen 02 as a fix ticket, then rerun this ticket.
