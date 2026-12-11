@@ -2,7 +2,7 @@
 
 import unittest
 
-from ffsupport import (drive, log_events, mode_flow_v3, named, new_session, scaffold, step)
+from ffsupport import (add_ticket_step, drive, log_events, mode_flow_v3, named, new_session, scaffold, step)
 
 ONE = (("01-a", "A", "—", ["Level: 2"]),)
 
@@ -48,6 +48,20 @@ class AcceptanceRunBlock(unittest.TestCase):
         feature_review = max(i for i, entry in enumerate(played.timeline) if entry.startswith("LINE REVIEW plans/f all"))
         block = played.index("LOG BLOCK-STEP acceptance-run*")
         self.assertTrue(0 <= block < played.index("LOG ACCEPT-PASS*") < feature_review, played.timeline)
+
+    # - [ ] A flow that moves the `acceptance-run` step to before the feature review (or after a consult) runs it
+    #       there: the acceptance run comes after a ticket's consult has been answered.
+    def test_an_acceptance_run_placed_after_a_consult_runs_after_the_answer(self):
+        flow = mode_flow_v3(self, "careful")
+        consult = named(scaffold(self, "consult"), "consult-po", role="po",
+                        question="Does the finished feature match what the spec means?")
+        flow = add_ticket_step(flow, consult, before="ticket-review")
+        s = new_session(self, "careful", flow=flow, plan=ONE)
+        self.assertTrue(s.start().startswith("OK "))
+        played = drive(s, done_from=1)
+        asked = played.index("LINE ASK po*")
+        block = played.index("LOG BLOCK-STEP acceptance-run*")
+        self.assertTrue(0 <= asked < block < played.index("LOG ACCEPT-PASS*"), played.timeline)
 
     # - [ ] A plan with no Acceptance command skips the block and prints no `BLOCK-STEP` line for it.
     def test_no_acceptance_command_means_no_block_step_for_the_acceptance_run(self):

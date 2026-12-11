@@ -12,40 +12,37 @@ import sys
 import tempfile
 import unittest
 
-from ffsupport import ROOT, blocks_json, deep, drop_step, mode_flow_v3, scaffold, step, validate
+from ffsupport import ROOT, blocks_json, deep, mode_flow_v3, scaffold, step, validate
 
 NEW = ("brainstorm", "tester", "acceptance_run", "fix_tickets", "scout", "consult", "plan_repair", "handoff")
 CLASSES = ("stricter", "scope", "looser", "forbidden")
 
 
 def place(test, name):
-    """A careful flow with the scaffold of block `name` where a planner would put it."""
+    """A careful flow with the scaffold of block `name`, as a new step, where a planner would put it."""
     flow = mode_flow_v3(test, "careful")
     new = scaffold(test, name)
     test.assertEqual(new["type"], name)
+    new["id"] = "placed-" + name
     if name in ("consult", "scout"):
-        new["id"] = "placed-" + name
         names = step(flow, "tickets")["inputs"]["steps"]
         new["needs"] = [names[names.index("ticket-review") - 1]]
         names.insert(names.index("ticket-review"), new["id"])
         step(flow, "ticket-review")["needs"] = [new["id"]]
-        flow["steps"].append(new)
-    else:
-        if name in ("tester", "acceptance_run"):  # at most one per flow: this one stands in for the template's
-            flow = drop_step(flow, step_of_type(flow, name)["id"])
-        new["id"] = "placed-" + name
-        if name in ("acceptance_run", "fix_tickets"):
-            new["needs"] = ["tickets"] if name == "acceptance_run" else ["acceptance-run"]
-        flow["steps"].append(new)
-        if name == "acceptance_run":  # the template's fix tickets follow this one
-            step(flow, "acceptance-fixes")["needs"] = [new["id"]]
-        if name in ("tester", "acceptance_run", "fix_tickets"):  # run-level steps are owned by build-approved
-            step(flow, "build-approved")["inputs"]["then"].append(new["id"])
+    elif name in ("tester", "acceptance_run"):  # a flow has only one of each: the placed step takes the slot
+        old_id = "tester" if name == "tester" else "acceptance-run"
+        new["needs"] = list(step(flow, old_id).get("needs", []))
+        flow["steps"] = [s for s in flow["steps"] if s["id"] != old_id]
+        for s in flow["steps"]:
+            if old_id in s.get("needs", []):
+                s["needs"] = [new["id"] if n == old_id else n for n in s["needs"]]
+        then = step(flow, "build-approved")["inputs"]["then"]
+        then[then.index(old_id)] = new["id"]
+    elif name == "fix_tickets":
+        new["needs"] = ["acceptance-run"]
+        step(flow, "build-approved")["inputs"]["then"].append(new["id"])
+    flow["steps"].append(new)
     return flow
-
-
-def step_of_type(flow, name):
-    return next(s for s in flow["steps"] if s["type"] == name)
 
 
 def page_of(test, name):
