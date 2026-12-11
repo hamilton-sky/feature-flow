@@ -1,7 +1,7 @@
 # Give the build and review prompts the step's context
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 03
 Test first: yes
 Level: 3
@@ -49,3 +49,18 @@ prints OK
 
 ## Answer
 
+**Built**: `phases/base.py` (`ticket_prompt` computes the context once before the `build` closure and passes `context=` to `prompts.build`: `of(ws.c, "build")` for the build word, else `of(ws.c, "review", key)` with `key` from `block_targets.extra(ws)["step"]` or None); `phases/build.py` (batch branch gets `context=of(ws.c, "build")`); `phases/final.py` (`context=of(ws.c, "feature-review")`); new `tests/py/test_step_context_build_review.py` (10 tests, committed first and seen failing).
+Extra file: feature_flow/conductor/step_context.py - `lookup` only searches the program's own steps, so the step a route runs (a `when`'s `then`, an extra review) never matched its id; `of` now falls back to the approved flow's steps when a key is given.
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_step_context_build_review.py"` printed `Ran 10 tests ... OK`.
+- `test_golden_flow.py` OK (5 tests), `test_interpreter_ticket.py` OK (9), `test_conductor_package.py` OK (6), `test_step_context_prompts.py` OK; `tests/py/golden` untouched (git status).
+- Acceptance stories 1 and 2 run: story 1 and the ticket/feature-review tests pass; the 7 failures are ASK, scout and TEST prompts (ticket 05).
+- Smoke parse check printed OK. Conductor files: base 113, build 154, final 195, step_context 57 lines.
+
+**Decisions**: Passed `ws.c` (the Conductor, also `ws.c` of a lane Workspace) to `step_context.of`, since `program_for` wants the conductor. The context is computed once outside the `build` closure so a retry and a lane's second call reuse it. The lane head rewrite covers it because it lands in `head`.
+The fallback in `of` runs only when a key is given, so an un-keyed review still gets only the program's own review steps.
+
+**Shortcuts taken**: `step_context._nested` calls `interpreter._approved_v3` (private) and `interpreter.active`, to avoid changing `block_program.Program`, which is outside Touches. It re-reads the committed flow on each keyed call. Worth upgrading by giving `Program` a `nested` tuple. The extra-review test writes `block_extra` and `review_pass` into the state file itself, because version 3 `when` steps are pass-through handlers and no route parks a review yet; the prompt side (`block_targets.extra`) is what is proven.
+
+**For later tickets**: Ticket 05 (ASK, scouts, TEST) must pass a phase for scouts (followups 03-1). `consult` steps nested in a route would need the same `_nested` fallback. `tests/py/timings.json` has no entry for the new test file (not in Touches).

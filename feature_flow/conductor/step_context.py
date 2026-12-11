@@ -39,8 +39,19 @@ def lookup(program, kind, key=None):
     return "\n\n".join(text for text in found if text)
 
 
+def _nested(c, kind, key):
+    """The contexts of a step a route runs (a `when`'s `then`), which the program does not list among its steps:
+    an extra review parked by a route names its step, so only that id can match."""
+    from feature_flow.conductor import interpreter
+    flow = interpreter._approved_v3(c, interpreter.active(c))
+    found = [context_of(s) for s in (flow or {}).get("steps", ()) if _matches(s, kind, key)]
+    return "\n\n".join(text for text in found if text)
+
+
 def of(ws, kind, key=None):
     """The section for the approved flow of `ws`, or "" when no version 3 flow is approved."""
     from feature_flow.conductor import interpreter  # phases cannot import handlers at module level
     program = interpreter.program_for(ws)
-    return section(lookup(program, kind, key)) if program.approved else ""
+    if not program.approved:
+        return ""
+    return section(lookup(program, kind, key) or (_nested(ws, kind, key) if key is not None else ""))

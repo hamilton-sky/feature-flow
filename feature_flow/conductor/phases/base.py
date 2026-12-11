@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from feature_flow.conductor import lanes, prompts
+from feature_flow.conductor import block_targets, lanes, prompts, step_context
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.store import NOTE_SEP
@@ -83,6 +83,11 @@ def ticket_prompt(ws, word, notes=()):
     approved_notes = specialty.builder_notes(ws, selected) if word == "build" else ()
 
     python = prompts.python_word(ws.at(ws.commands))
+    if word == "build":
+        context = step_context.of(ws.c, "build")
+    else:  # an extra review parked by a route has its own step's context
+        found = block_targets.extra(ws)
+        context = step_context.of(ws.c, "review", found["step"] if found else None)
 
     def build(notes, retry):
         return prompts.build(word, ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
@@ -91,7 +96,7 @@ def ticket_prompt(ws, word, notes=()):
                              workdir=(str(ws.folder.resolve()), lanes.branch(ws.feature, ws.get("num"))) if ws.lane else None,
                              top=ws.prompts_top, gate_on=bool(ws.gate_on),
                              specialty=selected[0] if selected else None, approved_builder_notes=approved_notes,
-                             python=python)
+                             python=python, context=context)
     try:
         text = build(notes, ws.num("round") > 0 or ws.num("attempt") > 1)  # sent back, or an attempt left it unresolved
         if ws.lane:  # the role, the guide and the task get the rewrite; the notes and the debugging guide never did

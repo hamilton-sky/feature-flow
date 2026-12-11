@@ -4,7 +4,7 @@ reviewed once. It is no ticket's phase and has no lane; a failure becomes a fix 
 import os
 from pathlib import Path
 
-from feature_flow.conductor import fix_floor, prompts, scouts
+from feature_flow.conductor import fix_floor, prompts, scouts, step_context
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
@@ -133,7 +133,7 @@ class Final(Phase):
                 [n for n in [cls.checkpoint_note(ws), cls.final_note(ws), ws.all.get("edit_note", "")] if n],
                 tasks, ws.prompts_top, specialty=selected[0] if selected else None,
                 deferred=[(num, pick[0] if pick else None) for num, pick in deferred],
-                python=prompts.python_word(ws.at(ws.commands)))
+                python=prompts.python_word(ws.at(ws.commands)), context=step_context.of(ws.c, "feature-review"))
             text += prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
         except FileNotFoundError as err:
             raise Stop(str(err))

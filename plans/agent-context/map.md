@@ -38,3 +38,4 @@ A version 3 Block Flow step that dispatches an agent (the builder, the ticket an
 ## Open questions
 
 - None blocking.
+04 — build, ticket review, extra review and feature review prompts carry the step's context (`ticket_prompt` and the batch/final call sites); a keyed `step_context.of` falls back to route-nested steps
