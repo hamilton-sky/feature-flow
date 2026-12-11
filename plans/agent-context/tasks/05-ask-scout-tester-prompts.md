@@ -1,7 +1,7 @@
 # Give the consult, scout and tester prompts the step's context
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 03
 Test first: yes
 Level: 3
@@ -48,3 +48,19 @@ prints OK
 
 ## Answer
 
+**Built**: `feature_flow/conductor/phases/ask.py` (context between focus and task, key = `ask_step` or `ticket-ask`; `ask_step` cleared when a question goes to the user), `phases/test.py` (`context=step_context.of(ws.c, "tester")`), `planning.py` (`one_scout` takes `ws=None`; context only when a phase ws is given, so plan scouts get none), `facade.py` (passes `ws`, line count still 299), new `tests/py/test_step_context_ask_scout_tester.py` (13 tests, committed alone first as `test(agent-context): 05 failing test`; 9 failed for the right reason).
+Extra file: feature_flow/conductor/step_context.py - the ticket allows the scout phase mapping there (`SCOUT_PHASES`, `scout_phase`).
+
+**Proof** (each run fresh after the last edit):
+- `python3 -m unittest discover -s tests/py -p "test_step_context_ask_scout_tester.py"`: Ran 13, OK.
+- `test_golden.py`: Ran 14, OK. `test_interpreter_agents.py`: Ran 8, OK. `test_conductor_package.py`: Ran 6, OK.
+- Also OK: `test_workspace`, `test_scouts_drive` (9), `test_tester_drive` (16), `test_step_context_prompts` (17), `test_step_context_build_review` (10), `test_layout` (7), and the acceptance `test_story_2_*.py` (13). The whole Test command is left to the conductor's gate.
+
+**Decisions**:
+- Stale `ask_step`: `_consult` sets it, `judge` clears it only after an answer, so an escalation to the user (`hand_out` past MAX_ASKS) left it behind and a later builder ASK would have taken the consult's context. Fixed in `hand_out`'s user/escalate branch (the test drives two answered asks, injects the stale id, and a third ask escalates). A routed-to-po ask keeps it, since the consult is still waiting.
+- Scout phase comes from the pending phase: build, review, final (feature review) -> review, ask -> consult. Any other phase gives no context.
+- `one_scout` got an optional `ws` rather than a `context` string, so the facade stays line neutral.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: `step_context.of` takes `ws.c`. A tester step with `after_ticket` is a hook and is found by `lookup`; the test moves the template's tester with `after_ticket = "01"`.

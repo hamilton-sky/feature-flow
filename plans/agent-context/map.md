@@ -35,6 +35,7 @@ A version 3 Block Flow step that dispatches an agent (the builder, the ticket an
 - 02 — `block_ratchet` drops `context` from template-step comparison and classes every added/changed/removed context of a v3 flow as `looser` (one `context` change per step id); propose of a v3 flow works since the run state stores version 2.
 - 03 — `step_context` (`section`, `lookup`, `of`) builds the heading section from a compiled program; `prompts.build/feature_review/tester` and `scouts.prompt` take `context=""` and add it after the guide (scout: before the task); nothing calls it yet.
 - 04 — build, ticket review, extra review and feature review prompts carry the step's context (`ticket_prompt` and the batch/final call sites); a keyed `step_context.of` falls back to route-nested steps
+- 05 — ASK (key `ask_step` or `ticket-ask`), TEST and scout prompts carry their step's context; `step_context.scout_phase` maps the pending phase; `ask_step` is cleared when an ask escalates to the user.
 
 ## Open questions
 

@@ -14,6 +14,14 @@ def section(text):
     return "%s\n\n%s\n\n%s" % (HEADING, _SENTENCE, text)
 
 
+SCOUT_PHASES = {"build": "build", "review": "review", "final": "review", "ask": "consult"}  # pending phase -> scout phase
+
+
+def scout_phase(ws):
+    """The phase a scout prompt of `ws` is written for (the pending phase's), or None when it has none."""
+    return SCOUT_PHASES.get(ws.get("phase"))
+
+
 def _matches(step, kind, key):
     inputs = step.get("inputs") or {}
     kind_of = step["type"]

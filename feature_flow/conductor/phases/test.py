@@ -1,7 +1,7 @@
 """The tester: writes the acceptance tests from spec.md before the build, or fixes the ones the product owner
 ruled wrong. It is no ticket's phase and has no lane; the conductor judges its tests itself."""
 
-from feature_flow.conductor import prompts
+from feature_flow.conductor import prompts, step_context
 from feature_flow.verify import checks, gate
 from feature_flow.infra import git
 from feature_flow.conductor import guards
@@ -88,7 +88,8 @@ class Test(Phase):
                                   rulings if ws.all.get("test_mode") == "fix" else (),
                                   [n for n in (ws.all.get("test_note", ""),) if n], ws.prompts_top,
                                   specialty=selected[0] if selected else None,
-                                  python=prompts.python_word(ws.at(ws.commands)))
+                                  python=prompts.python_word(ws.at(ws.commands)),
+                                  context=step_context.of(ws.c, "tester"))
         except FileNotFoundError as err:
             raise Stop(str(err))
         specialty.stage(ws, "test", selected)
