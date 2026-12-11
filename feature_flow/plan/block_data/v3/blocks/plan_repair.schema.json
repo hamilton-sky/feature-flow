@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v3/blocks/plan_repair.schema.json",
+  "title": "plan_repair",
+  "description": "Repair the plan when a ticket is stuck or the plan has a gap, then build the ticket again from the repaired plan.",
+  "type": "object",
+  "properties": {
+    "on": {
+      "enum": [
+        "stuck",
+        "gap"
+      ]
+    }
+  },
+  "required": [
+    "on"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "on": "stuck"
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "repaired": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "repaired"
+    ],
+    "additionalProperties": false
+  }
+}

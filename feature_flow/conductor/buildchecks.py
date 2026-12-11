@@ -321,3 +321,25 @@ def run(c, found):
             return source, report, []
         notes.extend(more)
     return None, "", notes
+
+
+BUILT_IN = ("floor-guard", "footprint", "done-when", "ticket-acceptance", "test-first")
+FLOOR = ("floor-guard", "footprint", "test-first")
+
+
+def walk(c, gate=True):
+    """The checks of a build as the program's ticket steps run them, in the document's order: (source, report,
+    notes) as `run` returns them. gate=False leaves the gate out, as `pipeline` does. A ticket that would end
+    without reaching the floor steps stops, whatever the document says."""
+    from feature_flow.conductor import interpreter
+
+    if not interpreter.program_for(c).ticket_steps:  # explore has no ticket loop: its built-in checks run as before
+        return run(c, pipeline(c, gate))
+    ctx = {"stage": "judge", "gate": gate, "notes": []}
+    interpreter.walk(c, "ticket", ctx)
+    if "failed" in ctx:
+        return ctx["failed"][0], ctx["failed"][1], []
+    for name in FLOOR:
+        if name not in ctx.get("reached", ()):
+            raise Stop("Block Flow ticket step %s was not reached" % name)
+    return None, "", ctx["notes"]

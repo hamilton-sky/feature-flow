@@ -68,11 +68,9 @@ class SerialScheduler:
         if checkpoint.due(c) and checkpoint.run(c) == checkpoint.PASSED:  # every N tickets: gate and review them
             return Final.hand_out(c)
         nxt = checks.flow_status(c.scripts, c.feature, "--next")
-        if nxt.code == 0:
-            guards.before_ticket(c, only=("base",))  # before the tester too: its tests are judged by the gate
-        line = self.end.tester()
-        if line is not None:
-            return line
+        before = self.end.before(nxt.code == 0)
+        if before is not None:
+            return before.line
         if nxt.code == 10:
             return self.end.finish()
         if nxt.code == 11:

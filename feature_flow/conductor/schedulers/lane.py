@@ -12,7 +12,6 @@ from feature_flow.conductor.phases.build import Build
 from feature_flow.conductor.phases.final import Final
 from feature_flow.conductor.phases.merge import Merge
 from feature_flow.conductor.phases.review import Review
-from feature_flow.conductor.phases.test import Test
 from feature_flow.conductor.schedulers.serial import SerialScheduler
 from feature_flow.conductor.settings import MAX_LANES, mode_ok
 from feature_flow.conductor.store import NOTE_SEP
@@ -116,9 +115,10 @@ class LaneScheduler(SerialScheduler):
                 return c.emit("WAIT %s" % ",".join(map(str, busy)))
             if checkpoint.run(c) == checkpoint.PASSED:
                 return Final.hand_out(c)
-        if not busy and self.end.tests_due():
-            guards.before_ticket(c, busy, only=("base",))
-            return Test.hand_out(c)
+        if not busy:
+            before = self.end.before(self.end.tests_due(), busy)
+            if before is not None:
+                return before.line
         check = checks.flow_status(c.scripts, c.feature, "--check")
         if not check.ok:
             raise Stop("ticket check failed, fix the tickets first")

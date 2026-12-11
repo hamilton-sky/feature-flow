@@ -28,6 +28,9 @@ class Build(Phase):
         ws.st["attempt"] = ws.num("attempt") + 1
         guards.mark_relay(ws, ws.st)
         ws.save()
+        from feature_flow.conductor.handlers import ticket_agents
+
+        ticket_agents.at_build(ws)
         return ws.emit("BUILD %s %s %s%s" % (ws.ticket(), ws.get("num"), ws.get("base"), ws.lane_word()))
 
     @classmethod
@@ -65,7 +68,7 @@ class Build(Phase):
             raise Stop("working tree is dirty after %s, it should have been committed" % ws.ticket_name())
         if KEY in ws.all:
             ws.st.root.pop(ws.st.key("block_wait_user"), None)
-        source, report, notes = buildchecks.run(ws, buildchecks.pipeline(ws))
+        source, report, notes = buildchecks.walk(ws)
         if source:
             specialty.judged(ws, "rework", "Verification failed: " + source)
             report = block_routes.on_fail(ws, source, report)
@@ -98,7 +101,9 @@ class Build(Phase):
         if review_pass in ("pair", "spec", "single"):  # every pass that judges the spec checklist
             more += cls.acceptance_note(ws)
         ws.st["review_notes"] = NOTE_SEP.join(notes + more)
-        return Outcome(review_phase.Review.hand_out(ws))
+        from feature_flow.conductor.handlers import ticket_agents
+
+        return Outcome(ticket_agents.hand_review(ws))
 
     @classmethod
     def acceptance_note(cls, ws):
@@ -137,7 +142,9 @@ class Build(Phase):
     def scout_questions(cls, ws):
         """A build's first attempt above level 1 (or with no level), never in a later round or after a question.
         Deep code scouts ask as for one level higher: a level 1 ticket gets one, a level 2 ticket the boundary too."""
-        if not ws.scouts_on or ws.num("round") or ws.num("asks") or ws.num("attempt") != 1:
+        from feature_flow.conductor.handlers import ticket_agents
+
+        if not ticket_agents.scouts_on(ws, "build") or ws.num("round") or ws.num("asks") or ws.num("attempt") != 1:
             return []
         level = ws.num("level")
         if ws.settings.scout_code == "deep" and level in (1, 2):

@@ -60,6 +60,10 @@ Review cadence follows the approved mode and ticket risk. A failed verification 
 
 A run with a version 2 flow records, beside its check attempts, each route it took (the step, the boundary, the ticket, what was selected and by whom: the script, a fresh role, the user, the default or the limit), each change proposed to the flow (its class, digest and outcome: adopted, approved, pending, refused or discarded) and the decisions waiting for an answer. `feature-flow blocks progress` adds `routes`, `changes`, `pending` and `current_step`, and `blocks replay` interleaves routes and changes with check attempts by sequence. `feature-flow report` and the evaluation summarize them. The Build tab's Flow section shows the same record, with a waiting change's digest and the commands to approve or discard it. A run whose flow is version 1, or has none, shows none of this. See [routing a run and changing it](block-flow.md#route-a-run).
 
+## BLOCK-STEP in the log
+
+When a version 3 flow is approved for the run, the conductor writes `BLOCK-STEP <id>` to the run log at the moment a step acts: where the tester was handed out, where the acceptance run ran, where a consult or scout was dispatched. The id is the step's id in the document, so a flow that moves a step shows the new order in the log. A step that does nothing (a plan with no Acceptance command, a run with no `tester` step) logs nothing, and a run without `flow.json` or with a version 1 or 2 flow writes no `BLOCK-STEP` line. See [version 3](block-flow.md#version-3-the-flow-is-the-program).
+
 ## Choosing a specialist
 
 A role owns an action. Its specialty adds focus topics to the prompt while the role keeps its existing tools, write access and decision authority. For example, a sign-in change could use these feature defaults in `commands.md`:

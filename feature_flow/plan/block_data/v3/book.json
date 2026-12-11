@@ -1,0 +1,304 @@
+{
+ "chapters": [
+  {
+   "id": "program-steps",
+   "title": "Program steps",
+   "text": "The blocks of a version 3 flow, which the interpreter runs step by step: the brainstorm and scouts before the plan, the tester, the acceptance run and its fix tickets, consults, the plan repair and the handoff. Read them with `--version 3`.",
+   "pages": [
+    "brainstorm",
+    "scout",
+    "tester",
+    "acceptance_run",
+    "fix_tickets",
+    "consult",
+    "plan_repair",
+    "handoff"
+   ]
+  },
+  {
+   "id": "program-recipes",
+   "title": "Recipes for a version 3 flow",
+   "text": "Whole version 3 examples to copy and adjust.",
+   "pages": [
+    "recipe-tester-after-first-ticket",
+    "recipe-consult-before-review",
+    "recipe-acceptance-run"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "id": "brainstorm",
+   "title": "brainstorm: ask before the plan is written",
+   "chapter": "program-steps",
+   "block": "brainstorm",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Ask the planner's brainstorm questions before the plan is written, in the style `type` names (learn, map, quick, explore or by-user); `offer` lets the user choose first. The careful and feature templates carry one; small mode has none, so adding it there loosens the flow and needs the user's yes.",
+   "evidence": "A `BLOCK-STEP brainstorm` line, then the questions and the user's answers in the plan's decisions.",
+   "example": {
+    "mode": "small",
+    "steps": [
+     {
+      "id": "brainstorm",
+      "type": "brainstorm",
+      "version": 3,
+      "inputs": {
+       "type": "learn",
+       "offer": true
+      },
+      "reason": "Ask what the user wants before the plan is written."
+     }
+    ],
+    "needs": {
+     "plan-scouts": [
+      "brainstorm"
+     ]
+    }
+   }
+  },
+  {
+   "id": "scout",
+   "title": "scout: cheap helpers read the code first",
+   "chapter": "program-steps",
+   "block": "scout",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Run cheap read-only helper agents at one phase (plan, build, review or consult) and hand their unverified findings to the next agent. `enabled: by-mode` lets the mode's settings decide. The example adds a scout for the consult phase inside the ticket loop.",
+   "evidence": "A `BLOCK-STEP` line for the scout and the helpers' findings in the next agent's prompt, marked unverified.",
+   "example": {
+    "mode": "careful",
+    "steps": [
+     {
+      "id": "consult-scout",
+      "type": "scout",
+      "version": 3,
+      "inputs": {
+       "phase": "consult",
+       "limit": 2,
+       "enabled": true
+      },
+      "reason": "Helpers read the code before the architect is asked.",
+      "needs": [
+       "ticket-ask"
+      ]
+     }
+    ],
+    "listed": {
+     "tickets": [
+      "consult-scout"
+     ]
+    }
+   }
+  },
+  {
+   "id": "tester",
+   "title": "tester: acceptance tests from the spec",
+   "chapter": "program-steps",
+   "block": "tester",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Have a tester write the acceptance tests from the spec before the build, or after the ticket `after_ticket` names. Every template carries one that runs before the first ticket; moving it later changes the scope of the flow.",
+   "evidence": "A `BLOCK-STEP tester` line and the acceptance tests under the plan's acceptance folder.",
+   "example": {
+    "mode": "careful",
+    "steps": []
+   }
+  },
+  {
+   "id": "acceptance_run",
+   "title": "acceptance_run: one explicit acceptance run",
+   "chapter": "program-steps",
+   "block": "acceptance_run",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Run the approved acceptance command once every ticket is resolved. `on_fail` names the `fix_tickets` step that opens fix tickets for a failure. A flow has at most one, and the templates carry it, so removing it is forbidden.",
+   "evidence": "A `BLOCK-STEP acceptance-run` line with the command's exit code and a digest of its output.",
+   "example": {
+    "mode": "careful",
+    "steps": []
+   }
+  },
+  {
+   "id": "fix_tickets",
+   "title": "fix_tickets: bounded fix tickets",
+   "chapter": "program-steps",
+   "block": "fix_tickets",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Write bounded fix tickets from a failed acceptance run (`source: acceptance`) or a failed feature review (`source: feature-review`) and build them, at most `max_rounds` times. It needs its source step in `needs`.",
+   "evidence": "A `BLOCK-STEP` line per round and the fix tickets in the plan.",
+   "example": {
+    "mode": "careful",
+    "steps": []
+   }
+  },
+  {
+   "id": "consult",
+   "title": "consult: ask one read-only role",
+   "chapter": "program-steps",
+   "block": "consult",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Ask one read-only role (architect, designer or po) a question mid-run and hand the answer to the next agent. `from` names who may raise it (`agent` waits for the builder's question). Adding one is stricter.",
+   "evidence": "A `BLOCK-STEP` line and the role's answer, recorded as a consultation.",
+   "example": {
+    "mode": "careful",
+    "steps": [
+     {
+      "id": "design-consult",
+      "type": "consult",
+      "version": 3,
+      "inputs": {
+       "role": "architect",
+       "question": "Is the design safe for the callers?",
+       "from": "agent"
+      },
+      "reason": "Ask the architect before the review starts.",
+      "needs": [
+       "test-first"
+      ]
+     }
+    ],
+    "listed": {
+     "tickets": [
+      "design-consult"
+     ]
+    },
+    "needs": {
+     "ticket-ask": [
+      "design-consult"
+     ]
+    }
+   }
+  },
+  {
+   "id": "plan_repair",
+   "title": "plan_repair: repair a stuck plan",
+   "chapter": "program-steps",
+   "block": "plan_repair",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Repair the plan when a ticket is stuck (`on: stuck`) or the plan has a gap (`on: gap`), then build the ticket again from the repaired plan. Without one a stuck ticket stops the run. The example adds a gap repair to explore mode, which has none; the ratchet counts that as looser.",
+   "evidence": "A `BLOCK-STEP plan-repair` line, the repaired plan's new revision and the ticket built again.",
+   "example": {
+    "mode": "explore",
+    "steps": [
+     {
+      "id": "gap-repair",
+      "type": "plan_repair",
+      "version": 3,
+      "inputs": {
+       "on": "gap"
+      },
+      "reason": "Repair the plan when it has a gap."
+     }
+    ]
+   }
+  },
+  {
+   "id": "handoff",
+   "title": "handoff: end the session cleanly",
+   "chapter": "program-steps",
+   "block": "handoff",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Stop the session cleanly after `after_tickets` tickets (a number, or `by-mode` for the mode's default) so a fresh session continues the run. The example hands off earlier than the template; an earlier handoff is stricter.",
+   "evidence": "A `BLOCK-STEP handoff` line and the `HANDOFF` receipt the next session reads.",
+   "example": {
+    "mode": "careful",
+    "steps": [
+     {
+      "id": "early-handoff",
+      "type": "handoff",
+      "version": 3,
+      "inputs": {
+       "after_tickets": 2
+      },
+      "reason": "Hand off after two tickets.",
+      "needs": [
+       "tickets"
+      ]
+     }
+    ],
+    "listed": {
+     "build-approved": [
+      "early-handoff"
+     ]
+    }
+   }
+  },
+  {
+   "id": "recipe-tester-after-first-ticket",
+   "title": "A tester after the first ticket",
+   "chapter": "program-recipes",
+   "block": null,
+   "version": null,
+   "flow_version": 3,
+   "purpose": "Let the first ticket be built before the tester writes the acceptance tests, for a plan whose first ticket makes the tests possible. Only `after_ticket` changes, so the ratchet counts it as scope.",
+   "evidence": "A `BLOCK-STEP tester` line after ticket 01 resolves.",
+   "example": {
+    "mode": "careful",
+    "steps": [],
+    "set_inputs": {
+     "tester": {
+      "after_ticket": "01"
+     }
+    }
+   }
+  },
+  {
+   "id": "recipe-consult-before-review",
+   "title": "A consult before the review",
+   "chapter": "program-recipes",
+   "block": null,
+   "version": null,
+   "flow_version": 3,
+   "purpose": "Ask the architect a design question after the test-first check and before the review, whatever the builder raised; the answer goes to the reviewer.",
+   "evidence": "A `BLOCK-STEP design-consult` line and the architect's answer in the review prompt.",
+   "example": {
+    "mode": "careful",
+    "steps": [
+     {
+      "id": "design-consult",
+      "type": "consult",
+      "version": 3,
+      "inputs": {
+       "role": "architect",
+       "question": "Does the change hold a design choice the ticket does not settle?",
+       "from": "agent"
+      },
+      "reason": "Ask the architect before the review starts.",
+      "needs": [
+       "test-first"
+      ]
+     }
+    ],
+    "listed": {
+     "tickets": [
+      "design-consult"
+     ]
+    },
+    "needs": {
+     "ticket-ask": [
+      "design-consult"
+     ]
+    }
+   }
+  },
+  {
+   "id": "recipe-acceptance-run",
+   "title": "The acceptance run as an explicit block",
+   "chapter": "program-recipes",
+   "block": null,
+   "version": null,
+   "flow_version": 3,
+   "purpose": "Every version 3 template names the acceptance run and its fix tickets as blocks: `acceptance-run` runs the approved command once all tickets are resolved, and `acceptance-fixes` builds the fixes. Keep both; a flow without them is forbidden.",
+   "evidence": "A `BLOCK-STEP acceptance-run` line, then `acceptance-fixes` rounds while it fails.",
+   "example": {
+    "mode": "careful",
+    "steps": []
+   }
+  }
+ ]
+}

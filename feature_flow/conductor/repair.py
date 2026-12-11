@@ -48,6 +48,9 @@ def repair_check(c):
     ones the repair adds (blocking), and whether a resolved ticket changed.
     For Block Flow, save the digest of the exact draft presented for approval."""
     c.check_owner()
+    from feature_flow.conductor import guards  # the guards import this module
+
+    guards.require_plan_repair(c)
     data = block_runtime.active(c)
     if data is not None:
         return block_repair.repair_check(c, data)

@@ -145,8 +145,8 @@ def _sort(c, approved, old, new, files, head, tickets=(), problem=None):
     """(class, why) of the proposed flow. A flow that cannot be validated and admitted is forbidden."""
     if problem:
         return "forbidden", problem
-    if new.get("version") != 2:
-        return "forbidden", "a Block Flow proposal must stay a version 2 flow"
+    if new.get("version") != old.get("version") or new.get("version") not in (2, 3):
+        return "forbidden", "a Block Flow proposal must stay a version %s flow" % (old.get("version") if old.get("version") in (2, 3) else 2)
     try:
         findings = block_catalog.validate_flow(new)
         if not findings["valid"]:

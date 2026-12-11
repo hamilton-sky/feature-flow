@@ -136,6 +136,8 @@ def replan_prompt(c, mode=None, consulted=None):
         raise Stop("no plan folder %s" % c.plan)
     if mode not in (None, "repair"):
         raise Stop("replan-prompt takes nothing, or repair, not %s" % mode)
+    if mode == "repair":
+        require_plan_repair(c)
     if c.lane_sched().busy_lanes():
         raise Stop("lanes hold tickets. run replan-prompt once no lane is busy")
     if consulted is not None and mode != "repair":
@@ -205,39 +207,21 @@ def check_replan(c, key="replan_sha"):
 
 
 def after_repair(c):
-    """Accept the committed repair. A blocked ticket waits for the normal scheduler; a ready one starts again."""
-    from feature_flow.conductor.phases.build import Build  # the phases import the guards
-    repair.finish_parking(c)
-    if repair.finish_replay(c):
-        return Build.hand_out(c)
-    sha, num = c.all.get("repair_sha"), c.all.get("repair_num")
-    if not sha or git.head() == sha:
-        return None
-    if not git.is_clean():
-        raise Stop("commit or stash outstanding work before applying the plan repair")
-    started = c.get("base") if num and c.get("num") == num and c.all.get("phase") in ("build", "ask") else ""
-    if c.all.get("repair_plan"):  # a repair started before 0.41.0 has no baseline: it is checked as before
-        repair.committed(c)
-    path, blockers = repair.pending_ticket(c)
-    check_replan(c, "repair_sha")
-    if blockers:
-        repair.park(c, path, blockers, sha)
-    c.all["repair_plan"] = ""
-    c.all["repair_num"] = ""
-    c.log("REPAIR")
-    if not path or blockers:
-        c.save()
-        repair.finish_parking(c)
-        return None
-    tickets.set_open(path)
-    git.commit_file(path, "chore(%s): %s open again after the plan repair" % (c.feature, num))
-    c.scheduler().start_ticket(path)
-    if started and started != c.get("base") and git.is_ancestor(started, "HEAD"):
-        c.st["plan_sha"] = c.get("base")
-        c.st["base"] = started
-        c.st["level"] = c.base_level()
-        c.log("REPAIR-KEPT-START %s" % started[:12])
-    return Build.hand_out(c)
+    """Accept the committed repair under the plan_repair step; a document without one has no repair to accept."""
+    from feature_flow.conductor import interpreter
+
+    result = interpreter.walk(c, "run", {"stage": "after_repair"})
+    return None if result is None else result.line
+
+
+def require_plan_repair(c):
+    """Stop unless the run's document has a plan_repair step: without it a stopped ticket stays stopped."""
+    from feature_flow.conductor import interpreter
+
+    ctx = {"stage": "repair"}
+    interpreter.walk(c, "run", ctx)
+    if not ctx.get("plan_repair"):
+        raise Stop("Block Flow has no plan_repair step")
 
 
 def smoke_command(c):
@@ -282,9 +266,10 @@ class SessionHandoff(Guard):
     name = "session"
 
     def run(self, c, busy):
-        if c.per_session > 0 and c.num("session_done") + len(busy) >= c.per_session:
-            return c.emit("WAIT %s" % ",".join(map(str, busy))) if busy else c.handoff()
-        return None
+        from feature_flow.conductor import interpreter
+
+        result = interpreter.walk(c, "run", {"stage": "handoff", "busy": busy})
+        return None if result is None else result.line
 
 
 class Replan(Guard):
@@ -339,7 +324,9 @@ class Smoke(Guard):
     stage = "start"
 
     def run(self, c, busy):
-        run_smoke(c)
+        from feature_flow.conductor import interpreter
+
+        interpreter.walk(c, "ticket", {"stage": "start"})
         return None
 
 

@@ -115,7 +115,8 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
                 Draft202012Validator.check_schema(schema)
                 self.assertEqual(schema["type"], "object")
                 self.assertFalse(schema["additionalProperties"])
-                self.assertEqual(list(schema["properties"]), arguments)
+                versioned = ["version"] if name in ("list", "get", "mode", "book", "page") else []
+                self.assertEqual(list(schema["properties"]), arguments + versioned)
                 self.assertEqual(schema["required"], [] if name == "profiles" else arguments)
                 output_schema = tool.outputSchema
                 self.assertIsNotNone(output_schema)

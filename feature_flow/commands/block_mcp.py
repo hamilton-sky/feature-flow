@@ -25,18 +25,21 @@ def _server(top, write=False):
     text = {"type": "string"}
     # Let the shared flow validator report invalid JSON document shapes, as the CLI does.
     flow_input = {"flow": {"description": "The inline JSON value to inspect."}}
+    version = {"version": {"enum": [1, 2, 3], "description": "The catalog version; 3 serves the interpreter blocks."}}
     feature_input = {"feature": {"type": "string", "description": "The project's feature name."}}
     operations = {
-        "list": ("List the v1 block types.", {}, catalog_list),
-        "get": ("Show the schemas and scaffold for a v1 block type.", {"type": text}, block_api.get_block),
+        "list": ("List the block types of a catalog version (default 1).", dict(version), catalog_list),
+        "get": ("Show the schemas and scaffold for a block type.", {"type": text, **version}, block_api.get_block),
         "profiles": ("Discover built-in specialties or a feature plan's local profiles.", feature_input,
                      partial(block_api.profiles, top)),
-        "mode": ("Show a built-in mode as a v1 flow definition.", {"mode": text}, block_api.get_mode),
+        "mode": ("Show a built-in mode as a flow definition (v1, or the v3 template with version 3).",
+                 {"mode": text, **version}, block_api.get_mode),
         "validate": ("Validate an inline v1 flow document.", flow_input, block_api.validate),
         "explain": ("Preview an inline flow's steps, ownership and dependencies.", flow_input, block_api.explain),
-        "book": ("List the book of blocks: its chapters in order, with their pages.", {}, block_api.book),
+        "book": ("List the book of blocks: its chapters in order, with their pages (version 3 adds the program chapters).",
+                 dict(version), block_api.book),
         "page": ("Read one page of the book: parameters, a valid example flow, its ratchet class and evidence.",
-                 {"page": text}, block_api.book),
+                 {"page": text, **version}, block_api.book),
         "progress": (
             "Read recorded run progress for a feature.",
             feature_input,
@@ -53,7 +56,8 @@ def _server(top, write=False):
             partial(block_api.read_evidence, "consultations", top),
         ),
     }
-    table = {action: (description, properties, [] if action == "profiles" else list(properties), handler, True)
+    table = {action: (description, properties,
+                      [] if action == "profiles" else [key for key in properties if key != "version"], handler, True)
              for action, (description, properties, handler) in operations.items()}
     if write:
         table.update(block_mcp_write.tools(top))

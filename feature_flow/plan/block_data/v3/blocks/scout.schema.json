@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.feature-flow.invalid/v3/blocks/scout.schema.json",
+  "title": "scout",
+  "description": "Run cheap read-only helper agents at one phase and hand their unverified findings to the next agent.",
+  "type": "object",
+  "properties": {
+    "phase": {
+      "enum": [
+        "plan",
+        "build",
+        "review",
+        "consult"
+      ]
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8
+    },
+    "enabled": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "const": "by-mode"
+        }
+      ]
+    }
+  },
+  "required": [
+    "phase",
+    "limit",
+    "enabled"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "phase": "build",
+      "limit": 2,
+      "enabled": "by-mode"
+    }
+  ],
+  "x-resultSchema": {
+    "type": "object",
+    "properties": {
+      "findings_ref": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    },
+    "required": [
+      "findings_ref"
+    ],
+    "additionalProperties": false
+  }
+}

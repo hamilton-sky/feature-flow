@@ -20,7 +20,7 @@ _TICKET_FACTS = ("level", "touches", "ticket_field", "failures", "attempt", "che
 
 
 def _data(version=1):
-    return files(__package__) / "block_data" / ("v2" if version == 2 else "v1")
+    return files(__package__) / "block_data" / {2: "v2", 3: "v3"}.get(version, "v1")
 
 
 def _read(resource):
@@ -45,11 +45,22 @@ def _block_schemas_v2():
     }
 
 
+@lru_cache(maxsize=1)
+def _block_schemas_v3():
+    resources = sorted((_data(3) / "blocks").iterdir(), key=lambda resource: resource.name)
+    return {
+        resource.name[:-len(".schema.json")]: _read(resource)
+        for resource in resources if resource.name.endswith(".schema.json")
+    }
+
+
 def _versioned_blocks(version):
     """Map each block name to (schema, step version) for a catalog version."""
     blocks = {name: (schema, 1) for name, schema in _block_schemas().items()}
-    if version == 2:
+    if version in (2, 3):
         blocks.update({name: (schema, 2) for name, schema in _block_schemas_v2().items()})
+    if version == 3:
+        blocks.update({name: (schema, 3) for name, schema in _block_schemas_v3().items()})
     return dict(sorted(blocks.items()))
 
 
@@ -67,7 +78,7 @@ def catalog_get(name, version=1):
     """Return the schemas and a fillable step scaffold for a block (v1 unless version is 2)."""
     schema, step_version = _versioned_blocks(version).get(name, (None, 1))
     if schema is None:
-        raise ValueError("Unknown Block Flow v%d block: %s" % (2 if version == 2 else 1, name))
+        raise ValueError("Unknown Block Flow v%d block: %s" % (version if version in (2, 3) else 1, name))
     inputs = {key: value for key, value in schema.items() if key != "x-resultSchema"}
     return {
         "input_schema": deepcopy(inputs),
@@ -88,7 +99,7 @@ def sample_flow():
     return _read(_data() / "examples" / "export.flow.json")
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def _validator(version=1):
     try:
         from jsonschema import Draft202012Validator
@@ -101,8 +112,10 @@ def _validator(version=1):
 
     flow = _read(_data(version) / "flow.schema.json")
     schemas = list(_block_schemas().values())
-    if version == 2:
+    if version in (2, 3):
         schemas += _block_schemas_v2().values()
+    if version == 3:
+        schemas += _block_schemas_v3().values()
     # Registry() rejects retrieval of references outside the supplied resources.
     registry = Registry().with_resources(
         (schema["$id"], Resource.from_contents(schema))
@@ -232,8 +245,10 @@ def _graph(steps, v2=False, template=frozenset()):
 
 def _inspect(flow):
     checks = ["schema"]
-    v2 = isinstance(flow, dict) and flow.get("version") == 2
-    validator = _validator(2 if v2 else 1)
+    version = flow.get("version") if isinstance(flow, dict) else None
+    v2 = version == 2
+    v3 = version == 3
+    validator = _validator(version if v2 or v3 else 1)
     try:
         issues = [
             {"path": error.json_path, "code": "schema", "message": error.message}
@@ -253,6 +268,18 @@ def _inspect(flow):
 
                 checks.append("floor")
                 issues = check(flow)
+        elif v3:
+            from feature_flow.plan.block_rules_v3 import check as rules
+
+            owners, issues = _graph(flow["steps"], True)
+            if not issues:
+                checks.append("rules")
+                issues = rules(flow)
+            if not issues:
+                from feature_flow.plan.block_floor import check as floor
+
+                checks.append("floor")
+                issues = floor(flow)
         else:
             owners, issues = _graph(flow["steps"])
     return owners, {"valid": not issues, "checks": checks, "issues": issues[:_MAX_ISSUES]}
@@ -279,7 +306,7 @@ def explain_flow(flow):
         }
         for step in flow["steps"]
     ]
-    if flow.get("version") == 2:
+    if flow.get("version") in (2, 3):
         for entry, step in zip(preview, flow["steps"]):
             entry["version"] = step["version"]
     return {"steps": preview}

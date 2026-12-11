@@ -45,6 +45,7 @@ packages = [
     "feature_flow.conductor.policy",
     "feature_flow.conductor.phases",
     "feature_flow.conductor.schedulers",
+    "feature_flow.conductor.handlers",
     "feature_flow.infra",
     "feature_flow.pages",
     "feature_flow.plan",
@@ -67,7 +68,7 @@ include-package-data = false
 "feature_flow._bundle.scripts" = "scripts"
 
 [tool.setuptools.package-data]
-"feature_flow.plan" = ["block_data/v1/*.json", "block_data/v1/blocks/*.json", "block_data/v1/examples/*.json", "block_data/v2/*.json", "block_data/v2/blocks/*.json"]
+"feature_flow.plan" = ["block_data/v1/*.json", "block_data/v1/blocks/*.json", "block_data/v1/examples/*.json", "block_data/v2/*.json", "block_data/v2/blocks/*.json", "block_data/v3/*.json", "block_data/v3/blocks/*.json"]
 "feature_flow._forkboard" = ["assets/*", "themes/*"]
 "feature_flow._bundle.skills" = ["**/*"]
 "feature_flow._bundle.agents" = ["*.md"]

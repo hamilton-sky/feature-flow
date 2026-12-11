@@ -114,6 +114,21 @@ A validator for a version 2 flow refuses any path to done that skips the floor: 
 
 Each block's parameters, a valid example and its ratchet class are in the generated book, [`guides/flow-book.md`](../guides/flow-book.md), or from `feature-flow blocks book [ID]`. This guide does not repeat them.
 
+### Version 3: the flow is the program
+
+A version 3 flow (`"version": 3`) lists every step of a run as a block, and the conductor's interpreter walks it: run-level steps in the order of their `needs` (ties by position in the document), the steps inside `tickets` for each ticket, then the end of the run. The conductor still writes every agent's prompt from the guides. `feature-flow blocks mode MODE --version 3` prints each mode's full document (`mode_flow_v3`); a plan without `flow.json`, or with a version 1 or 2 flow, runs the interpreter over that same template, so its `next` lines are the ones it printed before.
+
+Eight blocks join the catalog (`feature-flow blocks list --version 3`): `brainstorm`, `tester`, `acceptance_run`, `fix_tickets`, `scout`, `consult`, `plan_repair` and `handoff`. Their parameters, a valid example and their ratchet class are in [`guides/flow-book.md`](../guides/flow-book.md) or from `feature-flow blocks book [ID] --version 3`; this guide does not repeat them. Fill a scaffold from `feature-flow blocks get TYPE --version 3` and add it as a new step.
+
+- **Where the tester goes.** A `tester` step with `after_ticket: "01"` is handed out once ticket 01 is resolved, before the next ticket's `BUILD`; without it the `TEST` line comes before the first ticket. Naming an unknown ticket stops the run at `start`.
+- **A consult before review.** A `consult` step placed before `ticket-review` in the ticket's steps prints an `ASK` line for its role after the ticket's checks pass, and the review follows the recorded answer.
+- **The acceptance run is a step.** `acceptance-run` runs the plan's Acceptance command once every ticket is resolved, at the place the document puts it, and `acceptance-fixes` writes the fix ticket if it fails. A plan with no Acceptance command skips both.
+- **The floor.** `floor-guard`, `footprint` and `test-first` must come before the ticket's review on every path, and the base gate before the first build. `feature-flow blocks validate` refuses a version 3 flow that breaks this and names the step.
+- **The ratchet.** `blocks diff` sorts a version 3 flow against its mode's template. Moving a gate or check earlier, or appending a registered check, a read-only consult or a scout, is `stricter`. Moving the tester is `scope`. Moving a template agent step or a gate later is `looser`: `--lint` and `plan-accept` print it so you see it when you approve the plan. Removing or reordering a floor step, or adding an agent step that may write, is `forbidden`, and `start` refuses it.
+- **Before the plan.** The brainstorm, plan scouts, plan, plan review and their approvals run before a feature's `flow.json` exists, so they come from the mode's template: the trusted runner's `plan-steps` command prints them as `STEP <id> <type>` lines, and a feature's own flow governs from the build approval on. The progress evidence stays the version 2 record.
+
+Versions 1 and 2 keep their rules: a version 1 or 2 flow must keep the built-in template byte for byte, or the run stops with `Block Flow must keep the built-in <mode> template intact`. A version 3 flow may reorder and extend the template within the ratchet. A run whose flow is version 3 logs `BLOCK-STEP <id>` for each step it acts on ([lifecycle](block-flow-lifecycle.md#block-step-in-the-log)).
+
 ### Change a running flow
 
 An agent can propose a change to the flow it runs, or a new ticket, with `blocks propose`. The proposal file is `{"reason": "<one line>", "flow": {<the whole new flow>}, "tickets": {"NN-slug.md": "<text>"}}`; `tickets` is optional. Like `blocks add-check`, it needs the run's `FLOW_SESSION` and the latest `FLOW_TRUST`.

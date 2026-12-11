@@ -155,7 +155,9 @@ class _Walk:
 
 def _open(ws, boundary, source=""):
     data = block_runtime.active(ws.c)
-    return _Walk(ws, boundary, source) if data is not None and data["version"] == 2 else None
+    if data is None or data["version"] != 2 or block_runtime._pinned(ws.c, data).version == 3:
+        return None  # a version 3 flow has no boundaries: the interpreter walks it
+    return _Walk(ws, boundary, source)
 
 
 def at(ws, boundary):

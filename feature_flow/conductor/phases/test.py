@@ -59,7 +59,7 @@ class Test(Phase):
                         % " ".join(gate.tail(result.out, 15).split())[:1200])
         if not note and ws.all.get("test_mode") != "fix":
             result = ws.scheduler().end.run_acceptance()
-            if result.ok:
+            if result.ok and checks.flow_status(ws.scripts, ws.feature, "--next").code != 10:  # waived after the last ticket
                 note = ("the acceptance tests pass before anything is built, so they cannot fail. each one must fail "
                         "now, on an assertion about what spec.md promises, and pass once the feature is built")
         if note:

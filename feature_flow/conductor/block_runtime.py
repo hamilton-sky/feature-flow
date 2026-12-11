@@ -137,11 +137,11 @@ def start(c):
     files = admission.blobs(c, path, head, match_worktree=True)
     config = admission.admit(c, files, head)
     data = {
-        "version": config.version, "path": path, "mode": config.mode, "initial_revision": head, "plan_revision": head,
+        "version": 2 if config.version == 3 else config.version, "path": path, "mode": config.mode, "initial_revision": head, "plan_revision": head,
         "checks": _rows(config.checks, head), "revisions": [], "next_action": _CONTINUE,
         **admission.pins(files),
     }
-    if config.version == 2:
+    if data["version"] == 2:
         data.update(auto=_unattended(c), routes=[], changes=[], pending=[])
     # The ordinary start saves the owner and the pin together.
     c.all[KEY] = encode(data)

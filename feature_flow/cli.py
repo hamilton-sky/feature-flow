@@ -9,6 +9,7 @@ from pathlib import Path
 from feature_flow.infra import git, state, suggest
 from feature_flow.conductor import Conductor, NoPhase, Stop
 from feature_flow.conductor.planning import Planner
+from feature_flow.conductor import plan_steps
 from feature_flow.conductor import block_add_check, block_decide, block_lock, block_propose
 from feature_flow.conductor import budget as time_budget, repair as run_repair, resume as run_resume
 
@@ -20,13 +21,13 @@ USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt 
          "       python3 scripts/flow.py <feature> asked setup|options|plan | reset [NN] | resume [NN] [--from <commit>]\n"
          "       python3 scripts/flow.py <feature> decide <step> prompt|<file> [lane]\n"
          "       python3 scripts/flow.py <feature> propose <file>|approval=<digest>|discard=<digest>\n"
-         "       python3 scripts/flow.py <feature> plan-prompt <brief> [findings] | plan-review-prompt | plan-accept")
+         "       python3 scripts/flow.py <feature> plan-prompt <brief> [findings] | plan-review-prompt | plan-accept | plan-steps [<brief>]")
 COMMANDS = ("start", "next", "prompt", "verdict", "plan-prompt", "plan-review-prompt", "plan-accept", "reset", "resume", "fast", "scouts",
             "scout-prompt", "plan-scouts", "plan-scout-prompt", "consult-prompt", "budget", "replan-prompt",
-            "brainstorm-prompt", "asked", "repair-check", "mode", "add-check", "decide", "propose")
+            "brainstorm-prompt", "asked", "repair-check", "mode", "add-check", "decide", "propose", "plan-steps")
 ARGS = {"verdict": (3, 4), "plan-prompt": (3, 4), "reset": (2, 3), "resume": (2, 3, 4, 5, 6, 7), "next": (2, 3), "prompt": (2, 3, 4), "fast": (3,), "scouts": (2, 3), "scout-prompt": (3, 4),
         "plan-scouts": (3,), "plan-scout-prompt": (3,), "consult-prompt": (4,), "brainstorm-prompt": (4,), "asked": (3,), "budget": (2, 3),
-        "replan-prompt": (2, 3, 4), "mode": (3,), "add-check": (4,), "decide": (4, 5), "propose": (3,)}
+        "replan-prompt": (2, 3, 4), "mode": (3,), "add-check": (4,), "decide": (4, 5), "propose": (3,), "plan-steps": (2, 3)}
 WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file> [lane]"),
          "plan-prompt": ("the brief file", "<brief> [findings]"),
          "fast": ("on or off", "on|off"),
@@ -115,6 +116,14 @@ def run(args, scripts, trusted):
     if command in RUNNER_ONLY and not trusted:
         print("STOP run the conductor through scripts/flow-trust.py, as the skill says")
         return 1
+    if command == "plan-steps":
+        try:
+            lines = plan_steps.plan_steps(plan_steps.resolve_mode(feature, args[2] if len(args) == 3 else None))
+        except ValueError as err:
+            print("plan-steps: %s" % err, file=sys.stderr)
+            return 2
+        print("\n".join(lines))
+        return 0
     scripts = Path(scripts) if scripts else Path.cwd() / "scripts"
     conductor = None
     stack = contextlib.ExitStack()

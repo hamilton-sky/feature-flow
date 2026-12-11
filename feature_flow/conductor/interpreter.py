@@ -1,0 +1,55 @@
+"""Walk the steps of a compiled Block Flow program through their handlers.
+
+`program_for(c)` compiles the approved version 3 flow, or the mode's template when the plan has no
+`flow.json` or an approved version 1 or 2 one (those keep `block_routes` at their five boundaries).
+`walk(c, scope, ctx)` runs the steps of one scope in program order and returns the first `Result`.
+"""
+
+import json
+
+from feature_flow.conductor import block_admission as admission
+from feature_flow.conductor.block_runtime import active
+from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.handlers import HANDLERS
+from feature_flow.plan import block_modes_v3
+from feature_flow.plan.block_program import Program, compile_program
+
+_SCOPES = {"pre_plan": "pre_plan", "run": "run_steps", "ticket": "ticket_steps"}
+
+
+def _approved_v3(c, data):
+    """The version 3 flow of the approved run, or None when the approved flow is version 1 or 2."""
+    files = admission.blobs(c, data["path"], data["plan_revision"])
+    if admission.pins(files)["flow_digest"] != data["flow_digest"]:
+        raise Stop("the approved Block Flow flow.json no longer matches its saved pin")
+    try:
+        flow = json.loads(files["flow.json"].decode("utf-8"))
+    except (AttributeError, ValueError) as err:
+        raise Stop("cannot read the approved Block Flow flow.json: %s" % err) from err
+    return flow if isinstance(flow, dict) and flow.get("version") == 3 else None
+
+
+def program_for(c):
+    data = active(c)
+    flow = None if data is None else _approved_v3(c, data)
+    if flow is not None:
+        return Program(**{**compile_program(flow).__dict__, "approved": True})
+    mode = (data["mode"] if data is not None else c.settings.mode) or "fix"
+    return compile_program(block_modes_v3.mode_flow_v3(mode))
+
+
+def walk(c, scope, ctx):
+    """Call the handler of each step of `scope`; return the first Result, or None when all pass."""
+    program = program_for(c)
+    steps = getattr(program, _SCOPES[scope])
+    for step in steps:
+        if (scope, step["type"]) not in HANDLERS:
+            raise Stop("Block Flow step %s has no handler for type %s" % (step["id"], step["type"]))
+    for step in steps:
+        result = HANDLERS[(scope, step["type"])](c, step, ctx)
+        if result is None:
+            continue
+        if result.ran and program.approved:
+            c.log("BLOCK-STEP %s" % step["id"])
+        return result
+    return None

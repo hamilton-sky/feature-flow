@@ -4,6 +4,15 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.51.0 — The flow is the program
+
+The conductor now runs the Block Flow document step by step. A plan without `flow.json`, or with a version 1 or 2 flow, runs as in 0.50.0, with the same `next` lines. [The version 3 flow](block-flow.md#version-3-the-flow-is-the-program)
+
+- A version 3 flow lists every step of a run as a block, and all five modes are written out fully (`feature-flow blocks mode MODE --version 3`). Eight new blocks (`brainstorm`, `tester`, `acceptance_run`, `fix_tickets`, `scout`, `consult`, `plan_repair`, `handoff`) are in `blocks list --version 3` and the [book](../guides/flow-book.md).
+- A flow can place the tester after a named ticket, add a consult before a review, and put the acceptance run where the document says. The log shows `BLOCK-STEP <id>` at each. [Lifecycle](block-flow-lifecycle.md#block-step-in-the-log)
+- The floor still holds: `blocks validate` refuses a version 3 flow that drops or reorders `floor-guard`, `footprint` or `test-first`, and the ratchet sorts a reordered flow as stricter, scope, looser or forbidden at `start`. [Limits](limits.md)
+- The brainstorm is a step of the mode's template (careful, explore, and feature when offered); `plan-steps` prints the pre-plan steps. [Commands](commands-and-settings.md#block-and-specialist-commands)
+
 ## 0.50.0 — Dynamic flows
 
 An approved Block Flow can now route a run and change while it runs. A plan without `flow.json`, or with a version 1 flow, runs exactly as in 0.49.0. [Route a run](block-flow.md#route-a-run)

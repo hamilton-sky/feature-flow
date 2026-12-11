@@ -44,8 +44,11 @@ def _parser():
         "Validation and explanation require the blocks extra. The MCP server requires the mcp extra.",
     )
     commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("list", help="List available block types.")
-    commands.add_parser("get", help="Show a block's schemas and scaffold.").add_argument("type", metavar="TYPE")
+    versioned = (("--version",), {"type": int, "choices": (1, 2, 3), "help": "The catalog version (default: 1)."})
+    commands.add_parser("list", help="List available block types.").add_argument(*versioned[0], **versioned[1])
+    get = commands.add_parser("get", help="Show a block's schemas and scaffold.")
+    get.add_argument("type", metavar="TYPE")
+    get.add_argument(*versioned[0], **versioned[1])
     for action, help_text in (
         ("validate", "Check flow JSON from a file or standard input."),
         ("explain", "Preview steps, ownership and dependencies from flow JSON."),
@@ -56,6 +59,7 @@ def _parser():
         "feature", nargs="?", help="Include local profiles from this feature's plan.")
     mode = commands.add_parser("mode", help="Print a built-in mode as a flow JSON document.")
     mode.add_argument("mode", metavar="MODE", help="One of fix, small, feature, careful or explore.")
+    mode.add_argument("--version", type=int, choices=(1, 2, 3), help="3 prints the version 3 template (default: 1).")
     add_check = commands.add_parser(
         "add-check", help="Review an approved check addition and commit it on confirmation.",
         description="Preview an approved check after tickets. Approve the displayed digest to commit and continue.",
@@ -80,6 +84,7 @@ def _parser():
     book = commands.add_parser("book", help="Read the book of blocks: its chapters, or one page.")
     book.add_argument("page", metavar="ID", nargs="?", help="A page id. Omit it to list the chapters.")
     book.add_argument("--markdown", action="store_true", help="Print the whole book as the text of guides/flow-book.md.")
+    book.add_argument("--version", type=int, choices=(1, 2, 3), help="3 adds the program chapters (default: 2).")
     for action, help_text in _EVIDENCE_HELP.items():
         commands.add_parser(action, help=help_text).add_argument("feature", metavar="FEATURE")
     commands.add_parser("diff", help="Classify flow JSON against its mode's template.").add_argument(
@@ -116,15 +121,15 @@ def _run(args):
     if args.action == "profiles":
         return block_api.profiles(block_api.project_root(), args.feature)
     if args.action == "mode":
-        return block_api.get_mode(args.mode)
+        return block_api.get_mode(args.mode, args.version)
     if args.action == "book":
         if args.markdown and args.page is not None:
             raise BlockCommandError("usage", "--markdown prints the whole book; give no page id.")
-        return block_api.book_markdown() if args.markdown else block_api.book(args.page)
+        return block_api.book_markdown(args.version) if args.markdown else block_api.book(args.page, args.version)
     if args.action == "list":
-        return catalog_list()
+        return catalog_list(args.version or 1)
     if args.action == "get":
-        return block_api.get_block(args.type)
+        return block_api.get_block(args.type, args.version)
 
     flow = _read_flow(args.file)
     return getattr(block_api, args.action)(flow)
