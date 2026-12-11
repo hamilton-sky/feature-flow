@@ -20,9 +20,12 @@ class BrainstormInTheTemplate(unittest.TestCase):
                 flow = mode_flow_v3(self, mode)
                 brainstorms = [i for i, s in enumerate(flow["steps"]) if s["type"] == "brainstorm"]
                 self.assertEqual(len(brainstorms), 1)
-                plan = position(flow, "plan")
-                self.assertGreaterEqual(plan, 0)
-                self.assertLess(brainstorms[0], plan)
+                # careful's plan step is `plan`; explore's plan steps keep their version 1 ids
+                plans = ["plan"] if mode == "careful" else ["feature-planning", "careful-planning"]
+                for ident in plans:
+                    plan = position(flow, ident)
+                    self.assertGreaterEqual(plan, 0, ident)
+                    self.assertLess(brainstorms[0], plan, ident)
 
     # - [ ] ... `mode_flow_v3("feature")` contains it with `offer: true` (offered for a fuzzy idea) ...
     def test_feature_has_a_brainstorm_step_that_is_offered(self):

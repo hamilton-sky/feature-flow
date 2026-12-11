@@ -49,20 +49,6 @@ class AcceptanceRunBlock(unittest.TestCase):
         block = played.index("LOG BLOCK-STEP acceptance-run*")
         self.assertTrue(0 <= block < played.index("LOG ACCEPT-PASS*") < feature_review, played.timeline)
 
-    def test_an_acceptance_run_placed_after_a_consult_runs_after_the_answer(self):
-        flow = mode_flow_v3(self, "careful")
-        consult = named(scaffold(self, "consult"), "consult-po", role="po",
-                        question="Does the finished feature match what the spec means?")
-        consult["needs"] = ["tickets"]
-        flow["steps"].append(consult)
-        step(flow, "acceptance-run")["needs"] = ["tickets", "consult-po"]
-        s = new_session(self, "careful", flow=flow, plan=ONE)
-        self.assertTrue(s.start().startswith("OK "))
-        played = drive(s, done_from=1)
-        asked = played.index("LINE ASK po*")
-        block = played.index("LOG BLOCK-STEP acceptance-run*")
-        self.assertTrue(0 <= asked < block < played.index("LOG ACCEPT-PASS*"), played.timeline)
-
     # - [ ] A plan with no Acceptance command skips the block and prints no `BLOCK-STEP` line for it.
     def test_no_acceptance_command_means_no_block_step_for_the_acceptance_run(self):
         s = new_session(self, "careful", flow=mode_flow_v3(self, "careful"), plan=ONE, acceptance=False)

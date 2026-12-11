@@ -12,7 +12,7 @@ import sys
 import tempfile
 import unittest
 
-from ffsupport import ROOT, blocks_json, deep, mode_flow_v3, scaffold, step, validate
+from ffsupport import ROOT, blocks_json, deep, drop_step, mode_flow_v3, scaffold, step, validate
 
 NEW = ("brainstorm", "tester", "acceptance_run", "fix_tickets", "scout", "consult", "plan_repair", "handoff")
 CLASSES = ("stricter", "scope", "looser", "forbidden")
@@ -23,13 +23,7 @@ def place(test, name):
     flow = mode_flow_v3(test, "careful")
     new = scaffold(test, name)
     test.assertEqual(new["type"], name)
-    same = [s for s in flow["steps"] if s["type"] == name]
-    if same:  # replace the template's step of this type, keeping its id and its place
-        new["id"] = same[0]["id"]
-        if "needs" in same[0]:
-            new["needs"] = same[0]["needs"]
-        flow["steps"][flow["steps"].index(same[0])] = new
-    elif name in ("consult", "scout"):
+    if name in ("consult", "scout"):
         new["id"] = "placed-" + name
         names = step(flow, "tickets")["inputs"]["steps"]
         new["needs"] = [names[names.index("ticket-review") - 1]]
@@ -37,9 +31,21 @@ def place(test, name):
         step(flow, "ticket-review")["needs"] = [new["id"]]
         flow["steps"].append(new)
     else:
+        if name in ("tester", "acceptance_run"):  # at most one per flow: this one stands in for the template's
+            flow = drop_step(flow, step_of_type(flow, name)["id"])
         new["id"] = "placed-" + name
+        if name in ("acceptance_run", "fix_tickets"):
+            new["needs"] = ["tickets"] if name == "acceptance_run" else ["acceptance-run"]
         flow["steps"].append(new)
+        if name == "acceptance_run":  # the template's fix tickets follow this one
+            step(flow, "acceptance-fixes")["needs"] = [new["id"]]
+        if name in ("tester", "acceptance_run", "fix_tickets"):  # run-level steps are owned by build-approved
+            step(flow, "build-approved")["inputs"]["then"].append(new["id"])
     return flow
+
+
+def step_of_type(flow, name):
+    return next(s for s in flow["steps"] if s["type"] == name)
 
 
 def page_of(test, name):
