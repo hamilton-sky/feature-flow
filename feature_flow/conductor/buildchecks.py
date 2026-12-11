@@ -333,6 +333,8 @@ def walk(c, gate=True):
     without reaching the floor steps stops, whatever the document says."""
     from feature_flow.conductor import interpreter
 
+    if not interpreter.program_for(c).ticket_steps:  # explore has no ticket loop: its built-in checks run as before
+        return run(c, pipeline(c, gate))
     ctx = {"stage": "judge", "gate": gate, "notes": []}
     interpreter.walk(c, "ticket", ctx)
     if "failed" in ctx:

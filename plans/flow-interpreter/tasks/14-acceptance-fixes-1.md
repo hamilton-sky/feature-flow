@@ -1,7 +1,7 @@
 # Make the acceptance tests pass, round 1
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: no
 Level: 2
@@ -87,3 +87,9 @@ If you are sure a test asks for something spec.md does not say, do not work arou
     FAILED (failures=2)
 
 ## Answer
+
+- **Built**: `feature_flow/conductor/buildchecks.py` `walk`: when the program has no ticket steps (explore has no ticket loop), run the built-in `pipeline` checks as before this feature instead of the floor belt. `feature_flow/plan/block_rules_v3.py`: the acceptance_run issue now names the step id ("The acceptance_run step acceptance-run needs the tickets step."); spec.md's Edge cases row only says "needs `tickets`".
+- **Proof**: `python3 -m unittest discover -s plans/flow-interpreter/acceptance -v` ran 56 tests, OK. `bash tests/run.sh` 467 passed, 0 failed (includes test_interpreter_ticket belt tests).
+- **Decisions**: the belt stays for any program with a ticket loop; only a program with no ticket steps falls back to `pipeline`.
+- **Shortcuts taken**: none.
+- **For later tickets**: none.

@@ -12,3 +12,4 @@
 (05) A version 3 session needs block_routes._open to return None for an admitted v3 flow, else KeyError 'before_build'; acceptance tests that assert an empty BLOCK-STEP log fail on 'BLOCK-STEP build' until ticket 07.
 (07) Phases cannot import `handlers` at module level (circular via repair/planning): import ticket_agents inside the function. The catalog consult scaffold has `from: agent` too, so only the id `ticket-ask` marks the reactive step.
 (11) In Session.text() log lines are '<ticket>,<event>' with the timestamp dropped, so filter BLOCK-STEP with ',BLOCK-STEP ' in line. A Mode: careful session reviews in pairs, so the default-mode golden serial script does not replay under it.
+(14) A parity test comparing a template with and without flow.json passes while both fail the same way: also assert the run reaches DONE.

@@ -52,7 +52,7 @@ def check(flow):
     for index in by_type.get("acceptance_run", []):
         step = steps[index]
         if not ancestors[step["id"]] & loop_ids:
-            issues.append(_issue(index, "An acceptance_run step needs the tickets step."))
+            issues.append(_issue(index, "The acceptance_run step %s needs the tickets step." % step["id"]))
         target = ids.get(step["inputs"]["on_fail"])
         if target is None or target["type"] != "fix_tickets":
             issues.append(_issue(index, "on_fail of an acceptance_run must name a fix_tickets step."))

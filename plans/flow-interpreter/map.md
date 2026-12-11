@@ -47,3 +47,4 @@ The conductor executes a Block Flow document instead of a fixed Python path per 
 11 — tests/py/test_golden_flow.py plays five mode scenarios with and without flow.json (mode_flow_v3); calls and log minus BLOCK-STEP are equal
 12 — docs for the version 3 flow, plan-steps and BLOCK-STEP; release 0.51.0 (version in three places)
 13 — bar proved: run.sh 467 passed/0 failed, golden equal; acceptance 56 run, 12 fail (10 ruled-wrong tests, 2 real gaps: explore floor-guard step, acceptance-run step id in issue message)
+14 — explore (no ticket loop) runs its built-in checks via buildchecks.pipeline; acceptance_run issue names the step id
