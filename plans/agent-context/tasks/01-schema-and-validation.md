@@ -1,7 +1,7 @@
 # Add the context input to the version 3 schemas and validator
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -82,3 +82,5 @@ floor guard: the diff weakens the bar instead of meeting it
 skip: tests/py/test_step_context_schema.py: @unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 skip: tests/py/test_step_context_schema.py: @unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+**Review fixes (round 2)**: the plan repair added `Floor: allow flow-edit, skip` to the ticket. The test file already uses only the allowed form, `@unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")`, so there was no code change. I ran the four check commands again: `test_step_context_schema.py`, `test_blocks_v3.py`, `test_block_catalog.py` and `test_block_schemas_v2.py` all print OK.
