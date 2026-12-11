@@ -7,7 +7,8 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, checkpoint, fix_floor
+from feature_flow.conductor import block_runtime, checkpoint, fix_floor, guards, interpreter
+from feature_flow.conductor.handlers import run_steps
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.final import Final
 from feature_flow.conductor.phases.test import Test
@@ -42,6 +43,12 @@ class EndOfRun:
         """The tester's line when acceptance tests are due, else None."""
         return Test.hand_out(self.c) if self.tests_due() else None
 
+    def before(self, base_due, busy=()):
+        """The run steps before a ticket is picked (the base gate, the tester): a Result when one hands out a line."""
+        if base_due and run_steps.lacks_gate(self.c, "each"):
+            guards.before_ticket(self.c, busy, only=("base",))
+        return interpreter.walk(self.c, "run", {"stage": "before", "end": self, "base_due": base_due, "busy": busy})
+
     def run_acceptance(self):
         """Run the Acceptance command from the top of the repo. It must leave the working tree as it was."""
         c = self.c
@@ -72,6 +79,12 @@ class EndOfRun:
             c.save()
             return None
         c.log("ACCEPT-FAIL " + self.acceptance_command())
+        out = interpreter.walk(c, "run", {"stage": "accept-fail", "end": self, "result": result})
+        return out.line if out is not None else self.fix_acceptance(result)
+
+    def fix_acceptance(self, result):
+        """The acceptance run failed: write it as a fix ticket, commit it and go on with it."""
+        c = self.c
         round_no = c.num_all("accept_round") + 1
         if round_no > c.max_rounds:
             raise Stop("the acceptance tests of %s still fail after %d round(s) of fixes. the user decides what happens "
@@ -118,16 +131,19 @@ class EndOfRun:
     # ---- no ticket left -------------------------------------------------
 
     def finish(self):
-        """Every ticket is resolved (and, with lanes, merged): the last checkpoint of a checkpointed gate, the
-        acceptance run, then the feature review for the deferred tickets, then DONE. Serial runs check tests due before they ask for the next ticket, lane runs
-        only when no lane is busy, so the tester is not part of this step."""
+        """Every ticket is resolved (and, with lanes, merged): the run steps after the tickets (the last checkpoint of
+        a checkpointed gate, the acceptance run, the feature review for the deferred tickets), then DONE. Serial runs
+        check tests due before they ask for the next ticket, lane runs only when no lane is busy, so the tester is not
+        part of this step."""
         c = self.c
-        if checkpoint.due(c, at_end=True) and checkpoint.run(c) == checkpoint.REOPENED:
+        if run_steps.lacks_gate(c, "end") and checkpoint.due(c, at_end=True) and checkpoint.run(c) == checkpoint.REOPENED:
             return self.scheduler.resume()
-        line = self.check_acceptance()
-        if line is not None:
-            return line
-        block_runtime.finish(c)
+        ctx = {"stage": "end", "end": self}
+        out = interpreter.walk(c, "run", ctx)
+        if out is not None:
+            return out.line
+        if not ctx.get("finished"):  # a flow without a feature review
+            block_runtime.finish(c)
         if c.deferred() or Final.round_tickets(c):
             return Final.hand_out(c)
         if self.lanes:

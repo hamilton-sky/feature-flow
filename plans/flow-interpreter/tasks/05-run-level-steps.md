@@ -52,3 +52,22 @@ prints OK
 
 ## Answer
 
+
+## Ask: po
+
+Everything this ticket lists is built and proved (the four check commands print OK, `bash tests/run.sh` prints `467 passed, 0 failed`, and 6 of the 9 Story 2 and 4 acceptance tests pass). One acceptance test asks for something spec.md does not say, so I stopped instead of guessing.
+
+The test: `plans/flow-interpreter/acceptance/test_story_4_the_acceptance_run_is_a_block.py`, `test_an_acceptance_run_placed_after_a_consult_runs_after_the_answer`. It appends a `consult` step `consult-po` (scaffold of `blocks get consult --version 3`, role `po`) to `flow["steps"]` with `needs: ["tickets"]`, sets `acceptance-run.needs = ["tickets", "consult-po"]`, and expects `start` to accept it, then an `ASK po` line after the last ticket and before `ACCEPT-PASS`.
+
+What I checked:
+- `start` refuses the flow before any run step is reached: `STOP invalid Block Flow at $.steps[9]: Dependency must be a step in the same scope: consult-po` (`block_catalog._graph`). `consult-po` is not listed in `build-approved.inputs.then`, so it has no run-level owner while `acceptance-run` does. The test never adds it to `then`.
+- spec.md names the consult only as a ticket step (Story 3, the handler table: `consult` wraps `phases/ask.py`, ticket 07 owns `("ticket", "consult")`). Story 4's bullet says only "(or after a consult)". No spec line says a run-level consult prints `ASK` after the last ticket, who answers it, or which handler runs it; `("run", "consult")` is a no-op default today.
+
+Options: (a) the po rules the test wrong (a flow with a run-level consult is not specified; the tester fixes the test or drops the case); (b) the po rules that a run-level consult is part of Story 4: then the spec needs a line for it (who is asked, where the answer is recorded) and a `("run", "consult")` handler, which is a new ticket or a wider ticket 05, and the test still has to add `consult-po` to `build-approved.then`.
+
+Also for the conductor, not a question: `test_no_block_step_tester_when_the_document_has_no_tester_step` (Story 2) and `test_no_acceptance_command_means_no_block_step_for_the_acceptance_run` (Story 4) both fail only on `any(text.startswith("BLOCK-STEP build"))` ("the log is not empty"). `BLOCK-STEP build` is logged by the build agent handler, which is ticket 07 (open). Their tester and acceptance-run assertions that follow pass here once the build line exists.
+
+What is built, for the rebuild after the ruling (uncommitted work is in the commit that holds this section):
+- `handlers/run_steps.py` (new): `HANDLES` for run `tester`, `for_each_ticket` (hands out a tester with `after_ticket` once its ticket is resolved), `gate` (base gate `each`, checkpoint `end`), `acceptance_run`, `fix_tickets` (acceptance, feature-review), `review` (feature review); `lacks_gate` keeps the setting-driven base gate and `Gate:` checkpoint running for a mode whose template has no such step.
+- `schedulers/end.py` (`before`, `finish` walk the program; `check_acceptance` split into `fix_acceptance`), `serial.py` and `lane.py` call `end.before`, `phases/test.py` (rule waived after the last ticket), `phases/final.py` (fix ticket through the step).
+- Extra file: `feature_flow/conductor/block_routes.py` - `_open` returned a version 2 walk for a version 3 flow (the saved record says version 2), so any version 3 session crashed with `KeyError: 'before_build'` at the first build; it now returns None for an admitted version 3 flow. No ticket 05 test could drive a session without it.

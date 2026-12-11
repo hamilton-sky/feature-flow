@@ -7,3 +7,5 @@
 - (09) The acceptance regex for `plan-steps` is `STEP (\S+) (\S+)\Z`: any suffix fails it. The four SKILL.md copies differ in front matter and line 8, so edit them with the same string replace, not a copy.
 - (09) tests/run.sh requires each feature-flow SKILL.md under 90 lines (89 max): add skill text by folding it into an existing line, not a new bullet.
 - (10) A scaffold from `blocks get --version 3` must be added as a NEW step: the v3 floor refuses any change to a template step, so replacing one in place never validates. Regenerate the book with `blocks book --markdown` after editing `v3/book.json`.
+- (05) A version 3 session crashed at the first BUILD (`KeyError: 'before_build'`) until `block_routes._open` skipped admitted version 3 flows; the saved record says version 2 for them, so test `_pinned(...).version`. A mode whose template lacks a gate step still gets the setting-driven base gate and `Gate:` checkpoint (`run_steps.lacks_gate`).
+- (05) `tests/run.sh` shard 3 (`test_checkpoint_drive`) catches a lost checkpoint: run it after any change to the end-of-run order. The whole of `tests/run.sh` takes about 7 minutes.

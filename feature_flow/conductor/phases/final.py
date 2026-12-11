@@ -2,6 +2,7 @@
 reviewed once. It is no ticket's phase and has no lane; a failure becomes a fix ticket."""
 
 import os
+from pathlib import Path
 
 from feature_flow.conductor import fix_floor, prompts, scouts
 from feature_flow.plan import tickets
@@ -80,7 +81,11 @@ class Final(Phase):
             if round_no > ws.max_rounds:
                 raise Stop("the feature review of %s still fails after %d round(s). the user decides what happens next"
                            % (ws.feature, ws.max_rounds))
-            path = cls.fix_ticket(ws, round_no, state.read_text(ws.findings_file, "findings") or "")
+            from feature_flow.conductor import interpreter  # the handlers import the phases
+
+            findings = state.read_text(ws.findings_file, "findings") or ""
+            fixed = interpreter.walk(ws, "run", {"stage": "review-fail", "round": round_no, "findings": findings})
+            path = Path(fixed.line) if fixed is not None else cls.fix_ticket(ws, round_no, findings)
             if not git.commit_file(path, "chore(%s): fixes from the feature review, round %d" % (ws.feature, round_no)):
                 raise Stop("cannot commit %s. this session must be allowed to run git commit" % path.as_posix())
             ws.all.update({"phase": "", "final_round": round_no, "review_attempt": 0, "review_sha": ""})
