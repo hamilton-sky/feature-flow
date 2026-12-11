@@ -216,6 +216,8 @@ class Ask(Phase):
         question = cls.part(ws, "question").strip("\n")
         answer = cls.part(ws, "answer").strip("\n")
         source = ws.get("ask_from")
+        step = ws.get("ask_step")
+        ws.st["ask_step"] = ""
         why = cls.part(ws, "why").strip()
         consultations.answered(ws, verdict, answer, why)
         specialty.judged(ws, "advised" if verdict == "given" else "user_required",
@@ -231,6 +233,10 @@ class Ask(Phase):
             notes.append("you asked the %s: %s. the answer: %s" % (role, " ".join(question.split())[:400],
                                                                   " ".join(answer.split())[:1500]))
             ws.st["review_notes"] = NOTE_SEP.join(notes)
+            if step:  # a consult step of the flow: the walk goes on at the next step
+                from feature_flow.conductor.handlers import ticket_agents
+
+                return Outcome(ticket_agents.hand_review(ws))
             return Outcome(review_phase.Review.hand_out(ws))
         ruling = ws.get("ruling")
         ws.st["ruling"] = ""

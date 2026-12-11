@@ -179,7 +179,9 @@ class Review(Phase):
     @classmethod
     def scout_questions(cls, ws):
         """A level 3 ticket's first review, never in a later round or after a question."""
-        if not ws.scouts_on or ws.num("round") or ws.num("asks"):
+        from feature_flow.conductor.handlers import ticket_agents
+
+        if not ticket_agents.scouts_on(ws, "review") or ws.num("round") or ws.num("asks"):
             return []
         if ws.num("level") == 3 and ws.get("review_pass") in ("spec", "single", "pair") and ws.num("review_attempt") == 1:
             tasks = "%s/%s" % (ws.plan.as_posix(), os.environ.get("FLOW_TICKETS") or "tasks")

@@ -1,7 +1,7 @@
 # Run a ticket's scouts, consults and reviews from the program
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 06, 10
 Test first: yes
 Level: 3
@@ -51,3 +51,29 @@ prints OK
 
 ## Answer
 
+**Built**
+- `feature_flow/conductor/handlers/ticket_agents.py` (new): `HANDLES` for `("ticket", "agent"|"scout"|"consult"|"review")`, plus `at_build`, `hand_review`, `scouts_on`.
+- `phases/build.py`: `Build.hand_out` walks stage `build` (logs `BLOCK-STEP build`) before the BUILD line; `Build.judge` ends in `hand_review`; `scout_questions` asks `scouts_on(ws, "build")`.
+- `phases/review.py`: `scout_questions` asks `scouts_on(ws, "review")`. `phases/ask.py`: an answer to a consult step (`ask_step`) goes back through `hand_review`, so the walk goes on at the next step (326 -> 332 lines).
+- `tests/py/test_interpreter_agents.py` (new, committed alone first: `bcff886`). `scouts.py`, `block_targets.py` and `phases/review.py` hand-outs unchanged (block_targets already calls the same `Ask.hand_out`).
+
+**Proof**
+- `python3 -m unittest discover -s tests/py -p "test_interpreter_agents.py"`: Ran 8 tests, OK (it failed with ImportError at the test-only commit).
+- `test_golden.py` Ran 14 OK; `test_block_targets.py` Ran 9 OK; `test_conductor_package.py` Ran 6 OK.
+- `bash tests/run.sh`: `467 passed, 0 failed`, exit 0.
+- Acceptance `test_story_3_*.py`: Ran 3, OK. `test_story_[24]_*.py`: Ran 9, 1 failure, which is `test_an_acceptance_run_placed_after_a_consult_runs_after_the_answer` (ruled wrong by the po, left alone); the Story 2 `no_block_step_tester` and Story 4 `no_acceptance_command` tests now pass.
+
+**Decisions**
+- Nothing walks outside an approved flow: every entry point checks `KEY in ws.all` first, so a plan with no `flow.json` (and every recording) takes the old code path unchanged.
+- The consult is told apart from the template's reactive `ticket-ask` by its id (`REACTIVE`), not by `from`: the catalog scaffold of `consult` carries `from: "agent"` too, and the acceptance test fills only role and question, so `from` cannot be the signal. The floor keeps `ticket-ask` unchanged.
+- A consult step is handed out with `Ask.hand_out(ws, "review", ...)` (source `review`), so its answer returns to the review, not to a rebuild; `review_attempt` is bumped first so the hand-out's decrement leaves it as it was. It is asked once per ticket and round (`agent_asked` key `num:id:round`).
+- Scout steps are read, not run (the session pulls scouts after BUILD/REVIEW): an approved flow with no scout step of the phase, or `enabled: false`, has none; `true` and `"by-mode"` follow the mode's scout settings.
+
+**Shortcuts taken**
+- A scout's `limit` input is not applied (the template's 2 matches what `scouts.py` returns); a larger or smaller `limit` is ignored. Worth upgrading when a flow needs a different cap.
+- Scout steps log no `BLOCK-STEP` (they are lazy). Only the first `review` step reached hands out the REVIEW; a second review step in the ticket steps is not run by this handler.
+- A `consult` step with `phase`-style placement other than before the review (e.g. after it) is handed out in the same place, before the review: there is no after-review stage.
+
+**For later tickets**
+- Ticket 09 / 12: `BLOCK-STEP build`, `consult-*` and `ticket-review` now appear in the log of an approved version 3 flow.
+- Story 4's `test_an_acceptance_run_placed_after_a_consult...` still fails on the document it builds (a dependency check in the validator), which is outside this ticket.
