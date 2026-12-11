@@ -72,3 +72,12 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor /home/user/feature-flow-interp/feature_flow/conductor/buildchecks.py: the new early-return branch in `walk` has no direct unit test in this diff. Only the explore parity case in tests/py/test_golden_flow.py exercises it. Add a small test in tests/py/test_buildchecks.py that `walk` falls back to `pipeline` when `ticket_steps` is empty and still raises Stop when a loop's floor steps are not reached. (no rule) (pair review)
 - 2. minor /home/user/feature-flow-interp/feature_flow/conductor/buildchecks.py: the guard relies on validation always requiring a ticket loop for non-explore flows, and `walk` does not check that itself. If validation changes, `walk` would quietly run the old built-in checks. Add a one-line comment saying so, or a stricter condition (the mode is explore). (no rule) (pair review)
+
+## feature review (left for later)
+
+- 1. minor tests/py/timings.json (tickets 01-11): the new test files have no timing entries, so shard balancing is stale - run `python3 tests/shard.py time` and commit the result. (rule: CONTRIBUTING.md: refresh timings after adding a test file) (feature review)
+- 2. minor feature_flow/conductor/handlers/ticket_agents.py (ticket 07): the reactive ASK is recognised only by the id `ticket-ask`, not by `from: "agent"`. Test `from` as well, and drop the `flow-` prefix strip, which the schema makes unreachable. (no rule) (feature review)
+- 3. minor feature_flow/conductor/handlers/session_steps.py (ticket 08): `_plan_repair` ignores the step's `on` input, and `_limit` sets `c.per_session` only as a side effect of the handoff guard. Honour `on` and set the limit explicitly, or document both in the code. (no rule) (feature review)
+- 4. minor feature_flow/commands/blocks.py and feature_flow/plan/block_book.py (ticket 10): `blocks book --markdown` with no `--version` renders version 3, while `blocks book` with no `--version` lists version 2 and its help says "default: 2". Align the defaults. (no rule) (feature review)
+- 5. minor feature_flow/conductor/buildchecks.py (ticket 14): the new fallback branch in `walk` has no direct unit test, and it relies on validation always requiring a ticket loop for non-explore flows. Add a unit test and a comment, or tighten the condition to the explore mode. (no rule) (feature review)
+- 6. minor feature_flow/conductor/interpreter.py (ticket 04): `walk` re-reads the pinned blobs and recomputes the digest on every call. Cache the program for the run. (no rule) (feature review)
