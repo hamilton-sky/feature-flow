@@ -4,3 +4,4 @@
 - (04) The saved approval record says version 2 for a version 3 flow: detect v3 from the approved `flow.json` blob (`admission.blobs`), never `data["version"]`. A new package under `feature_flow/conductor/` must be listed in `pyproject.toml` or `test_conductor_package` fails.
 - (06) The interpreter walk returns on the first Result, so a passing step must return None and log its own `BLOCK-STEP`; handler ctx is a plain dict with `stage` ("start" or "judge"). `test_guards.Fake` needs `all` and `settings.mode` once a guard walks the program.
 - (08) `tests/run.sh` import allow-list is line ~601 (grep it by hand); the whole run.sh and `test_block_execution` take minutes, so run them in the background. A repair needs `agents/` and `guides/` copied into a test Repo.
+- (09) The acceptance regex for `plan-steps` is `STEP (\S+) (\S+)\Z`: any suffix fails it. The four SKILL.md copies differ in front matter and line 8, so edit them with the same string replace, not a copy.

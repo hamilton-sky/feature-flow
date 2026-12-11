@@ -1,7 +1,7 @@
 # Add `plan-steps`: the pre-plan blocks come from the mode's template
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 04
 Test first: yes
 Level: 3
@@ -51,6 +51,15 @@ prints OK
 
 ## Answer
 
+**Built**: `feature_flow/conductor/plan_steps.py` (`plan_steps(mode)`, `resolve_mode`), `feature_flow/conductor/handlers/preplan_steps.py` (pass-through `pre_plan` handlers), the `plan-steps` command in `feature_flow/cli.py`, a `plan-steps` bullet in the four SKILL.md copies, a paragraph in `guides/brief.md`, and `tests/py/test_interpreter_preplan.py` (12 tests). Second round, after the architect's answer: dropped the ` offer` suffix (option a) from `plan_steps.py`, the test now expects `STEP brainstorm brainstorm` for `feature` and checks every line has exactly three words, and the `plan-steps` sentence in the skill copies and `guides/brief.md` names the modes ("required before the brief in `careful` and `explore`, and offered for a fuzzy idea in `feature`; `small` and `fix` have none").
+
+**Proof**: `test_interpreter_preplan.py` 12 tests OK; the careful check printed `careful True`; `test_brainstorm_mode.py` 23 OK; `test_skill_trust.py` 10 OK; `test_golden.py` 14 OK. Story 7 acceptance: 6 tests, 1 failure, only the `explore` subtest of `test_careful_and_explore_have_a_brainstorm_step_before_plan` (`-1 not greater than or equal to 0`: it looks for a step id `plan`, which explore's template does not have). The plan-steps format test passes.
+
+**Decisions**: change from the ticket text: `plan-steps` prints only `STEP <id> <type>`, with no ` offer` suffix, because spec.md line 189 and the acceptance regex allow nothing else (architect, option a). The explore test pins the template's real ids (`setup`, `explore`, `go-no-go`, `feature-on-go`, `careful-on-go`), not the ticket's list. `planning.py` is unchanged: the brainstorm block's inputs carry no limits, and `by-user` is not in `brainstorm_mode.TYPES`, so nothing coincides.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: the explore subtest of the Story 7 acceptance test is wrong per the architect (explore's brainstorm is step `explore`, its plan steps are `feature-planning` and `careful-planning`; it should check the one `brainstorm`-type step precedes them). A tester or human must correct that subtest; ticket 02's files stay as they are. Until then the Story 7 Acceptance command fails on that subtest only.
 
 ## Ask: architect
 

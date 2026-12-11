@@ -24,7 +24,7 @@ from feature_flow.plan.block_program import compile_program
 EXPECTED = {
     "careful": ["STEP brainstorm brainstorm", "STEP plan-scouts scout", "STEP plan agent", "STEP plan-review agent",
                 "STEP plan-approval ask_human"],
-    "feature": ["STEP brainstorm brainstorm offer", "STEP plan-scouts scout", "STEP plan agent",
+    "feature": ["STEP brainstorm brainstorm", "STEP plan-scouts scout", "STEP plan agent",
                 "STEP plan-review agent", "STEP plan-approval ask_human"],
     "small": ["STEP plan-scouts scout", "STEP plan agent", "STEP plan-approval ask_human"],
     "fix": ["STEP diagnose agent", "STEP diagnosis-approval ask_human"],
@@ -70,9 +70,10 @@ class PlanSteps(Cli):
         for mode in ("small", "fix"):
             self.assertFalse([line for line in plan_steps(mode) if " brainstorm" in line])
 
-    def test_offer_is_only_on_the_feature_brainstorm(self):
-        offers = [mode for mode in EXPECTED if any(line.endswith(" offer") for line in plan_steps(mode))]
-        self.assertEqual(offers, ["feature"])
+    def test_every_line_is_step_id_type_with_no_suffix(self):
+        for mode in EXPECTED:
+            for line in plan_steps(mode):
+                self.assertEqual(len(line.split(" ")), 3, line)
 
     def test_the_mode_comes_from_the_environment_the_brief_commands_md_then_feature(self):
         self.assertEqual(self.run_cli()[1], EXPECTED["feature"])

@@ -40,3 +40,4 @@ The conductor executes a Block Flow document instead of a fixed Python path per 
 ## Open questions
 
 - None blocking. If the user wants a version 3 flow with a `looser` class to need a separate yes at `start` (not only at plan approval, where `--lint` names it), that is a later change to ticket 03's admission rule.
+09 — `plan-steps` prints `STEP <id> <type>` of the mode's template pre-plan (no offer suffix); the Story 7 explore subtest expects a `plan` id the template lacks and needs a tester fix

@@ -22,8 +22,7 @@ def plan_steps(mode):
         raise ValueError("the mode must be %s, not %s" % (", ".join(modes.ORDER), mode))
     lines = []
     for step in compile_program(mode_flow_v3(mode)).pre_plan:
-        offer = step["type"] == "brainstorm" and step["inputs"].get("offer") is True
-        lines.append("STEP %s %s%s" % (step["id"], step["type"], " offer" if offer else ""))
+        lines.append("STEP %s %s" % (step["id"], step["type"]))
     return lines
 
 
