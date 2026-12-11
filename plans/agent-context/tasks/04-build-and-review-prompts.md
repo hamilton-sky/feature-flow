@@ -5,7 +5,7 @@ Status: open
 Blocked by: 01, 03
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Acceptance: python3 -m unittest discover -s plans/agent-context/acceptance -p "test_story_1_*.py" -v
 Touches: feature_flow/conductor/phases/base.py, feature_flow/conductor/phases/build.py, feature_flow/conductor/phases/final.py, tests/py/test_step_context_build_review.py (new)
@@ -17,6 +17,8 @@ Wire the context of the builder and the reviews into the prompts the conductor h
 - `Final.prompt` in `feature_flow/conductor/phases/final.py`: pass `context=step_context.of(ws, "feature-review")` to `prompts.feature_review`.
 - A session without an approved version 3 flow, or a step without a context, gets today's text (`of` returns `""`).
 - Tests (new file; build the session the way `tests/py/test_interpreter_ticket.py` and `tests/py/test_golden_flow.py` do, with an approved `flow.json` made from `mode_flow_v3` with a context set in place): the BUILD prompt of ticket 01 holds the heading and the text, after the guide and before `Your task:`; the same after a send-back (retry) and for a lane; a batch prompt (fast mode) holds it once; the REVIEW prompt holds the `ticket-review` context, the pair's spec and quality prompts each hold it; an extra review appended with its own context uses its context and not `ticket-review`'s; the feature review prompt holds `feature-review`'s context; with no `flow.json` and with a flow without a context each prompt equals the prompt of the same session without `flow.json`, byte for byte.
+
+The only skip allowed in this ticket is the optional-extra guard, `@unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")` (or the same for `mcp`); any other skip is a finding.
 
 ## Not in this ticket
 

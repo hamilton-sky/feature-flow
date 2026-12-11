@@ -5,7 +5,7 @@ Status: open
 Blocked by: —
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Touches: feature_flow/conductor/step_context.py (new), feature_flow/conductor/prompts.py, feature_flow/conductor/scouts.py, tests/py/test_step_context_prompts.py (new)
 
@@ -18,6 +18,8 @@ The pure half of the prompt side (spec.md, Design and Decisions). Nothing calls 
 - `prompts.build(...)`, `prompts.feature_review(...)` and `prompts.tester(...)` gain a keyword `context=""`: when it is not empty it is one more part, right after the guide (for `build`: before the builder notes and the specialty parts; for the other two: before the specialty parts), as the string `section` returned. Everything else, and the output for `context=""`, is the same bytes as before.
 - `scouts.prompt(role_text, role, question, workdir=None, codeintel=False, top=".", *, context="")`: when not empty, the section goes between the role text's `---` and the task text (so before the worktree sentence a lane adds). Without it the output is the same bytes.
 - Tests (new file): `section` for `None`, `""`, spaces, a one line text, a text with `---` and `## ` lines (kept verbatim); `lookup` on `compile_program(mode_flow_v3(mode))` with a context set in place on each kind of step (a `build`, two review steps, `feature-review`, `ticket-ask`, two scout steps of one phase, `tester`) and with none; the join of two scouts; `prompts.build("build", ...)`, `feature_review` and `tester` with a context contain the heading once, after the guide text and before `Your task:`, and with `context=""` equal the output of a call without the keyword; the same for `scouts.prompt` (use the fixtures `tests/py/test_prompts*.py` and `tests/py/test_scouts*.py` already use for the scripts and role files).
+
+The only skip allowed in this ticket is the optional-extra guard, `@unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")` (or the same for `mcp`); any other skip is a finding.
 
 ## Not in this ticket
 

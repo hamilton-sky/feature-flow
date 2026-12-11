@@ -5,7 +5,7 @@ Status: open
 Blocked by: 04, 05, 06
 Test first: no
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: docs
 Touches: feature_flow/plan/block_data/v3/book.json, guides/flow-book.md, docs/block-flow.md, docs/limits.md, docs/releases.md, README.md, feature_flow/__init__.py, .claude-plugin/plugin.json, tests/run.sh, tests/py/test_block_book.py
 
@@ -17,6 +17,8 @@ Docs follow the code as it now is: check each claim against it (spec.md is the c
 - Version 0.52.0 in `feature_flow/__init__.py` and `.claude-plugin/plugin.json` (`tests/py/test_plugin.py` checks they match), and the pinned `feature-flow 0.51.0` in `tests/run.sh` (the `--version prints the version` line) changed to `feature-flow 0.52.0`.
 
 `docs/research/` and `plans/` stay as written (dated records).
+
+The only skip allowed in this ticket is the optional-extra guard, `@unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")` (or the same for `mcp`); any other skip is a finding.
 
 ## Not in this ticket
 

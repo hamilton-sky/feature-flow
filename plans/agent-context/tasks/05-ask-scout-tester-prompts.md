@@ -5,7 +5,7 @@ Status: open
 Blocked by: 01, 03
 Test first: yes
 Level: 3
-Floor: allow flow-edit
+Floor: allow flow-edit, skip
 Builder: backend
 Acceptance: python3 -m unittest discover -s plans/agent-context/acceptance -p "test_story_2_*.py" -v
 Touches: feature_flow/conductor/phases/ask.py, feature_flow/conductor/phases/test.py, feature_flow/conductor/planning.py, feature_flow/conductor/facade.py, tests/py/test_step_context_ask_scout_tester.py (new)
@@ -16,6 +16,8 @@ The rest of the prompts the conductor writes for an agent step (spec.md, Story 2
 - `Test.prompt` in `feature_flow/conductor/phases/test.py`: pass `context=step_context.of(ws, "tester")` to `prompts.tester`.
 - Scouts: the phase of a scout prompt is the phase the pending phase asks for: `build` for Build, `review` for Review and the feature review, `consult` for Ask. Where the prompt of scout k is written (`planning.one_scout`, called by `facade.scout_prompt`), pass `context=step_context.of(ws, "scout", phase)` to `scouts.prompt` for those three; derive the phase from `ws.pending()` (a small mapping in `step_context` is fine, add it there if `planning.py` would grow past its limit). The plan scouts (`plan_scout_prompt`) get none.
 - Tests (new file; same session setup as the build and review tests of this feature): the ASK prompt of a `consult` step holds that step's context and not another consult's; the ASK of an agent's own `ASK:` reply holds `ticket-ask`'s; the TEST prompt (`before the first ticket` and `after_ticket`) holds the tester's context; `scout-prompt` of a build scout holds the `build-scouts` context, of a review scout the `review-scouts` context, of a consult scout the consult-phase scout's; two build scout steps give both texts in document order; a plan scout prompt never holds one; each prompt without context equals the prompt of the same session without `flow.json`, byte for byte.
+
+The only skip allowed in this ticket is the optional-extra guard, `@unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")` (or the same for `mcp`); any other skip is a finding.
 
 ## Not in this ticket
 
