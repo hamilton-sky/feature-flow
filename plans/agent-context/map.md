@@ -43,3 +43,4 @@ A version 3 Block Flow step that dispatches an agent (the builder, the ticket an
 06 — explain, `--lint` warnings and plan-accept show each step's context; the three guides ask for it
 - 07 - context page in the v3 book (block null), docs, 0.52.0; test_blocks_v3_surface pins program-steps page list.
 07 round 2 — v3 `agent` and `review` book pages so the book lists `context`; docs reworded.
+08 — acceptance `Ran 52 tests ... FAILED (failures=3)` (story 4 appended step with a context: `added` entry classed stricter, owner ticket 02); `bash tests/run.sh` `467 passed, 0 failed`; `tests/py/golden` diff against 428941c^ prints nothing.
