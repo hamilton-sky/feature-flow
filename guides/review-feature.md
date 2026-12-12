@@ -9,14 +9,14 @@ The feature was built in fast mode: some of its tickets passed the gate, the flo
 ## What you may read
 
 - `<plan>/spec.md`, `<plan>/map.md` and `<plan>/commands.md`: what the feature is for and how it is checked.
-- Each ticket the task names, **as it was at `<base>`**, so you read the ask without the author's Answer. Resolve the filename first, then ask for that one blob:
+- Each ticket the task names, **as the approved plan has it, at `<ticket-rev>`**: the plan as the run started, or as its last plan repair or re-plan left it. The command below leaves out the `## Answer` section, so you read the ask without the author's claim. Resolve the filename first, then ask for that one blob:
 
 ```
 TICKET=$(git ls-files '<tasks>/NN-*.md')   # exactly one path, or fix the pattern
-git show "<base>:$TICKET"
+git show "<ticket-rev>:$TICKET" | awk '/^## /{answer = /^## Answer/} !answer'   # the ticket without its Answer
 ```
 
-  Never put a `*` inside the `<rev>:<path>` argument: git then prints the HEAD commit instead, Answer included. If a ticket did not exist at `<base>`, read the working copy cut off at the Answer: `sed '/^## Answer/q' "$TICKET"`.
+  Never put a `*` inside the `<rev>:<path>` argument: git then prints the HEAD commit instead, Answer included. If a ticket did not exist at `<ticket-rev>`, read the working copy cut off at the Answer: `sed '/^## Answer/q' "$TICKET"`.
 - The diff, with the ticket folder held back:
 
 ```

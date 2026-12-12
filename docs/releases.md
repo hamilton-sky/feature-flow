@@ -6,10 +6,14 @@ Upgrade between features, not in the middle of a run (see [Upgrading](install.md
 
 ## 0.52.0 — A note for an agent step
 
-A version 3 flow can now put a note on a step. A plan without a context, and version 1 and 2 flows, run as in 0.51.0.
+A version 3 flow can now put a note on a step. A plan without a context, and version 1 and 2 flows, run as in 0.51.1.
 
 - An `agent`, `review`, `scout`, `tester` or `consult` step takes `inputs.context`, a plain text note of up to 2000 characters. It goes into that step's prompt under `## Context from the flow for this step`, and the guide wins where they differ. [Context for an agent step](block-flow.md#version-3-the-flow-is-the-program)
 - Every change to a context is `looser`, so it needs your yes, and it is shown in the plan lint and at approval. The [book of blocks](../guides/flow-book.md) has a `context` page with a whole example flow.
+
+## 0.51.1 — Reviewers read the repaired ticket
+
+After a plan repair that keeps a ticket's start, the ticket's reviewers now read the ticket as the repair left it, the text the conductor checks, instead of the ticket from before the repair. The feature review reads every ticket at the run's approved plan, so a repair or re-plan during the run counts there too. The diff a reviewer judges still starts where the work started, and the review guides leave out the ticket's `## Answer`, which after a repair can hold the stopped attempt's claim. [Speed and recovery](speed.md#when-a-run-stops)
 
 ## 0.51.0 — The flow is the program
 
