@@ -12,7 +12,8 @@
     "fix_tickets",
     "consult",
     "plan_repair",
-    "handoff"
+    "handoff",
+    "context"
    ]
   },
   {
@@ -298,6 +299,63 @@
    "example": {
     "mode": "careful",
     "steps": []
+   }
+  },
+  {
+   "id": "context",
+   "title": "context: a note for an agent step",
+   "chapter": "program-steps",
+   "block": null,
+   "version": null,
+   "flow_version": 3,
+   "purpose": "Any `agent`, `review`, `scout`, `tester` or `consult` step of a version 3 flow may carry an `inputs.context`: a plain text note, at most 2000 characters, from the flow author to that step's agent. The conductor adds it to the prompt after the guide, under the heading `## Context from the flow for this step`. It adds to the guide and cannot change the agent's role, model, access or tools; where it disagrees with the guide, the guide wins. Adding, changing or removing a context is always `looser`, so it needs the user's yes, and the plan lint and the approval show it.",
+   "evidence": "The note appears in the step's prompt file under the heading, in `blocks explain`, and as a `carries a context` line in the plan's lint warnings.",
+   "example": {
+    "mode": "careful",
+    "steps": [],
+    "set_inputs": {
+     "build": {
+      "context": "This repo targets Python 3.9: keep new code free of newer syntax."
+     }
+    }
+   }
+  },
+  {
+   "id": "agent",
+   "title": "agent: a role does work",
+   "chapter": "doing-work",
+   "block": "agent",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Run a role as a fresh session. A consult is a read-only agent of `flow-architect`, `flow-designer` or `flow-po`; an agent with `access: workspace` may write and cannot be appended. A version 3 agent step may also carry a `context` note of at most 2000 characters, added to its prompt after the guide.",
+   "evidence": "The role's hand-off and outcome appear in `blocks progress` and `blocks consultations`.",
+   "example": {
+    "mode": "careful",
+    "steps": [],
+    "set_inputs": {
+     "build": {
+      "context": "This repo targets Python 3.9: keep new code free of newer syntax."
+     }
+    }
+   }
+  },
+  {
+   "id": "review",
+   "title": "review: an independent read",
+   "chapter": "proving",
+   "block": "review",
+   "version": 3,
+   "flow_version": 3,
+   "purpose": "Send a fresh reviewer, optionally a specialist (`specialty`), over a ticket or the feature. A ticket-scope review appended through a `when` makes the flow stricter. A version 3 review step may also carry a `context` note of at most 2000 characters, added to the reviewer's prompt after the guide.",
+   "evidence": "The verdict lands in `REVIEW.md` and the findings in the ticket; `blocks progress` shows the round.",
+   "example": {
+    "mode": "careful",
+    "steps": [],
+    "set_inputs": {
+     "ticket-review": {
+      "context": "Check the new input handling against the spec's limits first."
+     }
+    }
    }
   }
  ]

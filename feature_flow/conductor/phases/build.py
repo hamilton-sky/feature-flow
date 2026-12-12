@@ -1,6 +1,6 @@
 """The build of a ticket: handed to a builder, then judged by the check pipeline and the review policy."""
 
-from feature_flow.conductor import lanes, prompts, scouts
+from feature_flow.conductor import lanes, prompts, scouts, step_context
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
@@ -123,7 +123,8 @@ class Build(Phase):
             try:
                 text = prompts.build("build", ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
                                      top=ws.prompts_top, gate_on=bool(ws.gate_on), approved_builder_notes=(),
-                                     python=prompts.python_word(ws.at(ws.commands)))
+                                     python=prompts.python_word(ws.at(ws.commands)),
+                                     context=step_context.of(ws.c, "build"))
                 text += "\n" + ws.scheduler().batch_note() + "\n" + prompts.rules_note(ws.at(ws.commands), "build")
                 text += ws.scout_findings()
                 for path in [ws.ticket()] + ws.get("batch").split():

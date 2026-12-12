@@ -1,0 +1,260 @@
+{
+  "active_minutes": 257,
+  "brainstorm": null,
+  "codeintel": null,
+  "driver": "person",
+  "feature": "agent-context",
+  "feature_flow": "0.52.0",
+  "generated": "2026-12-12T17:26:30Z",
+  "tickets": {
+    "05": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "06": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    },
+    "07": {
+      "builds": 2,
+      "catches": {
+        "VERDICT-FAIL": 1
+      },
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 2
+    },
+    "08": {
+      "builds": 3,
+      "catches": {},
+      "deferred_review": true,
+      "level": 1,
+      "questions": 0,
+      "reviews": 0
+    },
+    "09": {
+      "builds": 1,
+      "catches": {},
+      "deferred_review": false,
+      "level": 3,
+      "questions": 0,
+      "reviews": 1
+    }
+  },
+  "timing": {
+    "by_level": {
+      "1": 1560,
+      "3": 143
+    },
+    "by_phase": {
+      "build": 1574,
+      "checks": 104,
+      "review": 32,
+      "waiting": 13
+    },
+    "by_ticket": {
+      "05": {
+        "build": 3,
+        "checks": 27,
+        "review": 3
+      },
+      "06": {
+        "build": 5,
+        "checks": 24,
+        "review": 1
+      },
+      "07": {
+        "build": 12,
+        "checks": 29,
+        "review": 4
+      },
+      "08": {
+        "build": 1548,
+        "checks": 12
+      },
+      "09": {
+        "build": 6,
+        "checks": 12,
+        "review": 16
+      }
+    },
+    "finding_to_fix": {
+      "each": [
+        {
+          "check": "VERDICT-FAIL",
+          "ticket": "07",
+          "to_fix": 25.1,
+          "to_review": 23.8
+        },
+        {
+          "check": "ACCEPT-FAIL",
+          "ticket": "accept",
+          "to_fix": null,
+          "to_review": null
+        }
+      ],
+      "findings": 2,
+      "longest_to_fix_minutes": 25.1,
+      "median_to_fix_minutes": 25.1,
+      "median_to_review_minutes": 23.8,
+      "open": 1
+    },
+    "full_test_runs": {
+      "05": 1,
+      "06": 1,
+      "07": 2,
+      "09": 1,
+      "all": 2
+    },
+    "gate_minutes": {
+      "Test": 89.3
+    },
+    "gate_runs": {
+      "longest_seconds": 742,
+      "median_seconds": 689,
+      "runs": 8,
+      "total_seconds": 5358
+    },
+    "slowest": {
+      "minutes": 1560,
+      "most_in": "build",
+      "ticket": "08"
+    },
+    "testfirst_runs": {
+      "longest_seconds": 710,
+      "median_seconds": 710,
+      "runs": 2,
+      "total_seconds": 1419
+    },
+    "wall_minutes": 1722
+  },
+  "tokens": {
+    "by_model": {
+      "claude-haiku-5-5": {
+        "cache_read": 2675025,
+        "cache_write": 497010,
+        "input": 192,
+        "output": 66260
+      },
+      "claude-opus-5-5": {
+        "cache_read": 41122674,
+        "cache_write": 276959,
+        "input": 406,
+        "output": 56214
+      },
+      "claude-sonnet-5-5": {
+        "cache_read": 6299517,
+        "cache_write": 957238,
+        "input": 350,
+        "output": 75319
+      }
+    },
+    "by_ticket": {
+      "-": {
+        "cache_read": 2411735,
+        "cache_write": 7254,
+        "input": 18,
+        "output": 2408
+      },
+      "05": {
+        "cache_read": 6949808,
+        "cache_write": 270761,
+        "input": 126,
+        "output": 24457
+      },
+      "06": {
+        "cache_read": 8072779,
+        "cache_write": 269567,
+        "input": 150,
+        "output": 34056
+      },
+      "07": {
+        "cache_read": 13694608,
+        "cache_write": 537472,
+        "input": 308,
+        "output": 67616
+      },
+      "08": {
+        "cache_read": 6793946,
+        "cache_write": 253270,
+        "input": 110,
+        "output": 25531
+      },
+      "09": {
+        "cache_read": 7813908,
+        "cache_write": 305047,
+        "input": 164,
+        "output": 32118
+      },
+      "all": {
+        "cache_read": 4360432,
+        "cache_write": 87836,
+        "input": 72,
+        "output": 11607
+      }
+    },
+    "by_ticket_note": "approximate: split by the time between log lines",
+    "files": 33,
+    "source": "claude-code transcripts",
+    "total": {
+      "cache_read": 50097216,
+      "cache_write": 1731207,
+      "input": 948,
+      "output": 197793
+    }
+  },
+  "totals": {
+    "builds": 8,
+    "catches": 2,
+    "catches_by_check": {
+      "ACCEPT-FAIL": 1,
+      "VERDICT-FAIL": 1
+    },
+    "deferred_checks": 0,
+    "fast": true,
+    "floor_relaxed": [],
+    "followups": 16,
+    "gate_off": false,
+    "lanes": false,
+    "rebuilds_by_lane": {},
+    "reviews": 6,
+    "reworked": [
+      "07",
+      "08"
+    ],
+    "settled_at_plan": [
+      "01",
+      "02",
+      "03",
+      "04"
+    ],
+    "tickets": 5
+  },
+  "verdict": null,
+  "window": [
+    "2026-12-11T12:44:06Z",
+    "2026-12-12T17:26:25Z"
+  ],
+  "you": {
+    "guided_stops": [],
+    "handoffs": 0,
+    "questions_to_user": 0,
+    "resets": 1,
+    "stops": [
+      {
+        "reason": "ticket 05 is resolved. `feature-flow reset agent-context 05` reopens it",
+        "ticket": "-"
+      }
+    ],
+    "takeovers": 0
+  }
+}

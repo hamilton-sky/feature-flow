@@ -5,7 +5,7 @@ import json
 import re
 import shlex
 
-from feature_flow.conductor import block_routes, block_targets, prompts, scouts
+from feature_flow.conductor import block_routes, block_targets, prompts, scouts, step_context
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import consultations, git, state
@@ -83,6 +83,7 @@ class Ask(Phase):
             ws.log("ASK-USER-TO-PO")
             role = "po"
         if role == "user" or escalate:
+            ws.st["ask_step"] = ""  # no consult step is waiting for an answer: a later ask must not take its id
             if role != "user":
                 question = "(for the %s, but this ticket asked its consultants %d times already)\n\n%s" % (
                     role, MAX_ASKS, question)
@@ -319,7 +320,8 @@ class Ask(Phase):
         selected = specialty.select(ws, role, ticket=ws.ticket(), baseline=ws.plan_rev())
         focus = prompts.specialty_parts(selected[0] if selected else None,
                                        spec_only=role == "po" and cls.disputes_tests(ws))
-        text = "\n\n".join([role_text, "---", *focus, task]) + "\n" + ws.scout_findings()
+        context = step_context.of(ws.c, "consult", ws.get("ask_step") or "ticket-ask")
+        text = "\n\n".join([role_text, "---", *focus, *([context] if context else []), task]) + "\n" + ws.scout_findings()
         specialty.stage(ws, "ask-" + role, selected)
         return text
 

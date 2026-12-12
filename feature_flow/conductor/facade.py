@@ -247,7 +247,7 @@ class Conductor(Workspace):
         with self.pending_phase("scout-prompt", lane) as ws:
             if ws.get("scout_key") != ws.phase_key():
                 raise NoPhase("run scouts first: no scouts are listed for the phase pending for %s" % self.feature)
-            return one_scout(self, ws.scout_questions(), k, str(ws.folder.resolve()) if ws.lane else None, ws.prompts_top)
+            return one_scout(self, ws.scout_questions(), k, str(ws.folder.resolve()) if ws.lane else None, ws.prompts_top, ws)
 
     def plan_scouts(self, brief):
         """The scouts before planning: saves the brief and lists `SCOUT` lines as `scouts` does."""

@@ -98,7 +98,7 @@ class BookVersionTests(unittest.TestCase):
         self.assertEqual([c["id"] for c in chapters][:7], [c["id"] for c in out("book")["chapters"]])
         by_id = {c["id"]: c for c in chapters}
         self.assertEqual(by_id["program-steps"]["title"], "Program steps")
-        self.assertEqual([p["id"] for p in by_id["program-steps"]["pages"]], list(NEW))
+        self.assertEqual([p["id"] for p in by_id["program-steps"]["pages"]], list(NEW) + ["context"])
         self.assertEqual([p["id"] for p in by_id["program-recipes"]["pages"]], list(RECIPES))
 
     def test_a_version_3_page_is_found_with_or_without_the_version(self):

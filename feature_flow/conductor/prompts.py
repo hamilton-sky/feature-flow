@@ -169,7 +169,7 @@ def rules_note(commands, phase):
 
 
 def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, workdir=None, top=".", gate_on=True,
-          *, specialty=None, approved_builder_notes=None, python="python3", ticket_rev=None):
+          *, specialty=None, approved_builder_notes=None, python="python3", context="", ticket_rev=None):
     """The build or review prompt of one ticket. sha is where its work started (the diff range); ticket_rev is the
     commit a reviewer reads the ticket's text at (`<ticket-rev>`): sha, or the repaired plan after a plan repair."""
     role_text = role(scripts, ROLES[phase], top, python)
@@ -207,6 +207,8 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
                                             "Never change a file" if phase == "build" else "Read only; never change a file",
                                             task))
     parts = [role_text, "---", intro, guide]
+    if context:
+        parts.append(context)
     if phase == "build":
         if approved_builder_notes is None:
             approved_builder_notes = builder_note(scripts, Path(workdir[0]) / ticket
@@ -225,7 +227,7 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
 
 
 def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", top=".",
-                   *, specialty=None, deferred=(), python="python3", ticket_rev=None):
+                   *, specialty=None, deferred=(), python="python3", context="", ticket_rev=None):
     """The prompt for the one review of a whole feature that fast mode defers the reviews of tickets nums to. base
     starts the diff range; ticket_rev is the commit the tickets' text is read at (`<ticket-rev>`, base when None)."""
     role_text = role(scripts, ROLES["review-feature"], top, python)
@@ -242,6 +244,8 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
         task += "\nThe conductor notes: %s" % note
     task += codeintel.note("reviewer", top, base)
     parts = [role_text, "---", "The feature review guide follows. Follow it exactly.", guide]
+    if context:
+        parts.append(context)
     if specialty:
         parts += specialty_parts(specialty)
         if deferred:
@@ -257,7 +261,7 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
 
 
 def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), top=".", *, specialty=None,
-           python="python3"):
+           python="python3", context=""):
     """The tester's prompt: write the acceptance tests from the plan's spec, or (with rulings) change the ones the
     product owner ruled wrong. It never gets the tickets or anything a builder wrote."""
     role_text = role(scripts, ROLES["test"], top, python)
@@ -279,6 +283,8 @@ def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), 
     for note in notes:
         task += "\nThe conductor notes: %s" % note
     parts = [role_text, "---", "The test guide follows. Follow it exactly.", guide]
+    if context:
+        parts.append(context)
     parts += specialty_parts(specialty, spec_only=True) + ["---", task]
     return "\n\n".join(parts) + "\n"
 

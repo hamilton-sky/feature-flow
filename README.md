@@ -14,6 +14,8 @@ A version 2 flow can also route a run at the conductor's boundaries by measured 
 
 A version 3 flow goes further: every step of a run is a block, the five modes are full documents, and the conductor's interpreter runs the document, so a flow can place the tester after a ticket or add a consult before a review within the floor. See [the version 3 flow](docs/block-flow.md#version-3-the-flow-is-the-program).
 
+A step of a version 3 flow can also carry a short `context` note for its agent; it is shown before you approve and never widens the step. See [context for an agent step](docs/block-flow.md#version-3-the-flow-is-the-program).
+
 **Is it for me?** Use it for a feature that touches several files and that you would split into a few pull requests anyway. Skip it for a one-line fix.
 
 ## Why use it

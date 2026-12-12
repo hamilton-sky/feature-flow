@@ -7,7 +7,7 @@ import os
 import shutil
 from pathlib import Path
 
-from feature_flow.conductor import prompts, scouts
+from feature_flow.conductor import prompts, scouts, step_context
 from feature_flow.verify import checks
 from feature_flow.plan import brainstorm_mode
 from feature_flow.infra import git, plan_lock, state
@@ -22,7 +22,7 @@ HELPERS = dict({"scout": "scout", "web": "scout", "architect": "consult", "desig
                 "skeptic": "skeptic"}, **{lens: "lens" for lens in LENSES})  # a brainstorm helper and its limit's group
 
 
-def one_scout(c, found, k, workdir=None, top="."):
+def one_scout(c, found, k, workdir=None, top=".", ws=None):
     """The whole prompt of scout k of found: a phase's scouts (the facade's scout_prompt) or the plan's."""
     if not k.isdigit() or not 1 <= int(k) <= len(found):
         raise Stop("no scout %s: there are %d" % (k, len(found)))
@@ -35,7 +35,7 @@ def one_scout(c, found, k, workdir=None, top="."):
     if workdir is not None:  # a lane's scout: its role text as prompts gave it from the lane's folder
         role_text = lane_runner(role_text, c.scripts, python)
     return scouts.prompt(role_text, role, question, workdir, codeintel=agent == "flow-scout" and c.settings.scout_code != "light",
-                         top=top)
+                         top=top, context=step_context.of(c, "scout", step_context.scout_phase(ws)) if ws is not None else "")
 
 
 class Planner:
@@ -274,6 +274,7 @@ class Planner:
         if not check.ok:
             raise Stop("the draft fails the plan check, fix it first: %s"
                        % " ".join(check.out.split())[:400])
+        lint_out = check.out
         try:
             with plan_lock.lock(git.toplevel() or os.getcwd(), self.feature):
                 self.no_plan_yet()
@@ -286,4 +287,5 @@ class Planner:
         except ValueError as err:
             raise Stop(str(err))
         self.log("PLAN-ACCEPT")
-        return "OK %s" % self.plan.as_posix()
+        shown = [line for line in lint_out.splitlines() if "carries a context" in line]
+        return "\n".join(["OK %s" % self.plan.as_posix()] + shown)
