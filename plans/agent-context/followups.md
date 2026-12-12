@@ -40,3 +40,7 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/plan/block_ratchet.py: The new `continue` hides the `added` entry for any v3 step that classes `stricter` and has a string `context`. A context is only schema-valid on `agent`, `review`, `scout`, `tester` and `consult` steps. A registered check step carrying a stray `inputs.context` would also lose its `stricter` entry. This cannot weaken the ratchet, because the context entry is `looser`, which is the same or higher severity, so a caller gains no bypass. It would be tighter to test the step type, or to rely on validation rejecting the stray context. (no rule) (pair review)
 - 2. minor tests/py/test_step_context_ratchet.py: The new branch is covered only by acceptance story 4, which lives outside the repo's `tests/` shards that `tests/run.sh` runs. A unit test in `tests/py/` for an appended `scout`, `consult` or `review` with a context would pin it. This is low risk because the ticket says `Test first: no`. (no rule) (pair review)
+
+## feature review (left for later)
+
+- 1. minor plans/agent-context/map.md (ticket 08): The 08 Decisions line records the failed first run (`FAILED (failures=3)`, `467 passed, 0 failed`). It does not record the final green state, which only ticket 09's line implies. The golden diff there is also measured against `428941c^`, not the plan base. Nothing is wrong in the code, because round 1 fixed the failure. - Optionally append the final `OK` and `0 failed` results to the Decisions line. (no rule) (feature review)
