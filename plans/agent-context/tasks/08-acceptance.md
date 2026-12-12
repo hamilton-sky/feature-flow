@@ -1,14 +1,14 @@
 # Prove the bar: acceptance tests and the whole suite
 
 Type: task
-Status: parked
+Status: open
 Blocked by: 04, 05, 06, 07
 Test first: no
 Level: 1
 Check: none the conductor runs the acceptance command and the whole suite itself after the last ticket; this ticket only confirms them
 Touches: plans/agent-context/map.md
 
-The last ticket runs the map's bar end to end. It changes no code: if a command below fails, say which ticket's work is wrong in the Answer and set the status to `parked` instead of patching code here.
+The last ticket runs the map's bar end to end. It changes no code: if a command below fails, record its last lines in the Answer, name the ticket whose work it points to, and still resolve the ticket, because the conductor runs the acceptance tests itself once every ticket is resolved and turns a failure into a fix ticket, where the product owner rules on a disputed test.
 
 1. Run `python3 -m unittest discover -s plans/agent-context/acceptance -v` from the repo's top folder and record the last lines (`Ran N tests ... OK`).
 2. Run `bash tests/run.sh` in the background (about 7 minutes) and record the last lines: it must print `0 failed`.
@@ -17,12 +17,12 @@ The last ticket runs the map's bar end to end. It changes no code: if a command 
 
 ## Not in this ticket
 
-- Fixing anything those runs find: the ticket that owns the behaviour, reopened by the conductor as a fix ticket.
+- Fixing anything those runs find: that belongs to the conductor's acceptance fix ticket, written once every ticket is resolved (not to this ticket, and not to a reopened ticket).
 
 ## Done when
 
-- The Answer records `OK` for the acceptance run, `0 failed` for `tests/run.sh` and an empty diff of `tests/py/golden`.
-- `map.md` has the one new Decisions line.
+- The Answer records the last lines of the acceptance run, of `bash tests/run.sh` and of the `tests/py/golden` diff, whatever they are, and names the owning ticket of any failure.
+- `map.md` has the one new Decisions line, holding the three results.
 
 ## Reference
 
