@@ -248,6 +248,8 @@ def classify(old, new, *, checks=None, tickets=()):
                 changes.append(_change(ident, "changed", "scope", "the tester's after_ticket changed"))
         elif ident not in old_by:
             cls, why = (_added_v3 if v3 else _added)(step, checks)
+            if v3 and cls == "stricter" and context_of(step) is not None:
+                continue  # the step's context is the looser change that stands for it
             changes.append(_change(ident, "added", cls, why))
         elif old_by[ident] != step or old_own.get(ident) != new_own.get(ident):
             changes.append(_change(ident, "changed", "looser", "appended step %s was changed" % ident))

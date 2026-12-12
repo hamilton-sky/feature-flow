@@ -1,7 +1,7 @@
 # Make the acceptance tests pass, round 1
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: no
 Level: 2
@@ -87,3 +87,9 @@ If you are sure a test asks for something spec.md does not say, do not work arou
     FAILED (failures=3)
 
 ## Answer
+
+- **Built**: `feature_flow/plan/block_ratchet.py` (`classify`: a v3 appended step that is `stricter` and carries a context adds no `added` change; its `context` change, `looser`, stands for it). `docs/block-flow.md` context bullet says so.
+- **Proof**: `python3 -m unittest discover -s plans/agent-context/acceptance` ran 52 tests, OK (was 3 failures). `tests/py` modules test_step_context_ratchet (8), test_block_ratchet (20), test_block_floor_v3 (25), test_block_propose (20) all OK. `blocks book --markdown --version 3` output is identical to `guides/flow-book.md`. Whole Test command: left to the conductor's gate.
+- **Decisions**: dropped the stricter item rather than reclassifying it, so every change is looser as the test requires. `forbidden` and `scope` added items (non-read consult, tester) are kept even with a context.
+- **Shortcuts taken**: none.
+- **For later tickets**: none.
