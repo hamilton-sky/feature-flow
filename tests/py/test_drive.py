@@ -465,13 +465,16 @@ class UsageErrors(unittest.TestCase):
     def test_a_missing_agent_cli_wakes_launcher_before_any_conductor_call(self):
         bare = tempfile.mkdtemp(prefix="bare-path-")
         self.addCleanup(shutil.rmtree, bare, True)
-        os.symlink(shutil.which("git"), os.path.join(bare, "git"))
+        shutil.copy2(shutil.which("git"), os.path.join(bare, os.path.basename(shutil.which("git"))))
+        log = self.fx.repo.path(LOG)
+        before = log.read_text(encoding="utf-8")
         done = self.fx.drive("--launcher", "claude", PATH=bare)
         self.assertEqual(done.returncode, 0, brief(done))
         found = wakes(done)
         self.assertEqual(len(found), 1, brief(done))
         self.assertTrue(found[0].startswith("WAKE launcher: "), found)
         self.assertIn("claude", found[0])
+        self.assertEqual(log.read_text(encoding="utf-8"), before, "a conductor call ran")
 
     def test_a_bad_flow_models_exits_2_naming_the_part(self):
         self.refused(self.fx.drive("--launcher", self.fx.fake(), FLOW_MODELS="bogusrole=opus"), ["bogusrole"])

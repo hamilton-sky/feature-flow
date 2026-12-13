@@ -119,3 +119,11 @@ SPEC
 STATUS: fail
 EVIDENCE: `python3 -m unittest discover -s plans/thin-orchestrator/acceptance -v` printed "Ran 61 tests in 335.288s / FAILED (failures=1)". The one failure was test_a_killed_drive_leaves_a_resume_line_with_a_digest_the_conductor_trusts: "STOP another trusted conductor step is still running for f; wait and run --diagnose".
 REVIEW: FAIL
+
+## Ask: po
+
+Test: `test_edge_cases.Wakes.test_a_killed_drive_leaves_a_resume_line_with_a_digest_the_conductor_trusts`. It waits for the first line in the fake agent's `calls.jsonl`, kills drive's process group, then expects the digest in the handoff resume line to be trusted by the conductor's `next`. Spec line it disagrees with: the edge-case row "`drive` killed mid-run | the handoff file's resume line already holds the latest digest". Drive does write the resume line after every conductor call returns, which is the latest digest it can know.
+
+What I checked (round 2, reproduced 3 of 3 alone and in the full run): in the fixture scouts are on, so the first fake agent call is a scout, not the builder (`[c["agent"] for c in fx.calls()]` was `['flow-scout']` at kill time). Scouts answer at once, so the kill lands while drive is inside its next conductor call (`prompt file`). flow-trust starts that step as a detached worker (own session), so the kill does not stop it, it still holds the supervisor lock, and `next` answers `STOP another trusted conductor step is still running`. No digest exists for a call that has not returned, so no drive-side change can make that digest known. When I killed drive only after the builder call was recorded (the 40 s sleep, where drive is idle in an agent wait) and read the digest from the handoff, `next` printed TRUST and BUILD, so the behaviour the spec row asks for holds.
+
+Options: (a) rule the test wrong: it must wait for the `ticket-builder` call before the kill (the tester fixes it); (b) rule that a kill during a conductor call is also in the spec, which needs flow-trust.py changes (never allowed in this ticket) or a design from the architect.
