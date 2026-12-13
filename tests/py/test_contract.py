@@ -1,5 +1,6 @@
 """The agent contract: one parser reads every role's reply, and `verdict` records what it reads."""
 
+import importlib
 import shutil
 import sys
 import unittest
@@ -8,7 +9,7 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.conductor import contract  # noqa: E402
+contract = importlib.import_module("feature_flow.conductor.contract")
 
 # role key -> (statuses, a done reply's old last line or "")
 TABLE = {

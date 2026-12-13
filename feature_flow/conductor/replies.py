@@ -3,7 +3,7 @@
 import hashlib
 import re
 
-from feature_flow.conductor.contract import ANSWER, CONTRACT_LINE, VERDICT  # noqa: F401  (VERDICT, ANSWER: callers import them here)
+from feature_flow.conductor.contract import ANSWER, CONTRACT_LINE, VERDICT
 
 
 def section_after(text, heading):
