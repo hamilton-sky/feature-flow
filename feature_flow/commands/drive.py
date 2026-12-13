@@ -10,6 +10,7 @@ usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -351,6 +352,10 @@ class Driver:
 
     def run(self):
         try:
+            cli = getattr(self.launcher, "name", None)
+            if cli in ("claude", "codex") and not shutil.which(cli):
+                raise Wake("launcher", "cannot start %s through %s: it is not on PATH. Install or fix that command, "
+                           "or pass --launcher" % (cli, cli), "")
             self.pick_up()
             self.loop()
         except Wake as wake:
