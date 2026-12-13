@@ -44,3 +44,4 @@ Every agent the conductor starts follows one return contract, held in one new mo
 05 — `lint()` runs `conductor_text_problems` (spec patterns, `CONDUCTOR_COMMANDS` pinned to `cli.COMMANDS`); plan guide rule 14 and plan-review check 14; `--check` unchanged; old plans quoting conductor commands now fail `--lint`.
 06 — role files and guides name the contract lines above their old last lines; copies refreshed from a temp install
 07 — Documented the agent contract (how-it-works, plans-and-tickets, releases) and shipped 0.53.0.
+08 — tests/run.sh: 467 passed, 0 failed. Acceptance: 81 run, 2 failures (both story 3 GateNote tests, ticket 03, the po-ruled disputed pair). Goldens: 12 recordings changed, only by tickets 02 and 03.
