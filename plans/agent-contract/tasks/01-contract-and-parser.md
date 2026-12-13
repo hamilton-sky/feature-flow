@@ -1,7 +1,7 @@
 # Add the agent contract and read every reply through it
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -64,3 +64,10 @@ Decisions: a reply that has a problem other than no verdict is recorded like a m
 Shortcuts taken: none.
 
 For later tickets: `contract.py` has no `block`/`ending` yet; ticket 02 adds them (keep wording there, `prompts.py` is near its limit). `Reply.legacy` is `Legacy(text, groups)`; `ROLES[role]` is `Role(statuses, legacy pattern, missing-problem text)`. Roles with no old line (builder, tester, scout) report `no STATUS line` as the problem when none is given.
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+suppress: feature_flow/conductor/replies.py: from feature_flow.conductor.contract import ANSWER, CONTRACT_LINE, VERDICT  # noqa: F401  (VERDICT, 
+suppress: tests/py/test_contract.py: from feature_flow.conductor import contract  # noqa: E402
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
