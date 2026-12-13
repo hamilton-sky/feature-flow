@@ -97,6 +97,7 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
             "progress": ["feature"], "replay": ["feature"], "consultations": ["feature"],
             "book": [], "page": ["page"],
         }
+        bare = {"drive_status": ["feature"]}
         template = await self.cli_result("mode", "fix")
         command_flow = {
             "flow": "inspect-command", "version": 1,
@@ -108,9 +109,9 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
         }
         async with self.client() as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-            self.assertEqual(set(tools), {f"blocks_{name}" for name in fields})
-            for name, arguments in fields.items():
-                tool = tools[f"blocks_{name}"]
+            self.assertEqual(set(tools), {f"blocks_{name}" for name in fields} | set(bare))
+            for name, arguments in {**fields, **bare}.items():
+                tool = tools[name if name in bare else f"blocks_{name}"]
                 schema = tool.inputSchema
                 Draft202012Validator.check_schema(schema)
                 self.assertEqual(schema["type"], "object")
@@ -118,6 +119,8 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
                 versioned = ["version"] if name in ("list", "get", "mode", "book", "page") else []
                 self.assertEqual(list(schema["properties"]), arguments + versioned)
                 self.assertEqual(schema["required"], [] if name == "profiles" else arguments)
+                if name in bare:
+                    self.assertEqual(list(schema["properties"]), ["feature"])
                 output_schema = tool.outputSchema
                 self.assertIsNotNone(output_schema)
                 Draft202012Validator.check_schema(output_schema)
@@ -135,6 +138,24 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
                 ))
         self.assertEqual(list(self.cwd.iterdir()), [])
 
+    async def test_drive_status_over_stdio_matches_the_direct_call(self):
+        from feature_flow.commands import block_api
+
+        subprocess.run(["git", "init", "-q", str(self.cwd)], check=True, capture_output=True, timeout=10)
+        state = self.cwd / ".feature-flow" / "state"
+        state.mkdir(parents=True)
+        (state / "progress-f.log").write_text("2026-12-13T10:00:00Z WAKE done: x\n", encoding="utf-8")
+        expected = block_api.drive_status(self.cwd.resolve(), "f")
+        for options in ((), ("--write",)):
+            async with self.client(*options) as client:
+                result = await client.call_tool("drive_status", {"feature": "f"})
+                self.assertFalse(result.isError, result.content)
+                self.assertEqual(result.structuredContent, expected)
+                self.assertEqual(json.loads(result.content[0].text), expected)
+                bad = await client.call_tool("drive_status", {"feature": "../x"})
+                self.assertTrue(bad.isError)
+                self.assertEqual(bad.structuredContent["error"]["code"], "invalid_feature")
+
     async def test_write_flag_adds_the_diff_pending_and_write_tools(self):
         from jsonschema import Draft202012Validator
 
@@ -148,6 +169,9 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
         async with self.client("--write") as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         self.assertEqual(set(tools) - plain, {f"blocks_{name}" for name in added})
+        self.assertIn("drive_status", plain)
+        self.assertIn("drive_status", tools)
+        self.assertTrue(tools["drive_status"].annotations.readOnlyHint)
         for name, arguments in added.items():
             tool = tools[f"blocks_{name}"]
             Draft202012Validator.check_schema(tool.inputSchema)
