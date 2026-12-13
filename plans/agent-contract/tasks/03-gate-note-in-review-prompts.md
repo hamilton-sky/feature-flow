@@ -1,7 +1,7 @@
 # Tell every reviewer whether the gate passed at the reviewed commit
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 2
@@ -165,3 +165,9 @@ Test 1 and test 2 both ask for more than spec.md says. Keep ticket 03 as built a
 The builder should leave the ticket as built and note that the two remaining failures are the tests' to fix.
 
 The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
+
+## Answer (final, after the po ruling)
+
+Re-proved fresh at HEAD 83f7a13: test_gate_note.py 9 OK; test_golden*.py 19 OK; test_review_pass.py 12 OK; test_small_review.py 10 OK; test_conductor_package.py 6 OK.
+
+**Review fixes**: round 1 (footprint) is covered by the `Extra file: tests/py/test_golden.py - its SHA scrub matched only 40-hex shas, but the gate note holds a 12-hex short sha` line in the Answer above. Round 2 (acceptance): 8 of 10 Story 3 tests pass. The two that fail (`test_a_commit_after_the_gate_makes_the_note_say_it_did_not_pass_at_this_commit` and `test_a_feature_review_after_lane_merges_says_it_did_not_pass_at_this_commit`) were ruled wrong by the po (see Consulted): the tester changes them. I left them and changed nothing for them.
