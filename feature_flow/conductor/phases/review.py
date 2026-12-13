@@ -2,6 +2,7 @@
 
 import os
 
+from feature_flow.conductor.buildchecks import gate_note
 from feature_flow.conductor import block_routes, block_targets, contract, scouts
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
@@ -152,7 +153,7 @@ class Review(Phase):
     def prompt(cls, ws):
         word = "review"
         if ws.get("review_pass") == "pair":
-            notes = review_notes(ws) + block_targets.review_notes(ws)
+            notes = review_notes(ws) + block_targets.review_notes(ws) + [gate_note(ws, ws.get("review_sha"))]
             return (ticket_prompt(ws, "review-quality", notes + [
                         "a second reviewer checks the ticket's Done when and scope at the same time: do the quality "
                         "review only" + (", and probe the change as a hostile caller, as the guide says for level 3"
@@ -162,7 +163,8 @@ class Review(Phase):
                         "a second reviewer checks the code's quality at the same time: do the spec checklist only"]))
         if ws.get("review_pass") in ("quality", "single"):
             word = "review-" + ws.get("review_pass")
-        return ticket_prompt(ws, word, review_notes(ws) + block_targets.review_notes(ws))
+        return ticket_prompt(ws, word, review_notes(ws) + block_targets.review_notes(ws)
+                             + [gate_note(ws, ws.get("review_sha"))])
 
     @classmethod
     def record(cls, ws, reply):

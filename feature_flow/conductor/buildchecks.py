@@ -32,6 +32,28 @@ def _at(c, path):
     return path if _folder(c) is None or path.is_absolute() else _folder(c) / path
 
 
+def record_gate(c, ok, quick, sha):
+    """Write what the gate passed into the run state, as `<full|quick> <sha>`; empty when it failed."""
+    c.st["gate_at"] = "%s %s" % ("quick" if quick else "full", sha) if ok else ""
+
+
+def gate_note(c, sha):
+    """One sentence for a reviewer: whether the conductor's gate passed the whole Test command at sha. It claims a
+    pass only when the record says the whole Test command passed at exactly sha, so a later commit never counts."""
+    if not c.gate_on:
+        return ("the conductor's gate is off for this run, so nothing ran the whole Test command for you: run a Done "
+                "when bullet that asks for it yourself")
+    kind, _, at = c.get("gate_at", "").partition(" ")
+    short = (sha or "")[:12]
+    if kind == "full" and sha and at == sha:
+        command = tickets.commands_value(c.at(c.commands), "Test")
+        return ("the conductor's gate ran the whole Test command%s at commit %s and it passed: count a Done when "
+                "bullet that asks for the Test command, or a part of it, to pass as MET (conductor)"
+                % (" (`%s`)" % command if command else "", short))
+    return ("the conductor's gate did not pass the whole Test command at commit %s: run a Done when bullet that asks "
+            "for the Test command, or a part of it, yourself" % short)
+
+
 class Gate:
     def __init__(self, quick=None):
         self.quick = quick  # None: as c.gate_quick() says; True or False: always that
@@ -43,6 +65,7 @@ class Gate:
                              log=c.log, archive_cwd=c.top if _folder(c) is not None else None)
         c.log("GATE-QUICK" if quick else "GATE-FULL")
         c.log("GATE-PASS" if result.ok else "GATE-FAIL")
+        record_gate(c, result.ok, quick, git.head(cwd=_folder(c)))
         if not result.ok:
             return "gate (quick)" if quick else "gate (full)", result.out, []
         # what passed, so a Done when check that only runs one of these again is not run a second time

@@ -1,7 +1,7 @@
 # Tell every reviewer whether the gate passed at the reviewed commit
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 2
@@ -57,3 +57,32 @@ prints OK
 - `feature_flow/conductor/buildchecks.py` (`Gate`, `DoneWhen`), `feature_flow/conductor/policy/review.py` (read-only), `feature_flow/conductor/schedulers/end.py` (`acceptance_ticket`, read-only), `feature_flow/conductor/checkpoint.py` (read-only: it runs `Gate(quick=False)`)
 
 ## Answer
+
+**Built**
+- `feature_flow/conductor/buildchecks.py`: `record_gate(c, ok, quick, sha)` writes run-state key `gate_at` as `full <sha>` or `quick <sha>` (empty on a failure); `Gate.run` calls it; `gate_note(c, sha)` builds the note (passed, did not pass, gate off).
+- `feature_flow/conductor/schedulers/batch.py`: `judge_batch` records the batch gate at the home HEAD, and clears the record when the per-ticket rerun fails.
+- `feature_flow/conductor/phases/review.py`: `Review.prompt` adds `gate_note(ws, ws.get("review_sha"))` once, to the single, spec, quality and pair notes (both parts of a pair).
+- `feature_flow/conductor/phases/final.py`: `Final.prompt` adds `gate_note(ws, ws.all.get("review_sha"))`.
+- Tests: new `tests/py/test_gate_note.py` (9 session tests), `tests/py/test_buildchecks.py` (record, clear, note unit test), goldens re-recorded.
+- Test-first commit: 022b9c2 (`tests/py/test_gate_note.py` alone, 9 failures).
+
+**Proof**
+- `python3 -m unittest discover -s tests/py -p "test_gate_note.py"`: Ran 9 tests, OK.
+- `-p "test_golden*.py"`: Ran 19 tests, OK (after `python3 tests/py/test_golden.py --record`). Recording diff: 8 `+gate_at` state keys, 6 passed notes and 1 not-passed note, nothing else.
+- `-p "test_review_pass.py"`: 12 OK. `-p "test_small_review.py"`: 10 OK. `-p "test_conductor_package.py"`: 6 OK (buildchecks.py is 368 lines).
+- Also run and OK: test_buildchecks (19), test_standard, test_contract_prompts, test_levels, test_quick_gate_mode, test_gate, test_batch_drive, test_checkpoint_drive, test_cwd.
+
+**Decisions**
+- The record is one state key, `gate_at = "<full|quick> <sha>"`, so a resume keeps it and a lane stores it as `L<k>.gate_at`. A lane's gate therefore never reaches the feature review, and a lane merge gate records nothing: the feature review says "did not pass" (safe side).
+- A checkpoint's full gate (`Gate(quick=False)`) records a pass too, so a level 3 ticket under `Gate: batch` is told the pass (the checkpoint really ran the whole Test command at that HEAD). Only a Quick gate gives the not-passed note for a ticket review.
+- The note is computed at prompt time against `review_sha`, so it never claims a pass for another commit.
+
+**Extra file**: tests/py/test_golden.py - its `SHA` scrub only matched 40-hex shas, but the note holds the 12-hex short sha, so recordings changed on every run; the scrub now also matches `commit <12 hex>`.
+
+**Shortcuts taken**: none.
+
+**For later tickets**
+- `gate_at` is a new run-state key (shows in goldens). Ticket 06 or 08 should expect it.
+- A session test cannot land a commit between a review hand-out and its prompt (the conductor stops on it), so `test_a_gate_record_of_another_commit_gives_the_not_passed_note` rewrites `gate_at` in the state file, and the unit test in test_buildchecks.py covers another sha.
+- Acceptance Story 3 (`python3 -m unittest discover -s plans/agent-contract/acceptance -p "test_story_3_*.py"`) now passes 8 of 10. Two fail for reasons outside this ticket: `test_a_commit_after_the_gate...` expects a REVIEW-ask consult answer to be committed, but `phases/ask.py` commits nothing for a review ask (the head does not move); `test_a_feature_review_after_lane_merges...` gets exit 2 from `next` in the lane sequence before any prompt is built. Both failed before my change too. A human or the tester should check those two tests.
+

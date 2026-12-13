@@ -123,6 +123,7 @@ Do not edit any file or create a commit. Your final reply must end with these li
 The conductor notes: the conductor ran 1 Done when check(s) and all passed
 The conductor notes: this ticket is level 2 (standard)
 The conductor notes: one review covers the spec and quality passes: do the spec checklist first
+The conductor notes: the conductor's gate ran the whole Test command (`"<python>" -c "pass"`) at commit <sha> and it passed: count a Done when bullet that asks for the Test command, or a part of it, to pass as MET (conductor)
 # reply: fine | REVIEW: PASS
 $ verdict <repo>-reply.txt 2
 exit 0

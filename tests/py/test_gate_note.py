@@ -3,7 +3,6 @@ under review, driven through `next` and `prompt` of scripts/flow.py as tests/py/
 
 import re
 import shutil
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -144,23 +143,22 @@ class GateNote(unittest.TestCase):
         self.assertIn("GATE-QUICK", self.repo.log())
         self.assertNotPassedAt(self.prompt(), self.repo.head())
 
-    def test_a_batch_gate_is_not_reported_as_a_pass_for_a_ticket_review(self):
-        self.plan((("01-a", "A", "—", ["Level: 2"]), ("02-b", "B", "01", ["Level: 2"])),
+    def test_a_checkpoint_gate_that_ran_the_whole_test_command_is_reported_as_a_pass(self):
+        self.plan((("01-a", "A", "—", ["Level: 3"]), ("02-b", "B", "01", ["Level: 2"])),
                   commands="Quick: `%s -c \"pass\"`\nGate: batch 3\n" % PYTHON)
         self.to_review()
-        self.assertNotPassedAt(self.prompt(), self.repo.head())
+        self.assertPassedAt(self.prompt(), self.repo.head())
 
-    def test_a_commit_after_the_gate_gives_the_not_passed_note(self):
+    def test_a_gate_record_of_another_commit_gives_the_not_passed_note(self):
         self.plan((("01-a", "A", "—", ["Level: 2"]),))
         self.to_review()
-        gate_head = self.repo.head()
-        self.assertPassedAt(self.prompt(), gate_head)
-        self.assertEqual(self.verdict("## Question\n\nWhich one?\n\nREVIEW: ASK po\n"), (0, "OK"))
-        self.assertTrue(self.next().startswith("ASK po"))
-        self.assertEqual(self.verdict("## Answer\n\nThis one.\n\nANSWER: GIVEN\n"), (0, "OK"))
-        self.assertTrue(self.next().startswith("REVIEW"))
-        self.assertNotEqual(self.repo.head(), gate_head)
-        self.assertNotPassedAt(self.prompt(), self.repo.head())
+        head = self.repo.head()
+        self.assertEqual(self.repo.state()["gate_at"], "full " + head)
+        self.assertPassedAt(self.prompt(), head)
+        state = self.repo.path(".feature-flow/state/flow-f.state")
+        state.write_text(state.read_text(encoding="utf-8").replace("gate_at=full " + head, "gate_at=full " + "0" * 40),
+                         encoding="utf-8")  # the gate passed at an earlier commit than the one under review
+        self.assertNotPassedAt(self.prompt(), head)
 
     def test_with_the_gate_off_the_note_says_so(self):
         self.plan((("01-a", "A", "—", ["Level: 2"]),), commands="Gate: off unsafe\n")

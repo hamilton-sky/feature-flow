@@ -7,3 +7,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 - (01) tests/run.sh allows only listed stdlib imports in feature_flow/ (no `collections`): use `typing.NamedTuple`, not `namedtuple`.
 - (01) round 4: a fence is closed only by a same-mark fence at least as long; an unclosed fence hides nothing.
 - (02) `test_golden.py --record` takes about a minute; `test_step_context_*.py` pins scout prompt order (context, worktree, section, `ROLE:`).
+- (03) The golden scrub knew only 40-hex shas; it now also scrubs `commit <12 hex>`. The conductor stops on a commit landing between a review hand-out and `next`, so a session test cannot make one.

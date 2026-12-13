@@ -72,6 +72,7 @@ Don't:
 Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit. Your final reply must end with these lines, flush left, in this order: `STATUS: done | fail | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: <role>` (only with STATUS: ask), and last, exactly `REVIEW: PASS` or `REVIEW: FAIL`.
+The conductor notes: the conductor's gate ran the whole Test command (`"<python>" -c "pass"`) at commit <sha> and it passed: count a Done when bullet that asks for the Test command, or a part of it, to pass as MET (conductor)
 
 ## Scout findings (unverified)
 
@@ -132,6 +133,7 @@ fast
 final_base
 final_round
 findings_for
+gate_at
 lanes
 level
 level_note

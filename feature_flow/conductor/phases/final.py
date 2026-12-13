@@ -8,6 +8,7 @@ from feature_flow.conductor import fix_floor, prompts, scouts, step_context
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
+from feature_flow.conductor.buildchecks import gate_note
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.store import NOTE_SEP
 from feature_flow.conductor.phases import specialty
@@ -139,7 +140,8 @@ class Final(Phase):
         try:
             text = prompts.feature_review(
                 ws.scripts, ws.feature, ws.plan.as_posix(), ws.all["final_base"], nums,
-                [n for n in [cls.checkpoint_note(ws), cls.final_note(ws), ws.all.get("edit_note", "")] if n],
+                [n for n in [cls.checkpoint_note(ws), cls.final_note(ws), gate_note(ws, ws.all.get("review_sha")),
+                             ws.all.get("edit_note", "")] if n],
                 tasks, ws.prompts_top, specialty=selected[0] if selected else None,
                 deferred=[(num, pick[0] if pick else None) for num, pick in deferred],
                 python=prompts.python_word(ws.at(ws.commands)), context=step_context.of(ws.c, "feature-review"),

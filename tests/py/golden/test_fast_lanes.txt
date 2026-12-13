@@ -54,6 +54,7 @@ Don't:
 Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit. Your final reply must end with these lines, flush left, in this order: `STATUS: done | fail | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: <role>` (only with STATUS: ask), and last, exactly `REVIEW: PASS` or `REVIEW: FAIL`.
+The conductor notes: the conductor's gate did not pass the whole Test command at commit <sha>: run a Done when bullet that asks for the Test command, or a part of it, yourself
 # reply: fine | REVIEW: PASS
 $ verdict <repo>-reply.txt
 exit 0
