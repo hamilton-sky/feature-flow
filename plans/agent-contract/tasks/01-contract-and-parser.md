@@ -1,7 +1,7 @@
 # Add the agent contract and read every reply through it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -71,6 +71,8 @@ Review fixes (round 1, floor guard): removed both `noqa` suppressions. In `repli
 Review fixes (round 2, gate): the one failing gate check was `the conductor and Forkboard import only the standard library (from collections import namedtuple)` in `tests/run.sh`, which does not list `collections`. Reproduced by running its import filter over the tree: only `contract.py` was listed. `contract.py` now uses `typing.NamedTuple` classes (`Role`, `Legacy`, `Reply`, same fields and order) instead of `collections.namedtuple`; `typing` is on the list. Re-ran fresh, each OK: test_contract (26), test_review_pass, test_ask_drive, test_block_decide, test_tester_drive, test_golden*, test_conductor_package. The Smoke command exited 0. The import filter now prints nothing. The whole Test command: left to the conductor's gate.
 
 Review fixes (round 3, quality review): item 1 (major) reproduced: `EVIDENCE: a` + 40000 spaces + `x` took 3.6s. Added a test-only commit (`LongLineTest` in `tests/py/test_contract.py`) that failed on it. `_EVIDENCE` is now `^EVIDENCE:[ \t]*(.*)$` with the value stripped in code, and `_PICK` is `^DECIDE:[ \t]+(\S+)[ \t]*(.*)$` (`block_decide` already collapses whitespace in the reason). Re-ran fresh, each OK: test_contract (27), test_review_pass, test_ask_drive, test_block_decide, test_tester_drive, test_golden*, test_conductor_package. Smoke exited 0; `tests/py/golden/` unchanged. The whole Test command: left to the conductor's gate. Items 2, 3 and 4 were marked optional and left as they are: 2 (a blocked reply that is not last in a pair file merges with the next) and 4 (a level raise is dropped on a RETRY) are known gaps; 3 (fenced endings are no longer read, by the spec's choice) should go in the release notes in ticket 07.
+
+Review fixes (round 4, quality review): item 1 (major) reproduced (`finding:` + an unclosed ``` + `REVIEW: PASS` gave `no review verdict`). Test-only commit 0ed9b04 failed first (4 failures). `_live` now blanks a fence only when a fence of the same mark and at least the same length closes it, so an unclosed fence hides nothing and a fence inside a longer fence is part of it. Item 2: `parse_each` keeps a trailing part with no old line only when it is `blocked` (or the file has no reply at all), so `REVIEW: PASS` then `STATUS: done` is one valid reply. Item 3: `CONTRACT_LINE` now matches only `STATUS: <status>`, `ASK: <target>` and `EVIDENCE:`, so `ASK: who owns this?` no longer cuts a section. In my new test I dropped one case (a wrong-order STATUS line in the middle of a pair file): it is ambiguous, the line belongs to the next reply, and the finding named only the trailing case. Re-ran fresh, each OK: test_contract (32), test_review_pass, test_ask_drive, test_block_decide, test_tester_drive, test_golden* (19), test_conductor_package, test_review_line, test_small_review. Smoke exited 0; `tests/py/golden/` unchanged. The whole Test command: left to the conductor's gate.
 
 ## Review findings (round 1, floor guard)
 

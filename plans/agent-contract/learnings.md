@@ -5,3 +5,4 @@ trap, a quirk of the environment. Append one or two lines, newest last, tagged w
 ticket number. Never edit or delete another line. Keep it short; a human prunes it.
 - (01) `section_after` strips the trailing newlines of its result. Tests drive `verdict` through `Repo.flow` as in `tests/py/test_review_pass.py`.
 - (01) tests/run.sh allows only listed stdlib imports in feature_flow/ (no `collections`): use `typing.NamedTuple`, not `namedtuple`.
+- (01) round 4: a fence is closed only by a same-mark fence at least as long; an unclosed fence hides nothing.

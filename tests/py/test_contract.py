@@ -236,8 +236,6 @@ class RoundFour(unittest.TestCase):
                          "no review verdict")
 
     def test_a_status_line_after_the_last_old_line_is_not_a_reply(self):
-        text = "a\nREVIEW: PASS\nSTATUS: done\nEVIDENCE: ok\nb\nREVIEW: FAIL\n"
-        self.assertEqual([r.status for r in contract.parse_each(text, "reviewer")], ["done", "fail"])
         text = "a\nREVIEW: PASS\nb\nREVIEW: PASS\nSTATUS: done\n"
         self.assertEqual([r.problem for r in contract.parse_each(text, "reviewer")], ["", ""])
 

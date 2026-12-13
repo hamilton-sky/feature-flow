@@ -8,7 +8,7 @@ TARGETS = ("architect", "designer", "po", "tester", "reviewer", "user")
 
 VERDICT = re.compile(r"^REVIEW: (PASS|FAIL|ASK (?:architect|designer|po|tester|reviewer|user))[ \t\r\f\v]*$")
 ANSWER = re.compile(r"^ANSWER: (GIVEN|USER)[ \t\r\f\v]*$")  # the last line of a consultant's reply
-CONTRACT_LINE = re.compile(r"^(STATUS|EVIDENCE|ASK):")  # a line that ends a free text section
+CONTRACT_LINE = re.compile(r"^(STATUS: (%s)|ASK: (%s)|EVIDENCE:)" % ("|".join(STATUSES), "|".join(TARGETS)))  # ends a free text section
 _STATUS = re.compile(r"^STATUS: (%s)[ \t\r\f\v]*$" % "|".join(STATUSES))
 _EVIDENCE = re.compile(r"^EVIDENCE:[ \t]*(.*)$")
 _ASK = re.compile(r"^ASK: (%s)[ \t\r\f\v]*$" % "|".join(TARGETS))
@@ -56,13 +56,21 @@ _WORD = {"PASS": "done", "FAIL": "fail", "ASK": "ask", "GIVEN": "done", "USER": 
 
 
 def _live(text):
-    """The lines of text, with the ones inside a code fence blanked: a fenced line is an example, not an ending."""
-    out, fenced = [], False
-    for line in text.splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
-            line = ""
-        out.append("" if fenced else line)
+    """The lines of text, with the ones inside a closed code fence blanked: a fenced line is an example, not an
+    ending. A fence that is never closed hides nothing, and only a fence of the same mark closes one."""
+    lines = text.splitlines()
+    out, opened = list(lines), None
+    for i, line in enumerate(lines):
+        mark = line.lstrip()
+        run = len(mark) - len(mark.lstrip(mark[:1])) if mark[:1] in ("`", "~") else 0
+        if run < 3:
+            continue
+        if opened is None:
+            opened = (i, mark[0], run)
+        elif mark[0] == opened[1] and run >= opened[2] and not mark.strip(mark[0]):
+            for k in range(opened[0], i + 1):
+                out[k] = ""
+            opened = None
     return out
 
 
@@ -137,6 +145,6 @@ def parse_each(text, role):
             replies.append(_read(part, role))
             part = []
     rest = _read(part, role)
-    if any(_STATUS.match(line) for line in part) and not rest.legacy:
+    if any(_STATUS.match(line) for line in part) and not rest.legacy and (rest.status == "blocked" or not replies):
         replies.append(rest)
     return replies
