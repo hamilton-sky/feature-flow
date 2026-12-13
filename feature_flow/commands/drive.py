@@ -22,6 +22,7 @@ from feature_flow.infra import state
 USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|fake:<script>]"
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
 ADVISED = ("tester", "reviewer")  # an ASK for these goes to flow-advisor
+AGENT_TIMEOUT = 3600  # seconds one step's agents may run before drive gives up with WAKE launcher
 ASK_WORDS, DECIDE_WORDS = 5, 4  # words of an ASK / DECIDE line without a lane word
 
 
@@ -151,7 +152,7 @@ class Driver:
                 procs.append(subprocess.Popen(argv, stdin=stdin, stdout=stdout, stderr=subprocess.DEVNULL,
                                               cwd=str(self.top), env=env))
             for proc in procs:
-                proc.wait()
+                proc.wait(timeout=AGENT_TIMEOUT)
             replies = []
             for (agent, prompt), reply, proc, (_, stdout) in zip(jobs, files, procs, streams):
                 stdout.seek(0)
@@ -163,12 +164,16 @@ class Driver:
                 replies.append(text or "")
             return replies
         except (OSError, ValueError) as err:
-            for proc in procs:
-                proc.kill()
-                proc.wait()
             raise Wake("launcher", "cannot start %s through %s: %s. Install or fix that command, or pass --launcher"
                        % (jobs[min(len(procs), len(jobs) - 1)][0], self.launcher.name, err), "")
+        except subprocess.TimeoutExpired:
+            raise Wake("launcher", "%s through %s did not finish in %d seconds. Check that command, or pass --launcher"
+                       % (jobs[0][0], self.launcher.name, AGENT_TIMEOUT), "")
         finally:
+            for proc in procs:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
             for pair in streams:
                 for stream in pair:
                     stream.close()
@@ -267,22 +272,28 @@ class Driver:
         if not self.handoff.is_file() or self.handoff.is_symlink():
             return self.write_handoff("WAKE none yet: drive is running", "")
         text = self.handoff.read_text(encoding="utf-8")
-        text = re.sub(r"(?ms)^(## Resume\n\n).*?(\n\n## )", lambda m: m.group(1) + self.resume_line() + m.group(2), text, 1)
+        text, count = re.subn(r"(?ms)^(## Resume\n\n).*?(\n\n## )",
+                              lambda m: m.group(1) + self.resume_line() + m.group(2), text, count=1)
+        if not count:  # the section was edited or damaged: rebuild the whole file
+            return self.write_handoff("WAKE none yet: drive is running", "")
         self.write_atomic(text)
 
     def stands(self):
         script = doctor.scripts_folder(self.top, require_package=True) / "flow-status.py"
-        argv = [sys.executable, str(script), self.feature]
+        argv = [sys.executable, "-I", str(script), self.feature]
         if not script.is_file():  # a personal install has no scripts/flow-status.py: the package prints the same table
-            argv = [sys.executable, "-m", "feature_flow", "status", self.feature]
+            code = "import sys; sys.path.insert(0, %r); from feature_flow.command import main; sys.exit(main(sys.argv[1:]))"
+            argv = [sys.executable, "-I", "-c", code % str(Path(__file__).resolve().parents[2]), "status", self.feature]
+        env = {k: v for k, v in self.environ.items() if k not in launch.SESSION_VARIABLES}
         done = subprocess.run(argv, capture_output=True, encoding="utf-8",
-                              errors="replace", cwd=str(self.top), env=self.environ)
+                              errors="replace", cwd=str(self.top), env=env)
         return done.stdout.strip() or done.stderr.strip() or "no status"
 
     def followups(self):
         path = self.top / (self.environ.get("FLOW_DIR") or "plans") / self.feature / "followups.md"
         try:
-            text = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+            inside = path.resolve().is_relative_to(self.top.resolve())
+            text = path.read_text(encoding="utf-8").strip() if inside and path.is_file() else ""
         except OSError:
             text = ""
         return text or "none"

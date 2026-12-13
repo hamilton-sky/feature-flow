@@ -1,7 +1,7 @@
 # Add feature-flow drive: the loop, the wakes and the handoff file
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -79,6 +79,14 @@ prints OK
 **Shortcuts taken**: a launcher that cannot start is detected only from `OSError`/`ValueError` while building or starting the command, so a CLI that starts and then fails is judged by the conductor from its (empty) reply, as the spec says. `scouts` and `prompt file` run before the launcher is tried, so those two conductor calls precede a `WAKE launcher`. Worth tightening only if a field run shows the extra calls matter.
 
 **For later tickets**: ticket 03 adds the progress timer around `start_all`, `call` and the loop (`Driver` has no step name yet) and the progress log and wake lines in it; `drive.py` is at 330 of 700 lines. Ticket 06's pending spawn step fits in `start_all` (replace the `Popen` with a spawn wake) and `Driver.call`. `Driver.finish` is the one place a wake is printed and written.
+
+**Review fixes** (round 1, quality review; the spec review passed):
+- 1 (major): `stands()` now runs `flow-status.py` with `-I` and an environment without `FLOW_SESSION` and `FLOW_TRUST`; the fallback is `python3 -I -c` importing the running package by path, not `-m` from the cwd. Test `Hardening.test_the_status_table_script_runs_isolated_without_the_session_or_trust` plants a script that records its environment (failed first, passes now). I did not take the table from a pinned flow-trust.py call: the conductor has no such command.
+- 2: `proc.wait(timeout=AGENT_TIMEOUT)` (module constant, 3600 s) ends in `WAKE launcher`; the `finally` kills every agent still running. Test `test_a_hung_agent_ends_in_a_launcher_wake_and_is_killed`. No new FLOW_ variable: the limit is a constant, not documented as a setting.
+- 3: `followups()` resolves the path and reads it only when it stays under the repo top (covers `FLOW_DIR` absolute or with `..`, and a symlink pointing out). Test `test_followups_outside_the_repo_are_not_read`.
+- 4: `write_resume` counts the substitution and rebuilds the whole file when the `## Resume` section is gone. Test `test_a_damaged_resume_section_is_rebuilt`.
+- 5: not changed, as the reviewer said it is the spec's design. For the architect in a later ticket: the handoff file holds `FLOW_SESSION` and same-uid agents can read `.feature-flow/state/`.
+- 6: `tests/py/timings.json` not refreshed and long lines not reflowed: neither is in `Touches:`/the ticket, and no check fails. test_drive.py now has 23 tests, about 114 s.
 
 ## Review findings (round 1, pair review)
 
