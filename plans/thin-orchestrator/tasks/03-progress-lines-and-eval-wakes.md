@@ -1,7 +1,7 @@
 # Print progress lines while drive works, count the wakes in the eval, and add the drive_status tool
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -59,3 +59,32 @@ prints OK
 - `feature_flow/commands/evaluate.py` (`build`, `driver`), `feature_flow/infra/state.py` (`STATE_DIR`, `file_path`)
 
 ## Answer
+
+**Built**
+- `feature_flow/commands/drive.py`: `progress_interval(environ)`, `Driver.mark/log/tick/patient`, `TICKET_PATH`; `call` now uses `Popen` with sliced `communicate`, `start_all` waits through `patient`; `finish` zeroes the interval, then appends the `WAKE` line to the log; `main` turns a bad `FLOW_PROGRESS` into exit 2.
+- `feature_flow/commands/evaluate.py`: `wakes(folder, feature)` and the `"wakes"` key in `build()` (680 lines).
+- `feature_flow/commands/block_api.py`: `drive_status(top, feature)`. `block_mcp.py`: the bare-named `drive_status` tool (with and without `--write`). `block_mcp_schemas.py`: its output schema.
+- Tests: `tests/py/test_drive_progress.py`, `tests/py/test_drive_status.py` (new); `test_evaluate.py`, `test_blocks_mcp.py` extended. Test-only commit first: `test(thin-orchestrator): 03 failing test`.
+
+**Proof** (each run after the last edit)
+- `python3 -m unittest discover -s tests/py -p "test_drive_progress.py"`: Ran 5 tests, OK.
+- `... -p "test_evaluate.py"`: Ran 16 tests, OK (wake counts and the null case included).
+- `... -p "test_drive_status.py"`: Ran 9 tests, OK. `... -p "test_blocks_mcp.py"`: Ran 6 tests, OK (includes the stdio parity test).
+- `... -p "test_drive.py"`: Ran 31 tests, OK. `... -p "test_layout.py"`: Ran 7 tests, OK (drive.py 458 lines, evaluate.py 680).
+- Smoke command exit 0. Acceptance `test_story_[457]_*.py`: Ran 12 tests, OK. `test_standard`, `test_block_views_v2`, `test_step_context_show`, `test_block_schemas_v2`: OK.
+- The whole `tests/run.sh` is left to the conductor's gate.
+
+**Decisions**
+- No thread: `tests/run.sh` bans `threading`. The timer is a polling wait: `patient(wait, seconds)` calls `proc.communicate(timeout=slice)` or `proc.wait(timeout=slice)` in slices up to the next due time and prints the `PROGRESS` line when due. Because nothing runs beside the wait, no progress line can follow the `WAKE` line; `finish` also sets the interval to 0.
+- The progress ticket is read from the conductor line (`/NN-name.md`), `-` when the line has none; the step is `next` / `scouts` / `build` / `review` / `ask` / `test` / `decide`, with minutes counted from the last `mark`.
+- An empty `FLOW_PROGRESS` counts as unset; `-3` and `1.5` are bad values. The helper for the log path is inline (`state.py` is outside `Touches`).
+- `drive_status` masks the token read from the Resume line with `<session>`, and any `FLOW_SESSION=...` with `<session>`, in every returned string; it returns the last 5 `PROGRESS` lines and the last `WAKE` line of the last 64 KiB.
+
+**Shortcuts taken**
+- A progress line is printed only while `drive` waits on a call or an agent; the wait is polled, so a line can be late by the time one slice takes. Worth upgrading only if a wait without a slice (such as `stands()` in `finish`) must report too.
+- A failed write of a progress line raises inside the wait and ends the run as `WAKE stop` or `WAKE launcher` (in `start_all`), not a quiet skip. The `WAKE` line itself only gets a note.
+
+**For later tickets**
+- Ticket 06 (`drive_spawn`): the `WAKE spawn` goes through `finish`, so it is logged and counted as reason `spawn` by the eval; waits it adds should go through `Driver.patient` to get progress lines.
+- Ticket 04: `docs/block-integrations.md` counts "nine read tools"; there are ten now, `drive_status` being the tenth, and it is named without the `blocks_` prefix. `FLOW_PROGRESS`, the eval `wakes` field and `drive_status` are not documented yet.
+

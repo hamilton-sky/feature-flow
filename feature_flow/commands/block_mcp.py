@@ -59,12 +59,16 @@ def _server(top, write=False):
     table = {action: (description, properties,
                       [] if action == "profiles" else [key for key in properties if key != "version"], handler, True)
              for action, (description, properties, handler) in operations.items()}
+    names = {action: f"blocks_{action}" for action in table}
+    table["drive_status"] = ("Read where a drive run is: its last progress lines, last wake and handoff state.",
+                             feature_input, ["feature"], partial(block_api.drive_status, top), True)
+    names["drive_status"] = "drive_status"  # the one tool that keeps its bare name
     if write:
         table.update(block_mcp_write.tools(top))
     tools = []
     calls = {}
     for action, (description, properties, required, handler, read_only) in table.items():
-        name = f"blocks_{action}"
+        name = names.get(action, f"blocks_{action}")
         schema = {"type": "object", "properties": properties, "required": required, "additionalProperties": False}
         tools.append(types.Tool(
             name=name,

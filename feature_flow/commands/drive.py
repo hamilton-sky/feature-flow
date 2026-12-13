@@ -27,6 +27,8 @@ AGENT_TIMEOUT = 3600  # seconds one step's agents may run before drive gives up 
 CALL_TIMEOUT = 1800  # seconds one conductor call may run before drive gives up with WAKE stop
 MAX_CALLS = 2000  # conductor calls one drive run may make before it hands back
 ASK_WORDS, DECIDE_WORDS = 5, 4  # words of an ASK / DECIDE line without a lane word
+PROGRESS_SECONDS = 180  # default FLOW_PROGRESS
+TICKET_PATH = re.compile(r"/(\d\d)-[^/\s]*\.md")
 
 
 class Usage(Exception):
@@ -66,21 +68,72 @@ def wake_for(line, feature):
     return "unknown", "the conductor said %r, which drive does not know. Handle it as the skill says" % line
 
 
+def progress_interval(environ):
+    """Seconds between PROGRESS lines from FLOW_PROGRESS: 180 when unset, 0 for off; ValueError names a bad value."""
+    value = environ.get("FLOW_PROGRESS")
+    if value is None or value == "":
+        return PROGRESS_SECONDS
+    if not value.isascii() or not value.isdigit():
+        raise ValueError("FLOW_PROGRESS must be a whole number of seconds (0 turns it off), not %r" % value)
+    return int(value)
+
+
 def _utc_now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Driver:
-    def __init__(self, feature, top, runner, launcher, environ):
+    def __init__(self, feature, top, runner, launcher, environ, interval=None):
         self.feature, self.top, self.runner, self.launcher = feature, top, runner, launcher
         self.environ = environ
+        self.interval = progress_interval(environ) if interval is None else interval
+        self.ticket, self.step, self.since = "-", "next", time.monotonic()
+        self.due = self.since + self.interval
         self.digest = environ["FLOW_TRUST"]
         self.trusted = True  # false once the runner printed something other than TRUST first
         self.edits = []
         self.state = state.state_dir(top)
         self.handoff = self.state / ("handoff-%s.md" % feature)
+        self.progress_log = self.state / ("progress-%s.log" % feature)
         self.replies = 0
         self.calls = 0
+
+    # -- progress: drive waits in slices and prints a line when one is due, so it needs no thread
+
+    def mark(self, step, ticket=None):
+        """drive is now in this step (of this ticket, when given): the minutes count from here."""
+        self.step, self.since = step, time.monotonic()
+        self.due = self.since + self.interval
+        if ticket is not None:
+            self.ticket = ticket
+
+    def log(self, text):
+        with open(str(self.progress_log), "a", encoding="utf-8") as out:
+            out.write("%s %s\n" % (_utc_now(), text))
+
+    def tick(self):
+        now = time.monotonic()
+        if not self.interval or now < self.due:
+            return
+        while self.due <= now:
+            self.due += self.interval
+        line = "PROGRESS %s ticket %s %s %d min" % (self.feature, self.ticket, self.step, (now - self.since) // 60)
+        print(line, flush=True)
+        self.log(line)
+
+    def patient(self, wait, seconds):
+        """wait(timeout) until it returns, printing a progress line each interval; TimeoutExpired after seconds."""
+        deadline = time.monotonic() + seconds
+        while True:
+            now = time.monotonic()
+            left = deadline - now
+            slice_ = min(left, max(0.0, self.due - now)) if self.interval else left
+            try:
+                return wait(max(0.0, slice_))
+            except subprocess.TimeoutExpired:
+                self.tick()
+                if time.monotonic() >= deadline:
+                    raise
 
     # -- the conductor, through flow-trust.py
 
@@ -90,12 +143,20 @@ class Driver:
         argv = [sys.executable, "-I", "-c", blocks._RUNNER_LOADER, str(self.runner), blocks._RUNNER_PIN]
         env = dict(self.environ, FLOW_TRUST=self.digest)
         try:
-            done = subprocess.run(argv + before + [self.feature] + list(args), capture_output=True, encoding="utf-8",
-                                  errors="replace", env=env, cwd=str(self.top), timeout=CALL_TIMEOUT)
+            proc = subprocess.Popen(argv + before + [self.feature] + list(args), stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, encoding="utf-8", errors="replace", env=env,
+                                    cwd=str(self.top))
+            try:
+                stdout, stderr = self.patient(lambda t: proc.communicate(timeout=t), CALL_TIMEOUT)
+            except BaseException:
+                proc.kill()
+                proc.communicate()
+                raise
         except subprocess.TimeoutExpired:
             raise Wake("stop", "flow-trust.py did not answer in %d seconds" % CALL_TIMEOUT, "")
         except (OSError, ValueError) as err:
             raise Wake("stop", "cannot run flow-trust.py: %s" % err, "")
+        done = subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
         lines = done.stdout.splitlines()
         found = blocks._TRUST_LINE.match(lines[0] + "\n") if lines else None
         if not found:
@@ -159,7 +220,7 @@ class Driver:
                                               cwd=str(self.top), env=env))
             deadline = time.monotonic() + AGENT_TIMEOUT
             for proc in procs:
-                proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+                self.patient(proc.wait, max(0.0, deadline - time.monotonic()))
             replies = []
             for (agent, prompt), reply, proc, (_, stdout) in zip(jobs, files, procs, streams):
                 stdout.seek(0)
@@ -189,6 +250,7 @@ class Driver:
                     reply.unlink()
 
     def scouts(self):
+        self.mark("scouts")
         lines = self.checked(self.call("scouts"))
         found = [line.split(None, 3) for line in lines if line.startswith("SCOUT ")]
         if not found:
@@ -219,10 +281,11 @@ class Driver:
         return ["Read %s in full (its sha256 is %s) and follow it as your whole prompt." % match.groups()
                 for match in found]
 
-    def agent_step(self, agent, saved=None, scouts=True):
+    def agent_step(self, agent, saved=None, scouts=True, step="build"):
         """Scouts, then the prompt files, then the agent(s); the replies saved whole into one file when named."""
         if scouts:
             self.scouts()
+        self.mark(step)
         prompts = self.prompt_text()
         replies = self.start_all([(agent, text) for text in prompts])
         if saved:
@@ -238,24 +301,29 @@ class Driver:
             self.calls += 1
             if self.calls > MAX_CALLS:
                 raise Wake("stop", "drive made %d rounds with the conductor without finishing" % MAX_CALLS, "")
-            words = self.action(self.call("next", after=after)).split()
+            self.mark("next")
+            line = self.action(self.call("next", after=after))
+            words = line.split()
+            found = TICKET_PATH.search(line)
+            self.ticket = found.group(1) if found else "-"
             after = None
             kind = words[0]
             if kind == "BUILD":
                 self.agent_step("ticket-builder")
                 after = (words[1], words[3])
             elif kind == "REVIEW":
-                self.agent_step("ticket-reviewer", "flow-review-%s.txt" % self.feature)
+                self.agent_step("ticket-reviewer", "flow-review-%s.txt" % self.feature, step="review")
             elif kind == "ASK":
                 role = words[1]
                 self.agent_step("flow-advisor" if role in ADVISED else "flow-" + role,
-                                "flow-ask-%s.txt" % self.feature)
+                                "flow-ask-%s.txt" % self.feature, step="ask")
             elif kind == "TEST":
-                self.agent_step("flow-tester", scouts=False)
+                self.agent_step("flow-tester", scouts=False, step="test")
             else:
                 self.decide(words[1], words[3])
 
     def decide(self, role, step):
+        self.mark("decide")
         text = "\n".join(self.checked(self.call("decide", step, "prompt"))) + "\n"
         reply = self.start_all([(role, text)])[0]
         path = self.state / ("flow-decide-%s.txt" % self.feature)
@@ -326,11 +394,16 @@ class Driver:
                              self.followups()))
 
     def finish(self, wake):
+        self.interval = 0  # no PROGRESS line comes after the WAKE line
         line = "WAKE %s: %s" % (wake.reason, wake.text)
         try:
             self.write_handoff(line, wake.line)
         except (Exception, KeyboardInterrupt) as err:
             line += " (handoff not written: %s)" % " ".join(str(err).split())
+        try:
+            self.log(line)
+        except (Exception, KeyboardInterrupt) as err:
+            line += " (progress log not written: %s)" % " ".join(str(err).split())
         if self.trusted:
             print("TRUST %s" % self.digest)
         print(line)
@@ -369,6 +442,10 @@ def main(argv):
             if not os.environ.get(name_):
                 raise Usage("%s is not set: pass the latest TRUST digest and the session token from start" % name_)
         try:
+            interval = progress_interval(os.environ)
+        except ValueError as err:
+            raise Usage(str(err))
+        try:
             launcher = launch.get(name)
             launch.models(launcher.name, os.environ)
         except ValueError as err:
@@ -379,4 +456,4 @@ def main(argv):
     except Usage as err:
         sys.stderr.write("feature-flow drive: %s\n%s\n" % (err, USAGE))
         return 2
-    return Driver(feature, top, runner.resolve(), launcher, dict(os.environ)).run()
+    return Driver(feature, top, runner.resolve(), launcher, dict(os.environ), interval).run()
