@@ -45,3 +45,9 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor docs/how-it-works.md: the "Do and don't" paragraph says roles must not "set a ticket's `Status:` to anything but `open` or `resolved`", but contract.block() only forbids `parked`, `wontfix` or a waiting word - say "to `parked`, `wontfix` or a waiting word" to match the code. (no rule) (pair review)
 - 2. minor docs/how-it-works.md: "the problem carries your `EVIDENCE:` text as the reason" - "your" has no referent in a doc for people; say "the agent's `EVIDENCE:` text". (no rule) (pair review)
+
+## feature review (left for later)
+
+- 1. minor plans/agent-contract/map.md (ticket 08): the ticket asks for one new line under "Decisions so far". The 08 line, and the 01-07 lines, sit after "- None blocking." under "## Open questions", and lines 02 to 08 have no "- " bullet prefix. Move them under "## Decisions so far" as bullets. (no rule) (feature review)
+- 2. minor tests/py/timings.json (tickets 01-05, 06): the new files test_contract, test_contract_prompts, test_gate_note, test_lint_conductor_text, test_trust_after_build and test_roles_contract are not in the timings file. CONTRIBUTING.md says to refresh it with `python3 tests/shard.py time` after adding a test file. shard.py handles a missing file, so the only effect is a less even shard split. Refresh the timings. (rule: CONTRIBUTING.md: refresh tests/py/timings.json after adding a test file) (feature review)
+- 3. minor plans/agent-contract/map.md (ticket 08): the 08 line says the acceptance run had 2 failures. The product owner then ruled on them and 530eb3a changed the tests, and the acceptance run now passes (81 OK). Optionally append "po-ruled, now 81 OK". (no rule) (feature review)
