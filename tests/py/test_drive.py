@@ -231,6 +231,75 @@ class Runs(unittest.TestCase):
                                                  r"as your whole prompt\.\s*$")
 
 
+class Hardening(unittest.TestCase):
+    """Review findings of round 1: what drive runs or reads outside the pinned runner, and what it waits for."""
+
+    def test_the_status_table_script_runs_isolated_without_the_session_or_trust(self):
+        fx = Fixture(self)
+        fx.start()
+        seen = fx.fake_dir / "status-env.json"
+        fx.repo.path("scripts/flow-status.py").write_text(
+            "import json, os, sys\nopen(%r, 'w').write(json.dumps({'env': sorted(os.environ), "
+            "'isolated': sys.flags.isolated}))\nprint('table')\n" % str(seen), encoding="utf-8")
+        fx.repo.commit("plant flow-status")
+        done = fx.drive("--launcher", fx.fake())
+        self.assertEqual(done.returncode, 0, brief(done))
+        found = json.loads(seen.read_text(encoding="utf-8"))
+        self.assertNotIn("FLOW_SESSION", found["env"])
+        self.assertNotIn("FLOW_TRUST", found["env"])
+        self.assertEqual(found["isolated"], 1)
+
+    def test_followups_outside_the_repo_are_not_read(self):
+        from feature_flow.commands import drive
+
+        with tempfile.TemporaryDirectory() as outer:
+            top = Path(outer) / "top"
+            (top / "plans" / "f").mkdir(parents=True)
+            (Path(outer) / "plans" / "f").mkdir(parents=True)
+            (Path(outer) / "plans" / "f" / "followups.md").write_text("SECRET", encoding="utf-8")
+            (Path(outer) / "real.md").write_text("SECRET", encoding="utf-8")
+            (top / "plans" / "f" / "followups.md").symlink_to(Path(outer) / "real.md")
+            for environ in ({"FLOW_DIR": "../plans"}, {"FLOW_DIR": str(Path(outer) / "plans")}, {}):
+                env = dict(environ, FLOW_TRUST="a.b", FLOW_SESSION="s")
+                self.assertEqual(drive.Driver("f", top.resolve(), None, None, env).followups(), "none", environ)
+
+    def test_a_damaged_resume_section_is_rebuilt(self):
+        from feature_flow.commands import drive
+
+        with tempfile.TemporaryDirectory() as outer:
+            top = Path(outer).resolve()
+            driver = drive.Driver("f", top, None, None, {"FLOW_TRUST": "old", "FLOW_SESSION": "s"})
+            driver.stands = lambda: "table"
+            driver.write_resume()
+            driver.handoff.write_text("# Handoff: f\n\nedited by hand\n", encoding="utf-8")
+            driver.digest = "new"
+            driver.write_resume()
+            self.assertIn("FLOW_TRUST=new FLOW_SESSION=s feature-flow drive f", driver.handoff.read_text(encoding="utf-8"))
+
+    def test_a_hung_agent_ends_in_a_launcher_wake_and_is_killed(self):
+        from feature_flow.commands import drive
+
+        class Hung:
+            name = "hung"
+
+            def command(self, agent, prompt, top, reply):
+                return [sys.executable, "-c", "import time; time.sleep(60)"]
+
+            def reply(self, done, reply):
+                return done.stdout
+
+        with tempfile.TemporaryDirectory() as outer:
+            top = Path(outer).resolve()
+            driver = drive.Driver("f", top, None, Hung(), {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"})
+            old, drive.AGENT_TIMEOUT = getattr(drive, "AGENT_TIMEOUT", None), 1
+            try:
+                with self.assertRaises(drive.Wake) as caught:
+                    driver.start_all([("ticket-builder", "x")])
+            finally:
+                drive.AGENT_TIMEOUT = old
+            self.assertEqual(caught.exception.reason, "launcher")
+
+
 class UsageErrors(unittest.TestCase):
     def setUp(self):
         self.fx = Fixture(self)
