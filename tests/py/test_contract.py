@@ -214,5 +214,15 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(self.verdict("no verdict here\n"), (0, "RETRY no review verdict"))
 
 
+class LongLineTest(unittest.TestCase):
+    def test_a_long_line_with_inner_spaces_is_read_fast(self):
+        import time
+        for text in ("EVIDENCE: a" + " " * 40000 + "x\nSTATUS: done\n",
+                     "DECIDE: pick " + "a" + " " * 40000 + "x\n"):
+            start = time.monotonic()
+            contract.parse(text, "decider" if text.startswith("DECIDE") else "builder")
+            self.assertLess(time.monotonic() - start, 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
