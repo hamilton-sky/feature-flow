@@ -55,3 +55,8 @@ Short, no praise:
     RUN
     - <acceptance>: <how many tests, all failing>
     - Test command: passes
+
+    STATUS: done
+    EVIDENCE: <the command you ran and what it printed>
+
+End your reply with the `STATUS:` and `EVIDENCE:` lines, flush left, nothing after them. Use `STATUS: blocked` with the reason on `EVIDENCE:` when you cannot finish.

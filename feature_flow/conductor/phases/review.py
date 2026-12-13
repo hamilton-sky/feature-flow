@@ -1,9 +1,9 @@
 """The review of a ticket, in its spec, quality or single pass: handed out, its verdict recorded, then judged."""
 
 import os
-import re
 
-from feature_flow.conductor import block_routes, block_targets, scouts
+from feature_flow.conductor.buildchecks import gate_note
+from feature_flow.conductor import block_routes, block_targets, contract, scouts
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
@@ -12,10 +12,8 @@ from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase, read_reply, review_notes, ticket_prompt
 from feature_flow.conductor.policy import levels, review
 from feature_flow.conductor.policy.review import FINDING
-from feature_flow.conductor.replies import SECOND, VERDICT, section_after
+from feature_flow.conductor.replies import SECOND, section_after
 from feature_flow.conductor.store import NOTE_SEP
-
-LEVEL_LINE = re.compile(r"^LEVEL: ([123])[ \t\r\f\v]*$")  # a reviewer raising the ticket's level
 
 
 def take_verdict(ws, what):
@@ -52,19 +50,14 @@ def record_verdict(ws, reply, final=False):
     the feature review, which has no ticket level to raise and no ticket to pause for a question. A pair review's
     file holds both reviewers' replies, one after the other."""
     text = read_reply(reply)
-    found = ""
-    every = []
-    asked = 0
-    for line in text.splitlines():
-        match = VERDICT.match(line)
-        if match:
-            found = match.group(1).lower()
-            every.append(found)
-        match = LEVEL_LINE.match(line)
-        if match:
-            asked = max(asked, int(match.group(1)))
-    if not final and ws.get("review_pass") == "pair":
-        found = pair_verdict(every)
+    pair = not final and ws.get("review_pass") == "pair"
+    replies = contract.parse_each(text, "reviewer") if pair else [contract.parse(text, "reviewer")]
+    problem = next((r.problem for r in replies if r.problem), "" if replies else "no review verdict")
+    every = [r.legacy.groups[0].lower() for r in replies if r.legacy]
+    found = "" if problem else every[-1] if every else ""
+    asked = 0 if problem and problem != "no review verdict" else contract.parse(text, "reviewer").level
+    if pair:
+        found = "" if problem else pair_verdict(every)
     level = ws.num("level")
     if final:
         asked = 0  # the feature review has no ticket level to raise
@@ -94,7 +87,7 @@ def record_verdict(ws, reply, final=False):
     ws.st["verdict"] = found or "none"
     ws.save()
     ws.log("VERDICT-%s" % (found or "none").upper())
-    return "OK" if found else "RETRY no review verdict"
+    return "OK" if found else "RETRY " + (problem or "no review verdict")
 
 
 class Review(Phase):
@@ -160,7 +153,7 @@ class Review(Phase):
     def prompt(cls, ws):
         word = "review"
         if ws.get("review_pass") == "pair":
-            notes = review_notes(ws) + block_targets.review_notes(ws)
+            notes = review_notes(ws) + block_targets.review_notes(ws) + [gate_note(ws, ws.get("review_sha"))]
             return (ticket_prompt(ws, "review-quality", notes + [
                         "a second reviewer checks the ticket's Done when and scope at the same time: do the quality "
                         "review only" + (", and probe the change as a hostile caller, as the guide says for level 3"
@@ -170,7 +163,8 @@ class Review(Phase):
                         "a second reviewer checks the code's quality at the same time: do the spec checklist only"]))
         if ws.get("review_pass") in ("quality", "single"):
             word = "review-" + ws.get("review_pass")
-        return ticket_prompt(ws, word, review_notes(ws) + block_targets.review_notes(ws))
+        return ticket_prompt(ws, word, review_notes(ws) + block_targets.review_notes(ws)
+                             + [gate_note(ws, ws.get("review_sha"))])
 
     @classmethod
     def record(cls, ws, reply):

@@ -141,6 +141,8 @@ NN resolved: <title>
 Next ready: MM <title>      (or: feature complete)
 ```
 
+End your reply with these lines, flush left, nothing after them: `STATUS: done | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: <role>` (only with STATUS: ask).
+
 In **Manual** mode add a third line, `Continue in a fresh session with the feature-flow skill for <feature>`. In **Auto** mode leave it out: the session that started you decides what runs next.
 
 ## Failure handling

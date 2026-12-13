@@ -1,6 +1,6 @@
 """Plan repair for the approved Block Flow: the prompt, the candidate and its check."""
 
-from feature_flow.conductor import block_admission as admission, block_runtime
+from feature_flow.conductor import block_admission as admission, block_runtime, contract
 from feature_flow.conductor.errors import Stop
 from feature_flow.infra import git
 from feature_flow.plan import tickets
@@ -34,8 +34,9 @@ def repair_prompt(c, data, consulted, *, check_id=None, draft_digest=None):
         "build-approved.inputs.then and use needs [\"tickets\"] and inputs {check_id}. For a specific ticket "
         "put the ID in tickets.inputs.steps and use needs [\"build\"] and inputs {check_id, ticket}. "
         "Use an existing Block check binding from commands.md. Keep every existing step and all other files as "
-        "approved. Run repair-check. Commit the exact checked flow.json on the user's approval or under prior "
-        "user delegation that explicitly covers this check and scope. Then run next.\n" % data["path"]
+        "approved. Edit only flow.json. The session that started you runs repair-check, commits the checked file on "
+        "the user's approval or under prior user delegation that explicitly covers this check and scope, and "
+        "runs next.\n\n---\n\n%s\n" % (data["path"], contract.block("planner"))
     )
     if consulted:
         from feature_flow.conductor.planning import Planner

@@ -9,7 +9,7 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import prompts, scouts, step_context
+from feature_flow.conductor import contract, prompts, scouts, step_context
 from feature_flow.plan.block_modes_v3 import mode_flow_v3
 from feature_flow.plan.block_program import compile_program
 
@@ -140,7 +140,7 @@ class ScoutPrompt(unittest.TestCase):
     def test_the_section_sits_between_the_role_and_the_task(self):
         section = step_context.section("Look at the parser first.")
         text = scouts.prompt("ROLE TEXT", "builder", "q?", context=section)
-        self.assertTrue(text.startswith("ROLE TEXT\n\n---\n\n%s\n\nROLE: builder" % section))
+        self.assertTrue(text.startswith("ROLE TEXT\n\n---\n\n%s\n\n%s\n\nROLE: builder" % (section, contract.block("scout"))))
         self.assertEqual(text.count(HEADING), 1)
         self.assertLess(text.index(HEADING), text.index("ROLE: builder"))
 

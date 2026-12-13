@@ -6,4 +6,4 @@ Rules that never bend:
 
 - Check the draft against the approved brief, including its goal, scope, bar, uncertainties and exclusions.
 - You cannot edit, write, stage, commit, stash, check out or reset anything, and you must not try to get around that with shell commands.
-- End with exactly `PLAN-REVIEW: PASS` or `PLAN-REVIEW: FAIL`.
+- End with these lines, flush left, nothing after them: `STATUS: done | fail | blocked`, `EVIDENCE: <the command you ran and what it printed>`, and last, exactly `PLAN-REVIEW: PASS` or `PLAN-REVIEW: FAIL`.

@@ -19,6 +19,36 @@ def _under(cwd, path):
     return path if cwd is None else os.path.join(cwd, path)
 
 
+# a copy of feature_flow/cli.py COMMANDS (this package may not import the CLI); a test pins the two together
+CONDUCTOR_COMMANDS = ("start", "next", "prompt", "verdict", "plan-prompt", "plan-review-prompt", "plan-accept", "reset",
+                      "resume", "fast", "scouts", "scout-prompt", "plan-scouts", "plan-scout-prompt", "consult-prompt",
+                      "budget", "replan-prompt", "brainstorm-prompt", "asked", "repair-check", "mode", "add-check",
+                      "decide", "propose", "plan-steps")
+_STATES = r"parked|wontfix|needs-triage|needs-info|ready-for-human"
+_CONDUCTOR_TEXT = re.compile(
+    r"\bstatus:\s*(?:%s|waiting)(?![\w-])"
+    r"|\b(?:set|mark|change|move)\b.{0,60}?(?<![\w-])(?:%s)(?![\w-])"
+    r"|(?<![\w-])(?:flow|flow-trust)\.py\s+(?:--after-build\s+\S+\s+\S+\s+)?\S+\s+(?:%s)(?![\w-])"
+    r"|(?<![\w-])feature-flow\s+(?:resume|reset|start|next|verdict|blocks\s+propose)(?![\w-])"
+    % (_STATES, _STATES, "|".join(re.escape(c) for c in CONDUCTOR_COMMANDS)), re.IGNORECASE)
+
+
+def conductor_text_problems(label, lines):
+    """One error per line of a ticket, above its `## Answer`, that sets a conductor state or runs a conductor
+    command. The header's first `Status:` line is skipped."""
+    errors = []
+    header = next((i for i, line in enumerate(lines[:20]) if line.startswith("Status:")), None)
+    for i, line in enumerate(lines):
+        if line.startswith("## Answer"):
+            break
+        found = None if i == header else _CONDUCTOR_TEXT.search(line.replace("`", ""))
+        if found:
+            errors.append("%s: line %d sets a conductor state or runs a conductor command (%s): only the "
+                          "orchestrator does that. A ticket records its results and resolves (plan guide, ticket "
+                          "rule 14)" % (label, i + 1, found.group(0)))
+    return errors
+
+
 def lint(g, plan_dir, cwd=None):
     """(errors, warnings) the stricter plan lint adds to --check: every ticket carries a check block or
     says `Check: none <why>`, and commands.md names a Test command that can be found. Paths are read under
@@ -40,6 +70,7 @@ def lint(g, plan_dir, cwd=None):
                 errors.append(lab + ": `Check:` must read `Check: none <why>`")
         elif not has_block:
             errors.append(lab + ": no check block. add one under Done when, or `Check: none <why>` in the header")
+        errors += conductor_text_problems(lab, lines)
         for line in lines:
             if line.strip().startswith("##"):
                 continue

@@ -10,14 +10,12 @@ A decision reached while a build is being handed out, or before it (the before_b
 return its line to the phase that asked, so `Handout` carries it to the command line instead."""
 
 import json
-import re
 from pathlib import Path
 
-from feature_flow.conductor import block_facts, block_runtime, block_targets
+from feature_flow.conductor import block_facts, block_runtime, block_targets, contract
 from feature_flow.conductor.errors import Stop
 
 ASK, RESUME = "block_ask", "block_resume"  # the waiting decision of a ticket; the lanes whose picked route still runs
-_PICK = re.compile(r"^DECIDE:[ \t]+(\S+)[ \t]*(.*?)[ \t]*$")
 _UNASKED = ("default", "limit")  # the `by` of a route taken without asking
 _READ_LIMIT = 1 << 20
 _REASON_LIMIT = 500
@@ -184,9 +182,10 @@ def _prompt(ws, step, entry):
             "Question: %s" % inputs["question"], "Step: %s (%s)" % (step["id"], step["reason"]),
             "Ticket: %s" % ws.ticket(), "Options:", _options_text(inputs),
             "Default: %s (taken when this step has already asked its limit)" % inputs["default"],
-            "Latest findings: %s" % where, "Facts the conductor measured:", _facts_text(asked["facts"]), "",
-            "Read the ticket and the findings, then pick one option. Reply with your reasoning, ending with one "
-            "last line:", "DECIDE: <option id> <reason>"])
+            "Latest findings: %s" % where, "Facts the conductor measured:", _facts_text(asked["facts"]), "", "---",
+            contract.block("decider"), "---",
+            "Read the ticket and the findings, then pick one option. Reply with your reasoning. %s"
+            % contract.ending("decider")])
     lines = ["The run asks you, the user, a question.", "", "Question: %s" % inputs["question"],
              "Why it is asked: %s" % step["reason"], "Ticket: %s" % ws.ticket(), "Options:", _options_text(inputs),
              "Default: %s (an unattended run takes it without asking)" % inputs["default"],
@@ -205,14 +204,13 @@ def _reply(path):
         raise Stop("cannot read the reply %s: %s" % (path, err.strerror))
     if len(raw) > _READ_LIMIT:
         raise Stop("the reply %s is larger than %d bytes" % (path, _READ_LIMIT))
-    found = None
-    for line in raw.decode("utf-8", errors="replace").splitlines():
-        match = _PICK.match(line)
-        if match:
-            found = match
-    if found is None:
+    got = contract.parse(raw.decode("utf-8", errors="replace"), "decider")
+    if got.legacy is None and got.status != "blocked":
         raise Stop("the reply %s has no last line DECIDE: <option id> <reason>" % path)
-    return found.group(1), " ".join(found.group(2).split())[:_REASON_LIMIT]
+    if got.problem:
+        raise Stop("the reply %s cannot be read: %s" % (path, got.problem))
+    found = got.legacy
+    return found.groups[0], " ".join(found.groups[1].split())[:_REASON_LIMIT]
 
 
 def decide(c, step_id, what, lane=None):

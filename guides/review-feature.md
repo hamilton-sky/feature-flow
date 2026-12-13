@@ -59,10 +59,12 @@ Use exactly this shape. Keep it short; no praise.
     - tickets met: <NN, NN, ...> | NOT MET: <NN: the bullet>
     1. blocker|major|minor <file> (ticket NN): <finding> - <what to change>
 
+    STATUS: done
+    EVIDENCE: <the command you ran and what it printed>
     REVIEW: PASS
 
 The indentation above only marks where the template starts and stops. Write your own report flush left, as plain text, and **do not wrap it in a code fence**.
 
-The last line of your whole reply must be exactly `REVIEW: PASS` or `REVIEW: FAIL`, flush left, with nothing after it. The flow takes the last line that matches `^REVIEW: (PASS|FAIL)[[:space:]]*$`, so a decorated verdict line is not found and counts as no verdict.
+`STATUS: fail` goes with `REVIEW: FAIL`; if you cannot finish, end `STATUS: blocked` with the reason on `EVIDENCE:`. The last line of your whole reply must be exactly `REVIEW: PASS` or `REVIEW: FAIL`, flush left, with nothing after it. The flow takes the last line that matches `^REVIEW: (PASS|FAIL)[[:space:]]*$`, so a decorated verdict line is not found and counts as no verdict.
 
 `PASS` only if every ticket is met and there is no `blocker` or `major` finding. `minor` findings are listed but do not fail the review. When in doubt, fail it and say why.

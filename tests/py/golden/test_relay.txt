@@ -63,6 +63,7 @@ done
 due_checks
 due_minors
 edit_note
+gate_at
 lanes
 level
 level_note

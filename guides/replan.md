@@ -43,7 +43,9 @@ AFTER: <number of open tickets after>
 FOLDED: <each new ticket and the tickets it took over, like 04 <- 04, 05, 07>
 KEPT: <open tickets left as they were, and why, or none>
 OPEN QUESTIONS: <each starting `architect:`, `designer:`, `po:` or `user:`, or none>
+STATUS: done
+EVIDENCE: <the command you ran and what it printed>
 PLAN: READY
 ```
 
-End with `PLAN: QUESTIONS` in its place when the open tickets cannot be folded without a choice only the user can make.
+End with `STATUS: ask`, `ASK: <role>` and `PLAN: QUESTIONS` in its place when the open tickets cannot be folded without a choice only the user can make.

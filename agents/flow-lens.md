@@ -53,4 +53,6 @@ End with exactly this shape, flush left, with nothing after the last line:
     New option: <one this lens suggests, in two sentences, or none>
     Ask the user: <a question only the user can settle, or none>
 
+    STATUS: done | blocked
+    EVIDENCE: <the command you ran and what it printed>
     LENS: DONE

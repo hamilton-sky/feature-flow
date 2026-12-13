@@ -74,10 +74,12 @@ Use exactly this shape. Keep it short; no praise.
     - scope: OK | <files outside the ticket>
     - test first: n/a | OK | MISSING
 
+    STATUS: done
+    EVIDENCE: <the command you ran and what it printed>
     REVIEW: PASS
 
 The indentation above only marks where the template starts and stops. Write your own report flush left, as plain text, and **do not wrap it in a code fence** - a fence closes with a line of its own after the verdict, which breaks the rule below.
 
-The last line of your whole reply must be exactly `REVIEW: PASS` or `REVIEW: FAIL`, flush left: no closing fence, no trailing note, no sign-off, nothing after it. The flow (`scripts/flow.py`) takes the last line that matches `^REVIEW: (PASS|FAIL)[[:space:]]*$`, so a verdict line that is indented, bulleted, bolded or otherwise decorated is not found at all and the flow records the review as having returned no verdict. Anything you still want to say goes above the verdict line.
+`STATUS: fail` goes with `REVIEW: FAIL`. To ask, end `STATUS: ask`, `ASK: <role>`, `REVIEW: ASK <role>`; if you cannot finish, end `STATUS: blocked` with the reason on `EVIDENCE:`. The last line of your whole reply must be exactly `REVIEW: PASS` or `REVIEW: FAIL`, flush left: no closing fence, no trailing note, no sign-off, nothing after it. The flow (`scripts/flow.py`) takes the last line that matches `^REVIEW: (PASS|FAIL)[[:space:]]*$`, so a verdict line that is indented, bulleted, bolded or otherwise decorated is not found at all and the flow records the review as having returned no verdict. Anything you still want to say goes above the verdict line.
 
 `PASS` only if every Done when bullet is `MET`, scope is `OK`, and test first is not `MISSING`. Code quality is judged in a separate pass after this one, so do not report it here. When in doubt, fail it and say why.

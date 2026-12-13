@@ -117,6 +117,7 @@ class BatchScheduler(SerialScheduler):
         gate = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, log=c.log) if gated else None
         if gated:
             c.log("GATE-PASS" if gate.ok else "GATE-FAIL")
+        buildchecks.record_gate(c, bool(gated) and gate.ok, quick, git.head())
         broke = None
         results = []
         start = c.get("base")
@@ -132,6 +133,7 @@ class BatchScheduler(SerialScheduler):
                 if gate is not None and not gate.ok and broke is None:
                     result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick)
                     if not result.ok:
+                        buildchecks.record_gate(c, False, quick, "")
                         broke, failure = path, ("gate", result.out)
                 if failure is None:
                     source, report, _ = buildchecks.run(c, buildchecks.pipeline(c, gate=False))

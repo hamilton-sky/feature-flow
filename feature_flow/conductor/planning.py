@@ -7,7 +7,7 @@ import os
 import shutil
 from pathlib import Path
 
-from feature_flow.conductor import prompts, scouts, step_context
+from feature_flow.conductor import contract, prompts, scouts, step_context
 from feature_flow.verify import checks
 from feature_flow.plan import brainstorm_mode
 from feature_flow.infra import git, plan_lock, state
@@ -82,8 +82,7 @@ class Planner:
         else:
             source = ("the brainstorm before the feature `%s` is planned: the user is choosing how to build it, and no "
                       "brief is written yet. Read the repository; the question says what is being weighed." % self.feature)
-        task = ("Your question comes from %s\n\nThe question:\n\n%s\n\nDo not edit any file. Your final reply must end "
-                "with exactly `ANSWER: GIVEN` or `ANSWER: USER`." % (source, question))
+        task = ("Your question comes from %s\n\nThe question:\n\n%s\n\nDo not edit any file. %s" % (source, question, contract.ending("consultant")))
         try:
             role_text = prompts.role(self.scripts, prompts.ROLES["ask-" + role],
                                      python=prompts.python_word(self.commands))
@@ -94,7 +93,8 @@ class Planner:
         if repair is not None:
             selected = specialty.select(self.conductor, role, ticket=repair,
                                         baseline=self.conductor.all.get("repair_sha", ""))
-        text = "\n\n".join([role_text, "---", *prompts.specialty_parts(selected[0] if selected else None), task]) + "\n"
+        text = "\n\n".join([role_text, "---", *prompts.specialty_parts(selected[0] if selected else None),
+                          contract.block("consultant"), "---", task]) + "\n"
         if selected:
             specialty.stage(self.conductor, "consult-" + role, selected, ticket=self.conductor.get("num") or "all",
                             handoff="repair:" + self.conductor.all.get("repair_sha", ""))
@@ -152,16 +152,17 @@ class Planner:
             out = scouts.prompt(role_text, "planner", about + "\n\n" + question,
                                 codeintel=group == "scout" and self.scout_code != "light")
         elif group == "lens":
-            out = ("%s\n\n---\n\nYour lens is `%s`. Its guide follows.\n\n%s\n\n---\n\n%s The options it drafted "
-                   "follow. Read the repository.\n\n%s\n\nDo not edit any file. Your final reply must end with exactly "
-                   "`LENS: DONE`.\n" % (role_text, helper, lens, about, question))
+            out = ("%s\n\n---\n\nYour lens is `%s`. Its guide follows.\n\n%s\n\n---\n\n%s\n\n---\n\n%s The options it "
+                   "drafted follow. Read the repository.\n\n%s\n\nDo not edit any file. %s\n"
+                   % (role_text, helper, lens, contract.block("lens"), about, question, contract.ending("lens")))
         elif helper == "skeptic":
-            out = ("%s\n\n---\n\n%s The options it drafted follow. Read the repository.\n\n%s\n\nDo not edit any "
-                   "file. Your final reply must end with exactly `SKEPTIC: DONE`.\n" % (role_text, about, question))
+            out = ("%s\n\n---\n\n%s\n\n---\n\n%s The options it drafted follow. Read the repository.\n\n%s\n\nDo not "
+                   "edit any file. %s\n" % (role_text, contract.block("skeptic"), about, question,
+                                           contract.ending("skeptic")))
         else:
-            out = ("%s\n\n---\n\nYour question comes from the brainstorm. %s Read the repository.\n\nThe question:"
-                   "\n\n%s\n\nDo not edit any file. Your final reply must end with exactly `ANSWER: GIVEN` or "
-                   "`ANSWER: USER`.\n" % (role_text, about, question))
+            out = ("%s\n\n---\n\n%s\n\n---\n\nYour question comes from the brainstorm. %s Read the repository.\n\nThe "
+                   "question:\n\n%s\n\nDo not edit any file. %s\n"
+                   % (role_text, contract.block("consultant"), about, question, contract.ending("consultant")))
         counts[group] = str(used + 1)
         counts_file.write_text("".join("%s=%s\n" % kv for kv in sorted(counts.items())), encoding="utf-8")
         self.log("BRAINSTORM-%s" % helper.upper())

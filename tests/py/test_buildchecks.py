@@ -165,6 +165,26 @@ class RealChecks(unittest.TestCase):
         self.assertRegex(c.events[0], r"^GATE-TIME Quick=\d+$")
         self.assertEqual(c.events[1:], ["GATE-QUICK", "GATE-PASS"])
 
+    def test_gate_records_what_passed_and_a_failure_clears_it(self):
+        self.commands(test=py("pass"), quick=py("pass"))
+        c = self.base()
+        head = self.repo.head()
+        self.assertEqual(buildchecks.Gate(quick=False).run(c)[0], None)
+        self.assertEqual(c.st["gate_at"], "full " + head)
+        self.assertIn("ran the whole Test command (`%s`) at commit %s and it passed" % (py("pass"), head[:12]),
+                      buildchecks.gate_note(c, head))
+        self.assertIn("did not pass the whole Test command at commit %s" % ("0" * 12),
+                      buildchecks.gate_note(c, "0" * 40))
+        self.assertEqual(buildchecks.Gate(quick=True).run(c)[0], None)
+        self.assertEqual(c.st["gate_at"], "quick " + head)
+        self.assertIn("did not pass the whole Test command at commit %s" % head[:12], buildchecks.gate_note(c, head))
+        self.commands(test=py("import sys; sys.exit(1)"))
+        self.assertEqual(buildchecks.Gate(quick=False).run(c)[0], "gate (full)")
+        self.assertEqual(c.st["gate_at"], "")
+        self.assertIn("did not pass", buildchecks.gate_note(c, head))
+        c.gate_on = False
+        self.assertIn("gate is off for this run", buildchecks.gate_note(c, head))
+
     def test_floor_guard(self):
         c = self.base()
         self.work("work.txt")

@@ -102,6 +102,7 @@ fast_done
 final_base
 final_round
 findings_for
+gate_at
 lanes
 level
 level_note

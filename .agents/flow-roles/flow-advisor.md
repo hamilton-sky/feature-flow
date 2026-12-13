@@ -8,4 +8,4 @@ Give the recommendation or the choices for the user.
 ## Why
 Identify the supporting evidence or the missing information.
 
-End with exactly `ANSWER: GIVEN` or `ANSWER: USER`.
+End with these lines, flush left, nothing after them: `STATUS: done | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: user` (only with STATUS: ask), and last, exactly `ANSWER: GIVEN` or `ANSWER: USER`. `ANSWER: GIVEN` goes with `STATUS: done`, `ANSWER: USER` with `STATUS: ask` and `ASK: user`.

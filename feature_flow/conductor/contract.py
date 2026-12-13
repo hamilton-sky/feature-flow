@@ -1,0 +1,207 @@
+"""The agent contract: the lines an agent ends its reply with, and the one parser that reads them."""
+
+import re
+from typing import Any, NamedTuple, Optional, Tuple
+
+STATUSES = ("done", "fail", "ask", "blocked")
+TARGETS = ("architect", "designer", "po", "tester", "reviewer", "user")
+
+VERDICT = re.compile(r"^REVIEW: (PASS|FAIL|ASK (?:architect|designer|po|tester|reviewer|user))[ \t\r\f\v]*$")
+ANSWER = re.compile(r"^ANSWER: (GIVEN|USER)[ \t\r\f\v]*$")  # the last line of a consultant's reply
+CONTRACT_LINE = re.compile(r"^(STATUS: (%s)|ASK: (%s)|EVIDENCE:)" % ("|".join(STATUSES), "|".join(TARGETS)))  # ends a free text section
+_STATUS = re.compile(r"^STATUS: (%s)[ \t\r\f\v]*$" % "|".join(STATUSES))
+_EVIDENCE = re.compile(r"^EVIDENCE:[ \t]*(.*)$")
+_ASK = re.compile(r"^ASK: (%s)[ \t\r\f\v]*$" % "|".join(TARGETS))
+_LEVEL = re.compile(r"^LEVEL: ([123])[ \t\r\f\v]*$")
+_RULING = re.compile(r"^RULING: (TEST|CODE) WRONG[ \t\r\f\v]*$")
+_PICK = re.compile(r"^DECIDE:[ \t]+(\S+)[ \t]*(.*)$")
+
+class Role(NamedTuple):  # the statuses it may use, its old last line, the problem without it
+    statuses: Tuple[str, ...]
+    legacy: Any
+    missing: str
+
+
+class Legacy(NamedTuple):  # the old last line, and what its pattern captured
+    text: str
+    groups: Tuple[Any, ...]
+
+
+class Reply(NamedTuple):
+    status: Optional[str]
+    evidence: Optional[str]
+    ask: Optional[str]
+    legacy: Optional[Legacy]
+    level: Optional[str]
+    ruling: Optional[str]
+    problem: Optional[str]
+
+
+_RW = ("done", "fail", "ask", "blocked")
+ROLES = {
+    "builder": Role(("done", "ask", "blocked"), None, "no STATUS line"),
+    "reviewer": Role(_RW, VERDICT, "no review verdict"),
+    "tester": Role(("done", "blocked"), None, "no STATUS line"),
+    "scout": Role(("done", "blocked"), None, "no STATUS line"),
+    "consultant": Role(("done", "ask", "blocked"), ANSWER, "no answer"),
+    "planner": Role(("done", "ask", "blocked"), re.compile(r"^PLAN: (READY|QUESTIONS)[ \t\r\f\v]*$"), "no plan verdict"),
+    "plan-reviewer": Role(("done", "fail", "blocked"), re.compile(r"^PLAN-REVIEW: (PASS|FAIL)[ \t\r\f\v]*$"),
+                          "no plan review verdict"),
+    "lens": Role(("done", "blocked"), re.compile(r"^LENS: (DONE)[ \t\r\f\v]*$"), "no lens ending"),
+    "skeptic": Role(("done", "blocked"), re.compile(r"^SKEPTIC: (DONE)[ \t\r\f\v]*$"), "no skeptic ending"),
+    "decider": Role(("done", "blocked"), _PICK, "no decision"),
+}
+_WORD = {"PASS": "done", "FAIL": "fail", "ASK": "ask", "GIVEN": "done", "USER": "ask", "READY": "done",
+         "QUESTIONS": "ask", "DONE": "done"}
+
+
+def _live(text):
+    """The lines of text, with the ones inside a closed code fence blanked: a fenced line is an example, not an
+    ending. A fence that is never closed hides nothing, and only a fence of the same mark closes one."""
+    lines = text.splitlines()
+    out, opened = list(lines), None
+    for i, line in enumerate(lines):
+        mark = line.lstrip()
+        run = len(mark) - len(mark.lstrip(mark[:1])) if mark[:1] in ("`", "~") else 0
+        if run < 3:
+            continue
+        if opened is None:
+            opened = (i, mark[0], run)
+        elif mark[0] == opened[1] and run >= opened[2] and not mark.strip(mark[0]):
+            for k in range(opened[0], i + 1):
+                out[k] = ""
+            opened = None
+    return out
+
+
+def _old(role, groups):
+    """The status and ask target an old last line stands for."""
+    if role == "decider":
+        return "done", None
+    word = groups[0].split()
+    return _WORD[word[0]], (word[1] if word[0] == "ASK" else "user" if word[0] == "USER" else None)
+
+
+def _read(lines, role):
+    spec = ROLES[role]
+    status = ask = legacy = ruling = None
+    evidence, level = "", 0
+    for line in lines:
+        for pattern, kind in ((_STATUS, "status"), (_EVIDENCE, "evidence"), (_ASK, "ask"), (_LEVEL, "level"),
+                              (_RULING, "ruling"), (spec.legacy, "legacy")):
+            match = pattern.match(line) if pattern else None
+            if not match:
+                continue
+            if kind == "status":
+                status = match.group(1)
+            elif kind == "evidence":
+                evidence = match.group(1).strip()
+            elif kind == "ask":
+                ask = match.group(1)
+            elif kind == "level":
+                level = max(level, int(match.group(1)))
+            elif kind == "ruling":
+                ruling = match.group(1).lower()
+            else:
+                legacy = Legacy(line, match.groups())
+    problem, got, target = "", status, None
+    if legacy:
+        got, target = _old(role, legacy.groups)
+        if status and status != got:
+            problem = "STATUS: %s disagrees with %s" % (status, legacy.text.strip())
+        elif ask and target and ask != target:
+            problem = "ASK: %s disagrees with %s" % (ask, legacy.text.strip())
+    elif status == "blocked":
+        problem = "blocked: %s" % (evidence or "no reason given")
+    elif spec.legacy or status is None:
+        got, problem = None, spec.missing
+    elif status not in spec.statuses:
+        problem = "STATUS: %s is not one of %s for this role" % (status, ", ".join(spec.statuses))
+    elif status == "ask":
+        target = ask
+        problem = "" if ask else "STATUS: ask needs an ASK: line"
+    if problem and not (status == "blocked" and not legacy):
+        got = None
+    return Reply(got, evidence, target, legacy, level, ruling or "", problem)
+
+
+def parse(text, role):
+    """The Reply of one agent's text for a role key of ROLES. The last line of each kind counts; unknown lines,
+    indented lines and fenced lines are ignored."""
+    if role not in ROLES:
+        raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
+    return _read(_live(text), role)
+
+
+def parse_each(text, role):
+    """One Reply per reply in a file that holds several, each split after its old last line (a pair review). A
+    reply that ends with STATUS: blocked and no old line counts too."""
+    if role not in ROLES:
+        raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
+    replies, part = [], []
+    for line in _live(text):
+        part.append(line)
+        if ROLES[role].legacy and ROLES[role].legacy.match(line):
+            replies.append(_read(part, role))
+            part = []
+    rest = _read(part, role)
+    if any(_STATUS.match(line) for line in part) and not rest.legacy and (rest.status == "blocked" or not replies):
+        replies.append(rest)
+    return replies
+
+
+_OLD_LINES = {"reviewer": ("REVIEW: PASS", "REVIEW: FAIL"), "consultant": ("ANSWER: GIVEN", "ANSWER: USER"),
+              "planner": ("PLAN: READY", "PLAN: QUESTIONS"), "plan-reviewer": ("PLAN-REVIEW: PASS", "PLAN-REVIEW: FAIL"),
+              "lens": ("LENS: DONE",), "skeptic": ("SKEPTIC: DONE",), "decider": ("DECIDE: <option id> <reason>",)}
+_READ_ONLY = ("reviewer", "scout", "consultant", "plan-reviewer", "lens", "skeptic", "decider")
+_COMMANDS = ("`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, "
+             "`plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, "
+             "`feature-flow blocks propose`")
+_EXTRA = {
+    "builder": "Set `Status: resolved` in the ticket when Done when holds, or leave it `open` with an Attempt note. To "
+               "ask, add the ticket's `## Ask: <role>` section and end `STATUS: ask` with `ASK: <role>`.",
+    "reviewer": "Write `MET (conductor)` only for a Done when bullet a conductor note says passed (the gate or the "
+                "ticket's check block) at the commit you review. To ask, put the question under `## Question` and end "
+                "`STATUS: ask`, `ASK: <role>`, `REVIEW: ASK <role>`.",
+    "planner": "A ticket that proves the bar runs it, records the results in its Answer and sets `Status: resolved` "
+               "even when a command fails: the conductor runs the acceptance tests itself once every ticket is "
+               "resolved.",
+}
+
+
+def _lines(role):
+    """The contract lines of a role, as the prompts name them (the old last line, when it has one, last)."""
+    spec = ROLES[role]
+    lines = ["`STATUS: %s`" % " | ".join(spec.statuses), "`EVIDENCE: <the command you ran and what it printed>`"]
+    if "ask" in spec.statuses:
+        lines.append("`ASK: <role>` (only with STATUS: ask)")
+    return lines, ["`%s`" % old for old in _OLD_LINES.get(role, ())]
+
+
+def block(role):
+    """The `## Do and don't` section of a role key of ROLES."""
+    if role not in ROLES:
+        raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
+    lines, old = _lines(role)
+    out = ["## Do and don't", "", "Do:",
+           "- End your reply with these lines, flush left, nothing after them: %s." % ", ".join(lines + old),
+           "- Put the command you ran and what it printed on the `EVIDENCE:` line."]
+    if role in _EXTRA:
+        out.append("- " + _EXTRA[role])
+    out += ["", "Don't:",
+            "- Run a conductor command (%s): only the orchestrator, the session that started you, runs them, and a "
+            "second caller breaks the run's state." % _COMMANDS,
+            "- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: "
+            "the conductor treats every status but `resolved` as unfinished and hands the build out again."]
+    if role in _READ_ONLY:
+        out.append("- Edit a file or commit: your reply is your only output.")
+    return "\n".join(out)
+
+
+def ending(role):
+    """The sentence that ends a task part: the contract lines, then the old last line(s) of the role."""
+    if role not in ROLES:
+        raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
+    lines, old = _lines(role)
+    head = "Your final reply must end with these lines, flush left, in this order: " + ", ".join(lines)
+    return head + (", and last, exactly " + " or ".join(old) + "." if old else ".")

@@ -5,7 +5,7 @@ import json
 import re
 import shlex
 
-from feature_flow.conductor import block_routes, block_targets, prompts, scouts, step_context
+from feature_flow.conductor import block_routes, block_targets, contract, prompts, scouts, step_context
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import consultations, git, state
@@ -171,15 +171,9 @@ class Ask(Phase):
 
     @classmethod
     def record_answer(cls, ws, text):
-        found = ""
-        ruling = ""
-        for line in text.splitlines():
-            match = ANSWER.match(line)
-            if match:
-                found = match.group(1).lower()
-            match = RULING.match(line)
-            if match:
-                ruling = match.group(1).lower()
+        got = contract.parse(text, "consultant")
+        found = "" if got.problem else got.legacy.groups[0].lower()
+        ruling = "" if got.problem else got.ruling
         ws.st["ruling"] = ruling
         why = section_after(text, "## Why")
         cls.write_part(ws, "why", " ".join(why.split())[:600] + "\n")
@@ -190,7 +184,7 @@ class Ask(Phase):
         ws.st["verdict"] = found or "none"
         ws.save()
         ws.log("ANSWER-%s" % (found or "none").upper())
-        return "OK" if found else "RETRY no answer"
+        return "OK" if found else "RETRY " + got.problem
 
     @classmethod
     def judge(cls, ws):
@@ -289,9 +283,9 @@ class Ask(Phase):
         task = ("Your question comes from the %s of ticket %s of the feature `%s`. Read the plan in `%s` (`spec.md`, "
                 "`map.md`, and the mock-ups if there are any) and the ticket as it was planned, with `git show %s:%s`. "
                 "The work started at commit `%s`.\n\nThe question:\n\n%s\n\nDo not edit any file or create a "
-                "commit. Your final reply must end with exactly `ANSWER: GIVEN` or `ANSWER: USER`."
+                "commit. %s"
                 % (asker, ws.get("num"), ws.feature, ws.plan.as_posix(), ws.get("base"), rel, ws.get("base"),
-                   question))
+                   question, contract.ending("consultant")))
         if role in ("reviewer", "tester"):
             task += "\n\nGive advice as the %s. The assigned reviewer owns the verdict and the tester owns the tests." % role
         if role == "po" and cls.disputes_tests(ws):
@@ -321,7 +315,8 @@ class Ask(Phase):
         focus = prompts.specialty_parts(selected[0] if selected else None,
                                        spec_only=role == "po" and cls.disputes_tests(ws))
         context = step_context.of(ws.c, "consult", ws.get("ask_step") or "ticket-ask")
-        text = "\n\n".join([role_text, "---", *focus, *([context] if context else []), task]) + "\n" + ws.scout_findings()
+        text = "\n\n".join([role_text, "---", *focus, *([context] if context else []),
+                          contract.block("consultant"), "---", task]) + "\n" + ws.scout_findings()
         specialty.stage(ws, "ask-" + role, selected)
         return text
 

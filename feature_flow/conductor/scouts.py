@@ -8,7 +8,7 @@ import hashlib
 import shlex
 from pathlib import Path
 
-from feature_flow.conductor import codeintel as code_intel
+from feature_flow.conductor import codeintel as code_intel, contract
 
 MAX = 3  # most scouts for one phase
 LINES = 60  # most lines of one reply that go into the prompt
@@ -87,7 +87,7 @@ def listing(folder, feature, slot, found):
 def prompt(role_text, role, question, workdir=None, codeintel=False, top=".", *, context=""):
     """A scout's whole prompt: its role file, then the role it scouts for and the question, and with codeintel
     the section on asking codeintel when it is ready (about the repo at top, the main worktree)."""
-    task = "ROLE: %s\n\n%s\n\nReply in the shape your role gives, and change nothing." % (role, question)
+    task = contract.block("scout") + "\n\nROLE: %s\n\n%s\n\nReply in the shape your role gives, and change nothing." % (role, question)
     if codeintel:
         task += code_intel.note("scout", top)
     if workdir is not None:

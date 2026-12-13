@@ -18,7 +18,7 @@ Rules that never bend:
 - If you cannot reach the web, say so and stop. Never answer from memory.
 - Never write a file. You surface options and facts; the planner decides.
 
-End with exactly this shape, in at most 40 lines:
+End with exactly this shape, in at most 40 lines, the last two being the contract lines (`STATUS: blocked` with the reason on `EVIDENCE:` when you cannot finish):
 
     ## Findings
     - <fact> (source: <url>)
@@ -28,3 +28,6 @@ End with exactly this shape, in at most 40 lines:
 
     ## Unsure
     - <what you could not confirm, or none>
+
+    STATUS: done | blocked
+    EVIDENCE: <the command you ran and what it printed>
