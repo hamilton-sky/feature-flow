@@ -15,3 +15,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 1. minor feature_flow/conductor/contract.py: `block` and `ending` repeat the same unknown-role check, and `_OLD_LINES` and `_READ_ONLY` duplicate role knowledge that `ROLES` already holds. Fold the check into one helper (for example inside `_lines`). A later ticket that adds a role must remember to edit three tables. (no rule) (pair review)
 - 2. minor feature_flow/conductor/prompts.py, planning.py, scouts.py: several rewritten lines pass 120 characters (the `replan` parts list, the `plan` task, the consult `task`, `scouts.prompt`). Wrap them like the surrounding code. (no rule) (pair review)
 - 3. minor feature_flow/conductor/contract.py `_EXTRA["planner"]`: the "bar ticket records and resolves" sentence is put in every planner prompt, including the Block Flow repair prompt and the re-plan fold. The repair prompt's own text says to edit only `flow.json`, so the two can conflict. The spec asks for the sentence in planner prompts, so I did not fail on it. (no rule) (pair review)
+
+## 03-gate-note-in-review-prompts (left for later)
+
+- 1. minor feature_flow/conductor/buildchecks.py (gate_note): with an empty or None sha the not-passed note reads "at commit :" with a blank sha - say "at an unknown commit" in that case. (no rule) (pair review)
+- 2. minor tests/py/test_gate_note.py: no test covers a lane-merged feature review, or a gate failure inside the batch loop clearing the record. The po ruled the lane acceptance test wrong, so the tester owns the lane test. Add a batch-failure clearing test only if cheap. (no rule) (pair review)
