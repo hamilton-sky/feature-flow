@@ -1,7 +1,7 @@
 # Make the acceptance tests pass, round 1
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: no
 Level: 2
@@ -93,6 +93,7 @@ If you are sure a test asks for something spec.md does not say, do not work arou
 - **Decisions**: the cause was not in start_all. Under the bare PATH the conductor itself (its smoke command needs `bash`) crashed on its first `next` call, so drive saw an empty line and woke `unknown`. A PATH check up front gives the `launcher` wake the spec asks for. The check uses getattr because a unit test builds a Driver with launcher None.
 - **Shortcuts taken**: none.
 - **For later tickets**: `test_edge_cases...test_a_killed_drive_leaves_a_resume_line...` is racy: it kills drive right after the first scout call, while a conductor call may still hold the supervisor lock, and then fails with `STOP another trusted conductor step is still running`. It failed 7 of 7 when run alone here (also without my change) and passed in the full run. Tester may want to wait for the builder call before the kill.
+- **Round 3 proof**: `python3 -m unittest discover -s plans/thin-orchestrator/acceptance` ran 61 tests, OK (342 s). The po ruled the killed-drive test wrong (the tester must wait for the builder call before the kill); no code change was made for it, and it passed in this run because the race did not hit. commands.md's Test command: left to the conductor's gate.
 
 ## Review findings (round 1, pair review)
 
