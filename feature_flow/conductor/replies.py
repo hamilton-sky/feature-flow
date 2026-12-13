@@ -3,19 +3,18 @@
 import hashlib
 import re
 
-VERDICT = re.compile(r"^REVIEW: (PASS|FAIL|ASK (?:architect|designer|po|tester|reviewer|user))[ \t\r\f\v]*$")
-ANSWER = re.compile(r"^ANSWER: (GIVEN|USER)[ \t\r\f\v]*$")  # the last line of a consultant's reply
+from feature_flow.conductor.contract import ANSWER, CONTRACT_LINE, VERDICT  # noqa: F401  (VERDICT, ANSWER: callers import them here)
 
 
 def section_after(text, heading):
-    """The text under the last line that is exactly heading, up to the next `## ` heading or a verdict line."""
+    """The text under the last line that is exactly heading, up to the next `## ` heading, a verdict line or a contract line."""
     lines = text.splitlines()
     starts = [i for i, line in enumerate(lines) if line.strip() == heading]
     if not starts:
         return ""
     out = []
     for line in lines[starts[-1] + 1:]:
-        if line.startswith("## ") or VERDICT.match(line) or ANSWER.match(line):
+        if line.startswith("## ") or VERDICT.match(line) or ANSWER.match(line) or CONTRACT_LINE.match(line):
             break
         out.append(line)
     return "\n".join(out).strip("\n")

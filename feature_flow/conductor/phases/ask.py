@@ -5,7 +5,7 @@ import json
 import re
 import shlex
 
-from feature_flow.conductor import block_routes, block_targets, prompts, scouts, step_context
+from feature_flow.conductor import block_routes, block_targets, contract, prompts, scouts, step_context
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import consultations, git, state
@@ -171,15 +171,9 @@ class Ask(Phase):
 
     @classmethod
     def record_answer(cls, ws, text):
-        found = ""
-        ruling = ""
-        for line in text.splitlines():
-            match = ANSWER.match(line)
-            if match:
-                found = match.group(1).lower()
-            match = RULING.match(line)
-            if match:
-                ruling = match.group(1).lower()
+        got = contract.parse(text, "consultant")
+        found = "" if got.problem else got.legacy.groups[0].lower()
+        ruling = "" if got.problem else got.ruling
         ws.st["ruling"] = ruling
         why = section_after(text, "## Why")
         cls.write_part(ws, "why", " ".join(why.split())[:600] + "\n")
@@ -190,7 +184,7 @@ class Ask(Phase):
         ws.st["verdict"] = found or "none"
         ws.save()
         ws.log("ANSWER-%s" % (found or "none").upper())
-        return "OK" if found else "RETRY no answer"
+        return "OK" if found else "RETRY " + got.problem
 
     @classmethod
     def judge(cls, ws):

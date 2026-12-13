@@ -1,0 +1,125 @@
+"""The agent contract: the lines an agent ends its reply with, and the one parser that reads them."""
+
+import re
+from collections import namedtuple
+
+STATUSES = ("done", "fail", "ask", "blocked")
+TARGETS = ("architect", "designer", "po", "tester", "reviewer", "user")
+
+VERDICT = re.compile(r"^REVIEW: (PASS|FAIL|ASK (?:architect|designer|po|tester|reviewer|user))[ \t\r\f\v]*$")
+ANSWER = re.compile(r"^ANSWER: (GIVEN|USER)[ \t\r\f\v]*$")  # the last line of a consultant's reply
+CONTRACT_LINE = re.compile(r"^(STATUS|EVIDENCE|ASK):")  # a line that ends a free text section
+_STATUS = re.compile(r"^STATUS: (%s)[ \t\r\f\v]*$" % "|".join(STATUSES))
+_EVIDENCE = re.compile(r"^EVIDENCE:[ \t]*(.*?)[ \t\r\f\v]*$")
+_ASK = re.compile(r"^ASK: (%s)[ \t\r\f\v]*$" % "|".join(TARGETS))
+_LEVEL = re.compile(r"^LEVEL: ([123])[ \t\r\f\v]*$")
+_RULING = re.compile(r"^RULING: (TEST|CODE) WRONG[ \t\r\f\v]*$")
+_PICK = re.compile(r"^DECIDE:[ \t]+(\S+)[ \t]*(.*?)[ \t]*$")
+
+Role = namedtuple("Role", "statuses legacy missing")  # the statuses it may use, its old last line, the problem without it
+Reply = namedtuple("Reply", "status evidence ask legacy level ruling problem")
+Legacy = namedtuple("Legacy", "text groups")  # the old last line, and what its pattern captured
+
+_RW = ("done", "fail", "ask", "blocked")
+ROLES = {
+    "builder": Role(("done", "ask", "blocked"), None, "no STATUS line"),
+    "reviewer": Role(_RW, VERDICT, "no review verdict"),
+    "tester": Role(("done", "blocked"), None, "no STATUS line"),
+    "scout": Role(("done", "blocked"), None, "no STATUS line"),
+    "consultant": Role(("done", "ask", "blocked"), ANSWER, "no answer"),
+    "planner": Role(("done", "ask", "blocked"), re.compile(r"^PLAN: (READY|QUESTIONS)[ \t\r\f\v]*$"), "no plan verdict"),
+    "plan-reviewer": Role(("done", "fail", "blocked"), re.compile(r"^PLAN-REVIEW: (PASS|FAIL)[ \t\r\f\v]*$"),
+                          "no plan review verdict"),
+    "lens": Role(("done", "blocked"), re.compile(r"^LENS: (DONE)[ \t\r\f\v]*$"), "no lens ending"),
+    "skeptic": Role(("done", "blocked"), re.compile(r"^SKEPTIC: (DONE)[ \t\r\f\v]*$"), "no skeptic ending"),
+    "decider": Role(("done", "blocked"), _PICK, "no decision"),
+}
+_WORD = {"PASS": "done", "FAIL": "fail", "ASK": "ask", "GIVEN": "done", "USER": "ask", "READY": "done",
+         "QUESTIONS": "ask", "DONE": "done"}
+
+
+def _live(text):
+    """The lines of text, with the ones inside a code fence blanked: a fenced line is an example, not an ending."""
+    out, fenced = [], False
+    for line in text.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            line = ""
+        out.append("" if fenced else line)
+    return out
+
+
+def _old(role, groups):
+    """The status and ask target an old last line stands for."""
+    if role == "decider":
+        return "done", None
+    word = groups[0].split()
+    return _WORD[word[0]], (word[1] if word[0] == "ASK" else "user" if word[0] == "USER" else None)
+
+
+def _read(lines, role):
+    spec = ROLES[role]
+    status = ask = legacy = ruling = None
+    evidence, level = "", 0
+    for line in lines:
+        for pattern, kind in ((_STATUS, "status"), (_EVIDENCE, "evidence"), (_ASK, "ask"), (_LEVEL, "level"),
+                              (_RULING, "ruling"), (spec.legacy, "legacy")):
+            match = pattern.match(line) if pattern else None
+            if not match:
+                continue
+            if kind == "status":
+                status = match.group(1)
+            elif kind == "evidence":
+                evidence = match.group(1)
+            elif kind == "ask":
+                ask = match.group(1)
+            elif kind == "level":
+                level = max(level, int(match.group(1)))
+            elif kind == "ruling":
+                ruling = match.group(1).lower()
+            else:
+                legacy = Legacy(line, match.groups())
+    problem, got, target = "", status, None
+    if legacy:
+        got, target = _old(role, legacy.groups)
+        if status and status != got:
+            problem = "STATUS: %s disagrees with %s" % (status, legacy.text.strip())
+        elif ask and target and ask != target:
+            problem = "ASK: %s disagrees with %s" % (ask, legacy.text.strip())
+    elif status == "blocked":
+        problem = "blocked: %s" % (evidence or "no reason given")
+    elif spec.legacy or status is None:
+        got, problem = None, spec.missing
+    elif status not in spec.statuses:
+        problem = "STATUS: %s is not one of %s for this role" % (status, ", ".join(spec.statuses))
+    elif status == "ask":
+        target = ask
+        problem = "" if ask else "STATUS: ask needs an ASK: line"
+    if problem and not (status == "blocked" and not legacy):
+        got = None
+    return Reply(got, evidence, target, legacy, level, ruling or "", problem)
+
+
+def parse(text, role):
+    """The Reply of one agent's text for a role key of ROLES. The last line of each kind counts; unknown lines,
+    indented lines and fenced lines are ignored."""
+    if role not in ROLES:
+        raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
+    return _read(_live(text), role)
+
+
+def parse_each(text, role):
+    """One Reply per reply in a file that holds several, each split after its old last line (a pair review). A
+    reply that ends with STATUS: blocked and no old line counts too."""
+    if role not in ROLES:
+        raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
+    replies, part = [], []
+    for line in _live(text):
+        part.append(line)
+        if ROLES[role].legacy and ROLES[role].legacy.match(line):
+            replies.append(_read(part, role))
+            part = []
+    rest = _read(part, role)
+    if any(_STATUS.match(line) for line in part) and not rest.legacy:
+        replies.append(rest)
+    return replies

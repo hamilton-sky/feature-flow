@@ -37,3 +37,4 @@ Every agent the conductor starts follows one return contract, held in one new mo
 ## Open questions
 
 - None blocking.
+- 01 — `contract.py` holds the statuses, role table, `parse` and `parse_each`; review, consult and decide replies are read through it. A problem or `blocked` reply records verdict `none` and returns `RETRY <problem>`. Fenced lines are not read.

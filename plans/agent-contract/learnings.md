@@ -3,3 +3,4 @@
 Things a fresh worker would otherwise waste time rediscovering: a command that works, a
 trap, a quirk of the environment. Append one or two lines, newest last, tagged with your
 ticket number. Never edit or delete another line. Keep it short; a human prunes it.
+- (01) `section_after` strips the trailing newlines of its result. Tests drive `verdict` through `Repo.flow` as in `tests/py/test_review_pass.py`.

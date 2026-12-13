@@ -149,9 +149,9 @@ class Lines(unittest.TestCase):
     def test_section_after_stops_at_a_contract_line(self):
         from feature_flow.conductor.replies import section_after
         text = "## Question\n\nWhich one?\n\nSTATUS: ask\nEVIDENCE: e\nASK: po\nREVIEW: ASK po\n"
-        self.assertEqual(section_after(text, "## Question"), "Which one?\n")
+        self.assertEqual(section_after(text, "## Question"), "Which one?")
         for line in ("EVIDENCE: e", "ASK: po"):
-            self.assertEqual(section_after("## Question\n\nQ\n" + line + "\nmore\n", "## Question"), "Q\n")
+            self.assertEqual(section_after("## Question\n\nQ\n" + line + "\nmore\n", "## Question"), "Q")
 
     def test_the_old_patterns_stay_importable_from_replies(self):
         from feature_flow.conductor import replies

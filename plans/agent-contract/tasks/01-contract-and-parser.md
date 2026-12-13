@@ -1,7 +1,7 @@
 # Add the agent contract and read every reply through it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -54,3 +54,13 @@ prints OK
 - `feature_flow/conductor/replies.py`, `feature_flow/conductor/phases/review.py` (`record_verdict`, `pair_verdict`, `LEVEL_LINE`), `feature_flow/conductor/phases/ask.py` (`RULING`, `record_answer`), `feature_flow/conductor/block_decide.py` (`_PICK`, `_reply`)
 
 ## Answer
+
+Built: new `feature_flow/conductor/contract.py` (`STATUSES`, `TARGETS`, `ROLES`, `Reply`, `parse`, `parse_each`, the `VERDICT`/`ANSWER` patterns, `CONTRACT_LINE`; no renderers). `replies.py` imports `VERDICT`/`ANSWER` from it (still importable there) and `section_after` also stops at `STATUS:`/`EVIDENCE:`/`ASK:` lines. `phases/review.py` `record_verdict`, `phases/ask.py` `record_answer` and `block_decide.py` `_reply` read through `contract.parse`/`parse_each`; dead `LEVEL_LINE`, `VERDICT` import, `_PICK` and unused `re` imports removed. New `tests/py/test_contract.py` (26 tests; test-only commit 1eb7093 failed first on the missing module).
+
+Proof (each run fresh, exit 0, last line `OK`): test_contract.py 26 tests OK; test_review_pass.py 12 OK; test_ask_drive.py 11 OK; test_block_decide.py 14 OK; test_tester_drive.py 16 OK; test_golden*.py 19 OK; test_conductor_package.py 6 OK; test_review_line, test_review_ticket_rev, test_small_review OK. `git status` shows no change under `tests/py/golden/`. Acceptance story 2: 25 tests OK. Smoke command printed nothing and exited 0. The whole Test command: left to the conductor's gate.
+
+Decisions: a reply that has a problem other than no verdict is recorded like a missing verdict (`verdict` state `none`, log `VERDICT-NONE`/`ANSWER-NONE`) so the existing retry limit applies, and a disagreeing or blocked reply raises no level. A decide reply that disagrees or is blocked stops with `the reply <path> cannot be read: <problem>`; a reply with no DECIDE line keeps its old Stop text. Lines inside a code fence are blanked before reading (the ticket and spec require it; the old code read them). A pair file's trailing reply with `STATUS: blocked` and no old line counts as a reply in `parse_each`, so it gives `RETRY blocked: ...`.
+
+Shortcuts taken: none.
+
+For later tickets: `contract.py` has no `block`/`ending` yet; ticket 02 adds them (keep wording there, `prompts.py` is near its limit). `Reply.legacy` is `Legacy(text, groups)`; `ROLES[role]` is `Role(statuses, legacy pattern, missing-problem text)`. Roles with no old line (builder, tester, scout) report `no STATUS line` as the problem when none is given.
