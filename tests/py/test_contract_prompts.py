@@ -1,13 +1,11 @@
 """Every prompt the conductor builds carries `## Do and don't` and the ending the contract writes."""
 
 import importlib
-import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
 from helpers import ROOT, Repo
@@ -145,41 +143,3 @@ class Planning(Case):
                 text = self.flow("brainstorm-prompt", helper, "q.md")
                 self.check(text, role)
                 self.assertTrue(text.endswith(end), text[-80:])
-
-
-class BlockFlowRepair(Case):
-    def test_the_repair_prompt_holds_the_section_once_and_runs_nothing(self):
-        from feature_flow.plan.block_modes import mode_flow
-        repo = Repo(tickets=(("01-a", "Check compatibility", "—"),))
-        self.addCleanup(repo.close)
-        homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
-            folder = tempfile.TemporaryDirectory()
-            self.addCleanup(folder.cleanup)
-            homes[name] = folder.name
-        shutil.copy(ROOT / "scripts" / "flow-trust.py", repo.path("scripts"))
-        repo.set_status("plans/f/tasks/01-a.md", "resolved")
-        repo.path("plans/f/commands.md").write_text(
-            "# Commands\n\nMode: fix\nBlock check compat: `\"%s\" -c pass`\n" % sys.executable, encoding="utf-8")
-        repo.path("plans/f/flow.json").write_text(json.dumps(mode_flow("fix"), indent=2) + "\n", encoding="utf-8")
-        repo.commit("plan(f): approve flow")
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env.update(homes, FLOW_TRUST="new")
-
-        def run(*args):
-            done = subprocess.run([sys.executable, "-I", "scripts/flow-trust.py", "f", *args], cwd=str(repo.dir),
-                                  env=env, text=True, capture_output=True, timeout=90)
-            self.assertEqual(done.returncode, 0, (done.stdout, done.stderr))
-            lines = done.stdout.splitlines()
-            if lines[0].startswith("TRUST "):
-                env["FLOW_TRUST"] = lines.pop(0).split()[1]
-            return "\n".join(lines)
-
-        started = run("start")
-        env["FLOW_SESSION"] = started.split()[1]
-        text = run("replan-prompt", "repair")
-        self.assertTrue(text.startswith("Add in-scope named verification"), text[:80])
-        self.check(text, "planner")
-        for imperative in ("Run repair-check.", "Then run next.", "Commit the exact checked flow.json"):
-            self.assertNotIn(imperative, text)
-        self.assertRegex(text, r"(?is)session[^.]*repair-check")

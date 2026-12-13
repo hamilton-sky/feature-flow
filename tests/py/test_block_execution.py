@@ -115,6 +115,17 @@ class BlockExecution(unittest.TestCase):
         if commit:
             self.repo.commit("plan(f): approve flow")
 
+    def test_the_repair_prompt_holds_the_do_and_dont_section_once_and_runs_nothing(self):
+        import test_contract_prompts
+        self.write_flow()
+        self.start()
+        text = self.run_flow("replan-prompt", "repair")
+        self.assertTrue(text.startswith("Add in-scope named verification"), text[:80])
+        test_contract_prompts.Case().check(text, "planner")
+        for imperative in ("Run repair-check.", "Then run next.", "Commit the exact checked flow.json"):
+            self.assertNotIn(imperative, text)
+        self.assertRegex(text, r"(?is)session[^.]*repair-check")
+
     def marks(self):
         path = self.repo.path(MARKS)
         return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
