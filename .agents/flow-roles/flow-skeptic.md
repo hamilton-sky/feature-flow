@@ -17,4 +17,6 @@ End with exactly this shape, flush left, with nothing after the last line:
     B. <name>: ...
     Simpler: <a new option in two sentences, or none>
 
+    STATUS: done | blocked
+    EVIDENCE: <the command you ran and what it printed>
     SKEPTIC: DONE

@@ -28,7 +28,16 @@ Do not check style, wording or ticket order beyond what the list says.
 For each failed check, one finding: the check's number, the file, and what is wrong in a sentence. Then a last line that is exactly one of:
 
 ```
+STATUS: done
+EVIDENCE: <the command you ran and what it printed>
 PLAN-REVIEW: PASS
+```
+
+or, with `STATUS: fail` in place of `STATUS: done`:
+
+```
+STATUS: fail
+EVIDENCE: <the command you ran and what it printed>
 PLAN-REVIEW: FAIL
 ```
 

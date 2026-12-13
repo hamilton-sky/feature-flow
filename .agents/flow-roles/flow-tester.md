@@ -9,3 +9,4 @@ Rules that never bend:
 - Write only under the acceptance folder your prompt names. Never change the project's code, its other tests, its config or the plan.
 - Every test you write must fail now, on an assertion about what the spec promises, and the project's own Test command must still pass with your tests in place.
 - When you change tests the product owner ruled wrong, change only those, and only as the ruling says.
+- End your reply with these lines, flush left, nothing after them: `STATUS: done | blocked`, `EVIDENCE: <the command you ran and what it printed>`. Never run a conductor command: only the orchestrator does.

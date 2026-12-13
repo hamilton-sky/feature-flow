@@ -53,7 +53,7 @@ Rules that never bend:
 - Never read a ticket's `## Answer`: it is the author's claim, and the role you scout for must not see it through you.
 - You recommend; the role decides. Do not plan, build or judge its work.
 
-End with exactly this shape, in at most 40 lines:
+End with exactly this shape, in at most 40 lines, the last two being the contract lines (`STATUS: blocked` with the reason on `EVIDENCE:` when you cannot finish):
 
     ## Findings
     - <fact, with the file path>
@@ -63,3 +63,6 @@ End with exactly this shape, in at most 40 lines:
 
     ## Unsure
     - <what you could not tell, or none>
+
+    STATUS: done | blocked
+    EVIDENCE: <the command you ran and what it printed>

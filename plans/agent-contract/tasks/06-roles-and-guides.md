@@ -1,7 +1,7 @@
 # Make the role files and guides end with the contract
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 03, 05
 Test first: no
 Level: 2
@@ -53,3 +53,10 @@ prints OK
 - `agents/`, `guides/` (the files in `Touches:`), `tests/py/test_own_install.py`, `tests/run.sh` (the checks that name `PLAN: READY` and `PLAN-REVIEW: PASS`)
 
 ## Answer
+
+- **Built**: contract lines (`STATUS:`, `EVIDENCE:`, `ASK:` where the role may ask) in all 13 files of `agents/`, with the old last lines kept; the reply templates of `flow-scout`, `flow-web`, the consult roles, `flow-lens` and `flow-skeptic` now end with them. Guides `build`, `review`, `review-quality`, `review-single`, `review-feature`, `test`, `plan` (Step 6, above `PLAN:`), `plan-review`, `replan`. Copies in `.claude/agents/` and `.agents/flow-roles/` refreshed from a temp install. New `tests/py/test_roles_contract.py` (4 tests).
+- **Proof**: `python3 -m unittest discover -s tests/py -p "test_roles_contract.py"` OK (4 tests); `test_own_install.py` OK (2); `test_readonly_hook.py` OK (3); `test_prompts.py` OK (16); `test_golden*.py` OK (19); also `test_rules_line.py` and `test_contract_prompts.py` OK.
+- **Decisions**: wrote the lines by hand in prose, shaped from `contract.ROLES` and `_lines`. Consult role templates show `STATUS: done` above `ANSWER: GIVEN`, and say `STATUS: ask` plus `ASK: user` goes with `ANSWER: USER`. The `MET (conductor)` rule is unchanged. `guides/plan.md` rules 9 and 14 are untouched.
+- **Shortcuts taken**: none. The wording is not generated from `contract.py`, so a change to a role's statuses there needs the files edited by hand; the new test only checks that `STATUS:` and `EVIDENCE:` are named.
+- **For later tickets**: none.
+

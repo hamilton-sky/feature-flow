@@ -117,10 +117,12 @@ DROPPED: <each dropped ticket and why, or none>
 ASSUMED: <each Unsure line: kept, or replaced by what the code showed>
 SOURCES: <outside sources relied on, or none; say if you had no web access>
 OPEN QUESTIONS: <each starting `architect:`, `designer:`, `po:` or `user:`, or none>
+STATUS: done
+EVIDENCE: <the command you ran and what it printed>
 PLAN: READY
 ```
 
-End with `PLAN: QUESTIONS` instead when the draft cannot be finished without an answer. Start each open question with who should answer it: `architect:` (a technical design choice), `designer:` (how something looks or behaves for its user), `po:` (what the feature must do where the brief is silent) or `user:` (anything that changes what the user gets). The flow asks the first three and plans again with their answers under `Consulted:` in the brief; only the `user:` ones reach the user. Then list the questions under OPEN QUESTIONS and leave the draft as far as you got.
+End with `STATUS: ask`, `ASK: <role>` and `PLAN: QUESTIONS` instead when the draft cannot be finished without an answer. Start each open question with who should answer it: `architect:` (a technical design choice), `designer:` (how something looks or behaves for its user), `po:` (what the feature must do where the brief is silent) or `user:` (anything that changes what the user gets). The flow asks the first three and plans again with their answers under `Consulted:` in the brief; only the `user:` ones reach the user. Then list the questions under OPEN QUESTIONS and leave the draft as far as you got.
 
 
 ## Local live page (Codex)
