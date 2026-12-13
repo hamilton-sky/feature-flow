@@ -1,7 +1,7 @@
 # Add feature-flow drive: the loop, the wakes and the handoff file
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -58,3 +58,24 @@ prints OK
 - `tests/py/test_trust_drive.py`, `tests/py/helpers.py` (fixtures)
 
 ## Answer
+
+**Built**: `feature_flow/commands/drive.py` (new, 330 lines: `main`, `wake_for`, `Driver`), `feature_flow/command.py` (`drive` in `COMMANDS`, a USAGE line, one help sentence, a lazy-import branch), `tests/py/test_drive.py` (new, 19 tests; committed alone first as `test(thin-orchestrator): 02 failing test`, 14 failures and 5 errors at that commit).
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_drive.py"`: `Ran 19 tests ... OK` (DONE, FAIL-rebuilt, po, user question, builder that never resolves, env scrub, prompt shape, 6 usage errors, help, classification).
+- `python3 -m feature_flow --help | grep "feature-flow drive"`: `feature-flow drive <feature> [--launcher claude|codex|fake:<script>]`.
+- `test_trust_drive.py` `Ran 11 tests OK`; `test_blocks_cli.py` `Ran 7 tests OK`; `test_layout.py` `Ran 7 tests OK`.
+- Acceptance `python3 -m unittest discover -s plans/thin-orchestrator/acceptance -p "test_story_[12]_*.py"`: `Ran 12 tests OK`.
+- Smoke command: no output, exit 0. The whole Test command: left to the conductor's gate.
+
+**Decisions**:
+- Agents of one step (scouts, both reviewers of a `pair`) run as separate processes started together by `Popen` with their prompt and output in temp files, not as threads: `tests/run.sh` allows only a fixed list of stdlib imports and `concurrent`/`threading` are not on it, and that file is not mine to change. The launcher's `command()` and `reply()` are used; a reply file the launcher wrote (Codex `-o`) wins over stdout. `launcher.run` is therefore not called by drive.
+- When flow-trust.py's first line is not `TRUST` (a runner STOP), drive echoes the text, keeps the last good digest in the handoff file, and prints no `TRUST` line before the `WAKE stop` (the acceptance edge-case test requires this; the ticket text says every wake has one). A STOP printed after a `TRUST` line gets the `TRUST` line.
+- `Where the run stands` runs `scripts/flow-status.py <feature>` from the scripts folder; where that file is absent (the fixture, a personal install) it runs `python3 -m feature_flow status <feature>`, which prints the same table.
+- `--launcher` defaults to `claude`; `FLOW_LAUNCHER` and `subagent` are ticket 06's. `FLOW_PROGRESS` is not read (ticket 03).
+- Only the first non-`FLOW-EDIT` line after `TRUST` of a `next` is acted on.
+- Handoff is created after the first conductor call (Last wake `WAKE none yet`) and its Resume section is rewritten after each later call; the whole file is rewritten at the wake.
+
+**Shortcuts taken**: a launcher that cannot start is detected only from `OSError`/`ValueError` while building or starting the command, so a CLI that starts and then fails is judged by the conductor from its (empty) reply, as the spec says. `scouts` and `prompt file` run before the launcher is tried, so those two conductor calls precede a `WAKE launcher`. Worth tightening only if a field run shows the extra calls matter.
+
+**For later tickets**: ticket 03 adds the progress timer around `start_all`, `call` and the loop (`Driver` has no step name yet) and the progress log and wake lines in it; `drive.py` is at 330 of 700 lines. Ticket 06's pending spawn step fits in `start_all` (replace the `Popen` with a spawn wake) and `Driver.call`. `Driver.finish` is the one place a wake is printed and written.

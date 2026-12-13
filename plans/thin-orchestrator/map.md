@@ -42,6 +42,7 @@
 - (user, plan approval 2026-12-13) The handoff file's resume line holds the session token, owner-only in the git-ignored state folder (option A kept).
 - (user, plan approval 2026-12-13) Headless Claude Code agents run with `--allowedTools` set to the role file's tools and `--permission-prompts none` (option A kept).
 - 01 — `feature_flow/commands/launch.py` has `get`, `models`, `role_file`, `ROLE_KEYS`, `MODELS`; each launcher has `command(agent, prompt, repo, reply_file)` and `run(...)`; a bad `FLOW_MODELS` part raises `ValueError`.
+- 02 — `feature_flow/commands/drive.py` has `main`, `wake_for(line, feature)` and `Driver` (`call`, `action`, `start_all`, `finish`, handoff writers); agents of a step run as parallel `Popen` processes, not threads (`tests/run.sh` bans `threading`/`concurrent` imports); a runner STOP prints no `TRUST` line before its `WAKE stop`.
 
 ## Open questions
 

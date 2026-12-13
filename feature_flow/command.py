@@ -36,6 +36,7 @@ usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [-
        feature-flow blocks book [ID] [--markdown]
        feature-flow blocks propose FEATURE FILE | --approve DIGEST | --discard DIGEST
        feature-flow blocks mcp [--repo PATH] [--write]
+       feature-flow drive <feature> [--launcher claude|codex|fake:<script>]
        feature-flow brainstorm-page <feature> [--style NAME] [--fragment] [--out FILE]
        feature-flow brainstorm-page <feature> --live DIR | --asks STATE | --answer STATE <n> <text> | --apply STATE <figure> <version> | --picks STATE
        feature-flow brainstorm-page <feature> --serve DIR [--port N] [--agent-label NAME] | --answer-graph STATE <n> <graph.json>
@@ -55,6 +56,7 @@ report prints what a run did (builds, reviews, failed checks, stops) from its lo
 given a Spec Kit or OpenSpec task list, `import` starts plans/<feature>/ with one ticket per phase or section.
 blocks lists and inspects block types, validates or explains flow JSON, prints built-in mode flow definitions, and reads recorded feature evidence through the CLI or MCP. diff classifies a flow against its mode's template, pending shows the decisions and the change waiting for an answer, book reads the book of blocks, and propose sends a change to the running flow.
 blocks add-check reviews a named check from the approved plan, then commits and continues after confirmation.
+drive runs the routine build loop itself and ends with one `WAKE <reason>: <what to do>` line when the orchestrator is needed. It needs FLOW_TRUST and FLOW_SESSION.
 brainstorm-page writes the feature's brainstorm as a review page beside it: a section sidebar, a theme switch, diagrams you can edit. --live writes a page and its state.json to publish as an artifact that people save versions in and ask Claude through; --asks, --answer and --apply are the session's side of it.
 eval records a field run in plans/<feature>/eval.json: cost, tokens, what each check caught, where it needed you, and your verdict from eval-verdict.md.
 """
@@ -87,7 +89,7 @@ def warn_old_conductor(top, write=sys.stderr.write):
               % (theirs, __version__))
 
 
-COMMANDS = ("install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "report", "eval", "import", "blocks", "brainstorm-page", "--version",
+COMMANDS = ("install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "report", "eval", "import", "blocks", "drive", "brainstorm-page", "--version",
             "--help")
 
 
@@ -125,6 +127,10 @@ def main(argv=None):
         from feature_flow.commands import blocks
 
         return blocks.main(rest)
+    if command == "drive":
+        from feature_flow.commands import drive
+
+        return drive.main(rest)
     if command == "brainstorm-page":
         return brainstorm_page.main(rest)
     if command == "reset":
