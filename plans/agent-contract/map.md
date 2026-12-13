@@ -41,3 +41,4 @@ Every agent the conductor starts follows one return contract, held in one new mo
 02 — `contract.block(role)` and `contract.ending(role)` now write the `## Do and don't` section and the ending sentence in every prompt; the goldens are re-recorded.
 03 — `gate_at` run-state key (`full|quick <sha>`) set by `Gate.run` and the batch gate, cleared on failure; `buildchecks.gate_note(c, sha)` is added to every review prompt and the feature review; goldens re-recorded.
 04 — `flow-trust.py` stops with `UNREADABLE` (cannot read the ticket at the sha, shows `--after-build <ticket path> <sha>`) when the flow-edit path is needed and `read_ticket` returns None; re-pinned to 8b42d34b4860….
+05 — `lint()` runs `conductor_text_problems` (spec patterns, `CONDUCTOR_COMMANDS` pinned to `cli.COMMANDS`); plan guide rule 14 and plan-review check 14; `--check` unchanged; old plans quoting conductor commands now fail `--lint`.

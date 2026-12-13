@@ -1,7 +1,7 @@
 # Make the plan lint reject ticket text that sets conductor states or runs conductor commands
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 2
@@ -51,3 +51,9 @@ prints OK
 - `feature_flow/plan/lint.py` (`lint`, `plan_problems`), `feature_flow/plan/tickets.py` (`STATUS_WORDS`, read-only), `feature_flow/cli.py` (`COMMANDS`, read-only)
 
 ## Answer
+
+- **Built**: `feature_flow/plan/lint.py` (`CONDUCTOR_COMMANDS`, `conductor_text_problems`, called per ticket from `lint()`); `guides/plan.md` (rule 14, rule 9 extended, Step 5 list); `guides/plan-review.md` (check 14); `tests/py/test_lint_conductor_text.py` (new, 15 tests; committed failing first as c36639e).
+- **Proof**: `python3 -m unittest discover -s tests/py -p "test_lint_conductor_text.py"` printed `Ran 15 tests ... OK`; `test_lint.py` OK (10), `test_plan_flow_lint.py` OK (7), `test_plan.py` OK (23); also `test_proof.py` OK (50), `test_step_context_show.py` OK (8), `test_layout.py` OK (7); acceptance `test_story_5_*.py` OK (13); Smoke exit 0. Guides: rule 14 and the extended rule 9 are in `guides/plan.md`, check 14 in `guides/plan-review.md` (diff shows them). The whole Test command is left to the conductor's gate.
+- **Decisions**: the rule is a step of `lint()` only, so `--check` and `block_propose` (strict=False) never run it. Backticks are stripped before matching. Patterns follow spec.md exactly; the matched text printed is the leftmost match. The header skip is the first line in the first 20 starting with `Status:`. The test pins `CONDUCTOR_COMMANDS` equal to `cli.COMMANDS`.
+- **Shortcuts taken**: none.
+- **For later tickets**: the new rule flags some earlier features' tickets under `plans/*/tasks/` (they quote `flow.py <feature> next` and so on), so `--lint` on those old plans now fails; no test lints them. Ticket 06 also edits `guides/plan.md` and `guides/plan-review.md`: rule 14 and check 14 are now the last entries. Ticket 07's docs should mention the new `--lint` error.

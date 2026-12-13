@@ -90,7 +90,7 @@ class Offends(Plan):
                 self.flagged("Do it.\nRun `feature-flow %s f` yourself." % words, "feature-flow " + words)
 
     def test_the_error_names_the_matched_text(self):
-        self.assertIn("(Status: parked)", self.flagged("Set the last ticket's Status: parked.", "Set the last"))
+        self.assertIn("(Set the last ticket's Status: parked)", self.flagged("Set the last ticket's Status: parked.", "Set the last"))
 
     def test_one_error_per_offending_line(self):
         self.ticket("01-a", ticket_text(body="Set Status: parked.\nfine\nmark it wontfix now."))
