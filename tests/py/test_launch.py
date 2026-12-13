@@ -88,11 +88,10 @@ class Launchers(unittest.TestCase):
     def test_codex_argv_for_a_reader_and_a_writer(self):
         codex = launch.get("codex")
         reader = codex.command("ticket-reviewer", PROMPT, ROOT, self.reply)
-        self.assertEqual(reader[:3], ["codex", "exec", "--sandbox"])
+        self.assertEqual(reader[:3], ["codex", "exec", "-"])
         self.assertEqual(after(reader, "--sandbox"), "read-only")
         self.assertNotIn("--add-dir", reader)
         self.assertEqual(after(reader, "-o"), str(self.reply))
-        self.assertEqual(reader[-1], "-")
         self.assertNotIn("-m", reader)
         writer = codex.command("ticket-builder", PROMPT, ROOT, self.reply)
         self.assertEqual(after(writer, "--sandbox"), "workspace-write")
@@ -116,11 +115,9 @@ class Launchers(unittest.TestCase):
             self.assertIn("FLOW_SESSION", os.environ)
 
     def test_a_command_that_does_not_exist_raises_os_error(self):
-        with self.assertRaises(OSError):
-            launch.get("fake:x").run  # the launcher itself exists
-            bad = launch.get("claude")
-            with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):
-                bad.run("ticket-builder", PROMPT, ROOT, self.reply)
+        with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):
+            with self.assertRaises(OSError):
+                launch.get("claude").run("ticket-builder", PROMPT, ROOT, self.reply)
 
     def test_claude_reply_is_the_result_field_and_plain_output_passes_through(self):
         for out, want in (('{"result": "done it"}', "done it"), ("plain words", "plain words")):

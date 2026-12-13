@@ -1,7 +1,7 @@
 # Add the launchers and the one model table
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -53,3 +53,10 @@ prints OK
 - `feature_flow/conductor/prompts.py` (`find_file`, `ROLES`), `agents/*.md` front matter (read-only), `tests/py/test_readonly_hook.py` (`hook_code`)
 
 ## Answer
+
+- **Built**: `feature_flow/commands/launch.py` (new, 184 lines: `ROLE_KEYS`, `MODELS`, `models`, `role_file`, `get`, the `Claude`, `Codex` and `Fake` launchers) and `tests/py/test_launch.py` (new, 11 tests; committed alone first, it failed on the missing module).
+- **Proof**: `python3 -m unittest discover -s tests/py -p "test_launch.py"` printed `Ran 11 tests ... OK`; `-p "test_layout.py"` printed `Ran 7 tests ... OK`; `-p "test_readonly_hook.py"` printed `Ran 3 tests ... OK`. Extra: the story 3 acceptance (`-p "test_story_3_*.py"`) printed `Ran 12 tests ... OK`; the Smoke command exited 0. The whole Test command: left to the conductor's gate.
+- **Decisions**: the Codex argv puts the prompt argument `-` right after `exec` and `--sandbox` last, because the acceptance test reads the values after `--sandbox` up to the next `--option`. `models()` and the fake launcher use the `claude` row for a launcher name not in `MODELS` (`fake`, later `subagent`). The role file is found with `doctor.scripts_folder(repo)` then `prompts.find_file`. The `--agents` definition takes the table's model, else the role file's own model unless it is `inherit`. `Codex.run` deletes a stale reply file before the run and returns `""` when none is written.
+- **Shortcuts taken**: the front matter reader is line based and knows only the shape the agent files have (`name`, `description`, `model` as one line, `tools` as a `- ` list, the one hook block); a folded or multi-line `description` is not supported. It stops working if an agent file changes that shape; `tests/py/test_launch.py` reads real agent files, so it would fail.
+- **For later tickets**: `command()` reads `FLOW_MODELS` from `os.environ`, and raises `ValueError` for a bad part, so ticket 02 should call `launch.models(name, os.environ)` at start to exit 2 early. `get()` takes no `subagent`. `Launcher.run` ignores the exit code and returns the reply text only; `OSError` means the command could not start.
+

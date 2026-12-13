@@ -41,6 +41,7 @@
 - (plan) No `flow.json`, no brainstorm, no `Quick:` line (the project has no clearly faster subset of `tests/run.sh`).
 - (user, plan approval 2026-12-13) The handoff file's resume line holds the session token, owner-only in the git-ignored state folder (option A kept).
 - (user, plan approval 2026-12-13) Headless Claude Code agents run with `--allowedTools` set to the role file's tools and `--permission-prompts none` (option A kept).
+- 01 — `feature_flow/commands/launch.py` has `get`, `models`, `role_file`, `ROLE_KEYS`, `MODELS`; each launcher has `command(agent, prompt, repo, reply_file)` and `run(...)`; a bad `FLOW_MODELS` part raises `ValueError`.
 
 ## Open questions
 

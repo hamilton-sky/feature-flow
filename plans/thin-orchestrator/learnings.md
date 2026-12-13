@@ -5,3 +5,4 @@ trap, a quirk of the environment. Append one or two lines, newest last, tagged w
 ticket number. Never edit or delete another line. Keep it short; a human prunes it.
 
 - (NN) <what you found, and what to do about it>
+- (01) Acceptance `values_after` stops only at `--` options, so the Codex argv keeps `-` (prompt) and `-o` before `--sandbox`; the story 3 acceptance runs in about 4 s: `python3 -m unittest discover -s plans/thin-orchestrator/acceptance -p "test_story_3_*.py"`.
