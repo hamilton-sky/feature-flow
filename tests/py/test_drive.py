@@ -1,0 +1,313 @@
+"""Ticket 02 of thin-orchestrator: `feature-flow drive` runs the routine loop itself and wakes the
+orchestrator with one WAKE line. A fixture repo as test_trust_drive.py builds one, a run started through
+the pinned loader, then drive with a fake launcher script that acts per agent name."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import helpers
+from helpers import Repo
+from feature_flow.commands import blocks
+
+T1 = "plans/f/tasks/01-a.md"
+T2 = "plans/f/tasks/02-b.md"
+HANDOFF = ".feature-flow/state/handoff-f.md"
+LOG = ".feature-flow/state/flow-f.log"
+TRUST = re.compile(r"^TRUST ([0-9a-f]{16}\.[0-9a-f]{16})$")
+PYTHON = '"%s"' % sys.executable
+COMMANDS = ("# Commands: f\n\n"
+            "Build: `%s -c \"pass\"`\n"
+            "Smoke: `%s -c \"pass\"`\n"
+            "Test: `%s t.py`\n") % ((PYTHON,) * 3)
+
+# The fake agent: started as `<python> <script> <agent> <model>` with the prompt on stdin, its stdout is the reply.
+FAKE = r'''
+import json, os, re, subprocess, sys
+from pathlib import Path
+BASE = Path(__file__).resolve().parent
+agent, model = sys.argv[1], sys.argv[2]
+prompt = sys.stdin.read()
+scenario = json.loads((BASE / "scenario.json").read_text())
+counts_path = BASE / "counts.json"
+counts = json.loads(counts_path.read_text()) if counts_path.exists() else {}
+def bump(key):
+    counts[key] = counts.get(key, 0) + 1
+    counts_path.write_text(json.dumps(counts))
+    return counts[key]
+bump(agent)
+with open(str(BASE / "calls.jsonl"), "a") as handle:
+    handle.write(json.dumps({"agent": agent, "prompt": prompt, "has_session": "FLOW_SESSION" in os.environ,
+                             "has_trust": "FLOW_TRUST" in os.environ}) + "\n")
+def git(*a):
+    subprocess.run(["git"] + list(a), check=True, stdout=subprocess.DEVNULL)
+def open_ticket():
+    for p in sorted(Path("plans/f/tasks").glob("*.md")):
+        if "Status: resolved" not in p.read_text():
+            return p
+if agent == "ticket-builder":
+    p = open_ticket()
+    nth = bump("build:" + p.name)
+    if scenario.get("builder_noop"):
+        print("did nothing\nSTATUS: done")
+    elif nth == 1 and p.name in scenario.get("builder_asks", {}):
+        with open(str(p), "a") as handle:
+            handle.write("\n## Ask: %s\n\nWhich way should this go?\n" % scenario["builder_asks"][p.name])
+        git("add", "-A"); git("commit", "-qm", "ask")
+        print("asking\nSTATUS: ask")
+    else:
+        p.write_text(re.sub(r"(?m)^Status: .*$", "Status: resolved", p.read_text()))
+        Path("work-%s.txt" % p.stem).write_text("work\n")
+        git("add", "-A"); git("commit", "-qm", "feat: " + p.stem)
+        print("built\nSTATUS: done")
+elif agent == "ticket-reviewer":
+    if bump("review") in scenario.get("review_fails", []):
+        print("not good\nREVIEW: FAIL")
+    else:
+        print("fine\nREVIEW: PASS")
+elif agent == "flow-po":
+    print("## Answer\n\n%s\n\n%s" % (scenario.get("po_answer", "Go ahead."), scenario.get("po_last", "ANSWER: GIVEN")))
+elif agent == "flow-tester":
+    print("tests written\nSTATUS: done")
+else:
+    print("## Answer\n\nok\n\nANSWER: GIVEN")
+'''
+
+
+class Fixture:
+    def __init__(self, test, scenario=None, **extra):
+        self.test = test
+        self.extra = extra
+        self.repo = Repo()
+        test.addCleanup(self.repo.close)
+        self.runner = self.repo.path("scripts/flow-trust.py")
+        shutil.copy(str(helpers.ROOT / "scripts" / "flow-trust.py"), str(self.runner))
+        for folder in ("guides", "agents"):
+            shutil.copytree(str(helpers.ROOT / folder), str(self.repo.path(".feature-flow/" + folder)))
+        self.repo.path(".claude/agents").mkdir(parents=True)
+        for role in sorted((helpers.ROOT / "agents").glob("*.md")):
+            shutil.copy(str(role), str(self.repo.path(".claude/agents/" + role.name)))
+        shutil.copytree(str(helpers.ROOT / "skills" / "feature-flow"), str(self.repo.path(".claude/skills/feature-flow")))
+        self.repo.path("plans/f/commands.md").write_text(COMMANDS, encoding="utf-8")
+        self.repo.path("t.py").write_text("print('fine')\n", encoding="utf-8")
+        self.repo.path(".gitignore").write_text(".feature-flow/state/\n__pycache__/\n", encoding="utf-8")
+        self.fake_dir = Path(tempfile.mkdtemp(prefix="fake-agent-"))
+        test.addCleanup(shutil.rmtree, str(self.fake_dir), True)
+        self.script = self.fake_dir / "fake_agent.py"
+        self.script.write_text(FAKE, encoding="utf-8")
+        self.scenario(**(scenario or {}))
+        self.homes = {}
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+            folder = tempfile.TemporaryDirectory()
+            test.addCleanup(folder.cleanup)
+            self.homes[name] = folder.name
+        self.repo.commit("layout")
+        self.digest = "new"
+        self.token = None
+
+    def scenario(self, **values):
+        (self.fake_dir / "scenario.json").write_text(json.dumps(values), encoding="utf-8")
+
+    def counts(self):
+        path = self.fake_dir / "counts.json"
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+    def calls(self):
+        path = self.fake_dir / "calls.jsonl"
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+    def env(self, **extra):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env.update(self.homes)
+        env["FLOW_INVOKE"] = "/feature-flow"
+        env.update(self.extra)
+        env.update(extra)
+        return env
+
+    def start(self):
+        env = self.env(FLOW_TRUST="new")
+        done = subprocess.run([sys.executable, "-I", "-c", blocks._RUNNER_LOADER, str(self.runner.resolve()),
+                               blocks._RUNNER_PIN, "f", "start"], cwd=str(self.repo.dir), env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        lines = done.stdout.splitlines()
+        self.test.assertTrue(lines and TRUST.match(lines[0]), (lines, done.stderr))
+        self.digest = TRUST.match(lines[0]).group(1)
+        self.test.assertTrue(lines[1].startswith("OK "), lines)
+        self.token = lines[1].split()[1]
+
+    def drive(self, *args, remove=(), **env):
+        full = self.env(FLOW_TRUST=self.digest, FLOW_SESSION=self.token, **env)
+        for key in remove:
+            full.pop(key, None)
+        return subprocess.run([sys.executable, "-m", "feature_flow", "drive", "f"] + list(args),
+                              cwd=str(self.repo.dir), env=full, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              universal_newlines=True, timeout=300)
+
+    def fake(self):
+        return "fake:%s" % self.script
+
+    def read(self, rel):
+        return self.repo.path(rel).read_text(encoding="utf-8")
+
+
+def wakes(done):
+    return [line for line in done.stdout.splitlines() if line.startswith("WAKE ")]
+
+
+def brief(done):
+    return "exit %s\nstdout tail: %s\nstderr head: %s" % (done.returncode, done.stdout[-900:], done.stderr[:400])
+
+
+class Runs(unittest.TestCase):
+    def run_drive(self, scenario=None, **env):
+        fx = Fixture(self, scenario)
+        fx.start()
+        return fx, fx.drive("--launcher", fx.fake(), **env)
+
+    def one_wake(self, fx, done, reason):
+        """Exactly one WAKE line, of this reason, last, right after a TRUST line; the handoff file holds both."""
+        self.assertEqual(done.returncode, 0, brief(done))
+        found = wakes(done)
+        self.assertEqual(len(found), 1, brief(done))
+        self.assertTrue(found[0].startswith("WAKE %s: " % reason), found)
+        lines = done.stdout.rstrip("\n").splitlines()
+        self.assertEqual(lines[-1], found[0])
+        match = TRUST.match(lines[-2])
+        self.assertIsNotNone(match, lines[-3:])
+        text = fx.read(HANDOFF)
+        self.assertIn(found[0], text)
+        self.assertIn("FLOW_TRUST=%s FLOW_SESSION=%s feature-flow drive f" % (match.group(1), fx.token), text)
+        return found[0]
+
+    def test_done_gives_one_wake_and_resolves_both_tickets(self):
+        fx, done = self.run_drive()
+        self.one_wake(fx, done, "done")
+        for ticket in (T1, T2):
+            self.assertIn("Status: resolved", fx.read(ticket))
+        self.assertEqual(fx.counts().get("ticket-builder"), 2, fx.counts())
+        self.assertGreaterEqual(fx.counts().get("ticket-reviewer", 0), 2, fx.counts())
+
+    def test_a_reviewer_fail_is_rebuilt_and_still_one_wake(self):
+        fx, done = self.run_drive({"review_fails": [1]})
+        self.one_wake(fx, done, "done")
+        self.assertEqual(fx.counts().get("build:01-a.md"), 2, fx.counts())
+
+    def test_a_po_question_is_answered_without_a_wake(self):
+        fx, done = self.run_drive({"builder_asks": {"01-a.md": "po"}, "po_answer": "Use the cache module."})
+        self.one_wake(fx, done, "done")
+        self.assertEqual(fx.counts().get("flow-po"), 1, fx.counts())
+        self.assertEqual(fx.counts().get("build:01-a.md"), 2, fx.counts())
+        self.assertIn("Use the cache module.", fx.read(T1))
+
+    def test_a_user_question_gives_one_ask_user_wake(self):
+        fx, done = self.run_drive({"builder_asks": {"01-a.md": "user"}, "po_last": "ANSWER: USER"})
+        self.one_wake(fx, done, "ask-user")
+
+    def test_a_builder_that_never_resolves_gives_one_stop_wake_with_the_reason(self):
+        fx, done = self.run_drive({"builder_noop": True}, FLOW_MAX_RETRIES="1")
+        wake = self.one_wake(fx, done, "stop")
+        self.assertIn("01-a is still unresolved", wake)
+        self.assertIn("STOP 01-a is still unresolved", fx.read(HANDOFF))
+
+    def test_agents_have_no_session_and_no_trust_in_their_environment(self):
+        fx, done = self.run_drive()
+        self.one_wake(fx, done, "done")
+        self.assertTrue(fx.calls())
+        for call in fx.calls():
+            self.assertFalse(call["has_session"] or call["has_trust"], call["agent"])
+
+    def test_every_role_but_a_scout_gets_only_a_prompt_file_and_its_sha256(self):
+        fx, done = self.run_drive()
+        self.one_wake(fx, done, "done")
+        for call in fx.calls():
+            if call["agent"] != "flow-scout":
+                self.assertRegex(call["prompt"], r"^Read \S+\.md in full \(its sha256 is [0-9a-f]{64}\) and follow it "
+                                                 r"as your whole prompt\.\s*$")
+
+
+class UsageErrors(unittest.TestCase):
+    def setUp(self):
+        self.fx = Fixture(self)
+        self.fx.start()
+        self.before = self.fx.read(LOG)
+
+    def refused(self, done, naming):
+        self.assertEqual(done.returncode, 2, brief(done))
+        for word in naming:
+            self.assertIn(word, done.stderr, brief(done))
+        self.assertEqual(wakes(done), [], brief(done))
+        self.assertEqual(self.fx.read(LOG), self.before, "a conductor call was made")
+
+    def test_a_missing_session_exits_2(self):
+        self.refused(self.fx.drive("--launcher", self.fx.fake(), remove=("FLOW_SESSION",)), ["FLOW_SESSION"])
+
+    def test_a_missing_trust_exits_2(self):
+        self.refused(self.fx.drive("--launcher", self.fx.fake(), remove=("FLOW_TRUST",)), ["FLOW_TRUST"])
+
+    def test_flow_trusted_exits_2(self):
+        self.refused(self.fx.drive("--launcher", self.fx.fake(), FLOW_TRUSTED="1"), ["flow-trust.py"])
+
+    def test_a_bad_launcher_exits_2_naming_it(self):
+        self.refused(self.fx.drive("--launcher", "bogus-launcher"), ["bogus-launcher"])
+
+    def test_a_bad_flow_models_exits_2_naming_the_part(self):
+        self.refused(self.fx.drive("--launcher", self.fx.fake(), FLOW_MODELS="bogusrole=opus"), ["bogusrole"])
+
+    def test_a_feature_that_is_not_plain_exits_2(self):
+        env = self.fx.env(FLOW_TRUST=self.fx.digest, FLOW_SESSION=self.fx.token)
+        done = subprocess.run([sys.executable, "-m", "feature_flow", "drive", "../x", "--launcher", self.fx.fake()],
+                              cwd=str(self.fx.repo.dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              universal_newlines=True, timeout=60)
+        self.refused(done, ["../x"])
+
+    def test_help_lists_the_command(self):
+        done = subprocess.run([sys.executable, "-m", "feature_flow", "--help"], cwd=str(self.fx.repo.dir),
+                              env=self.fx.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              universal_newlines=True, timeout=60)
+        self.assertIn("feature-flow drive <feature>", done.stdout)
+
+
+class Classify(unittest.TestCase):
+    """The function that turns a conductor line into a wake reason, or None for a routine step."""
+
+    def reason(self, line):
+        from feature_flow.commands import drive
+
+        found = drive.wake_for(line, "f")
+        return found[0] if found else None
+
+    def test_routine_lines_do_not_wake(self):
+        for line in ("BUILD plans/f/tasks/01-a.md 01 abc", "REVIEW plans/f/tasks/01-a.md 01 abc",
+                     "REVIEW plans/f/tasks/01-a.md 01 abc pair", "REVIEW plans/f all abc",
+                     "ASK po plans/f/tasks/01-a.md 01 abc", "TEST plans/f abc", "DECIDE flow-po plans/f/tasks/01-a.md s1"):
+            self.assertIsNone(self.reason(line), line)
+
+    def test_done_handoff_and_ask_human(self):
+        self.assertEqual(self.reason("DONE f is complete: 2 ticket(s)"), "done")
+        self.assertEqual(self.reason("HANDOFF /feature-flow f 1234.5678"), "handoff")
+        self.assertEqual(self.reason("ASK-HUMAN plans/f/tasks/01-a.md s1"), "ask-user")
+
+    def test_stops_by_their_text(self):
+        self.assertEqual(self.reason("STOP 01-a is still unresolved"), "stop")
+        self.assertEqual(self.reason("STOP 01-a asks you: which way. answer it at the end"), "ask-user")
+        self.assertEqual(self.reason("STOP fix the plan (replan-prompt repair), not the build"), "replan")
+
+    def test_lane_words_and_wait(self):
+        self.assertEqual(self.reason("WAIT 1,2"), "lanes")
+        self.assertEqual(self.reason("BUILD plans/f/tasks/01-a.md 01 abc 1"), "lanes")
+        self.assertEqual(self.reason("REVIEW plans/f/tasks/01-a.md 01 abc 2"), "lanes")
+        self.assertEqual(self.reason("ASK po plans/f/tasks/01-a.md 01 abc 1"), "lanes")
+
+    def test_anything_else_is_unknown(self):
+        self.assertEqual(self.reason("BANANA 1 2"), "unknown")
+        self.assertEqual(self.reason(""), "unknown")
+
+
+if __name__ == "__main__":
+    unittest.main()
