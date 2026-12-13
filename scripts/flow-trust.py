@@ -53,6 +53,8 @@ UNKNOWN = ("STOP the TRUST digest does not match, and the evidence cannot say wh
 ACCEPTED = "TRUST-ACCEPTED saved-state: the flow code is unchanged since the digest; accepted the run state %s"
 NEW_FEATURE = ("STOP no earlier conductor call for %s in this repo, so FLOW_TRUST cannot be its digest: a TRUST digest "
                "belongs to one feature. on a feature's first call pass FLOW_TRUST=new")
+UNREADABLE = ("STOP cannot read the ticket %s at %s, so no flow edit can be accepted. pass the ticket's path in the "
+              "repo and a commit: --after-build <ticket path> <sha>")
 KILLED = "STOP the conductor was killed by signal %d"
 DURING = "STOP flow code changed during %s: %s"
 STATE_CHANGED = "STOP the run state was changed by something other than the conductor during %s"
@@ -349,25 +351,33 @@ def run_conductor(here, feature, command, rest, trust, step, expected_state):
         shutil.rmtree(cache, ignore_errors=True)
 
 
-def allows_flow_edit(top, ticket, sha):
-    """True when the ticket's blob at sha has a `Floor:` line that lists flow-edit. Read with
-    --no-replace-objects so a `git replace` cannot swap the blob. The Floor line is parsed as
-    floorguard.allow_line does: the first one in the first 20 lines."""
+def read_ticket(top, ticket, sha):
+    """The ticket's text at sha, or None when it cannot be read: a bad sha, a path outside the top, a
+    failed git call or a missing blob. Read with --no-replace-objects so a `git replace` cannot swap the blob."""
     if not all(c in "0123456789abcdefABCDEF" for c in sha) or not 4 <= len(sha) <= 64:
-        return False
+        return None
     path = Path(ticket)
     if path.is_absolute():
         if not under(path.resolve(), top):
-            return False
+            return None
         path = path.resolve().relative_to(top)
     try:
         out = subprocess.run(["git", "--no-replace-objects", "cat-file", "blob", "%s:%s" % (sha, path.as_posix())],
                              cwd=str(top), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError:
-        return False
+        return None
     if out.returncode != 0:
+        return None
+    return out.stdout.decode("utf-8", "replace")
+
+
+def allows_flow_edit(top, ticket, sha):
+    """True when the ticket's blob at sha has a `Floor:` line that lists flow-edit. The Floor line is
+    parsed as floorguard.allow_line does: the first one in the first 20 lines."""
+    text = read_ticket(top, ticket, sha)
+    if text is None:
         return False
-    for line in out.stdout.decode("utf-8", "replace").split("\n")[:20]:
+    for line in text.split("\n")[:20]:
         if line.startswith("Floor:"):
             allow = re.sub(r"^floor:[ \t]*allow[ \t]*", "", line.lower(), count=1)
             return "flow-edit" in allow.replace(",", " ").split()
@@ -643,6 +653,8 @@ def supervise(here, top, feature, command, rest, after, trust):
         if trust != "new" and digest(before, state) != trust:
             edited = flow_edit(top, feature, trust, after, before, state)
             if edited is None:
+                if after is not None and read_ticket(top, *after) is None:
+                    return refusal((UNREADABLE % (after[0][:200], after[1][:64]))[5:])
                 if not trust_path(top, feature).is_file() and not any(path.exists() for path in state_files(top, feature)):
                     return refusal((NEW_FEATURE % feature)[5:])
                 kind, why = diagnose(top, feature, trust, before, state)

@@ -1,7 +1,7 @@
 # Stop with the cause when the after-build ticket cannot be read
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -54,3 +54,18 @@ prints OK
 - `scripts/flow-trust.py` (`allows_flow_edit`, `flow_edit`, `supervise`, `diagnose`), CONTRIBUTING.md (re-pinning the sha)
 
 ## Answer
+
+**Built**: `scripts/flow-trust.py` (new `read_ticket` helper returning the text or None; `allows_flow_edit` built on it; new `UNREADABLE` constant; `supervise` refuses with it, before NEW_FEATURE and diagnose, when `after` is given and the ticket cannot be read), the pinned sha256 in the four SKILL.md copies and `_RUNNER_PIN` in `feature_flow/commands/blocks.py`, and `tests/py/test_trust_after_build.py` (new, committed alone first as `9648f42`, 6 of 9 failed for the right reason).
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_trust_after_build.py"`: Ran 9 tests, OK.
+- `test_skill_trust.py`: Ran 10, OK. `test_own_install.py`: Ran 2, OK. Installed copies equal a fresh `install.py <tmp> --agent all` (cmp, both identical).
+- `test_trust_runner.py`: Ran 77, OK. `test_trust_drive.py`: Ran 11, OK.
+- Story 4 acceptance (`test_story_4_*.py`): Ran 6, OK. Smoke parse check: ok.
+- New pin: 8b42d34b48602023414dab6026a540b4eb3bdcf12bffc228227abbbb8870908f (3 times in each skill file, once in blocks.py; old hash is nowhere in the repo).
+
+**Decisions**: The stop message is `STOP cannot read the ticket <ticket> at <sha>, so no flow edit can be accepted. pass the ticket's path in the repo and a commit: --after-build <ticket path> <sha>`. The ticket and sha are cut at 200 and 64 characters. `recovery` and the `--diagnose` path are unchanged (they still use `allows_flow_edit`, which returns False for unreadable).
+
+**Shortcuts taken**: none.
+
+**For later tickets**: `scripts/flow-trust.py` changed, so its sha256 is now the value above. Ticket 07 (release notes) should not need the pin, but any later edit to the runner needs another re-pin in the same five files.
