@@ -124,7 +124,7 @@ class Planning(Case):
         done = subprocess.run([sys.executable, "scripts/flow.py", "g"] + list(args), cwd=str(self.repo.dir),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        return done.stdout
+        return done.stdout.strip()
 
     def test_the_consult_prompt_of_each_role(self):
         self.flow("plan-prompt", "brief.md")
@@ -140,6 +140,9 @@ class Planning(Case):
                                   ("po", "consultant", "`ANSWER: GIVEN` or `ANSWER: USER`."),
                                   ("skeptic", "skeptic", "`SKEPTIC: DONE`."), ("ux", "lens", "`LENS: DONE`.")):
             with self.subTest(helper=helper):
+                counts = self.repo.path(".feature-flow/state/brainstorm-g.helpers")
+                if counts.exists():
+                    counts.unlink()
                 text = self.flow("brainstorm-prompt", helper, "q.md")
                 self.check(text, role)
                 self.assertTrue(text.endswith(end), text[-80:])

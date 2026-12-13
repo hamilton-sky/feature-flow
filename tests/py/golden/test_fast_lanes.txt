@@ -39,9 +39,21 @@ Run `python3 scripts/flow-status.py f --next`.
 
 ---
 
+## Do and don't
+
+Do:
+- End your reply with these lines, flush left, nothing after them: `STATUS: done | fail | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: <role>` (only with STATUS: ask), `REVIEW: PASS`, `REVIEW: FAIL`.
+- Put the command you ran and what it printed on the `EVIDENCE:` line.
+- Write `MET (conductor)` only for a Done when bullet a conductor note says passed (the gate or the ticket's check block) at the commit you review. To ask, put the question under `## Question` and end `STATUS: ask`, `ASK: <role>`, `REVIEW: ASK <role>`.
+
+Don't:
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Edit a file or commit: your reply is your only output.
+
 Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
-Do not edit any file or create a commit. Your final reply must end with exactly `REVIEW: PASS` or `REVIEW: FAIL`.
+Do not edit any file or create a commit. Your final reply must end with these lines, flush left, in this order: `STATUS: done | fail | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: <role>` (only with STATUS: ask), and last, exactly `REVIEW: PASS` or `REVIEW: FAIL`.
 # reply: fine | REVIEW: PASS
 $ verdict <repo>-reply.txt
 exit 0

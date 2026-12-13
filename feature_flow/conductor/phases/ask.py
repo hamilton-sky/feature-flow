@@ -283,9 +283,9 @@ class Ask(Phase):
         task = ("Your question comes from the %s of ticket %s of the feature `%s`. Read the plan in `%s` (`spec.md`, "
                 "`map.md`, and the mock-ups if there are any) and the ticket as it was planned, with `git show %s:%s`. "
                 "The work started at commit `%s`.\n\nThe question:\n\n%s\n\nDo not edit any file or create a "
-                "commit. Your final reply must end with exactly `ANSWER: GIVEN` or `ANSWER: USER`."
+                "commit. %s"
                 % (asker, ws.get("num"), ws.feature, ws.plan.as_posix(), ws.get("base"), rel, ws.get("base"),
-                   question))
+                   question, contract.ending("consultant")))
         if role in ("reviewer", "tester"):
             task += "\n\nGive advice as the %s. The assigned reviewer owns the verdict and the tester owns the tests." % role
         if role == "po" and cls.disputes_tests(ws):
@@ -315,7 +315,8 @@ class Ask(Phase):
         focus = prompts.specialty_parts(selected[0] if selected else None,
                                        spec_only=role == "po" and cls.disputes_tests(ws))
         context = step_context.of(ws.c, "consult", ws.get("ask_step") or "ticket-ask")
-        text = "\n\n".join([role_text, "---", *focus, *([context] if context else []), task]) + "\n" + ws.scout_findings()
+        text = "\n\n".join([role_text, "---", *focus, *([context] if context else []),
+                          contract.block("consultant"), "---", task]) + "\n" + ws.scout_findings()
         specialty.stage(ws, "ask-" + role, selected)
         return text
 

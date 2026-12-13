@@ -148,3 +148,60 @@ def parse_each(text, role):
     if any(_STATUS.match(line) for line in part) and not rest.legacy and (rest.status == "blocked" or not replies):
         replies.append(rest)
     return replies
+
+
+_OLD_LINES = {"reviewer": ("REVIEW: PASS", "REVIEW: FAIL"), "consultant": ("ANSWER: GIVEN", "ANSWER: USER"),
+              "planner": ("PLAN: READY", "PLAN: QUESTIONS"), "plan-reviewer": ("PLAN-REVIEW: PASS", "PLAN-REVIEW: FAIL"),
+              "lens": ("LENS: DONE",), "skeptic": ("SKEPTIC: DONE",), "decider": ("DECIDE: <option id> <reason>",)}
+_READ_ONLY = ("reviewer", "scout", "consultant", "plan-reviewer", "lens", "skeptic", "decider")
+_COMMANDS = ("`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, "
+             "`plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, "
+             "`feature-flow blocks propose`")
+_EXTRA = {
+    "builder": "Set `Status: resolved` in the ticket when Done when holds, or leave it `open` with an Attempt note. To "
+               "ask, add the ticket's `## Ask: <role>` section and end `STATUS: ask` with `ASK: <role>`.",
+    "reviewer": "Write `MET (conductor)` only for a Done when bullet a conductor note says passed (the gate or the "
+                "ticket's check block) at the commit you review. To ask, put the question under `## Question` and end "
+                "`STATUS: ask`, `ASK: <role>`, `REVIEW: ASK <role>`.",
+    "planner": "A ticket that proves the bar runs it, records the results in its Answer and sets `Status: resolved` "
+               "even when a command fails: the conductor runs the acceptance tests itself once every ticket is "
+               "resolved.",
+}
+
+
+def _lines(role):
+    """The contract lines of a role, as the prompts name them (the old last line, when it has one, last)."""
+    spec = ROLES[role]
+    lines = ["`STATUS: %s`" % " | ".join(spec.statuses), "`EVIDENCE: <the command you ran and what it printed>`"]
+    if "ask" in spec.statuses:
+        lines.append("`ASK: <role>` (only with STATUS: ask)")
+    return lines, ["`%s`" % old for old in _OLD_LINES.get(role, ())]
+
+
+def block(role):
+    """The `## Do and don't` section of a role key of ROLES."""
+    if role not in ROLES:
+        raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
+    lines, old = _lines(role)
+    out = ["## Do and don't", "", "Do:",
+           "- End your reply with these lines, flush left, nothing after them: %s." % ", ".join(lines + old),
+           "- Put the command you ran and what it printed on the `EVIDENCE:` line."]
+    if role in _EXTRA:
+        out.append("- " + _EXTRA[role])
+    out += ["", "Don't:",
+            "- Run a conductor command (%s): only the orchestrator, the session that started you, runs them, and a "
+            "second caller breaks the run's state." % _COMMANDS,
+            "- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: "
+            "the conductor treats every status but `resolved` as unfinished and hands the build out again."]
+    if role in _READ_ONLY:
+        out.append("- Edit a file or commit: your reply is your only output.")
+    return "\n".join(out)
+
+
+def ending(role):
+    """The sentence that ends a task part: the contract lines, then the old last line(s) of the role."""
+    if role not in ROLES:
+        raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
+    lines, old = _lines(role)
+    head = "Your final reply must end with these lines, flush left, in this order: " + ", ".join(lines)
+    return head + (", and last, exactly " + " or ".join(old) + "." if old else ".")

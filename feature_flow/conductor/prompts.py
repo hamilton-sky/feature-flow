@@ -8,7 +8,7 @@ import re
 import shlex
 from pathlib import Path
 
-from feature_flow.conductor import codeintel
+from feature_flow.conductor import codeintel, contract
 from feature_flow.plan import builders, tickets
 
 ROLES = {"build": "ticket-builder.md", "review": "ticket-reviewer.md", "review-quality": "ticket-reviewer.md",
@@ -183,17 +183,17 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
     if phase == "build":
         task = ("Your task: build ticket %s of the feature `%s`, in auto mode (`%s auto %s`). The ticket is `%s`. "
                 "The work starts at commit `%s`.\n%s\nWhen you are done, reply with what you built and the "
-                "commit. Do not review your own work." % (num, feature, feature, num, ticket, sha, fresh))
+                "commit. Do not review your own work. %s" % (num, feature, feature, num, ticket, sha, fresh,
+                                                        contract.ending("builder")))
         if not gate_on:
             task += "\n" + GATE_OFF
         task += codeintel.note("builder", top, sha)
         intro = "The build guide follows. Follow it exactly."
     else:
         task = ("Your task: review ticket %s of the feature `%s` (`%s %s %s`) (%s pass). The ticket is `%s`, and the "
-                "work started at commit `%s`.\n%s\nDo not edit any file or create a commit. Your final reply must end "
-                "with exactly `REVIEW: PASS` or `REVIEW: FAIL`."
+                "work started at commit `%s`.\n%s\nDo not edit any file or create a commit. %s"
                 % (num, feature, feature, num, sha, {"review-quality": "quality", "review-single": "single"}.get(phase, "spec"), ticket, sha,
-                   fresh))
+                   fresh, contract.ending("reviewer")))
         for note in notes:
             task += "\nThe conductor notes: %s" % note
         task += codeintel.note("reviewer", top, sha)
@@ -215,7 +215,7 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
                                                   if workdir is not None else Path(ticket), top)
         parts += approved_builder_notes
     parts += specialty_parts(specialty)
-    parts += ["---", task]
+    parts += ["---", contract.block("builder" if phase == "build" else "reviewer"), task]
     if phase == "build" and not retry and is_fix(Path(workdir[0]) / ticket if workdir is not None else Path(top) / ticket):
         parts += ["This ticket fixes a bug (`Type: fix`). The debugging guide follows: start at its step 2, reproduce, "
                   "and follow it before you change any code.",
@@ -238,8 +238,8 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
     task = ("Your task: review the whole feature `%s` (feature pass), from commit `%s` to HEAD. The plan is in `%s`. "
             "These tickets were built in fast mode without a review of their own: %s.\n"
             "Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began "
-            "can be stale.\nDo not edit any file or create a commit. Your final reply must end with exactly "
-            "`REVIEW: PASS` or `REVIEW: FAIL`." % (feature, base, plan, ", ".join(nums) or "none"))
+            "can be stale.\nDo not edit any file or create a commit. %s"
+            % (feature, base, plan, ", ".join(nums) or "none", contract.ending("reviewer")))
     for note in notes:
         task += "\nThe conductor notes: %s" % note
     task += codeintel.note("reviewer", top, base)
@@ -256,7 +256,7 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
             parts += specialty_parts(selection, ticket=num)
         elif specialty:
             parts.append("Ticket %s has no ticket-level specialty focus." % num)
-    parts += ["---", task]
+    parts += ["---", contract.block("reviewer"), task]
     return "\n\n".join(parts) + "\n"
 
 
@@ -279,13 +279,14 @@ def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), 
                 "The plan is in `%s`. Write the tests only under `%s`, so that `%s` runs them, and commit them. The "
                 "work starts at commit `%s`." % (feature, plan, folder, command, base))
     task += ("\nRun `git log` and `git status` yourself before you start: a git snapshot taken when your session began "
-             "can be stale.\nWhen you are done, reply with what you tested and what you could not.")
+             "can be stale.\nWhen you are done, reply with what you tested and what you could not. "
+             + contract.ending("tester"))
     for note in notes:
         task += "\nThe conductor notes: %s" % note
     parts = [role_text, "---", "The test guide follows. Follow it exactly.", guide]
     if context:
         parts.append(context)
-    parts += specialty_parts(specialty, spec_only=True) + ["---", task]
+    parts += specialty_parts(specialty, spec_only=True) + ["---", contract.block("tester"), task]
     return "\n\n".join(parts) + "\n"
 
 
@@ -300,15 +301,14 @@ def plan(phase, scripts, feature, draft, brief, findings="", brainstorm=False, t
     guide = guide.replace("<feature>", feature).replace("<draft>", draft)
     if phase == "plan":
         task = ("Your task: plan the feature `%s` from the approved brief below. Write the draft only inside "
-                "`%s`, laid out as the plan guide says. Do not write anywhere else and do not commit. Your final "
-                "reply must end with exactly `PLAN: READY` or `PLAN: QUESTIONS`." % (feature, draft))
+                "`%s`, laid out as the plan guide says. Do not write anywhere else and do not commit. %s" % (feature, draft, contract.ending("planner")))
         intro = "The plan guide follows. Follow it exactly."
     else:
         task = ("Your task: review the draft plan for the feature `%s` in `%s` against the approved brief below. "
-                "Do not edit any file or create a commit. Your final reply must end with exactly "
-                "`PLAN-REVIEW: PASS` or `PLAN-REVIEW: FAIL`." % (feature, draft))
+                "Do not edit any file or create a commit. %s" % (feature, draft, contract.ending("plan-reviewer")))
         intro = "The plan review guide follows. Follow it exactly."
-    parts = [role_text, "---", intro, guide, "---", task, "## The brief", brief.strip("\n")]
+    parts = [role_text, "---", intro, guide, "---", contract.block("planner" if phase == "plan" else "plan-reviewer"),
+             task, "## The brief", brief.strip("\n")]
     if brainstorm:
         parts += ["## The brainstorm", ("The user chose how to build this feature in a brainstorm before the brief: "
                   "`%sbrainstorm.md`. Read it first and follow its Chosen option, as the plan guide says." % draft)
@@ -330,18 +330,18 @@ def replan(scripts, feature, plan, open_tickets, brainstorm=False, top=".", repa
     guide = guide.replace("<feature>", feature).replace("<plan>", plan)
     task = ("Your task: the feature `%s` is over its time budget. Re-plan its open tickets in `%s` into fewer, as "
             "the re-plan guide says. Edit only the ticket files listed below and add new ones beside them. Do not "
-            "commit. Your final reply must end with exactly `PLAN: READY` or `PLAN: QUESTIONS`." % (feature, plan))
+            "commit. %s" % (feature, plan, contract.ending("planner")))
     if repair is not None:
         task = ("Your task: repair the plan of the feature `%s` in `%s`, as the re-plan guide's Repair section says. %s"
-                "Do not commit. Your final reply must end with exactly `PLAN: READY` or `PLAN: QUESTIONS`."
+                "Do not commit. %s"
                 % (feature, plan, "The build stopped on `%s`: read it, its Attempt notes and its findings, to see what "
-                   "the plan missed. " % repair if repair else ""))
+                   "the plan missed. " % repair if repair else "", contract.ending("planner")))
         if baseline:
             task += _runner("\n\nThe repair's baseline is the plan at `%s`. Check the repair with `python3 scripts/flow-status.py "
                      "%s --lint --baseline %s`: fix every problem it lists as new. The ones it lists as inherited were "
                      "there before the repair (often in a resolved ticket, which you never edit): leave them, they do "
                      "not block the repair." % (baseline[:12], feature, baseline), scripts, python)
-        parts = [role_text, "---", "The re-plan guide follows. Follow it exactly.", guide, "---", task]
+        parts = [role_text, "---", "The re-plan guide follows. Follow it exactly.", guide, "---", contract.block("planner"), task]
         if consulted.strip():
             parts += ["## Consulted", "You asked these questions in the last round; the answers are the consultants', "
                       "not the user's. Use them, or say in your reply why not.", consulted.strip("\n")]
@@ -350,5 +350,5 @@ def replan(scripts, feature, plan, open_tickets, brainstorm=False, top=".", repa
     if brainstorm:
         task += ("\nThe user chose how to build this feature in `%s/brainstorm.md`: the folded tickets still build its "
                  "Chosen option." % plan)
-    return "\n\n".join([role_text, "---", "The re-plan guide follows. Follow it exactly.", guide, "---", task,
-                         "## The open tickets", listing]) + "\n"
+    return "\n\n".join([role_text, "---", "The re-plan guide follows. Follow it exactly.", guide, "---", contract.block("planner"),
+                         task, "## The open tickets", listing]) + "\n"

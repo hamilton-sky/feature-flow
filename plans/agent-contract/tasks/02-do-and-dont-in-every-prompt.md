@@ -1,7 +1,7 @@
 # Put the Do and don't section and the contract ending in every prompt
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 2
@@ -61,3 +61,9 @@ prints OK
 - `tests/py/test_golden.py` docstring (how to re-record)
 
 ## Answer
+
+- **Built**: `contract.py` gains `block(role)` and `ending(role)`. `prompts.py` (build, review passes, feature review, tester, plan, plan-review, replan fold and repair), `scouts.py`, `planning.py` (consult and every brainstorm helper), `phases/ask.py`, `block_decide.py` (decide kind only) and `block_repair.py` call them. Every `final reply must end` sentence outside `contract.py` is gone. New `tests/py/test_contract_prompts.py` (test-only commit 613e970 first). Golden re-recorded (9 files).
+- **Proof**: `test_contract_prompts.py` 10 tests OK; `test_golden*.py` 19 OK (after `--record`); `test_prompts.py` 16 OK; `test_plan.py` 23 OK; `test_scouts_drive.py` 9 OK; `test_budget_drive.py` 11 OK; `test_step_context_*.py` 70 OK; `test_block_execution.py` 19 OK; `test_conductor_package.py` 6 OK (`prompts.py` still 354 lines). Also ran `test_contract.py`, `test_ask_drive.py`, `test_specialty_dispatch.py`, `test_builders.py`, `test_layout.py`, `test_block_*.py`: OK. Acceptance Story 1: 27 OK. Golden diff holds only the new section, the `---` around it where the task part does not start with `Your task:`, and the ending sentences.
+- **Decisions**: the ending is "Your final reply must end with these lines, flush left, in this order: STATUS.., EVIDENCE.., ASK.., and last, exactly <old line(s)>." so brainstorm prompts still end with the same text. Builder, tester and the read-only sentence "Do not edit any file or create a commit." stay inline. Scout prompts get the section only (their last sentence `change nothing.` is pinned by `test_plan.py`). The Block Flow repair prompt gets the planner section after its text and before the consultants' answers, with `repair-check`, the commit and `next` reworded as the session's. Where a task part does not begin `Your task:` (consult, ask, brainstorm, decide) a `---` line closes the section.
+- **Shortcuts taken**: none. Decide and Ask prompts are covered by the acceptance tests and golden, not by `test_contract_prompts.py`.
+- **For later tickets**: ticket 03 puts the gate note in the notes, which are appended after the task, so no change to the section. Pinned text I changed: `tests/py/test_step_context_prompts.py` (`test_the_section_sits_between_the_role_and_the_task` now expects the scout section between the context and `ROLE:`, because `scouts.prompt` puts `block("scout")` directly before `ROLE:`, after the context and the worktree sentence).

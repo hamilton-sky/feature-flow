@@ -182,9 +182,10 @@ def _prompt(ws, step, entry):
             "Question: %s" % inputs["question"], "Step: %s (%s)" % (step["id"], step["reason"]),
             "Ticket: %s" % ws.ticket(), "Options:", _options_text(inputs),
             "Default: %s (taken when this step has already asked its limit)" % inputs["default"],
-            "Latest findings: %s" % where, "Facts the conductor measured:", _facts_text(asked["facts"]), "",
-            "Read the ticket and the findings, then pick one option. Reply with your reasoning, ending with one "
-            "last line:", "DECIDE: <option id> <reason>"])
+            "Latest findings: %s" % where, "Facts the conductor measured:", _facts_text(asked["facts"]), "", "---",
+            contract.block("decider"), "---",
+            "Read the ticket and the findings, then pick one option. Reply with your reasoning. %s"
+            % contract.ending("decider")])
     lines = ["The run asks you, the user, a question.", "", "Question: %s" % inputs["question"],
              "Why it is asked: %s" % step["reason"], "Ticket: %s" % ws.ticket(), "Options:", _options_text(inputs),
              "Default: %s (an unattended run takes it without asking)" % inputs["default"],

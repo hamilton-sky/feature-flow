@@ -38,3 +38,4 @@ Every agent the conductor starts follows one return contract, held in one new mo
 
 - None blocking.
 - 01 — `contract.py` holds the statuses, role table, `parse` and `parse_each`; review, consult and decide replies are read through it. A problem or `blocked` reply records verdict `none` and returns `RETRY <problem>`. Fenced lines are not read.
+02 — `contract.block(role)` and `contract.ending(role)` now write the `## Do and don't` section and the ending sentence in every prompt; the goldens are re-recorded.
