@@ -1,7 +1,7 @@
 """Start one role as a fresh headless agent and give back its reply: Claude Code, Codex, or a fake script.
 
 A launcher reads the role's tools, hooks and body from the role file the conductor itself uses, and its model
-from one table, MODELS, changed per run by FLOW_MODELS. It runs nothing of the conductor.
+comes from one table, MODELS, changed per run by FLOW_MODELS. It runs nothing of the conductor.
 """
 
 import json

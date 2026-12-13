@@ -1,7 +1,7 @@
 # Add the launchers and the one model table
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -107,3 +107,8 @@ smoke-real.sh, the prepared demo driven through the checks
   ok    and TESTFIRST-FAIL in the log
 
 466 passed, 1 failed
+
+
+## Review fixes (round 1)
+
+- Gate failure `the conductor and Forkboard import only the standard library`: the check in `tests/run.sh` greps every line starting with `import` or `from`, and the first line of a docstring paragraph in `launch.py` began with `from one table`. I reworded it to `comes from one table` so no docstring line starts with `from `. Only the docstring changed. After the fix the module's only top-level import lines are standard library or `feature_flow`; `test_launch.py` (11), `test_layout.py` (7) and `test_readonly_hook.py` (3) all print OK. The whole Test command is left to the conductor's gate. (The local `grep` is ugrep and rejects that check's pattern, so I confirmed with `grep -nE '^(import|from) '` on the file instead.)

@@ -6,3 +6,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 
 - (NN) <what you found, and what to do about it>
 - (01) Acceptance `values_after` stops only at `--` options, so the Codex argv keeps `-` (prompt) and `-o` before `--sandbox`; the story 3 acceptance runs in about 4 s: `python3 -m unittest discover -s plans/thin-orchestrator/acceptance -p "test_story_3_*.py"`.
+- (01) tests/run.sh's stdlib-import check greps every line starting with `import ` or `from `, docstrings included: never start a docstring line with `from `.
