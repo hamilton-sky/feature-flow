@@ -4,7 +4,7 @@ Type: task
 Status: open
 Blocked by: 02, 03, 05
 Test first: no
-Level: 3
+Level: 2
 Floor: allow flow-edit
 Builder: docs
 Touches: agents/, .claude/agents/, .agents/flow-roles/, guides/build.md, guides/review.md, guides/review-quality.md, guides/review-single.md, guides/review-feature.md, guides/test.md, guides/plan.md, guides/plan-review.md, guides/replan.md, tests/py/test_roles_contract.py

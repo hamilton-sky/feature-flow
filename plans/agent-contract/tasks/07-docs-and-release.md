@@ -4,7 +4,7 @@ Type: task
 Status: open
 Blocked by: 04, 06
 Test first: no
-Level: 3
+Level: 2
 Floor: allow flow-edit
 Builder: docs
 Touches: docs/how-it-works.md, docs/plans-and-tickets.md, docs/releases.md, feature_flow/__init__.py, .claude-plugin/plugin.json, tests/run.sh

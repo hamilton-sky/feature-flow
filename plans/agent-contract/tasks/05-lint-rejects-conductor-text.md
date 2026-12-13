@@ -4,7 +4,7 @@ Type: task
 Status: open
 Blocked by: —
 Test first: yes
-Level: 3
+Level: 2
 Floor: allow flow-edit
 Builder: backend
 Acceptance: python3 -m unittest discover -s plans/agent-contract/acceptance -p "test_story_5_*.py" -v
