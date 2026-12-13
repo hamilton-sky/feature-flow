@@ -1,7 +1,7 @@
 # Add the subagent fallback: WAKE spawn, and the next drive picks up the replies
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02, 03
 Test first: yes
 Level: 3
@@ -52,3 +52,22 @@ prints OK
 - `feature_flow/infra/state.py` (`STATE_DIR`, `file_path`)
 
 ## Answer
+
+**Built**: `feature_flow/commands/drive_spawn.py` (new, 161 lines: `hand_out`, `pick_up`, `remove`, `Handback`, `Resume`); `feature_flow/commands/drive.py` (launcher is `--launcher`, else `FLOW_LAUNCHER`, else `claude`; `start_all` hands the step back when the launcher is `subagent`; `pick_up` runs before the first conductor call and `loop`, `agent_step` and `decide` carry a recorded step on; the pending file is removed after the first `TRUST` that follows); `feature_flow/commands/launch.py` (`Subagent` launcher, `MODELS["subagent"]` copy of the claude row); `tests/py/test_drive_spawn.py` (new, 12 tests); `tests/py/test_launch.py` (1 test). Test-only commit: c476265.
+
+**Proof**:
+- `python3 -m unittest discover -s tests/py -p "test_drive_spawn.py"`: Ran 12 tests, OK (before the code: 11 failures).
+- `test_launch.py`: Ran 12, OK. `test_drive.py`: Ran 31, OK. `test_drive_progress.py`: Ran 5, OK. `test_layout.py`: Ran 7, OK.
+- Acceptance story 6 (`-p "test_story_6_*.py"`): Ran 11, OK. Smoke parse check printed nothing and exited 0. drive.py is 489 lines, drive_spawn.py 161.
+- The whole Test command: left to the conductor's gate.
+
+**Decisions**:
+- A scouts step is its own spawn (step `scouts`, agents carry an extra `target` key: the repo file the reply goes into); after the pick-up drive writes the scout files, calls `prompt file` and hands out the builder. The recorded `line` is the conductor's line, so a pick-up never repeats `next`, `scouts` or `prompt file`.
+- The pick-up works whatever launcher is set (a pending file is always picked up first); only the hand-out needs `subagent`.
+- Validation of the pending file: digest equals FLOW_TRUST, step known, the line is a routine conductor line of that step's kind, prompt and reply paths resolve inside `.feature-flow/state/`, a scout target resolves inside the repo, no symlink as the file. Any failure is `WAKE stop` naming the file, which stays.
+- Reply files are `spawn-<feature>-<n>.txt` with n the role's place in the step; hand-out deletes any older file of that name, so a stale reply is never read as new. Non-PROMPT-FILE prompts (scouts, decide) are written to `spawn-<feature>-prompt-<n>.md`.
+- The wake text names the roles only; the conductor's line goes in the handoff file's Last wake section.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: ticket 04 documents `FLOW_LAUNCHER`, `--launcher subagent`, the `WAKE spawn` text (`<agent> (model <m>): Read <path> in full (its sha256 is <sha>) and follow it as your whole prompt, and save its whole reply to <file>`, roles separated by `; `, ending `then run drive again`) and the skill's step for it. The orchestrator must save the reply text only; an empty or whitespace reply counts as missing.

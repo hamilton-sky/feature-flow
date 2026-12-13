@@ -11,3 +11,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 - (02) `python3 -m unittest tests/py/test_x.py` cannot import feature_flow; use `python3 -m unittest discover -s tests/py -p test_x.py` (add `-k Class` to narrow).
 (02) tests that replace Driver.call cannot reach a counter kept inside call(); keep loop limits in loop(). A drive.py docstring line starting with from/import trips tests/run.sh's import check.
 (03) tests/py/test_drive_progress.py reuses test_drive's Fixture and takes about 65 s; drive waits are polled through Driver.patient, so a new wait should call it to get PROGRESS lines.
+(06) drive_spawn.py docstring/test names follow the same import rule; a scouts step is its own spawn, so a build with scouts takes two spawn wakes before the builder runs. The local ugrep rejects tests/run.sh's import-check regex; read that check by eye.

@@ -1,4 +1,4 @@
-"""feature-flow drive <feature> [--launcher claude|codex|fake:<script>]: run the routine build loop by itself.
+"""feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>]: run the routine build loop by itself.
 
 drive is a client of the conductor, as `feature-flow blocks propose` is: every conductor call goes through
 flow-trust.py with the release's pin and loader, and the TRUST digest of one call is passed to the next. It starts
@@ -17,10 +17,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from feature_flow.commands import block_api, blocks, doctor, launch
+from feature_flow.commands import block_api, blocks, doctor, drive_spawn, launch
 from feature_flow.infra import state
 
-USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|fake:<script>]"
+USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>]"
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
 ADVISED = ("tester", "reviewer")  # an ASK for these goes to flow-advisor
 AGENT_TIMEOUT = 3600  # seconds one step's agents may run before drive gives up with WAKE launcher
@@ -97,6 +97,7 @@ class Driver:
         self.progress_log = self.state / ("progress-%s.log" % feature)
         self.replies = 0
         self.calls = 0
+        self.feed, self.line, self.pending = None, "", False  # a picked-up spawn step, the step's line, a file to remove
 
     # -- progress: drive waits in slices and prints a line when one is due, so it needs no thread
 
@@ -167,6 +168,9 @@ class Driver:
             raise Wake("stop", text, text)
         self.trusted = True
         self.digest = found.group(1)
+        if self.pending:  # the first call after a pick-up printed TRUST: the pending spawn file has done its work
+            self.pending = False
+            drive_spawn.remove(self.state, self.feature)
         self.write_resume()
         return lines[1:]
 
@@ -201,9 +205,13 @@ class Driver:
         self.replies += 1
         return self.state / ("reply-%s-%d.txt" % (self.feature, self.replies))
 
-    def start_all(self, jobs):
+    def start_all(self, jobs, targets=None):
         """Start every (agent, prompt) at once, wait for all; the replies come back in order. Each agent runs as its
-        own process with its prompt and its output in files, so none waits on another's pipe."""
+        own process with its prompt and its output in files, so none waits on another's pipe. With the subagent
+        launcher nothing starts: the step is handed back as WAKE spawn."""
+        if self.launcher.name == "subagent":
+            raise Wake("spawn", drive_spawn.hand_out(self.state, self.feature, self.digest, self.step, self.line, jobs,
+                                                     self.launcher, targets), self.line)
         files = [self.reply_file() for _ in jobs]
         procs, streams = [], []
         env = {k: v for k, v in os.environ.items() if k not in launch.SESSION_VARIABLES}
@@ -267,7 +275,7 @@ class Driver:
             text = "\n".join(self.checked(self.call("scout-prompt", k))) + "\n"
             jobs.append((agent, text))
             targets.append(where)
-        for target, reply in zip(targets, self.start_all(jobs)):
+        for target, reply in zip(targets, self.start_all(jobs, targets)):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(reply, encoding="utf-8")
 
@@ -283,11 +291,14 @@ class Driver:
 
     def agent_step(self, agent, saved=None, scouts=True, step="build"):
         """Scouts, then the prompt files, then the agent(s); the replies saved whole into one file when named."""
-        if scouts:
-            self.scouts()
-        self.mark(step)
-        prompts = self.prompt_text()
-        replies = self.start_all([(agent, text) for text in prompts])
+        feed, self.feed = self.feed, None  # a picked-up step: its scouts are filed, or its agents have replied
+        if feed and feed.step != "scouts":
+            replies = feed.replies
+        else:
+            if scouts and not feed:
+                self.scouts()
+            self.mark(step)
+            replies = self.start_all([(agent, text) for text in self.prompt_text()])
         if saved:
             path = self.state / saved
             path.write_text("\n".join(replies), encoding="utf-8")
@@ -301,8 +312,12 @@ class Driver:
             self.calls += 1
             if self.calls > MAX_CALLS:
                 raise Wake("stop", "drive made %d rounds with the conductor without finishing" % MAX_CALLS, "")
-            self.mark("next")
-            line = self.action(self.call("next", after=after))
+            if self.feed:
+                line = self.feed.line
+            else:
+                self.mark("next")
+                line = self.action(self.call("next", after=after))
+            self.line = line
             words = line.split()
             found = TICKET_PATH.search(line)
             self.ticket = found.group(1) if found else "-"
@@ -323,21 +338,35 @@ class Driver:
                 self.decide(words[1], words[3])
 
     def decide(self, role, step):
+        feed, self.feed = self.feed, None
         self.mark("decide")
-        text = "\n".join(self.checked(self.call("decide", step, "prompt"))) + "\n"
-        reply = self.start_all([(role, text)])[0]
+        if feed:
+            reply = feed.replies[0]
+        else:
+            text = "\n".join(self.checked(self.call("decide", step, "prompt"))) + "\n"
+            reply = self.start_all([(role, text)])[0]
         path = self.state / ("flow-decide-%s.txt" % self.feature)
         path.write_text(reply, encoding="utf-8")
         self.checked(self.call("decide", step, str(path)))
 
     def run(self):
         try:
+            self.pick_up()
             self.loop()
         except Wake as wake:
             return self.finish(wake)
         except (Exception, KeyboardInterrupt) as err:  # any other failure still ends in one WAKE line
             return self.finish(Wake("stop", "drive failed: %s: %s. Report it and show python3 scripts/flow-status.py %s"
                                     % (type(err).__name__, err, self.feature), ""))
+
+    def pick_up(self):
+        """A pending spawn file: carry its step on with the saved replies, before any conductor call."""
+        try:
+            self.feed = drive_spawn.pick_up(self.state, self.top, self.feature, self.digest,
+                                            lambda line: wake_for(line, self.feature))
+        except drive_spawn.Handback as err:
+            raise Wake(err.reason, err.text, err.line)
+        self.pending = self.feed is not None
 
     # -- the handoff file
 
@@ -411,7 +440,7 @@ class Driver:
 
 
 def _parse(argv):
-    feature, name = None, "claude"
+    feature, name = None, None
     args = list(argv)
     while args:
         arg = args.pop(0)
@@ -446,6 +475,7 @@ def main(argv):
         except ValueError as err:
             raise Usage(str(err))
         try:
+            name = name or os.environ.get("FLOW_LAUNCHER") or "claude"
             launcher = launch.get(name)
             launch.models(launcher.name, os.environ)
         except ValueError as err:

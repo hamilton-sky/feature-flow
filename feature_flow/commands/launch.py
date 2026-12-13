@@ -20,6 +20,7 @@ ROLE_KEYS = {"ticket-builder": "builder", "ticket-reviewer": "reviewer", "flow-t
 DECIDER = "decider"
 MODELS = {"claude": {"builder": "sonnet", "tester": "sonnet", "reviewer": "sonnet", "scout": "haiku", "web": "haiku"},
           "codex": {}}
+MODELS["subagent"] = dict(MODELS["claude"])  # the orchestrator's own subagents take the same aliases as Claude Code
 SESSION_VARIABLES = ("FLOW_SESSION", "FLOW_TRUST")
 WRITE_TOOLS = ("Edit", "Write")
 _HOOK = re.compile(r"\n          command: \|-\n            python3 -I -c '\n(.*?)\n            '\n", re.S)
@@ -162,6 +163,12 @@ class Codex(Launcher):
         return reply_file.read_text(encoding="utf-8") if reply_file.is_file() else ""
 
 
+class Subagent(Launcher):
+    """Starts nothing: drive hands each agent step back to the orchestrator (drive_spawn.py), so run is never called."""
+
+    name = "subagent"
+
+
 class Fake(Launcher):
     name = "fake"
 
@@ -173,11 +180,13 @@ class Fake(Launcher):
 
 
 def get(name):
-    """The launcher for `claude`, `codex` or `fake:<script>`; anything else raises ValueError."""
+    """The launcher for `claude`, `codex`, `subagent` or `fake:<script>`; anything else raises ValueError."""
     if name == "claude":
         return Claude()
     if name == "codex":
         return Codex()
+    if name == "subagent":
+        return Subagent()
     if name.startswith("fake:") and name[5:]:
         return Fake(name[5:])
-    raise ValueError("unknown launcher %r: use claude, codex or fake:<script>" % name)
+    raise ValueError("unknown launcher %r: use claude, codex, subagent or fake:<script>" % name)
