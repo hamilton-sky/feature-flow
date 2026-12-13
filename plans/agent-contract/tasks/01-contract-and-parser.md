@@ -1,7 +1,7 @@
 # Add the agent contract and read every reply through it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -69,6 +69,8 @@ For later tickets: `contract.py` has no `block`/`ending` yet; ticket 02 adds the
 Review fixes (round 1, floor guard): removed both `noqa` suppressions. In `replies.py` the `# noqa: F401` was not needed (`VERDICT`, `ANSWER` and `CONTRACT_LINE` are all used in `section_after`, and the names stay importable from there). In `tests/py/test_contract.py` the contract module is now loaded with `importlib.import_module` after the `sys.path` insert, so there is no late import to silence. Re-ran fresh, each printing OK: test_contract, test_review_pass, test_ask_drive, test_block_decide, test_tester_drive, test_golden*, test_conductor_package. No file under `tests/py/golden/` changed. The whole Test command: left to the conductor's gate.
 
 Review fixes (round 2, gate): the one failing gate check was `the conductor and Forkboard import only the standard library (from collections import namedtuple)` in `tests/run.sh`, which does not list `collections`. Reproduced by running its import filter over the tree: only `contract.py` was listed. `contract.py` now uses `typing.NamedTuple` classes (`Role`, `Legacy`, `Reply`, same fields and order) instead of `collections.namedtuple`; `typing` is on the list. Re-ran fresh, each OK: test_contract (26), test_review_pass, test_ask_drive, test_block_decide, test_tester_drive, test_golden*, test_conductor_package. The Smoke command exited 0. The import filter now prints nothing. The whole Test command: left to the conductor's gate.
+
+Review fixes (round 3, quality review): item 1 (major) reproduced: `EVIDENCE: a` + 40000 spaces + `x` took 3.6s. Added a test-only commit (`LongLineTest` in `tests/py/test_contract.py`) that failed on it. `_EVIDENCE` is now `^EVIDENCE:[ \t]*(.*)$` with the value stripped in code, and `_PICK` is `^DECIDE:[ \t]+(\S+)[ \t]*(.*)$` (`block_decide` already collapses whitespace in the reason). Re-ran fresh, each OK: test_contract (27), test_review_pass, test_ask_drive, test_block_decide, test_tester_drive, test_golden*, test_conductor_package. Smoke exited 0; `tests/py/golden/` unchanged. The whole Test command: left to the conductor's gate. Items 2, 3 and 4 were marked optional and left as they are: 2 (a blocked reply that is not last in a pair file merges with the next) and 4 (a level raise is dropped on a RETRY) are known gaps; 3 (fenced endings are no longer read, by the spec's choice) should go in the release notes in ticket 07.
 
 ## Review findings (round 1, floor guard)
 

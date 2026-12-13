@@ -10,11 +10,11 @@ VERDICT = re.compile(r"^REVIEW: (PASS|FAIL|ASK (?:architect|designer|po|tester|r
 ANSWER = re.compile(r"^ANSWER: (GIVEN|USER)[ \t\r\f\v]*$")  # the last line of a consultant's reply
 CONTRACT_LINE = re.compile(r"^(STATUS|EVIDENCE|ASK):")  # a line that ends a free text section
 _STATUS = re.compile(r"^STATUS: (%s)[ \t\r\f\v]*$" % "|".join(STATUSES))
-_EVIDENCE = re.compile(r"^EVIDENCE:[ \t]*(.*?)[ \t\r\f\v]*$")
+_EVIDENCE = re.compile(r"^EVIDENCE:[ \t]*(.*)$")
 _ASK = re.compile(r"^ASK: (%s)[ \t\r\f\v]*$" % "|".join(TARGETS))
 _LEVEL = re.compile(r"^LEVEL: ([123])[ \t\r\f\v]*$")
 _RULING = re.compile(r"^RULING: (TEST|CODE) WRONG[ \t\r\f\v]*$")
-_PICK = re.compile(r"^DECIDE:[ \t]+(\S+)[ \t]*(.*?)[ \t]*$")
+_PICK = re.compile(r"^DECIDE:[ \t]+(\S+)[ \t]*(.*)$")
 
 class Role(NamedTuple):  # the statuses it may use, its old last line, the problem without it
     statuses: Tuple[str, ...]
@@ -87,7 +87,7 @@ def _read(lines, role):
             if kind == "status":
                 status = match.group(1)
             elif kind == "evidence":
-                evidence = match.group(1)
+                evidence = match.group(1).strip()
             elif kind == "ask":
                 ask = match.group(1)
             elif kind == "level":
