@@ -1,7 +1,7 @@
 # Add the agent contract and read every reply through it
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -123,3 +123,41 @@ smoke-real.sh, the prepared demo driven through the checks
   ok    and TESTFIRST-FAIL in the log
 
 466 passed, 1 failed
+
+## Review findings (round 3, pair review)
+
+QUALITY
+Range reviewed: 402223d1b95342970fa97be21152f0a0e84b842c..c40561cf2ead693be0e08e8fa61b991e6b7cf7f7 (END is not HEAD only in that HEAD c40561c is the same commit; nothing later). I did not read the ticket's Answer. I re-ran all 7 Done when checks: each prints OK. No file under tests/py/golden/ changed. commands.md for this feature (plans/agent-contract/commands.md) has no Rules: line, so no rules apply.
+Inputs probed as a hostile caller (level 3): the reply file text (STATUS, EVIDENCE, ASK, REVIEW, ANSWER, RULING, DECIDE and LEVEL lines; code fences; pair-file splitting; reply size).
+
+1. major feature_flow/conductor/contract.py (_EVIDENCE = r"^EVIDENCE:[ \t]*(.*?)[ \t\r\f\v]*$"): the lazy group followed by a whitespace-only tail is quadratic on a long line with inner whitespace. "EVIDENCE: a" + 20000 spaces + "x" takes 0.87s and 5000 spaces takes 0.05s, so 1 MB of such a line would hang the conductor for tens of minutes. read_reply (phases/base.py) has no size limit and the agent controls the file, so a reply can stall `verdict`. The old review path had no such pattern. This adds an EVIDENCE regex to every review and ask read - change the pattern to `^EVIDENCE:[ \t]*(.*)$` and strip the value in code. The same shape in _PICK (`(.*?)[ \t]*$`) was already in block_decide, which caps replies at 1 MiB; it did not blow up in my probe, but use the same fix. (no rule)
+
+2. minor feature_flow/conductor/contract.py parse_each: a reply is split only after its old last line, so a pair file whose first reviewer wrote `STATUS: blocked` with no `REVIEW:` line, followed by a second reply, merges into one part. The `blocked` is overwritten by the second reply's STATUS and no RETRY comes. Split on a `STATUS:` line that follows a closed reply, or report a blocked reply that is not last. (no rule)
+
+3. minor feature_flow/conductor/contract.py _live: fenced lines are now blanked, but the old code read a column-0 `REVIEW:`, `ANSWER:`, `RULING:`, `LEVEL:` or `DECIDE:` line inside a fence. A reply that wraps its whole ending in a fence, or an earlier unclosed ``` in the findings, now gets `RETRY no review verdict` where it was recorded before. This is the spec's choice and it fails closed, but it breaks the "recorded as before" claim for those replies. Mention it in the release notes. (no rule)
+
+4. minor feature_flow/conductor/phases/review.py record_verdict: the text is parsed twice for the level (`contract.parse(text, "reviewer").level` after `parse`/`parse_each`), and `asked` is zeroed on a disagreement, so a LEVEL: 3 raise in a retried reply is dropped, where it was applied before. Take the level from the first parse (for a pair, the max over parse_each) and keep it on a RETRY. (no rule)
+
+Fix item 1; the rest are optional.
+
+REVIEW: FAIL
+Range: 402223d..c40561c (END = newest commit touching the ticket; HEAD is the same, nothing later is excluded). Ticket read without its Answer. git status clean; I made no changes.
+
+SPEC
+- `python3 -m unittest discover -s tests/py -p "test_contract.py"` prints OK: MET (conductor); I also re-ran it: "Ran 26 tests ... OK".
+- Old-style replies recorded as before (test_review_pass, test_ask_drive, test_block_decide, test_tester_drive, test_golden*, test_conductor_package all print OK): MET (conductor). `git diff --stat 402223d..HEAD -- tests/py/golden` is empty, so no golden file changed.
+- scope: OK. The code files changed are contract.py (new), replies.py, phases/review.py, phases/ask.py, block_decide.py and tests/py/test_contract.py, all in Touches. plans/agent-contract/learnings.md and map.md are the author's own bookkeeping. No renderers were added, no prompt text changed, no guide or role file changed.
+- test first: OK. The test-only commit 1eb7093 added tests/py/test_contract.py before the module existed (the conductor saw it fail). The tests import `feature_flow.conductor.contract`, so they fail without the production change. They cover every row of the role table, old lines alone, contract lines plus old lines, a disagreeing STATUS:, a disagreeing ASK: role, blocked without an old line, a harness marker first, indented/bulleted/fenced lines, a pair file, and the CLI RETRY text for a disagreement and for blocked.
+
+API-compatibility check (focus: breaking contract changes, existing consumers, migration and rollback):
+- Old consumers are intact. `replies.VERDICT` and `replies.ANSWER` are still importable and `section_after` and `demote` stay in `replies`. `ask.py` still imports `ANSWER` from `replies` and keeps its own `RULING`. `LEVEL_LINE` and `block_decide._PICK` were removed, and a grep finds no other user of either in code.
+- Old log events and the "RETRY no review verdict" / "RETRY no answer" texts are unchanged (tested). `pair_verdict` is unchanged.
+- No stored state or format changed, so there is nothing to migrate and rollback is a plain revert.
+- Observation, not a failure: fenced lines are now blanked before any line is read, in review, ask and decide replies. Before this change an old last line such as `REVIEW: PASS` inside a code fence was still read. The spec's edge-case table and the ticket explicitly call for this. The one risk is a reply with an unbalanced fence, which would hide its ending and produce RETRY. A RETRY is recoverable and the guides already tell agents not to fence the verdict, so this does not fail the ticket. (no rule)
+- Observation: `section_after` now stops at any flush-left line starting `STATUS:`, `EVIDENCE:` or `ASK:`, so a `## Why` or `## Answer` body line that begins with `ASK:` is cut short. The ticket asks for this. (no rule)
+
+LEVEL: 3 is already the ticket's level and I raise nothing. This ticket changes how the conductor reads every reply that sets a verdict, a level raise or a decide route. The parse is strict and fail-closed on a disagreement (no verdict, RETRY), so I found no hole in the trust boundary.
+
+No blockers found.
+
+REVIEW: PASS
