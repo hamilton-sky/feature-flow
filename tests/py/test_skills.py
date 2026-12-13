@@ -21,6 +21,13 @@ class SkillTextTests(unittest.TestCase):
                 self.assertIn("with the brief approval in chat", text)
                 self.assertNotIn('"ok" takes the guess', text)
 
+    def test_both_skills_send_the_routine_run_to_drive(self):
+        for rel in SKILLS:
+            with self.subTest(skill=rel):
+                text = (helpers.ROOT / rel).read_text(encoding="utf-8")
+                for needle in ("feature-flow drive", ".feature-flow/state/handoff-<feature>.md", "WAKE", "FLOW_LAUNCHER=subagent"):
+                    self.assertIn(needle, text)
+
     def test_the_codex_role_check_honors_the_home_override(self):
         text = (helpers.ROOT / "adapters/codex/feature-flow/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("${FEATURE_FLOW_HOME:-$HOME/.feature-flow}/agents/", text)

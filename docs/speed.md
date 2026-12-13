@@ -89,6 +89,8 @@ A session's context fills up, so the flow moves to a fresh session every few tic
 - **When an agent drives.** An orchestrating agent (another Claude session driving the skill for you) has no context to refresh, so handoffs are pure overhead. `/feature-flow <feature> agent` runs `start` with `FLOW_DRIVER=agent`: no `HANDOFF` unless `FLOW_TICKETS_PER_SESSION` is set by hand, builders skip the "continue in a fresh session" line (they leave it out whenever the flow runs them), and the eval records that an agent drove the run, so its stops, handoffs and resets are not read as your time. `next` runs the gate and the checks before it answers, which can take minutes: a caller with a 2 minute tool timeout should give it 10 minutes or more, or run it in the background.
 - **Nobody needs to watch.** With `auto` the skill asks nothing, and a Claude Code cloud session keeps working while you are away. You only come back to type the `HANDOFF` line.
 
+**Let `drive` do the routine steps.** `feature-flow drive <feature>` runs the build loop itself and wakes the session only for what needs it (a question, a stop, a handoff, the end), so the session's context lasts far longer. Its `.feature-flow/state/handoff-<feature>.md` holds the line that runs it again and where the run stands: read it after clearing the context. [The drive script](how-it-works.md#the-drive-script)
+
 The state lives in `.feature-flow/state/` (the state, a log of every step, and the last review reply). That folder ignores itself, so it never shows up in `git status`, and a normal Codex session can write it, which it cannot do under `.git`.
 
 ## When a run stops

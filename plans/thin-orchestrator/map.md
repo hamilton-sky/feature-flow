@@ -52,3 +52,4 @@
 02 — review round 2: any other failure ends in one WAKE stop (drive failed), conductor calls time out (CALL_TIMEOUT), one deadline per agent step, rounds capped (MAX_CALLS), scout files must stay in the repo.
 03 — drive polls its waits (no thread) and prints PROGRESS every FLOW_PROGRESS s to stdout and progress-<feature>.log; eval.json has `wakes` from that log; `drive_status` is `block_api.drive_status` plus a bare-named read-only MCP tool.
 06 — `FLOW_LAUNCHER=subagent`: `drive` writes prompt files and `spawn-<feature>.json` and wakes with `WAKE spawn`; the next `drive` (`drive_spawn.pick_up`) validates the file, carries the recorded step on without repeating conductor calls, and removes the file after the next `TRUST`.
+04 — the skills send the routine run to `feature-flow drive` (WAKE reasons, `spawn`), docs and the 0.54.0 release written; installed skill copies refreshed.

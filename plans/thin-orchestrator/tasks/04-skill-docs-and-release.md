@@ -1,7 +1,7 @@
 # Tell the orchestrator to use drive, document it and release 0.54.0
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 03, 06
 Test first: no
 Level: 3
@@ -65,3 +65,17 @@ prints drive_status documented
 - `skills/feature-flow/SKILL.md` § Calling the conductor, The loop, Lanes
 
 ## Answer
+
+**Built**: `skills/feature-flow/SKILL.md` and `adapters/codex/feature-flow/SKILL.md` (a "routine run: `drive`" paragraph at the top of "The loop", Codex with `--launcher codex`, `FLOW_INVOKE='$feature-flow'` and `spawn_agent`/`wait_agent`); the installed copies `.claude/skills/feature-flow/SKILL.md` and `.agents/skills/feature-flow/SKILL.md` (from an `--agent all` install into a temp folder); `tests/py/test_skills.py` (new test); `docs/commands-and-settings.md`, `docs/how-it-works.md` (new "The drive script"), `docs/speed.md`, `docs/field-run.md`, `docs/block-integrations.md`, `docs/releases.md` (0.54.0); version 0.54.0 in `feature_flow/__init__.py`, `.claude-plugin/plugin.json`, `tests/run.sh`.
+
+**Proof**:
+- `python3 -m feature_flow --version` printed `feature-flow 0.54.0`; `test_plugin.py` printed `OK` (4 tests).
+- `test_skills.py` OK (4 tests), `test_own_install.py` OK (2), `test_skill_trust.py` OK (10). Also run: `test_golden.py` OK (14, no recording changed), `test_install.py` OK (28), `test_modes.py` OK (16), `test_floorguard_patterns.py` OK (20).
+- The releases check printed `0.54.0`; the field-run check printed `wakes documented`; the block-integrations check printed `drive_status documented`.
+- The whole Test command: left to the conductor's gate.
+
+**Decisions**: The block-integrations text said "nine read tools" but lists eleven blocks_ tools; with `drive_status` the code (`block_mcp.py` tables) has twelve, so the doc says twelve, not the ticket's ten. The skill's `drive` line names `FLOW_MODELS` once with an example; the full table is in `docs/commands-and-settings.md`.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: ticket 05 should run the whole suite; I did not run `bash tests/run.sh`. `wakes` in `eval.json` is `null` when `drive` left no log (documented that way).
