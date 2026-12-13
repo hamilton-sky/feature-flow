@@ -33,15 +33,15 @@ Every agent the conductor starts follows one return contract, held in one new mo
 - (plan) The Block Flow repair prompt (`block_repair.repair_prompt`, returned by `replan-prompt repair` while a Block Flow is active) is an agent prompt too: it gets the planner's section, and its `repair-check`, commit and `next` steps are reworded as the session's.
 - (plan) The "Local live page (Codex)" sections in `guides/plan.md` and `guides/build.md` stay: `brainstorm-page` is not a conductor command, and removing them was not asked for.
 - (plan) No `flow.json`, no brainstorm. CONTRIBUTING.md has no golden re-record instruction; the command is in `tests/py/test_golden.py`'s docstring.
+- 01 — `contract.py` holds the statuses, role table, `parse` and `parse_each`; review, consult and decide replies are read through it. A problem or `blocked` reply records verdict `none` and returns `RETRY <problem>`. Fenced lines are not read.
+- 02 — `contract.block(role)` and `contract.ending(role)` now write the `## Do and don't` section and the ending sentence in every prompt; the goldens are re-recorded.
+- 03 — `gate_at` run-state key (`full|quick <sha>`) set by `Gate.run` and the batch gate, cleared on failure; `buildchecks.gate_note(c, sha)` is added to every review prompt and the feature review; goldens re-recorded.
+- 04 — `flow-trust.py` stops with `UNREADABLE` (cannot read the ticket at the sha, shows `--after-build <ticket path> <sha>`) when the flow-edit path is needed and `read_ticket` returns None; re-pinned to 8b42d34b4860….
+- 05 — `lint()` runs `conductor_text_problems` (spec patterns, `CONDUCTOR_COMMANDS` pinned to `cli.COMMANDS`); plan guide rule 14 and plan-review check 14; `--check` unchanged; old plans quoting conductor commands now fail `--lint`.
+- 06 — role files and guides name the contract lines above their old last lines; copies refreshed from a temp install
+- 07 — Documented the agent contract (how-it-works, plans-and-tickets, releases) and shipped 0.53.0.
+- 08 — tests/run.sh: 467 passed, 0 failed. Acceptance: 81 run, 2 failures (both story 3 GateNote tests, ticket 03, the po-ruled disputed pair). Goldens: 12 recordings changed, only by tickets 02 and 03. Then the po ruled the pair wrong; the tester changed them (530eb3a) and the acceptance run passes, 81 OK.
 
 ## Open questions
 
 - None blocking.
-- 01 — `contract.py` holds the statuses, role table, `parse` and `parse_each`; review, consult and decide replies are read through it. A problem or `blocked` reply records verdict `none` and returns `RETRY <problem>`. Fenced lines are not read.
-02 — `contract.block(role)` and `contract.ending(role)` now write the `## Do and don't` section and the ending sentence in every prompt; the goldens are re-recorded.
-03 — `gate_at` run-state key (`full|quick <sha>`) set by `Gate.run` and the batch gate, cleared on failure; `buildchecks.gate_note(c, sha)` is added to every review prompt and the feature review; goldens re-recorded.
-04 — `flow-trust.py` stops with `UNREADABLE` (cannot read the ticket at the sha, shows `--after-build <ticket path> <sha>`) when the flow-edit path is needed and `read_ticket` returns None; re-pinned to 8b42d34b4860….
-05 — `lint()` runs `conductor_text_problems` (spec patterns, `CONDUCTOR_COMMANDS` pinned to `cli.COMMANDS`); plan guide rule 14 and plan-review check 14; `--check` unchanged; old plans quoting conductor commands now fail `--lint`.
-06 — role files and guides name the contract lines above their old last lines; copies refreshed from a temp install
-07 — Documented the agent contract (how-it-works, plans-and-tickets, releases) and shipped 0.53.0.
-08 — tests/run.sh: 467 passed, 0 failed. Acceptance: 81 run, 2 failures (both story 3 GateNote tests, ticket 03, the po-ruled disputed pair). Goldens: 12 recordings changed, only by tickets 02 and 03.
