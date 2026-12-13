@@ -1,0 +1,184 @@
+"""Every prompt the conductor builds carries `## Do and don't` and the ending the contract writes."""
+
+import importlib
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from helpers import ROOT, Repo
+
+sys.path.insert(0, str(ROOT))
+
+contract = importlib.import_module("feature_flow.conductor.contract")
+prompts = importlib.import_module("feature_flow.conductor.prompts")
+scouts = importlib.import_module("feature_flow.conductor.scouts")
+
+HEADING = "## Do and don't"
+SCRIPTS = ROOT / "scripts"
+OLD = {"builder": (), "tester": (), "scout": (), "reviewer": ("REVIEW: PASS", "REVIEW: FAIL"),
+       "consultant": ("ANSWER: GIVEN", "ANSWER: USER"), "planner": ("PLAN: READY", "PLAN: QUESTIONS"),
+       "plan-reviewer": ("PLAN-REVIEW: PASS", "PLAN-REVIEW: FAIL"), "lens": ("LENS: DONE",),
+       "skeptic": ("SKEPTIC: DONE",), "decider": ()}
+
+
+class Case(unittest.TestCase):
+    def sections(self, text):
+        return [text[m.end():].split("\n---\n")[0].split("\nYour task:")[0].split("\nROLE:")[0]
+                for m in re.finditer(r"(?m)^%s$" % re.escape(HEADING), text)]
+
+    def check(self, text, role, parts=1):
+        self.assertEqual(len(self.sections(text)), parts, text[:200])
+        for old in OLD[role]:
+            self.assertIn("`%s`" % old, text)
+        for section in self.sections(text):
+            do, dont = section.split("Don't:", 1)
+            self.assertIn("Do:", do)
+            self.assertIn("STATUS:", do)
+            self.assertIn("EVIDENCE:", do)
+            self.assertIn("conductor command", dont)
+            self.assertIn("orchestrator", dont)
+            self.assertIn("parked", dont)
+            if role == "reviewer":
+                self.assertIn("MET (conductor)", do)
+            if role == "planner":
+                for word in ("answer", "resolved", "acceptance test"):
+                    self.assertIn(word, do.lower())
+
+
+class Direct(Case):
+    def test_each_role_has_a_section_and_an_ending(self):
+        for role in contract.ROLES:
+            with self.subTest(role=role):
+                self.check(contract.block(role), role)
+                text = contract.ending(role)
+                self.assertIn("final reply must end", text)
+                self.assertIn("`STATUS:", text)
+                for old in OLD[role] or (("DECIDE: <option id> <reason>",) if role == "decider" else ()):
+                    self.assertIn("`%s`" % old, text)
+                self.assertLessEqual(len(contract.block(role).splitlines()), 14)
+
+    def test_the_builder_prompts(self):
+        for retry in (False, True):
+            text = prompts.build("build", SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc", retry=retry)
+            self.check(text, "builder")
+            self.assertLess(text.index(HEADING), text.index("Your task:"))
+            self.assertIn(contract.ending("builder"), text)
+        lane = prompts.build("build", SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc", workdir=("/tmp/w", "b"))
+        self.check(lane, "builder")
+
+    def test_each_review_pass_and_the_feature_review(self):
+        for phase in ("review", "review-quality", "review-single"):
+            with self.subTest(phase=phase):
+                text = prompts.build(phase, SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc")
+                self.check(text, "reviewer")
+                self.assertIn("Do not edit any file or create a commit. " + contract.ending("reviewer"), text)
+        text = prompts.feature_review(SCRIPTS, "f", "plans/f", "abc", ["01"])
+        self.check(text, "reviewer")
+        self.assertIn(contract.ending("reviewer"), text)
+
+    def test_the_tester_prompt(self):
+        for rulings in ((), ("test 1 is wrong",)):
+            text = prompts.tester(SCRIPTS, "f", "plans/f", "abc", "python3 -m unittest", "plans/f/acceptance", rulings)
+            self.check(text, "tester")
+            self.assertIn(contract.ending("tester"), text)
+
+    def test_the_plan_and_replan_prompts(self):
+        for phase, role in (("plan", "planner"), ("plan-review", "plan-reviewer")):
+            text = prompts.plan(phase, SCRIPTS, "f", "draft/", "The brief")
+            self.check(text, role)
+            self.assertIn(contract.ending(role), text)
+        for kwargs in ({}, {"repair": ""}):
+            text = prompts.replan(SCRIPTS, "f", "plans/f", ["plans/f/tasks/01-a.md"], **kwargs)
+            self.check(text, "planner")
+            self.assertIn(contract.ending("planner"), text)
+
+    def test_the_scout_prompt_puts_the_section_before_role(self):
+        text = scouts.prompt("You are a scout.", "builder", "What does it do?", workdir="w")
+        self.check(text, "scout")
+        self.assertLess(text.index(HEADING), text.index("ROLE: builder"))
+
+    def test_the_ending_sentence_is_written_only_in_the_contract_module(self):
+        holders = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "feature_flow").rglob("*.py"))
+                   if "final reply must end" in p.read_text(encoding="utf-8") and p.name != "contract.py"]
+        self.assertEqual(holders, [])
+
+
+class Planning(Case):
+    def setUp(self):
+        self.repo = Repo()
+        self.addCleanup(self.repo.close)
+        for folder in ("guides", "agents"):
+            shutil.copytree(str(ROOT / folder), str(self.repo.path(".feature-flow/" + folder)))
+        self.repo.path("q.md").write_text("How does the code export rows today?\n", encoding="utf-8")
+        self.repo.path("brief.md").write_text("Feature: g\n", encoding="utf-8")
+        self.repo.commit("guides and a brief")
+
+    def flow(self, *args):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        done = subprocess.run([sys.executable, "scripts/flow.py", "g"] + list(args), cwd=str(self.repo.dir),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done.stdout
+
+    def test_the_consult_prompt_of_each_role(self):
+        self.flow("plan-prompt", "brief.md")
+        for role in ("architect", "designer", "po"):
+            text = self.flow("consult-prompt", role, "q.md")
+            self.check(text, "consultant")
+            self.assertTrue(text.rstrip().endswith("`ANSWER: GIVEN` or `ANSWER: USER`."), text[-80:])
+
+    def test_the_brainstorm_prompt_of_each_helper(self):
+        for helper, role, end in (("scout", "scout", "change nothing."), ("web", "scout", "change nothing."),
+                                  ("architect", "consultant", "`ANSWER: GIVEN` or `ANSWER: USER`."),
+                                  ("designer", "consultant", "`ANSWER: GIVEN` or `ANSWER: USER`."),
+                                  ("po", "consultant", "`ANSWER: GIVEN` or `ANSWER: USER`."),
+                                  ("skeptic", "skeptic", "`SKEPTIC: DONE`."), ("ux", "lens", "`LENS: DONE`.")):
+            with self.subTest(helper=helper):
+                text = self.flow("brainstorm-prompt", helper, "q.md")
+                self.check(text, role)
+                self.assertTrue(text.endswith(end), text[-80:])
+
+
+@unittest.skipUnless(importlib.util.find_spec("jsonschema"), "requires the optional blocks extra")
+class BlockFlowRepair(Case):
+    def test_the_repair_prompt_holds_the_section_once_and_runs_nothing(self):
+        from feature_flow.plan.block_modes import mode_flow
+        repo = Repo(tickets=(("01-a", "Check compatibility", "—"),))
+        self.addCleanup(repo.close)
+        homes = {}
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            homes[name] = folder.name
+        shutil.copy(ROOT / "scripts" / "flow-trust.py", repo.path("scripts"))
+        repo.set_status("plans/f/tasks/01-a.md", "resolved")
+        repo.path("plans/f/commands.md").write_text(
+            "# Commands\n\nMode: fix\nBlock check compat: `\"%s\" -c pass`\n" % sys.executable, encoding="utf-8")
+        repo.path("plans/f/flow.json").write_text(json.dumps(mode_flow("fix"), indent=2) + "\n", encoding="utf-8")
+        repo.commit("plan(f): approve flow")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env.update(homes, FLOW_TRUST="new")
+
+        def run(*args):
+            done = subprocess.run([sys.executable, "-I", "scripts/flow-trust.py", "f", *args], cwd=str(repo.dir),
+                                  env=env, text=True, capture_output=True, timeout=90)
+            self.assertEqual(done.returncode, 0, (done.stdout, done.stderr))
+            lines = done.stdout.splitlines()
+            if lines[0].startswith("TRUST "):
+                env["FLOW_TRUST"] = lines.pop(0).split()[1]
+            return "\n".join(lines)
+
+        started = run("start")
+        env["FLOW_SESSION"] = started.split()[1]
+        text = run("replan-prompt", "repair")
+        self.assertTrue(text.startswith("Add in-scope named verification"), text[:80])
+        self.check(text, "planner")
+        for imperative in ("Run repair-check.", "Then run next.", "Commit the exact checked flow.json"):
+            self.assertNotIn(imperative, text)
+        self.assertRegex(text, r"(?is)session[^.]*repair-check")
