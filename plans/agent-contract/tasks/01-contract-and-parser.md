@@ -1,7 +1,7 @@
 # Add the agent contract and read every reply through it
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -161,5 +161,33 @@ API-compatibility check (focus: breaking contract changes, existing consumers, m
 LEVEL: 3 is already the ticket's level and I raise nothing. This ticket changes how the conductor reads every reply that sets a verdict, a level raise or a decide route. The parse is strict and fail-closed on a disagreement (no verdict, RETRY), so I found no hole in the trust boundary.
 
 No blockers found.
+
+REVIEW: PASS
+
+## Review findings (round 4, pair review)
+
+Range reviewed: 402223d1b95342970fa97be21152f0a0e84b842c..a051b871e9970040568b352a31023152390d48c8 (END is not HEAD only if later commits exist; HEAD is a051b87, so END = HEAD). I did not read the Answer. I re-ran test_contract.py: 27 tests, OK. I ran no other Done when check.
+
+Inputs probed as a hostile caller (level 3): the reply file text (STATUS, EVIDENCE, ASK, REVIEW, LEVEL, ANSWER, RULING and DECIDE lines, fences, \r line endings, trailing lines), and the role key passed to parse. A STATUS or ASK line that disagrees with the old last line gives a problem and no verdict. A STATUS: blocked line cannot turn into a verdict. A LEVEL line is dropped when a problem is found. The role key raises ValueError for an unknown value. I found no way to forge, upgrade or skip a verdict. The only way through is a reply that fails to record, covered by findings 1 and 2.
+
+QUALITY
+1. major feature_flow/conductor/contract.py (_live): a code fence that is never closed blanks every later line, so an old-style reply that was recorded before is now not recorded. Probe: "finding:\n```\nfoo\nREVIEW: PASS" parses to status None, problem "no review verdict". A line such as "```python" or "```x```" in prose, a fence inside a four-backtick fence, or an indented fence in a list also toggles the state. Before this change those replies recorded fine, and the ticket says old-style replies are recorded as before. Each such reply now burns a RETRY attempt and can stop the run. Fix: treat a fence as closed only by a matching fence, and when the fence is still open at the end of the text, read the lines as if there were no fence. Alternatively, blank only fences that close. Add a test for the unclosed fence. (no rule)
+2. minor feature_flow/conductor/contract.py (parse_each): a STATUS: line after the last old line (contract lines in the wrong order, for example "REVIEW: PASS" then "STATUS: done") becomes an extra reply with no old line and problem "no review verdict". That sends an otherwise valid pair back with RETRY. Fix: attach a trailing STATUS or EVIDENCE line to the previous reply, or ignore a trailing part that has no old line unless its status is blocked. (no rule)
+3. minor feature_flow/conductor/replies.py (section_after): CONTRACT_LINE stops at any line that begins with "STATUS:", "EVIDENCE:" or "ASK:", whatever follows. A flush-left prose line like "ASK: who owns this?" inside a ## Question or ## Why section ends the section early and cuts the text. The ticket asked for this stop, so the finding is only that the pattern is looser than the parser's (_STATUS and _ASK check their values). Consider using the same strict patterns. (no rule)
+
+Old-style behaviour for the review, ask (RULING lines) and decide paths is otherwise kept, and the log events and the pair_verdict rule are unchanged. No file under tests/py/golden/ changed.
+
+REVIEW: FAIL
+SPEC
+- `python3 -m unittest discover -s tests/py -p "test_contract.py"` prints OK: MET - I ran it: 27 tests, OK.
+- Old-style replies recorded as before (review, ask with RULING, decide, golden, package tests pass; no file under tests/py/golden/ changes): MET (conductor) - conductor ran the 7 check commands and all passed; `git diff --stat 402223d..a051b87 -- tests/py/golden` is empty. I read the diff and found no old-style reply path that now records differently (same last-match rule, same anchors, same VERDICT/ANSWER patterns, same pair_verdict input, same Stop text and reason limit in block_decide).
+- scope: OK - range 402223d..a051b87 (END is HEAD) changes only contract.py (new), replies.py, phases/review.py, phases/ask.py, block_decide.py, tests/py/test_contract.py, plus the ticket, plans/agent-contract/map.md and learnings.md, which the author commits with each ticket. VERDICT, ANSWER and section_after stay importable from replies.py. Renderers are left out, as the ticket allows.
+- test first: OK - commit 1eb7093 added the failing test (conductor saw it fail); the new tests need contract.py and the new RETRY texts, so they fail without the production change.
+
+Compatibility notes (not failures):
+- Fenced lines are now ignored, so an old-style reply whose verdict sits inside a code fence, or after a stray unclosed ``` line, is no longer read. The ticket and spec call for this ("fenced lines not read"), so I do not fail it. It is a behaviour change for existing consumers: such a reply now gets RETRY no review verdict where it was recorded before.
+- On a disagreement or blocked reply the reviewer's LEVEL: lines are dropped (asked = 0), so a LEVEL: 3 on that reply is not applied until the retry. The retry carries it again; no unsafe path.
+
+LEVEL: 3 stands (the change edits the conductor's own code, which is boundary level); no raise needed.
 
 REVIEW: PASS
