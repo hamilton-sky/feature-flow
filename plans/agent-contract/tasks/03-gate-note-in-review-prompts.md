@@ -1,7 +1,7 @@
 # Tell every reviewer whether the gate passed at the reviewed commit
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 2
@@ -77,7 +77,7 @@ prints OK
 - A checkpoint's full gate (`Gate(quick=False)`) records a pass too, so a level 3 ticket under `Gate: batch` is told the pass (the checkpoint really ran the whole Test command at that HEAD). Only a Quick gate gives the not-passed note for a ticket review.
 - The note is computed at prompt time against `review_sha`, so it never claims a pass for another commit.
 
-**Extra file**: tests/py/test_golden.py - its `SHA` scrub only matched 40-hex shas, but the note holds the 12-hex short sha, so recordings changed on every run; the scrub now also matches `commit <12 hex>`.
+Extra file: tests/py/test_golden.py - its `SHA` scrub only matched 40-hex shas, but the note holds the 12-hex short sha, so recordings changed on every run; the scrub now also matches `commit <12 hex>`.
 
 **Shortcuts taken**: none.
 
@@ -90,3 +90,5 @@ prints OK
 ## Review findings (round 1, footprint check)
 
 the build changed paths outside the ticket's `Touches:` line (feature_flow/conductor/buildchecks.py feature_flow/conductor/schedulers/batch.py feature_flow/conductor/phases/review.py feature_flow/conductor/phases/final.py tests/py/test_gate_note.py tests/py/test_buildchecks.py tests/py/golden/): tests/py/test_golden.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
+
+**Review fixes**: the footprint finding named tests/py/test_golden.py. It is the one extra file the ticket needs (the scrub change above); the Answer line is now plain `Extra file:` text so the conductor reads it.
