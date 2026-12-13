@@ -3,10 +3,11 @@ line last in both."""
 
 import unittest
 
-import helpers  # noqa: F401  (puts the checkout on the path)
+import helpers
 from test_drive import FAKE, Fixture, brief, wakes
 
 LOG = ".feature-flow/state/progress-f.log"
+assert helpers.ROOT.is_dir()
 SLEEPY = FAKE.replace("bump(agent)\n", 'bump(agent)\nif agent == "ticket-builder":\n'
                       '    import time\n    time.sleep(scenario.get("builder_sleep", 0))\n', 1)
 

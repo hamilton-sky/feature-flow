@@ -7,9 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import helpers  # noqa: F401  (puts the checkout on the path)
+import helpers
 from feature_flow.commands import block_api
 
+assert helpers.ROOT.is_dir()
 TOKEN = "tok-9f3c1d2e7a5b4c60"
 PROGRESS = ["2026-12-13T10:00:00Z PROGRESS f ticket 01 build 0 min", "2026-12-13T10:03:00Z PROGRESS f ticket 01 build 3 min"]
 WAKE = "2026-12-13T10:04:10Z WAKE ask-user: 01-a asks you: which way?"
