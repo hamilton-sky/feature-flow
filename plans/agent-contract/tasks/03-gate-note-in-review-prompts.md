@@ -1,7 +1,7 @@
 # Tell every reviewer whether the gate passed at the reviewed commit
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02
 Test first: yes
 Level: 2
@@ -92,3 +92,43 @@ Extra file: tests/py/test_golden.py - its `SHA` scrub only matched 40-hex shas, 
 the build changed paths outside the ticket's `Touches:` line (feature_flow/conductor/buildchecks.py feature_flow/conductor/schedulers/batch.py feature_flow/conductor/phases/review.py feature_flow/conductor/phases/final.py tests/py/test_gate_note.py tests/py/test_buildchecks.py tests/py/golden/): tests/py/test_golden.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
 
 **Review fixes**: the footprint finding named tests/py/test_golden.py. It is the one extra file the ticket needs (the scrub change above); the Answer line is now plain `Extra file:` text so the conductor reads it.
+
+## Review findings (round 2, acceptance tests)
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m unittest discover -s plans/agent-contract/acceptance -p "test_story_3_*.py" -v`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+test_a_commit_after_the_gate_makes_the_note_say_it_did_not_pass_at_this_commit (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_a_commit_after_the_gate_makes_the_note_say_it_did_not_pass_at_this_commit) ... FAIL
+test_a_feature_review_after_lane_merges_says_it_did_not_pass_at_this_commit (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_a_feature_review_after_lane_merges_says_it_did_not_pass_at_this_commit) ... FAIL
+test_a_quick_only_gate_is_not_reported_as_a_pass (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_a_quick_only_gate_is_not_reported_as_a_pass) ... ok
+test_a_ticket_with_a_check_block_is_told_the_gate_passed (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_a_ticket_with_a_check_block_is_told_the_gate_passed) ... ok
+test_a_ticket_with_check_none_is_told_the_gate_passed (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_a_ticket_with_check_none_is_told_the_gate_passed) ... ok
+test_both_parts_of_a_pair_review_carry_the_note (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_both_parts_of_a_pair_review_carry_the_note) ... ok
+test_each_review_pass_carries_the_note (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_each_review_pass_carries_the_note) ... ok
+test_the_acceptance_fix_ticket_is_told_the_gate_passed (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_the_acceptance_fix_ticket_is_told_the_gate_passed) ... ok
+test_the_feature_review_after_a_batch_gate_says_it_passed_at_that_head (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_the_feature_review_after_a_batch_gate_says_it_passed_at_that_head) ... ok
+test_with_the_gate_off_the_note_says_so (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_with_the_gate_off_the_note_says_so) ... ok
+
+======================================================================
+FAIL: test_a_commit_after_the_gate_makes_the_note_say_it_did_not_pass_at_this_commit (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_a_commit_after_the_gate_makes_the_note_say_it_did_not_pass_at_this_commit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/feature-flow/plans/agent-contract/acceptance/test_story_3_a_reviewer_is_told_the_gate_result.py", line 117, in test_a_commit_after_the_gate_makes_the_note_say_it_did_not_pass_at_this_commit
+    self.assertNotEqual(self.repo.head(), gate_head, "the consult answer should have been committed")
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '53d08abd2067de6f6bb43ff5b9459cd5f23fc138' == '53d08abd2067de6f6bb43ff5b9459cd5f23fc138' : the consult answer should have been committed
+
+======================================================================
+FAIL: test_a_feature_review_after_lane_merges_says_it_did_not_pass_at_this_commit (test_story_3_a_reviewer_is_told_the_gate_result.GateNote.test_a_feature_review_after_lane_merges_says_it_did_not_pass_at_this_commit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/feature-flow/plans/agent-contract/acceptance/test_story_3_a_reviewer_is_told_the_gate_result.py", line 153, in test_a_feature_review_after_lane_merges_says_it_did_not_pass_at_this_commit
+    line = self.next()
+  File "/home/user/feature-flow/plans/agent-contract/acceptance/acc_support.py", line 104, in next
+    self.assertEqual(rc, 0, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+AssertionError: 2 != 0 : 
+
+----------------------------------------------------------------------
+Ran 10 tests in 18.971s
+
+FAILED (failures=2)
