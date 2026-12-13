@@ -1,7 +1,7 @@
 """The agent contract: the lines an agent ends its reply with, and the one parser that reads them."""
 
 import re
-from collections import namedtuple
+from typing import Any, NamedTuple, Optional, Tuple
 
 STATUSES = ("done", "fail", "ask", "blocked")
 TARGETS = ("architect", "designer", "po", "tester", "reviewer", "user")
@@ -16,9 +16,26 @@ _LEVEL = re.compile(r"^LEVEL: ([123])[ \t\r\f\v]*$")
 _RULING = re.compile(r"^RULING: (TEST|CODE) WRONG[ \t\r\f\v]*$")
 _PICK = re.compile(r"^DECIDE:[ \t]+(\S+)[ \t]*(.*?)[ \t]*$")
 
-Role = namedtuple("Role", "statuses legacy missing")  # the statuses it may use, its old last line, the problem without it
-Reply = namedtuple("Reply", "status evidence ask legacy level ruling problem")
-Legacy = namedtuple("Legacy", "text groups")  # the old last line, and what its pattern captured
+class Role(NamedTuple):  # the statuses it may use, its old last line, the problem without it
+    statuses: Tuple[str, ...]
+    legacy: Any
+    missing: str
+
+
+class Legacy(NamedTuple):  # the old last line, and what its pattern captured
+    text: str
+    groups: Tuple[Any, ...]
+
+
+class Reply(NamedTuple):
+    status: Optional[str]
+    evidence: Optional[str]
+    ask: Optional[str]
+    legacy: Optional[Legacy]
+    level: Optional[str]
+    ruling: Optional[str]
+    problem: Optional[str]
+
 
 _RW = ("done", "fail", "ask", "blocked")
 ROLES = {

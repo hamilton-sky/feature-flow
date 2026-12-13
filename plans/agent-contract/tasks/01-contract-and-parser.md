@@ -1,7 +1,7 @@
 # Add the agent contract and read every reply through it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -67,6 +67,8 @@ For later tickets: `contract.py` has no `block`/`ending` yet; ticket 02 adds the
 
 
 Review fixes (round 1, floor guard): removed both `noqa` suppressions. In `replies.py` the `# noqa: F401` was not needed (`VERDICT`, `ANSWER` and `CONTRACT_LINE` are all used in `section_after`, and the names stay importable from there). In `tests/py/test_contract.py` the contract module is now loaded with `importlib.import_module` after the `sys.path` insert, so there is no late import to silence. Re-ran fresh, each printing OK: test_contract, test_review_pass, test_ask_drive, test_block_decide, test_tester_drive, test_golden*, test_conductor_package. No file under `tests/py/golden/` changed. The whole Test command: left to the conductor's gate.
+
+Review fixes (round 2, gate): the one failing gate check was `the conductor and Forkboard import only the standard library (from collections import namedtuple)` in `tests/run.sh`, which does not list `collections`. Reproduced by running its import filter over the tree: only `contract.py` was listed. `contract.py` now uses `typing.NamedTuple` classes (`Role`, `Legacy`, `Reply`, same fields and order) instead of `collections.namedtuple`; `typing` is on the list. Re-ran fresh, each OK: test_contract (26), test_review_pass, test_ask_drive, test_block_decide, test_tester_drive, test_golden*, test_conductor_package. The Smoke command exited 0. The import filter now prints nothing. The whole Test command: left to the conductor's gate.
 
 ## Review findings (round 1, floor guard)
 
