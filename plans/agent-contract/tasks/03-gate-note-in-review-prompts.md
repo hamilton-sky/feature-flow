@@ -1,7 +1,7 @@
 # Tell every reviewer whether the gate passed at the reviewed commit
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02
 Test first: yes
 Level: 2
@@ -86,3 +86,7 @@ prints OK
 - A session test cannot land a commit between a review hand-out and its prompt (the conductor stops on it), so `test_a_gate_record_of_another_commit_gives_the_not_passed_note` rewrites `gate_at` in the state file, and the unit test in test_buildchecks.py covers another sha.
 - Acceptance Story 3 (`python3 -m unittest discover -s plans/agent-contract/acceptance -p "test_story_3_*.py"`) now passes 8 of 10. Two fail for reasons outside this ticket: `test_a_commit_after_the_gate...` expects a REVIEW-ask consult answer to be committed, but `phases/ask.py` commits nothing for a review ask (the head does not move); `test_a_feature_review_after_lane_merges...` gets exit 2 from `next` in the lane sequence before any prompt is built. Both failed before my change too. A human or the tester should check those two tests.
 
+
+## Review findings (round 1, footprint check)
+
+the build changed paths outside the ticket's `Touches:` line (feature_flow/conductor/buildchecks.py feature_flow/conductor/schedulers/batch.py feature_flow/conductor/phases/review.py feature_flow/conductor/phases/final.py tests/py/test_gate_note.py tests/py/test_buildchecks.py tests/py/golden/): tests/py/test_golden.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
