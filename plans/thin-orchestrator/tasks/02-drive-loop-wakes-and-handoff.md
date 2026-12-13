@@ -1,7 +1,7 @@
 # Add feature-flow drive: the loop, the wakes and the handoff file
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -137,4 +137,43 @@ No rules file applies: there is no commands.md Rules: line for this feature. I f
 
 STATUS: done
 EVIDENCE: python3 -m unittest discover -s tests/py -p "test_drive.py" printed "Ran 19 tests in 118.692s OK"; python3 -m feature_flow --help | grep -n 'feature-flow drive <feature>' printed line 20; test_trust_drive.py, test_blocks_cli.py and test_layout.py each printed OK (11, 7 and 7 tests).
+REVIEW: PASS
+
+## Review findings (round 2, pair review)
+
+QUALITY
+Range reviewed: 257e4c62..19973c1c (the ticket's newest commit; HEAD is the same). Ticket read at 257e4c62 without its Answer. No commands.md Rules: line, so every finding is (no rule).
+Level 3 inputs probed as a hostile caller: feature name, --launcher, FLOW_TRUST, FLOW_SESSION, FLOW_TRUSTED, FLOW_MODELS, FLOW_DIR, conductor lines (SCOUT, PROMPT-FILE, ASK, DECIDE), agent replies, the handoff path.
+Held up: the feature name is checked before use and passed as an argv item. FLOW_TRUSTED=1 is refused. The agents' environment drops FLOW_SESSION and FLOW_TRUST, and so does the flow-status child. The handoff file is written 0600 through mkstemp and os.replace, and a symlink at the handoff path is replaced, not followed. FLOW_DIR cannot take the follow-ups read outside the repo (is_relative_to). WAKE text is collapsed to one line. The session token lands only in the handoff Resume line, which the spec asks for, and the file is owner-only.
+1. major feature_flow/commands/drive.py: Driver.run() catches only Wake, so any other failure ends the run with a Python traceback, no TRUST line, no WAKE line and no handoff rewrite, and the orchestrator is never told. Ways in: a malformed SCOUT line (`for _, k, agent, target in found` raises ValueError on fewer than 4 fields); a reply or reply-file write failing (target.write_text, path.write_text in agent_step and decide: OSError); write_handoff or write_atomic failing inside finish(); stands() calling subprocess.run with OSError uncaught; KeyboardInterrupt. This breaks "exactly one WAKE line, exit 0" for the failure cases, and a run that dies with no WAKE is the worst one for a wake-only-when-needed loop. Change: in run(), also catch Exception (and KeyboardInterrupt) and turn it into Wake("stop", "drive failed: <error>"), and make finish() write the handoff in a try, still printing TRUST and the WAKE line if the write fails. Parse SCOUT lines with a length check and make a short one an `unknown` wake. (no rule)
+2. minor feature_flow/commands/drive.py: Driver.call() runs flow-trust.py with no timeout, so a hung conductor hangs drive forever, while the agents get AGENT_TIMEOUT. Also start_all waits on each process in turn with a 3600 s timeout each, so a step with several agents can run up to N times the limit. Add a timeout to call() that gives WAKE stop, and use one deadline for the whole step. (no rule)
+3. minor feature_flow/commands/drive.py: scouts() writes each scout's reply to Path(target) with the path taken as-is from the conductor's SCOUT line and mkdir of its parent. The conductor is trusted, but a path outside the repo or state folder would be written without a check. Resolve it and refuse a target outside the top folder with a wake. (no rule)
+4. minor feature_flow/commands/drive.py: loop() has no cap on rounds of its own; it relies on the conductor's run limit. If the conductor stops counting (for example an agent printing an empty reply forever), drive runs without bound. A hard ceiling on conductor calls, ending in WAKE stop, would cap cost. (no rule)
+
+STATUS: fail
+EVIDENCE: python3 -m unittest discover -s tests/py -p test_drive.py printed "Ran 23 tests ... OK" (the conductor also reports the Done when checks and the gate passing, MET (conductor)); finding 1 is from reading Driver.run, which has only `except Wake`.
+REVIEW: FAIL
+Range reviewed: 257e4c62decef3ef49d8ef19b09a51675e41ee43..19973c1c73244b95b7f36200c8d3a2d8c0e88334 (END is HEAD; no later commits). git status clean. I read the ticket from the base commit without its Answer, and I did not open the Answer.
+
+SPEC
+- `python3 -m unittest discover -s tests/py -p "test_drive.py"` prints OK, with the DONE, FAIL-rebuilt, po, user-question and STOP runs: MET (conductor). I also re-ran it and it printed "Ran 23 tests in 118.607s ... OK".
+- `python3 -m feature_flow --help` lists `feature-flow drive <feature>`: MET. I re-ran it and it printed "feature-flow drive <feature> [--launcher claude|codex|fake:<script>]".
+- The trusted-run and blocks tests still pass (test_trust_drive.py, test_blocks_cli.py, test_layout.py): MET (conductor). The gate ran the whole Test command at 19973c1c7324, which is END.
+- scope: OK. Changed files are feature_flow/command.py, feature_flow/commands/drive.py and tests/py/test_drive.py, which are the ticket's Touches. The plan bookkeeping is plans/thin-orchestrator/{learnings,map}.md plus the ticket file. Nothing from `Not in this ticket` is present: no progress line or log, no eval wake count, no skill or docs change, no subagent fallback or `spawn`, and lanes are only a `WAKE lanes`.
+- test first: OK. tests/py/test_drive.py was added in its own commit, d2b4b89, before the code. The conductor saw that commit fail the Test command, so the tests fail without drive.py.
+
+Security focus (level 3, no raise needed)
+- Trust boundary: conductor calls use `[sys.executable, "-I", "-c", blocks._RUNNER_LOADER, <flow-trust.py>, blocks._RUNNER_PIN, ...]`, the release pin, as the ticket requires. flow-trust.py is found through `doctor.scripts_folder(top, require_package=True)`, so it is not read from a pin in a file a builder can write. The digest is carried from each TRUST line, and `--after-build <ticket> <base sha>` is added only on the `next` after a BUILD, as the skill gives it.
+- Session secrets: agents and the `flow-status` call run with FLOW_SESSION and FLOW_TRUST removed (`launch.SESSION_VARIABLES`). I checked this in `start_all` and `stands`, and the tests cover it. The session token appears only in the handoff `## Resume` line, which the plan approved (option A).
+- Handoff file: it is written through `tempfile.mkstemp`, which gives mode 0600, then `os.replace`. A symlink at the handoff path is replaced and never followed. A damaged Resume section causes a full rebuild. Follow-ups are read only when the path resolves inside the repo, so FLOW_DIR cannot pull in an outside file.
+- Untrusted output: a first line that is not TRUST, or a STOP first line, is `WAKE stop` with that text and the last good digest. drive never acts on the text after it. The `TRUST` line is not printed in that case, which matches the map note. FLOW-EDIT lines are printed and recorded, and the run carries on. A timeout, an OSError or a launcher that cannot start gives `WAKE launcher` or `WAKE stop`, and the children are killed in `finally`.
+- Mapping: I checked `wake_for` against the conductor's emitted line shapes (BUILD, REVIEW with `pair` or `all`, ASK, DECIDE, TEST, lane words, WAIT). The lane and arity classification matches spec.md's table. I ran it on sample lines and the results were as expected.
+
+Minor, not blocking, no rule:
+- `scouts()` unpacks `line.split(None, 3)` into four names. A malformed `SCOUT` line would raise an uncaught ValueError, not a WAKE. The conductor is trusted after TRUST, so this is hardening only.
+- `action()` prints an empty line when the conductor returns no non-FLOW-EDIT line. It then gives `WAKE unknown`, which is correct.
+- The WAKE line carries the full text of a non-TRUST runner output on one line. That is what the spec asks for, and the orchestrator is told to report it and not act on it.
+
+STATUS: done
+EVIDENCE: python3 -m unittest discover -s tests/py -p "test_drive.py" printed "Ran 23 tests in 118.607s" and "OK"; python3 -m feature_flow --help | grep "drive <feature>" printed "feature-flow drive <feature> [--launcher claude|codex|fake:<script>]"; git status --short printed nothing
 REVIEW: PASS
