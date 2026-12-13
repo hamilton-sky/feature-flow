@@ -224,5 +224,32 @@ class LongLineTest(unittest.TestCase):
             self.assertLess(time.monotonic() - start, 1.0)
 
 
+class RoundFour(unittest.TestCase):
+    def test_an_unclosed_fence_hides_nothing(self):
+        for text in ("finding:\n```\nfoo\nREVIEW: PASS\n", "see ```x``` here\nREVIEW: PASS\n",
+                     "````\n```\nx\n````\nREVIEW: PASS\n"):
+            self.assertEqual(contract.parse(text, "reviewer").status, "done", text)
+
+    def test_a_closed_fence_still_hides_its_lines(self):
+        self.assertEqual(contract.parse("```\nREVIEW: PASS\n```\n", "reviewer").problem, "no review verdict")
+        self.assertEqual(contract.parse("````\n```\nREVIEW: PASS\n````\n", "reviewer").problem,
+                         "no review verdict")
+
+    def test_a_status_line_after_the_last_old_line_is_not_a_reply(self):
+        text = "a\nREVIEW: PASS\nSTATUS: done\nEVIDENCE: ok\nb\nREVIEW: FAIL\n"
+        self.assertEqual([r.status for r in contract.parse_each(text, "reviewer")], ["done", "fail"])
+        text = "a\nREVIEW: PASS\nb\nREVIEW: PASS\nSTATUS: done\n"
+        self.assertEqual([r.problem for r in contract.parse_each(text, "reviewer")], ["", ""])
+
+    def test_a_trailing_blocked_reply_still_counts(self):
+        text = "a\nREVIEW: PASS\nb\nSTATUS: blocked\nEVIDENCE: down\n"
+        self.assertEqual([r.status for r in contract.parse_each(text, "reviewer")], ["done", "blocked"])
+
+    def test_section_after_stops_only_at_a_real_contract_line(self):
+        from feature_flow.conductor.replies import section_after
+        text = "## Question\nQ\nASK: who owns this?\nSTATUS: unsure\nEVIDENCE note\nmore\nASK: po\nlast\n"
+        self.assertEqual(section_after(text, "## Question"), "Q\nASK: who owns this?\nSTATUS: unsure\nEVIDENCE note\nmore")
+
+
 if __name__ == "__main__":
     unittest.main()
