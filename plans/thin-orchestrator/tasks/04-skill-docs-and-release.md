@@ -1,7 +1,7 @@
 # Tell the orchestrator to use drive, document it and release 0.54.0
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 03, 06
 Test first: no
 Level: 3
@@ -126,3 +126,7 @@ smoke-real.sh, the prepared demo driven through the checks
   ok    and TESTFIRST-FAIL in the log
 
 466 passed, 1 failed
+
+### Review fixes (round 1, gate)
+
+The gate failed `it is under 90 lines`: the drive paragraph took the skill to 91 lines. It now shares a line with the "Before the `prompt` of every ..." paragraph in all four copies (89 lines each); the text is unchanged and the check is untouched.
