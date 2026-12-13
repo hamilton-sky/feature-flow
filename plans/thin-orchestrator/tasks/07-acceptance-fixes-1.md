@@ -127,3 +127,19 @@ Test: `test_edge_cases.Wakes.test_a_killed_drive_leaves_a_resume_line_with_a_dig
 What I checked (round 2, reproduced 3 of 3 alone and in the full run): in the fixture scouts are on, so the first fake agent call is a scout, not the builder (`[c["agent"] for c in fx.calls()]` was `['flow-scout']` at kill time). Scouts answer at once, so the kill lands while drive is inside its next conductor call (`prompt file`). flow-trust starts that step as a detached worker (own session), so the kill does not stop it, it still holds the supervisor lock, and `next` answers `STOP another trusted conductor step is still running`. No digest exists for a call that has not returned, so no drive-side change can make that digest known. When I killed drive only after the builder call was recorded (the 40 s sleep, where drive is idle in an agent wait) and read the digest from the handoff, `next` printed TRUST and BUILD, so the behaviour the spec row asks for holds.
 
 Options: (a) rule the test wrong: it must wait for the `ticket-builder` call before the kill (the tester fixes it); (b) rule that a kill during a conductor call is also in the spec, which needs flow-trust.py changes (never allowed in this ticket) or a design from the architect.
+
+## Consulted (po)
+
+**Question:**
+
+Test: `test_edge_cases.Wakes.test_a_killed_drive_leaves_a_resume_line_with_a_digest_the_conductor_trusts`. It waits for the first line in the fake agent's `calls.jsonl`, kills drive's process group, then expects the digest in the handoff resume line to be trusted by the conductor's `next`. Spec line it disagrees with: the edge-case row "`drive` killed mid-run | the handoff file's resume line already holds the latest digest". Drive does write the resume line after every conductor call returns, which is the latest digest it can know.
+
+What I checked (round 2, reproduced 3 of 3 alone and in the full run): in the fixture scouts are on, so the first fake agent call is a scout, not the builder (`[c["agent"] for c in fx.calls()]` was `['flow-scout']` at kill time). Scouts answer at once, so the kill lands while drive is inside its next conductor call (`prompt file`). flow-trust starts that step as a detached worker (own session), so the kill does not stop it, it still holds the supervisor lock, and `next` answers `STOP another trusted conductor step is still running`. No digest exists for a call that has not returned, so no drive-side change can make that digest known. When I killed drive only after the builder call was recorded (the 40 s sleep, where drive is idle in an agent wait) and read the digest from the handoff, `next` printed TRUST and BUILD, so the behaviour the spec row asks for holds.
+
+Options: (a) rule the test wrong: it must wait for the `ticket-builder` call before the kill (the tester fixes it); (b) rule that a kill during a conductor call is also in the spec, which needs flow-trust.py changes (never allowed in this ticket) or a design from the architect.
+
+**Answer:**
+
+Rule the test wrong. Its `builder_sleep: 40` setup shows the intent was to kill drive while it waits on the builder. The test stops waiting too early, at the first line in `calls.jsonl`. With scouts on, that line is the scout call, so drive is killed inside its next conductor call (`prompt file`). That call runs as a detached worker, still holds the supervisor lock, and has not returned. `next` then answers STOP, and no code change in drive can fix that. The tester should wait for the `ticket-builder` call in `calls.jsonl` before it kills the process group. The builder changes no code for this test, and the test stays failing in ticket 07.
+
+The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
