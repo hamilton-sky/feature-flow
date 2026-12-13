@@ -106,15 +106,23 @@ class GateNote(Drive):
 
     # - ... or ran at another commit. Edge case: gate passed, then a commit landed before the review (a consult answer).
     def test_a_commit_after_the_gate_makes_the_note_say_it_did_not_pass_at_this_commit(self):
-        self.plan((("01-a", "A", "—", ["Level: 2"]),))
-        self.to_review()
-        gate_head = self.repo.head()
-        self.assertPassedAt(self.prompt(), gate_head)
-        self.assertEqual(self.verdict("## Question\n\nWhich one?\n\nREVIEW: ASK po\n"), (0, "OK"))
-        self.assertTrue(self.next().startswith("ASK po"))
-        self.assertEqual(self.verdict("## Answer\n\nThis one.\n\nANSWER: GIVEN\n"), (0, "OK"))
+        # The Done when check of the ticket runs after the gate and lands a commit, so HEAD at the review is later
+        # than the commit the gate passed at.
+        self.plan((("01-a", "A", "—", ["Level: 2"]),), start=False)
+        path = self.repo.path(T1)
+        late = ("%s -c \"import subprocess as s; open('late.txt', 'w').write('x'); s.run(['git', 'add', '-A']); "
+                "s.run(['git', 'commit', '-qm', 'late']); print('fine')\"" % PYTHON)
+        text = re.sub(r"(?s)```check.*?```", lambda _: "```check\n$ %s\nprints fine\n```" % late,
+                      path.read_text(encoding="utf-8"))
+        path.write_text(text, encoding="utf-8")
+        self.repo.commit("plan: a check that lands a commit")
+        self.start()
+        self.assertTrue(self.next().startswith("BUILD"))
+        self.build(T1)
+        built = self.repo.head()
         self.assertTrue(self.next().startswith("REVIEW"))
-        self.assertNotEqual(self.repo.head(), gate_head, "the consult answer should have been committed")
+        self.assertIn("GATE-PASS", self.log())
+        self.assertNotEqual(self.repo.head(), built, "a commit should have landed after the gate")
         self.assertNotPassedAt(self.prompt(), self.repo.head())
 
     # - With the gate off, the note says the gate is off for this run.
@@ -149,8 +157,7 @@ class GateNote(Drive):
         self.build(T1, {"a/x.txt": "a\n"}, lane=1)
         self.next("1")
         self.build(T2, {"b/y.txt": "b\n"}, lane=2)
-        self.next("2")
-        line = self.next()
+        line = self.next("2")
         self.assertTrue(line.startswith("REVIEW plans/f all"), line)
         self.assertIn("MERGE-GATE-FULL-PASS", self.log())
         self.assertNotPassedAt(self.prompt(), self.repo.head())
