@@ -104,6 +104,17 @@ class Launchers(unittest.TestCase):
             with self.assertRaises(ValueError):
                 launch.get(name)
 
+    def test_the_subagent_launcher_starts_nothing_and_has_the_claude_model_defaults(self):
+        launcher = launch.get("subagent")
+        self.assertEqual(launcher.name, "subagent")
+        with self.assertRaises(NotImplementedError):
+            launcher.run("ticket-builder", PROMPT, ROOT, self.reply)
+        self.assertEqual(launch.models("subagent", {}), launch.models("claude", {}))
+        self.assertEqual(launch.models("subagent", {"FLOW_MODELS": "reviewer=opus"})["reviewer"], "opus")
+        with mock.patch.dict(os.environ, {"FLOW_MODELS": "builder=opus"}):
+            self.assertEqual(launcher.model("ticket-builder"), "opus")
+            self.assertEqual(launcher.model("flow-scout"), "haiku")
+
     def test_the_fake_launcher_runs_a_script_without_the_session(self):
         script = self.tmp / "fake.py"
         script.write_text("import os, sys\nprint(sys.argv[1], sys.argv[2], 'FLOW_SESSION' in os.environ, "
