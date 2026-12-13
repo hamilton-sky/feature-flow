@@ -2,6 +2,8 @@
 orchestrator with one WAKE line. A fixture repo as test_trust_drive.py builds one, a run started through
 the pinned loader, then drive with a fake launcher script that acts per agent name."""
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -78,6 +80,140 @@ elif agent == "flow-tester":
 else:
     print("## Answer\n\nok\n\nANSWER: GIVEN")
 '''
+
+
+class Failures(unittest.TestCase):
+    """Review findings of round 2: any failure still ends in one WAKE line and a handoff, and every wait is bounded."""
+
+    def driver(self, top, **kw):
+        from feature_flow.commands import drive
+
+        return drive.Driver("f", top, kw.get("runner"), kw.get("launcher"), {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"})
+
+    def run_quiet(self, driver):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = driver.run()
+        return code, out.getvalue().splitlines()
+
+    def test_an_unexpected_error_still_gives_one_stop_wake_and_a_handoff(self):
+        with tempfile.TemporaryDirectory() as outer:
+            driver = self.driver(Path(outer).resolve())
+            driver.stands = lambda: "table"
+
+            def boom():
+                raise RuntimeError("disk on fire")
+
+            driver.loop = boom
+            code, lines = self.run_quiet(driver)
+            self.assertEqual(code, 0)
+            self.assertEqual([line for line in lines if line.startswith("WAKE ")],
+                             ["WAKE stop: drive failed: RuntimeError: disk on fire"])
+            self.assertIn("drive failed", driver.handoff.read_text(encoding="utf-8"))
+
+    def test_an_interrupt_gives_a_stop_wake(self):
+        with tempfile.TemporaryDirectory() as outer:
+            driver = self.driver(Path(outer).resolve())
+            driver.stands = lambda: "table"
+
+            def stop():
+                raise KeyboardInterrupt()
+
+            driver.loop = stop
+            code, lines = self.run_quiet(driver)
+            self.assertEqual(code, 0)
+            self.assertEqual(len([line for line in lines if line.startswith("WAKE stop: drive failed")]), 1)
+
+    def test_a_handoff_that_cannot_be_written_still_prints_trust_and_the_wake(self):
+        with tempfile.TemporaryDirectory() as outer:
+            driver = self.driver(Path(outer).resolve())
+
+            def nothing():
+                raise OSError("read-only")
+
+            driver.write_handoff = nothing
+            driver.loop = lambda: (_ for _ in ()).throw(RuntimeError("x"))
+            code, lines = self.run_quiet(driver)
+            self.assertEqual(code, 0)
+            self.assertEqual(lines[0], "TRUST a.b")
+            self.assertEqual(len([line for line in lines if line.startswith("WAKE ")]), 1)
+            self.assertIn("handoff not written", lines[-1])
+
+    def test_a_short_scout_line_is_an_unknown_wake(self):
+        from feature_flow.commands import drive
+
+        with tempfile.TemporaryDirectory() as outer:
+            driver = self.driver(Path(outer).resolve())
+            driver.call = lambda *args, **kw: ["SCOUT 1 flow-scout"]
+            with self.assertRaises(drive.Wake) as caught:
+                driver.scouts()
+            self.assertEqual(caught.exception.reason, "unknown")
+
+    def test_a_scout_target_outside_the_repo_is_refused(self):
+        from feature_flow.commands import drive
+
+        with tempfile.TemporaryDirectory() as outer:
+            top = Path(outer).resolve() / "top"
+            top.mkdir()
+            driver = self.driver(top)
+            target = Path(outer).resolve() / "evil.txt"
+            driver.call = lambda *args, **kw: ["SCOUT 1 flow-scout %s" % target] if args == ("scouts",) else ["p"]
+            driver.start_all = lambda jobs: ["reply"]
+            with self.assertRaises(drive.Wake) as caught:
+                driver.scouts()
+            self.assertEqual(caught.exception.reason, "stop")
+            self.assertFalse(target.exists())
+
+    def test_a_hung_conductor_call_ends_in_a_stop_wake(self):
+        from feature_flow.commands import drive
+
+        with tempfile.TemporaryDirectory() as outer:
+            top = Path(outer).resolve()
+            hung = top / "hung.py"
+            hung.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+            driver = self.driver(top, runner=hung)
+            old, drive.CALL_TIMEOUT = getattr(drive, "CALL_TIMEOUT", None), 1
+            try:
+                with self.assertRaises(drive.Wake) as caught:
+                    driver.call("next")
+            finally:
+                drive.CALL_TIMEOUT = old
+            self.assertEqual(caught.exception.reason, "stop")
+
+    def test_agents_of_one_step_share_one_deadline(self):
+        from feature_flow.commands import drive
+
+        class Slow:
+            name = "slow"
+
+            def command(self, agent, prompt, top, reply):
+                return [sys.executable, "-c", "import time; time.sleep(2)"]
+
+            def reply(self, done, reply):
+                return done.stdout
+
+        with tempfile.TemporaryDirectory() as outer:
+            driver = drive.Driver("f", Path(outer).resolve(), None, Slow(), {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"})
+            old, drive.AGENT_TIMEOUT = getattr(drive, "AGENT_TIMEOUT", None), 3
+            try:
+                self.assertEqual(len(driver.start_all([("a", "x")] * 2)), 2)
+            finally:
+                drive.AGENT_TIMEOUT = old
+
+    def test_the_loop_has_a_ceiling_on_conductor_calls(self):
+        from feature_flow.commands import drive
+
+        with tempfile.TemporaryDirectory() as outer:
+            driver = self.driver(Path(outer).resolve())
+            driver.call = lambda *args, **kw: ["TEST 1 a"]
+            driver.agent_step = lambda *args, **kw: None
+            old, drive.MAX_CALLS = getattr(drive, "MAX_CALLS", None), 5
+            try:
+                with self.assertRaises(drive.Wake) as caught:
+                    driver.loop()
+            finally:
+                drive.MAX_CALLS = old
+            self.assertEqual(caught.exception.reason, "stop")
 
 
 class Fixture:
