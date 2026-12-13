@@ -40,3 +40,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 2. minor tests/py/timings.json: no entry for test_roles_contract (CONTRIBUTING.md asks for a refresh after adding a test file). tests/shard.py weighs a missing file by size, so nothing breaks - run `python3 tests/shard.py time` when convenient. (rule: CONTRIBUTING.md: after adding a test file, refresh timings.json) (pair review)
 - 3. minor guides/plan.md, guides/replan.md: `STATUS: ask` plus `ASK: <role>` goes with `PLAN: QUESTIONS`, but the open questions can name several roles, including `user:`. The guide does not say which role goes on `ASK:` - name the first open question's role, or `user` when any question is the user's. (no rule) (pair review)
 - 4. minor agents/flow-advisor.md, agents/flow-architect.md, flow-designer.md, flow-po.md: the contract wording differs between the consult roles (`ASK: user` in the shape, in prose, or only in the ANSWER: USER sentence). It is correct but repeated three times in the same words - fine to leave. (no rule) (pair review)
+
+## 07-docs-and-release (left for later)
+
+- 1. minor docs/how-it-works.md: the "Do and don't" paragraph says roles must not "set a ticket's `Status:` to anything but `open` or `resolved`", but contract.block() only forbids `parked`, `wontfix` or a waiting word - say "to `parked`, `wontfix` or a waiting word" to match the code. (no rule) (pair review)
+- 2. minor docs/how-it-works.md: "the problem carries your `EVIDENCE:` text as the reason" - "your" has no referent in a doc for people; say "the agent's `EVIDENCE:` text". (no rule) (pair review)
