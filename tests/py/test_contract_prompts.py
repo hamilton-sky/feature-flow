@@ -1,7 +1,6 @@
 """Every prompt the conductor builds carries `## Do and don't` and the ending the contract writes."""
 
 import importlib
-import importlib.util
 import json
 import os
 import re
@@ -148,7 +147,6 @@ class Planning(Case):
                 self.assertTrue(text.endswith(end), text[-80:])
 
 
-@unittest.skipUnless(importlib.util.find_spec("jsonschema"), "requires the optional blocks extra")
 class BlockFlowRepair(Case):
     def test_the_repair_prompt_holds_the_section_once_and_runs_nothing(self):
         from feature_flow.plan.block_modes import mode_flow

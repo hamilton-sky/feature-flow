@@ -1,7 +1,7 @@
 # Put the Do and don't section and the contract ending in every prompt
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 2
@@ -67,6 +67,8 @@ prints OK
 - **Decisions**: the ending is "Your final reply must end with these lines, flush left, in this order: STATUS.., EVIDENCE.., ASK.., and last, exactly <old line(s)>." so brainstorm prompts still end with the same text. Builder, tester and the read-only sentence "Do not edit any file or create a commit." stay inline. Scout prompts get the section only (their last sentence `change nothing.` is pinned by `test_plan.py`). The Block Flow repair prompt gets the planner section after its text and before the consultants' answers, with `repair-check`, the commit and `next` reworded as the session's. Where a task part does not begin `Your task:` (consult, ask, brainstorm, decide) a `---` line closes the section.
 - **Shortcuts taken**: none. Decide and Ask prompts are covered by the acceptance tests and golden, not by `test_contract_prompts.py`.
 - **For later tickets**: ticket 03 puts the gate note in the notes, which are appended after the task, so no change to the section. Pinned text I changed: `tests/py/test_step_context_prompts.py` (`test_the_section_sits_between_the_role_and_the_task` now expects the scout section between the context and `ROLE:`, because `scouts.prompt` puts `block("scout")` directly before `ROLE:`, after the context and the worktree sentence).
+
+- **Review fixes**: round 1 (floor guard): removed the `@unittest.skipUnless(jsonschema)` decorator from `BlockFlowRepair` in `tests/py/test_contract_prompts.py` (and its now unused `importlib.util` import). The test now runs always; jsonschema is installed here and the test passed (10 OK). All other Done when commands re-run after the change: contract_prompts 10 OK, golden 19 OK, prompts 16 OK, plan 23 OK, scouts_drive 9 OK, budget_drive 11 OK, step_context 70 OK, block_execution 19 OK, conductor_package 6 OK.
 
 ## Review findings (round 1, floor guard)
 
