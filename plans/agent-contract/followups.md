@@ -20,3 +20,9 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/conductor/buildchecks.py (gate_note): with an empty or None sha the not-passed note reads "at commit :" with a blank sha - say "at an unknown commit" in that case. (no rule) (pair review)
 - 2. minor tests/py/test_gate_note.py: no test covers a lane-merged feature review, or a gate failure inside the batch loop clearing the record. The po ruled the lane acceptance test wrong, so the tester owns the lane test. Add a batch-failure clearing test only if cheap. (no rule) (pair review)
+
+## 04-after-build-unreadable-ticket (left for later)
+
+- 1. minor scripts/flow-trust.py (supervise, UNREADABLE refusal): the caller-controlled ticket (cut to 200 chars) and sha (cut to 64) go into the STOP line unsanitised. An argv value with an embedded newline, such as "x\nFLOW-EDIT ...", would print extra stdout lines that look like runner output. The runner exits 1 and no state changes, and the caller only forges its own output, so I rate it minor. The new tests check only well-formed input. Replace control characters with repr() or ascii() before formatting. (no rule) (pair review)
+- 2. minor tests/py/timings.json: no entry for the new test_trust_after_build file. Run `python3 tests/shard.py time` to refresh it. (rule: CONTRIBUTING.md: after adding or slowing down a test file, refresh tests/py/timings.json with `python3 tests/shard.py time`) (pair review)
+- 3. minor scripts/flow-trust.py (supervise): UNREADABLE fires whenever flow_edit returns None and the ticket is unreadable. That includes a run-state mismatch, which flow_edit's `trust.split(".")[1:]` check catches, and the message then names the ticket instead of the real cause. This matches the ticket's stated order, so it is acceptable. Not a security hole, because the refusal still accepts no edit. (no rule) (pair review)
