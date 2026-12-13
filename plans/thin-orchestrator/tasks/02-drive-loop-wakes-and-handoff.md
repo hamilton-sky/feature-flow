@@ -1,7 +1,7 @@
 # Add feature-flow drive: the loop, the wakes and the handoff file
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -79,3 +79,54 @@ prints OK
 **Shortcuts taken**: a launcher that cannot start is detected only from `OSError`/`ValueError` while building or starting the command, so a CLI that starts and then fails is judged by the conductor from its (empty) reply, as the spec says. `scouts` and `prompt file` run before the launcher is tried, so those two conductor calls precede a `WAKE launcher`. Worth tightening only if a field run shows the extra calls matter.
 
 **For later tickets**: ticket 03 adds the progress timer around `start_all`, `call` and the loop (`Driver` has no step name yet) and the progress log and wake lines in it; `drive.py` is at 330 of 700 lines. Ticket 06's pending spawn step fits in `start_all` (replace the `Popen` with a spawn wake) and `Driver.call`. `Driver.finish` is the one place a wake is printed and written.
+
+## Review findings (round 1, pair review)
+
+QUALITY
+Range: 257e4c62..83ae2415 (END = HEAD, the ticket's last commit; no later commits skipped). Ticket read at 257e4c62 without its Answer. Level 3, so probed as a hostile caller. Inputs probed: feature name, --launcher value, FLOW_TRUST, FLOW_SESSION, FLOW_TRUSTED, FLOW_MODELS, FLOW_DIR, the cwd, the conductor's line text (role, step, scout target), agent reply text, the repo's scripts/ folder, and a pre-existing handoff file or followups.md (symlink). No commands.md Rules: line was found, so findings cite no rule.
+
+1. major feature_flow/commands/drive.py (Driver.stands, lines 273-280): the repo's own scripts/flow-status.py, or `python3 -m feature_flow status` run with cwd = the repo top, is executed outside the pinned flow-trust.py loader. It is not run with `-I`, and it gets the full `self.environ`, which still holds FLOW_SESSION and the latest FLOW_TRUST. A builder agent can edit that file, or plant feature_flow/ in the repo top, which `-m` imports from cwd. The next `finish()` then runs that code with the session token and digest, and an agent that holds them can call the conductor directly. The loader pin, the stripped agent env (start_all) and `-I` on every conductor call exist to prevent exactly this. Change: run it with `env` minus launch.SESSION_VARIABLES, pass `-I` (and `-I -m` or an explicit script path with cwd outside the repo for the fallback). Better still, take the table from a pinned flow-trust.py call. Add a test that plants a flow-status.py which writes its environment and asserts it sees no FLOW_SESSION or FLOW_TRUST. (no rule)
+
+2. minor feature_flow/commands/drive.py (start_all, lines 153-154): `proc.wait()` has no timeout, and only OSError/ValueError kills the children. A hung agent hangs drive forever with no WAKE and no handoff update. A KeyboardInterrupt or SIGTERM leaves started agents running, because the cleanup is not in `finally`. Add a bounded wait (or a documented FLOW_ limit) that ends in `WAKE launcher`, and kill the procs in `finally`. (no rule)
+
+3. minor feature_flow/commands/drive.py (followups, lines 282-288): FLOW_DIR is joined to the top without a check, so an absolute or `..` value reads any `followups.md` outside the repo. `path.is_file()` also follows a symlink an agent planted at plans/<feature>/followups.md, so the target's content lands in the handoff file (mode 0600, not printed). Resolve the path and require it to stay under the top, or refuse symlinks as write_resume does for the handoff. (no rule)
+
+4. minor feature_flow/commands/drive.py (write_resume, line 270): if the `## Resume` section has been edited or damaged, `re.sub` matches nothing and the file is silently rewritten unchanged. The handoff then carries a stale digest and the spec's "rewritten after every conductor call" is broken without a sign. If the substitution count is 0, rebuild the whole file. (no rule)
+
+5. minor feature_flow/commands/drive.py (handoff, design): the handoff file holds FLOW_SESSION and sits in .feature-flow/state, which the same-uid builder agents can read. This is what spec.md's Interfaces asks for, so it is not a defect of this ticket, but it weakens the "agents have no session token" guarantee that the env-stripping tests check. Raise it with the architect for a later ticket (for example, leave the token out of the file and keep it only in the printed resume line). (no rule)
+
+6. minor tests/py/test_drive.py: the 19 tests take about 119 s, mostly through full fixture runs. tests/py/timings.json has no entry for test_drive, which CONTRIBUTING.md says to refresh with `python3 tests/shard.py time`. Six lines in drive.py are 122-128 characters (22, 45, 49, 252, 270, 292). Neither fails a check. (no rule)
+
+Not found: no shell=True, no user text on a command line except the pinned loader's args, the feature name is validated before use, the handoff is written through mkstemp (0600) plus os.replace, FLOW_TRUSTED=1 and missing FLOW_TRUST/FLOW_SESSION are refused before any conductor call, agents run with FLOW_SESSION and FLOW_TRUST removed, a non-TRUST first line never updates the digest and prints no TRUST line. drive.py is 348 lines (limit 700) and stdlib only. The conductor's gate and Done when checks pass at 83ae2415 (MET (conductor)); I did not judge scope or Done when.
+
+STATUS: fail
+EVIDENCE: `python3 -m unittest discover -s tests/py -p "test_drive.py"` printed "Ran 19 tests in 119.373s" and "OK"; `sed -n 273,280p feature_flow/commands/drive.py` shows subprocess.run(argv, ... env=self.environ) with argv = [sys.executable, <repo scripts/flow-status.py>, feature], no -I and no stripping of FLOW_SESSION/FLOW_TRUST.
+REVIEW: FAIL
+Review of ticket 02 (thin-orchestrator), spec pass. Range 257e4c62..83ae2415 (END = 83ae241, the ticket's last commit; HEAD equals END, so no later commits were skipped). The Answer section was not read.
+
+SPEC
+- python3 -m unittest discover -s tests/py -p "test_drive.py" prints OK: MET - I ran it. 19 tests ran in 118.7s and it printed OK. The DONE, FAIL-rebuilt, po, user-question and STOP runs are tests at test_drive.py lines 188-212. Lines 218 and 225 cover the agent environment and the prompt-file prompts, lines 247-262 cover the usage errors, and lines 285-307 are the classification unit tests.
+- python3 -m feature_flow --help lists feature-flow drive <feature>: MET - the output line 20 is "feature-flow drive <feature> [--launcher claude|codex|fake:<script>]".
+- trusted-run and blocks tests still pass: MET - I ran test_trust_drive.py (11 tests, OK), test_blocks_cli.py (7 tests, OK) and test_layout.py (7 tests, OK).
+- gate: MET (conductor) - the conductor's gate ran bash tests/run.sh at 83ae2415de56 and it passed. I did not run it again.
+- scope: OK - the five changed files outside tasks/ are feature_flow/command.py, feature_flow/commands/drive.py and tests/py/test_drive.py, which the ticket's Touches line lists, plus plans/thin-orchestrator/learnings.md and map.md, which are the author's own notes (one line each). Nothing falls under "Not in this ticket": there is no progress line or log, no spawn or subagent launcher, and lanes only wake.
+- test first: OK - commit d2b4b89 adds only tests/py/test_drive.py, and the conductor saw it fail. The tests import the not-yet-existing command, so they fail without the production change.
+
+Security focus (trust boundaries, authorization, sensitive data), checked against the code:
+- Every conductor call goes through [sys.executable, -I, -c, blocks._RUNNER_LOADER, flow-trust.py, blocks._RUNNER_PIN, ...] with FLOW_TRUST set to the last digest. It does not import the conductor and does not run start, reset, resume, propose or the other orchestrator-only commands.
+- Agents are started with FLOW_SESSION and FLOW_TRUST removed (launch.SESSION_VARIABLES), and a test covers this.
+- The handoff file is written through mkstemp (mode 0600) and os.replace in the state folder. The resume line carries the token, which the spec decision (option A) and map.md accept. The Resume section is rewritten after each conductor call and the whole file at the wake, before the WAKE line.
+- A non-TRUST first line or a STOP is a stop wake that keeps the last good digest. In that case no TRUST line is printed, which map.md records. This is a reading choice; it is unverified against spec Output, which says TRUST then WAKE.
+- Usage checks exit 2 before any conductor call. FLOW_TRUSTED=1, a missing FLOW_TRUST or FLOW_SESSION, and bad --launcher, FLOW_MODELS, feature name, cwd and flow-trust.py are covered. I saw no tests for "not at the top of a git repo" or "flow-trust.py missing"; both checks exist in the code.
+- wake_for classified REVIEW ... pair, BUILD, REVIEW all, STOP "asks you", STOP replan-prompt and FLOW-EDIT as expected when I ran it. The lane word is a number, and a pair never carries a lane (phases/review.py), so a lane plus pair line cannot slip past the lane check.
+
+Non-blocking observations (not failures, no rule):
+- The handoff writer's stands() runs flow-status.py from the scripts folder with the full environment, FLOW_SESSION and FLOW_TRUST included. flow-trust.py's pin does not cover that script. The ticket requires running it, so I did not count this against the ticket. Passing it an environment without those two variables would be safer (no rule).
+- SCOUT target paths from the conductor line are written as given, with no check that they lie under .feature-flow/state/. The conductor is the trusted source, so this is low risk (no rule).
+- The CONTRIBUTING.md note about refreshing tests/py/timings.json after adding a test file is not done. This belongs to the quality pass.
+
+No rules file applies: there is no commands.md Rules: line for this feature. I found no commands.md for thin-orchestrator, so each finding above is "(no rule)". No LEVEL raise: the ticket is already level 3.
+
+STATUS: done
+EVIDENCE: python3 -m unittest discover -s tests/py -p "test_drive.py" printed "Ran 19 tests in 118.692s OK"; python3 -m feature_flow --help | grep -n 'feature-flow drive <feature>' printed line 20; test_trust_drive.py, test_blocks_cli.py and test_layout.py each printed OK (11, 7 and 7 tests).
+REVIEW: PASS
