@@ -132,3 +132,14 @@ AssertionError: 2 != 0 :
 Ran 10 tests in 18.971s
 
 FAILED (failures=2)
+
+## Ask: po
+
+Round 2 says two acceptance tests in `plans/agent-contract/acceptance/test_story_3_a_reviewer_is_told_the_gate_result.py` fail. I re-ran them: the same 2 fail, the other 8 pass. The gate note itself is built and the 8 tests that read it pass. Both failing tests need something spec.md does not say, and I may not change the tests or anything outside `Touches:`.
+
+1. `test_a_commit_after_the_gate_makes_the_note_say_it_did_not_pass_at_this_commit` (spec.md Edge cases, line 103: "Gate passed, then a commit landed before the review (a consult answer)"). It asserts that a `REVIEW: ASK po` then `ANSWER: GIVEN` moves HEAD. In `feature_flow/conductor/phases/ask.py` (about line 225) an ask raised in review (`source == "review"`) appends the answer to `review_notes` in run state and goes back to review. It commits nothing, so HEAD stays at the gate's commit and the note correctly still says the gate passed at it. Making the answer a commit means changing `ask.py`, which is outside `Touches:`. The spec does not say that a review-time consult answer is committed.
+2. `test_a_feature_review_after_lane_merges_says_it_did_not_pass_at_this_commit` (spec.md line 105, "Lane merge gate, then the feature review at a later HEAD"). The test builds two Level 2 tickets in lanes and calls `next` per lane, but never sends a `verdict` for their reviews. The final plain `next` then exits 2 with no output, before any prompt is built. The lane drive in `tests/py/test_lanes_drive.py` sends a verdict and then `next <lane>` for each review.
+
+Options:
+- Po rules that a review-time consult answer must be committed. Then a ticket changes `phases/ask.py` (and its tests and goldens). This ticket stays as built.
+- Po rules the consult answer need not be committed. Then the tester rewrites test 1 to move HEAD another way, and rewrites test 2 to send the review verdicts.
