@@ -43,3 +43,4 @@ Every agent the conductor starts follows one return contract, held in one new mo
 04 — `flow-trust.py` stops with `UNREADABLE` (cannot read the ticket at the sha, shows `--after-build <ticket path> <sha>`) when the flow-edit path is needed and `read_ticket` returns None; re-pinned to 8b42d34b4860….
 05 — `lint()` runs `conductor_text_problems` (spec patterns, `CONDUCTOR_COMMANDS` pinned to `cli.COMMANDS`); plan guide rule 14 and plan-review check 14; `--check` unchanged; old plans quoting conductor commands now fail `--lint`.
 06 — role files and guides name the contract lines above their old last lines; copies refreshed from a temp install
+07 — Documented the agent contract (how-it-works, plans-and-tickets, releases) and shipped 0.53.0.

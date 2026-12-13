@@ -4,6 +4,16 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.53.0 — Every agent ends the same way
+
+Every agent prompt now carries a `## Do and don't` section and ends with the same lines: `STATUS:`, `EVIDENCE:` and, where the role may ask, `ASK:`. The old last lines (`REVIEW: PASS`, `PLAN: READY` and the rest) still work. [The agent contract](how-it-works.md#the-agent-contract)
+
+- The `--after-build` stop: `flow-trust.py` now refuses with a clear message when it cannot read the ticket at the commit you pass, instead of going on.
+- The gate note for reviewers: a reviewer is told whether the conductor's gate passed the whole Test command at exactly the commit it reviews, or that it was off or did not pass.
+- The lint rule: `--lint` rejects ticket text that sets a conductor state or runs a conductor command. [Plans and tickets](plans-and-tickets.md#starting-from-spec-kit-or-openspec)
+
+A plan without such ticket text runs as in 0.52.0.
+
 ## 0.52.0 — A note for an agent step
 
 A version 3 flow can now put a note on a step. A plan without a context, and version 1 and 2 flows, run as in 0.51.1.

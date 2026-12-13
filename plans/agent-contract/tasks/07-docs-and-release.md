@@ -1,7 +1,7 @@
 # Document the agent contract and release 0.53.0
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04, 06
 Test first: no
 Level: 2
@@ -47,3 +47,10 @@ prints 0.53.0
 - `plans/agent-context/tasks/07-book-docs-release.md` (the last release ticket; read-only)
 
 ## Answer
+
+- **Built**: `docs/how-it-works.md` (new "The agent contract" subsection with the status and old-last-line table; roles table endings updated), `docs/plans-and-tickets.md` (one paragraph on the lint rule and prove-the-bar tickets), `docs/releases.md` (0.53.0 entry), version 0.53.0 in `feature_flow/__init__.py`, `.claude-plugin/plugin.json` and the pin in `tests/run.sh`.
+- **Proof**: `python3 -c "import feature_flow; print(feature_flow.__version__)"` printed 0.53.0; `python3 -m feature_flow --version` printed `feature-flow 0.53.0`; `test_plugin.py` Ran 4 tests, OK; the how-it-works check printed True; the releases check printed 0.53.0. The whole Test command (`tests/run.sh` pin) is left to the conductor's gate.
+- **Decisions**: described `RETRY <problem>` as the hand-out after a disagreement, a bad status or `blocked` (from `phases/review.py` and `phases/ask.py`). The lint paragraph sits under the existing Spec Kit section's `--lint` line, because no heading is renamed (inbound anchors).
+- **Shortcuts taken**: none.
+- **For later tickets**: none.
+

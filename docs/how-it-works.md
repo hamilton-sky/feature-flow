@@ -99,17 +99,36 @@ The gate does not depend on the level: it still runs Quick mid-plan and the full
 
 | Role | Tools | Job |
 |---|---|---|
-| `ticket-builder` | Read, Glob, Grep, Edit, Write, Bash | Builds one ticket (or, in fast mode, a batch of small ones) by the build guide in its prompt. |
-| `ticket-reviewer` | Read, Glob, Grep, Bash (no Edit, no Write) | Reviews one ticket, or the whole feature on the fast path, by the review guide in its prompt and ends with `REVIEW: PASS`, `REVIEW: FAIL` or `REVIEW: ASK <role>`. |
-| `feature-planner` | Read, Glob, Grep, Bash, Write, WebSearch, WebFetch | Plans one feature from the approved brief by the plan guide, writes only the draft, cites outside sources, and ends with `PLAN: READY` or `PLAN: QUESTIONS`. Also folds open tickets on a re-plan. |
-| `plan-reviewer` | Read, Glob, Grep, Bash (no Edit, no Write) | Checks the draft against the brief by the plan review guide and ends with `PLAN-REVIEW: PASS` or `PLAN-REVIEW: FAIL`. |
-| `flow-tester` | Read, Glob, Grep, Edit, Write, Bash | Writes the feature's acceptance tests from `spec.md` alone, before the build, by the test guide. Never reads the tickets. |
+| `ticket-builder` | Read, Glob, Grep, Edit, Write, Bash | Builds one ticket (or, in fast mode, a batch of small ones) by the build guide in its prompt and ends with the contract lines (`STATUS: done`, `ask` or `blocked`). |
+| `ticket-reviewer` | Read, Glob, Grep, Bash (no Edit, no Write) | Reviews one ticket, or the whole feature on the fast path, by the review guide in its prompt and ends with the contract lines, then `REVIEW: PASS`, `REVIEW: FAIL` or `REVIEW: ASK <role>`. |
+| `feature-planner` | Read, Glob, Grep, Bash, Write, WebSearch, WebFetch | Plans one feature from the approved brief by the plan guide, writes only the draft, cites outside sources, and ends with the contract lines, then `PLAN: READY` or `PLAN: QUESTIONS`. Also folds open tickets on a re-plan. |
+| `plan-reviewer` | Read, Glob, Grep, Bash (no Edit, no Write) | Checks the draft against the brief by the plan review guide and ends with the contract lines, then `PLAN-REVIEW: PASS` or `PLAN-REVIEW: FAIL`. |
+| `flow-tester` | Read, Glob, Grep, Edit, Write, Bash | Writes the feature's acceptance tests from `spec.md` alone, before the build, by the test guide. Never reads the tickets. Ends with `STATUS: done` or `blocked`. |
 | `flow-advisor` | Read-only | Gives a builder or reviewer testing or review advice on one question. The assigned tester owns the tests and the independent reviewer owns the verdict. |
-| `flow-scout` | Read, Glob, Grep, Bash (no Edit, no Write), Haiku | Reads the code ahead of a planner, builder, reviewer or consultant and reports what it found. Decides nothing. |
+| `flow-scout` | Read, Glob, Grep, Bash (no Edit, no Write), Haiku | Reads the code ahead of a planner, builder, reviewer or consultant and reports what it found. Decides nothing. Ends with `STATUS: done` or `blocked`. |
 | `flow-web` | WebSearch, WebFetch, Haiku | Looks up outside facts for the planner or a brainstorm, with sources. |
 | `flow-architect`, `flow-designer`, `flow-po` | Read, Glob, Grep, Bash (no Edit, no Write) | Answer one technical, UI or product question a builder, reviewer or planner asked, or (`flow-po`) rule on a disputed acceptance test. |
 | `flow-skeptic` | Read, Glob, Grep, Bash (no Edit, no Write) | Attacks each option a brainstorm drafted: one objection and one hidden cost each. |
 | `flow-lens` | Read, Glob, Grep, Bash (no Edit, no Write) | Looks at a brainstorm's options through one lens (`positive`, `researcher`, `open-minded`, `artistic`, `ux`, `security`) and reports what it sees. |
+
+### The agent contract
+
+Every agent step ends its reply the same way, so the conductor reads one shape whatever the role. The lines, flush left and in this order, are `STATUS: done | fail | ask | blocked` (a role gets only the statuses it may use), `EVIDENCE: <the command you ran and what it printed>`, and `ASK: <role>` (only with `STATUS: ask`; the role is `architect`, `designer`, `po`, `tester`, `reviewer` or `user`). A role that already had a last line keeps it, as the very last line.
+
+| Role | Statuses | Old last line (still read) |
+|---|---|---|
+| builder | `done`, `ask`, `blocked` | none |
+| reviewer | `done`, `fail`, `ask`, `blocked` | `REVIEW: PASS`, `REVIEW: FAIL`, `REVIEW: ASK <role>` |
+| tester, scout | `done`, `blocked` | none |
+| consultant (`flow-architect`, `flow-designer`, `flow-po`, `flow-advisor`) | `done`, `ask`, `blocked` | `ANSWER: GIVEN`, `ANSWER: USER` |
+| planner | `done`, `ask`, `blocked` | `PLAN: READY`, `PLAN: QUESTIONS` |
+| plan-reviewer | `done`, `fail`, `blocked` | `PLAN-REVIEW: PASS`, `PLAN-REVIEW: FAIL` |
+| `flow-lens`, `flow-skeptic` | `done`, `blocked` | `LENS: DONE`, `SKEPTIC: DONE` |
+| decider (`decide`) | `done`, `blocked` | `DECIDE: <option id> <reason>` |
+
+`verdict`, the consult answer and `decide` read a reply through one parser, `feature_flow/conductor/contract.py`. The last line of each kind counts, and lines that are indented or inside a closed code fence are examples, not endings. A reply with only the old last line still works: it stands for the status in the table (`REVIEW: PASS` is `done`, `ANSWER: USER` is `ask` with `ASK: user`). When both are there and they disagree, or `STATUS: ask` has no `ASK:` line, or the status is not one of the role's, the reply counts as a problem and the step is handed out again as `RETRY <problem>`. `STATUS: blocked` also gives no verdict: the problem carries your `EVIDENCE:` text as the reason.
+
+Every prompt carries a `## Do and don't` section (built by `contract.block(role)`) with the contract lines to end with, a rule to put what you ran on the `EVIDENCE:` line, and what the role must not do: run a conductor command (`start`, `next`, `verdict`, `resume`, `scripts/flow.py` and the rest), or set a ticket's `Status:` to anything but `open` or `resolved`. Only the orchestrator, the session that started the step, runs conductor commands. Read only roles are also told not to edit a file or commit.
 
 **Read only roles.** The reviewers, the consultants (`flow-architect`, `flow-designer`, `flow-po`, `flow-advisor`), the brainstorm helpers (`flow-skeptic`, `flow-lens`) and `flow-scout` have no Edit or Write tool, and in Claude Code a `PreToolUse` hook in their role file blocks shell commands that change files or the repository: git commands that write (`commit`, `add`, `stash`, `checkout`, `reset` and the like), `sed -i`, `rm`, `mv`, `cp`, `touch`, `tee` and output redirected into a file other than `/dev/null` or `/tmp/`. The hook reads the command's text, so a program that writes files itself (a test runner updating snapshots, a script) still gets through, and Claude Code ignores hooks in a plugin's agents. A Codex subagent cannot be limited at all: Codex gives every child its parent's sandbox. So the conductor is the backstop everywhere: when a reviewer or consultant leaves a tracked file changed, it saves the change as `.feature-flow/state/edit-<feature>-<NN>.patch`, puts the files back, throws that answer away and hands the same review to a fresh reviewer, with a note saying why (`EDIT-UNDONE` in the log). A second edit in a row stops the run, and so does a commit, which it cannot undo safely. A planner's draft reaches `plans/` only through `plan-accept`. On Codex the planner can research the web only if web search is on; otherwise it plans from the code and says so. The Codex planning path has not been run by hand.
 
