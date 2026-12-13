@@ -143,3 +143,25 @@ Round 2 says two acceptance tests in `plans/agent-contract/acceptance/test_story
 Options:
 - Po rules that a review-time consult answer must be committed. Then a ticket changes `phases/ask.py` (and its tests and goldens). This ticket stays as built.
 - Po rules the consult answer need not be committed. Then the tester rewrites test 1 to move HEAD another way, and rewrites test 2 to send the review verdicts.
+
+## Consulted (po)
+
+**Question:**
+
+Round 2 says two acceptance tests in `plans/agent-contract/acceptance/test_story_3_a_reviewer_is_told_the_gate_result.py` fail. I re-ran them: the same 2 fail, the other 8 pass. The gate note itself is built and the 8 tests that read it pass. Both failing tests need something spec.md does not say, and I may not change the tests or anything outside `Touches:`.
+
+1. `test_a_commit_after_the_gate_makes_the_note_say_it_did_not_pass_at_this_commit` (spec.md Edge cases, line 103: "Gate passed, then a commit landed before the review (a consult answer)"). It asserts that a `REVIEW: ASK po` then `ANSWER: GIVEN` moves HEAD. In `feature_flow/conductor/phases/ask.py` (about line 225) an ask raised in review (`source == "review"`) appends the answer to `review_notes` in run state and goes back to review. It commits nothing, so HEAD stays at the gate's commit and the note correctly still says the gate passed at it. Making the answer a commit means changing `ask.py`, which is outside `Touches:`. The spec does not say that a review-time consult answer is committed.
+2. `test_a_feature_review_after_lane_merges_says_it_did_not_pass_at_this_commit` (spec.md line 105, "Lane merge gate, then the feature review at a later HEAD"). The test builds two Level 2 tickets in lanes and calls `next` per lane, but never sends a `verdict` for their reviews. The final plain `next` then exits 2 with no output, before any prompt is built. The lane drive in `tests/py/test_lanes_drive.py` sends a verdict and then `next <lane>` for each review.
+
+Options:
+- Po rules that a review-time consult answer must be committed. Then a ticket changes `phases/ask.py` (and its tests and goldens). This ticket stays as built.
+- Po rules the consult answer need not be committed. Then the tester rewrites test 1 to move HEAD another way, and rewrites test 2 to send the review verdicts.
+
+**Answer:**
+
+Test 1 and test 2 both ask for more than spec.md says. Keep ticket 03 as built and do not touch `phases/ask.py`. The tester changes both tests.
+- Test 1: the edge case at spec.md line 103 is triggered by "a commit landed before the review". The consult answer is only an example in parentheses. The expected behaviour is that the note compares the gate's commit with the reviewed commit and says it did not pass at this commit. The tester should move HEAD with any commit after the gate and drop the assertion that the consult answer was committed.
+- Test 2: spec.md line 105 only says the note says it did not pass at this commit. It sets no rule on how lane reviews are driven. The tester should send a `verdict` and then `next <lane>` for each lane review, as `tests/py/test_lanes_drive.py` does, before the final plain `next`.
+The builder should leave the ticket as built and note that the two remaining failures are the tests' to fix.
+
+The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
