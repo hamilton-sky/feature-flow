@@ -1,7 +1,7 @@
 # Print progress lines while drive works, count the wakes in the eval, and add the drive_status tool
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -88,3 +88,10 @@ prints OK
 - Ticket 06 (`drive_spawn`): the `WAKE spawn` goes through `finish`, so it is logged and counted as reason `spawn` by the eval; waits it adds should go through `Driver.patient` to get progress lines.
 - Ticket 04: `docs/block-integrations.md` counts "nine read tools"; there are ten now, `drive_status` being the tenth, and it is named without the `blocks_` prefix. `FLOW_PROGRESS`, the eval `wakes` field and `drive_status` are not documented yet.
 
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+suppress: tests/py/test_drive_progress.py: import helpers  # noqa: F401  (puts the checkout on the path)
+suppress: tests/py/test_drive_status.py: import helpers  # noqa: F401  (puts the checkout on the path)
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
