@@ -1,0 +1,10 @@
+# Follow-ups: thin-orchestrator
+
+What the run left for later: minor findings of passing reviews, the findings a level 2 ticket passed with after 2 review rounds, and Done when checks this host could not pass. Each is a candidate for a cleanup ticket.
+
+## 01-launcher-and-model-table (left for later)
+
+- 1. minor feature_flow/commands/launch.py (role_file, _HOOK): the hook parse fails open. If a read-only role file's hook block is reindented or reworded, _HOOK stops matching and role["hook"] becomes None. The reviewer is then started with Bash and no read-only guard, and nothing says so. tests/py/test_readonly_hook.py uses the same regex on the same files, so the suite catches this drift today. Change: in role_file, raise ValueError when the front matter contains "PreToolUse" but the regex finds no command. Add a test for it. (no rule) (pair review)
+- 2. minor feature_flow/commands/launch.py (Launcher._start, Claude.reply, Codex.run): stderr and the exit code are discarded. A claude or codex that starts but fails (not logged in, a bad flag, a bad model name) gives an empty reply and no reason. The ticket allows the empty reply. Ticket 02 will have to show the failure somehow, so keep stderr, for example on the returned object or in an attribute, or have 02 handle it. (no rule) (pair review)
+- 3. minor feature_flow/commands/launch.py (role_file / Launcher.role): the agent name goes straight into find_file(..., agent + ".md"). A name with "/" or ".." could point at any .md file under agents/ or .feature-flow/. The names come from the conductor and the ROLE_KEYS table, not from user text, so nothing can exploit this today. Change: reject an agent that does not match [\w-]+. (no rule) (pair review)
+- 4. minor feature_flow/commands/launch.py (Codex.run): a relative reply_file is made under the caller's working folder (mkdir, unlink) but passed to codex with -o while codex runs in cwd=repo. If the two folders differ, the reply is written to a different place than the one read back. Change: resolve reply_file to an absolute path once, before building argv. Ticket 02 will pass absolute paths, so this does not matter yet. (no rule) (pair review)
