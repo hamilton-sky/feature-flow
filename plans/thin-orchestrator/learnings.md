@@ -9,3 +9,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 - (01) tests/run.sh's stdlib-import check greps every line starting with `import ` or `from `, docstrings included: never start a docstring line with `from `.
 - (02) tests/run.sh's stdlib-only import check has no `threading` or `concurrent`: start parallel agents as `subprocess.Popen` with temp-file stdin and stdout. A drive acceptance run (`test_story_[12]_*.py`) takes about 3 minutes.
 - (02) `python3 -m unittest tests/py/test_x.py` cannot import feature_flow; use `python3 -m unittest discover -s tests/py -p test_x.py` (add `-k Class` to narrow).
+(02) tests that replace Driver.call cannot reach a counter kept inside call(); keep loop limits in loop(). A drive.py docstring line starting with from/import trips tests/run.sh's import check.

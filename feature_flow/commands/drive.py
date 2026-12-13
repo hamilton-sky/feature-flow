@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,6 +24,8 @@ USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <fea
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
 ADVISED = ("tester", "reviewer")  # an ASK for these goes to flow-advisor
 AGENT_TIMEOUT = 3600  # seconds one step's agents may run before drive gives up with WAKE launcher
+CALL_TIMEOUT = 1800  # seconds one conductor call may run before drive gives up with WAKE stop
+MAX_CALLS = 2000  # conductor calls one drive run may make before it hands back
 ASK_WORDS, DECIDE_WORDS = 5, 4  # words of an ASK / DECIDE line without a lane word
 
 
@@ -77,6 +80,7 @@ class Driver:
         self.state = state.state_dir(top)
         self.handoff = self.state / ("handoff-%s.md" % feature)
         self.replies = 0
+        self.calls = 0
 
     # -- the conductor, through flow-trust.py
 
@@ -87,7 +91,9 @@ class Driver:
         env = dict(self.environ, FLOW_TRUST=self.digest)
         try:
             done = subprocess.run(argv + before + [self.feature] + list(args), capture_output=True, encoding="utf-8",
-                                  errors="replace", env=env, cwd=str(self.top))
+                                  errors="replace", env=env, cwd=str(self.top), timeout=CALL_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise Wake("stop", "flow-trust.py did not answer in %d seconds" % CALL_TIMEOUT, "")
         except (OSError, ValueError) as err:
             raise Wake("stop", "cannot run flow-trust.py: %s" % err, "")
         lines = done.stdout.splitlines()
@@ -151,8 +157,9 @@ class Driver:
                 stdin.seek(0)
                 procs.append(subprocess.Popen(argv, stdin=stdin, stdout=stdout, stderr=subprocess.DEVNULL,
                                               cwd=str(self.top), env=env))
+            deadline = time.monotonic() + AGENT_TIMEOUT
             for proc in procs:
-                proc.wait(timeout=AGENT_TIMEOUT)
+                proc.wait(timeout=max(0.0, deadline - time.monotonic()))
             replies = []
             for (agent, prompt), reply, proc, (_, stdout) in zip(jobs, files, procs, streams):
                 stdout.seek(0)
@@ -186,11 +193,18 @@ class Driver:
         found = [line.split(None, 3) for line in lines if line.startswith("SCOUT ")]
         if not found:
             return
+        for parts in found:
+            if len(parts) != 4:
+                raise Wake("unknown", "the conductor said %r, which drive does not know. Handle it as the skill says"
+                           % " ".join(parts), " ".join(parts))
         jobs, targets = [], []
         for _, k, agent, target in found:
+            where = self.top / target
+            if not where.resolve().is_relative_to(self.top.resolve()):
+                raise Wake("stop", "the conductor named a scout file outside the repo: %s" % target, "")
             text = "\n".join(self.checked(self.call("scout-prompt", k))) + "\n"
             jobs.append((agent, text))
-            targets.append(Path(target))
+            targets.append(where)
         for target, reply in zip(targets, self.start_all(jobs)):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(reply, encoding="utf-8")
@@ -221,6 +235,9 @@ class Driver:
     def loop(self):
         after = None
         while True:
+            self.calls += 1
+            if self.calls > MAX_CALLS:
+                raise Wake("stop", "drive made %d rounds with the conductor without finishing" % MAX_CALLS, "")
             words = self.action(self.call("next", after=after)).split()
             after = None
             kind = words[0]
@@ -250,6 +267,9 @@ class Driver:
             self.loop()
         except Wake as wake:
             return self.finish(wake)
+        except (Exception, KeyboardInterrupt) as err:  # any other failure still ends in one WAKE line
+            return self.finish(Wake("stop", "drive failed: %s: %s. Report it and show python3 scripts/flow-status.py %s"
+                                    % (type(err).__name__, err, self.feature), ""))
 
     # -- the handoff file
 
@@ -307,7 +327,10 @@ class Driver:
 
     def finish(self, wake):
         line = "WAKE %s: %s" % (wake.reason, wake.text)
-        self.write_handoff(line, wake.line)
+        try:
+            self.write_handoff(line, wake.line)
+        except (Exception, KeyboardInterrupt) as err:
+            line += " (handoff not written: %s)" % " ".join(str(err).split())
         if self.trusted:
             print("TRUST %s" % self.digest)
         print(line)

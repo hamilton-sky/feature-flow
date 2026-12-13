@@ -1,7 +1,7 @@
 # Add feature-flow drive: the loop, the wakes and the handoff file
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -87,6 +87,12 @@ prints OK
 - 4: `write_resume` counts the substitution and rebuilds the whole file when the `## Resume` section is gone. Test `test_a_damaged_resume_section_is_rebuilt`.
 - 5: not changed, as the reviewer said it is the spec's design. For the architect in a later ticket: the handoff file holds `FLOW_SESSION` and same-uid agents can read `.feature-flow/state/`.
 - 6: `tests/py/timings.json` not refreshed and long lines not reflowed: neither is in `Touches:`/the ticket, and no check fails. test_drive.py now has 23 tests, about 114 s.
+
+**Review fixes** (round 2, quality review; the spec review passed):
+- 1 (major): `Driver.run()` also catches `Exception` and `KeyboardInterrupt` and ends in `WAKE stop: drive failed: <Type>: <error>`; `finish()` writes the handoff in a try and, if that fails, still prints `TRUST` and the one `WAKE` line with `(handoff not written: ...)` appended. A SCOUT line with fewer than four fields is a `WAKE unknown`. Tests in `Failures` (error, interrupt, unwritable handoff, short SCOUT line).
+- 2: `call()` passes `timeout=CALL_TIMEOUT` (1800 s) and a timeout is `WAKE stop`; `start_all` uses one deadline for the whole step (`AGENT_TIMEOUT` is now the step total). Tests: hung conductor call, two agents sharing one deadline.
+- 3: `scouts()` refuses a SCOUT file that resolves outside the repo top with `WAKE stop`, before any agent starts. Test `test_a_scout_target_outside_the_repo_is_refused`.
+- 4: `loop()` counts rounds and ends in `WAKE stop` after `MAX_CALLS` (2000). Test `test_the_loop_has_a_ceiling_on_conductor_calls`. Proof: test_drive.py `Ran 31 tests OK` (test commit 31a0f64 failed first); test_trust_drive 11 OK, test_blocks_cli 7 OK, test_layout 7 OK; Smoke exit 0; whole Test command left to the conductor's gate.
 
 ## Review findings (round 1, pair review)
 

@@ -49,3 +49,4 @@
 - Whether `codex exec --add-dir <git dir>` with `--sandbox workspace-write` lets a Codex builder commit, and which `-m` names to put in Codex's row of `MODELS`. Offline tests pin the argv only; a paid field run settles it.
 - Whether `--model` or the `--agents` definition's `model` wins for `--agent` in `-p`. The launcher sets both to the same value, so the answer does not change the result.
 02 — review round 1: drive runs flow-status.py isolated and without the session, bounds agent waits (AGENT_TIMEOUT), reads followups only inside the repo, rebuilds a damaged handoff Resume; the token in the handoff file is left to the architect.
+02 — review round 2: any other failure ends in one WAKE stop (drive failed), conductor calls time out (CALL_TIMEOUT), one deadline per agent step, rounds capped (MAX_CALLS), scout files must stay in the repo.

@@ -107,8 +107,9 @@ class Failures(unittest.TestCase):
             driver.loop = boom
             code, lines = self.run_quiet(driver)
             self.assertEqual(code, 0)
-            self.assertEqual([line for line in lines if line.startswith("WAKE ")],
-                             ["WAKE stop: drive failed: RuntimeError: disk on fire"])
+            found = [line for line in lines if line.startswith("WAKE ")]
+            self.assertEqual(len(found), 1)
+            self.assertTrue(found[0].startswith("WAKE stop: drive failed: RuntimeError: disk on fire"), found)
             self.assertIn("drive failed", driver.handoff.read_text(encoding="utf-8"))
 
     def test_an_interrupt_gives_a_stop_wake(self):
