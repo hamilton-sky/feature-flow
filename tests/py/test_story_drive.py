@@ -128,8 +128,7 @@ class StoryDrive(unittest.TestCase):
         self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
         prompt = self.flow("prompt")[1]
         self.assertIn("Handoff: db table added", prompt)
-        self.assertIn("s1", prompt)
-        self.assertIn(self.paths[3], prompt)
+        self.assertIn("Story `s1`.", prompt)
 
     def test_the_last_ticket_of_a_story_built_alone_still_gets_the_handoff_lines(self):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", [])])

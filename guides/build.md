@@ -111,6 +111,7 @@ Under `## Answer` write:
 - **Shortcuts taken**: each deliberate shortcut, where it stops working, and what would make it worth upgrading. Write them here, not as code comments. Write "none" if there were none.
 - **Review fixes**: only if the ticket had `## Review findings`: for each, what you changed, or why you disagree.
 - **For later tickets**: anything the next worker must know. If your work makes a later ticket wrong, name that ticket and say what changes. Do not edit other tickets yourself.
+- **Handoff**: end the Answer with one line `Handoff: <what is done; what the next ticket of the story needs to know>`, one or two sentences. A fresh builder of the story reads it.
 
 Set `Status: resolved`. Add one line to `map.md` under Decisions so far: `NN — <the gist>`. Do not write status into the map.
 

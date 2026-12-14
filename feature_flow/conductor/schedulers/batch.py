@@ -2,8 +2,6 @@
 next ticket may take others with it; whether it does is decided per ticket, since fast mode can switch on
 (through the budget) in the same call."""
 
-import re
-
 from feature_flow.conductor import lanes
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
@@ -82,13 +80,16 @@ class BatchScheduler(SerialScheduler):
         c = self.c
         rest = c.get("batch").split()
         if stories.active(c):
-            return ("This build is the whole story `%s`: `%s` (above), then %s. Build them one at a time, in this "
+            story = stories.of(c, c.ticket())
+            notes = stories.handoff_text(c, story.name)
+            return (notes + "\n\n" if notes else "") + (
+                    "This build is the whole story `%s`: `%s` (above), then %s. Build them one at a time, in this "
                     "order, each exactly as the guide says for one ticket, with that ticket's path and number in "
                     "place of the first one's: finish one completely (its commits, its Status set to resolved, its "
                     "Answer) before you start the next, and never put two tickets in one commit. The conductor "
                     "checks each ticket on its own commits. If one cannot be finished, set it back to open with an "
                     "Attempt note and stop: do not start the next. Reply with what you built for each ticket."
-                    % (stories.of(c, c.ticket()).name, c.ticket(), ", ".join("`%s`" % p for p in rest)))
+                    % (story.name, c.ticket(), ", ".join("`%s`" % p for p in rest)))
         return ("This build is a batch of %d small tickets: `%s` (above), then %s. Build them one at a time, in this "
                 "order, each exactly as the guide says for one ticket, with that ticket's path and number in place of "
                 "the first one's: finish one completely (its commits, its Status set to resolved, its Answer) before "
@@ -110,8 +111,7 @@ class BatchScheduler(SerialScheduler):
                     text = git.show_text("%s:%s" % (commits[i], rel))
                 except RuntimeError:
                     continue
-                if re.search(r"^Status:[ \t]*(%s)\b" % "|".join(tickets.DONE), "\n".join(text.splitlines()[:20]),
-                             re.MULTILINE | re.IGNORECASE):
+                if tickets.status_of_text(text) in tickets.DONE:
                     end, at = commits[i], i + 1
                     break
             out.append((path, end))

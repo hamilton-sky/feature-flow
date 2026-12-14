@@ -46,6 +46,31 @@ def complete(c, name):
     return bool(paths) and all(tickets.status(p) in tickets.DONE for p in paths)
 
 
+def handoffs(c, name):
+    """[(number, text)] for each resolved ticket of the story called name, in number order: the last `Handoff:`
+    line of its `## Answer`, or `no handoff note`."""
+    out = []
+    for path in members(c, name):
+        if tickets.status(path) not in tickets.DONE:
+            continue
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        answer = text.split("\n## Answer", 1)[1] if "\n## Answer" in text else ""
+        found = re.findall(r"^Handoff:[ \t]*(.*\S)[ \t]*$", answer, re.MULTILINE)
+        out.append((tickets.number(path), found[-1] if found else "no handoff note"))
+    return out
+
+
+def handoff_text(c, name):
+    """The paragraph that gives a story's builder the note each resolved ticket left, or "" when none is resolved."""
+    found = handoffs(c, name)
+    if not found:
+        return ""
+    return "\n".join(["Story `%s`." % name, "Resolved tickets of this story, with the note each left:"]
+                     + ["- %s: %s" % (num, text if text == "no handoff note" else "Handoff: " + text)
+                        for num, text in found])
+
+
 def due_story(c):
     """The first story, by its first ticket, that is complete, not closed (its review was `none`) and has a ticket
     among the deferred ones; or None."""

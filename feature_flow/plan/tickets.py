@@ -21,13 +21,18 @@ def _lines(path):
     return Path(path).read_text(encoding="utf-8").splitlines(True)
 
 
-def status(path):
-    """The first word of the Status line in the first 20 lines, lower case."""
-    for line in _lines(path)[:20]:
+def status_of_text(text):
+    """The first word of the first Status line in the first 20 lines of text, lower case, or ""."""
+    for line in text.splitlines()[:20]:
         if line.startswith("Status:"):
             value = line[len("Status:"):].strip().lower()
             return value.split()[0] if value else ""
     return ""
+
+
+def status(path):
+    """The first word of the Status line in the first 20 lines, lower case."""
+    return status_of_text(Path(path).read_text(encoding="utf-8"))
 
 
 def set_open(path):

@@ -140,7 +140,9 @@ class Build(Phase):
                 return text
             except FileNotFoundError as err:
                 raise Stop(str(err))
-        return ticket_prompt(ws, "build")
+        story = stories.of(ws.c, ws.ticket()) if stories.active(ws.c) else None
+        note = stories.handoff_text(ws.c, story.name) if story else ""
+        return ticket_prompt(ws, "build") + ("\n" + note + "\n" if note else "")
 
     @classmethod
     def scout_questions(cls, ws):
