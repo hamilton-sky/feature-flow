@@ -43,3 +43,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor docs/limits.md: the new sentence "Since 0.55.0 it no longer makes the ticket level 3 by itself: ..." is followed by "the runner then prints `FLOW-EDIT <files>`". "then" now reads as following the Sensitive: advice instead of the flow-edit build - move the 0.55.0 sentence after the FLOW-EDIT clause. (no rule) (pair review)
 - 2. minor CONTRIBUTING.md: the Quick line sits in its own bullet, not inside the `bash tests/run.sh` paragraph. It is acceptable and the Done when grep matches. (no rule) (pair review)
+
+## feature review (left for later)
+
+- 1. minor feature_flow/conductor/storychecks.py (ticket 05): `storychecks.Smoke` repeats the run-smoke-in-folder logic of `guards.run_smoke` / `guards.Smoke`. It differs in that it returns a send-back finding instead of raising Stop. Consider sharing the command and result handling later. (no rule) (feature review)
+- 2. minor adapters/codex/feature-flow/SKILL.md and .agents/skills/feature-flow/SKILL.md (ticket 07): the architect's ruling to add the story sentences is not applied. The user deferred this to a follow-up PR, so I am not failing on it. (feature review)
