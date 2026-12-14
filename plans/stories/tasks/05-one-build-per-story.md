@@ -1,7 +1,7 @@
 # Build a whole story in one BUILD, check each ticket quickly, and run the full Test once at the story's end
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01, 02, 03, 04
 Test first: yes
 Level: 3
@@ -82,3 +82,28 @@ prints OK
 **Shortcuts taken**: `stories.active` reads the plan folder on each call (about nine small files) with no cache; it is worth caching if a plan with hundreds of tickets makes `checkpointing()` slow.
 
 **For later tickets**: ticket 06 reads `c.all["checkpoint_story"]` (the story's name after a passed story checkpoint, empty otherwise) and `stories.due_story` returns a `plan.stories.Story` (name, depth, numbers). The story review is still the feature review of all deferred tickets. Acceptance trap: `plans/stories/acceptance/test_story_2_*.py::test_a_red_full_gate_reopens_the_ticket_that_broke_it` writes `bad.txt` at the repo root while ticket 02 has `Touches: w2/`, so the footprint check (ticket 02's own quick-stage check, required by this ticket) reopens 02 before any full run and `GATE-FULL` stays 0 (that test fails with `0 != 1`; the other five pass). The test cannot be met without dropping the footprint check; the tester should put the bad file inside the ticket's folder (my own test does: `w2/bad.txt`).
+
+## Review findings (round 1, acceptance tests)
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m unittest discover -s plans/stories/acceptance -p "test_story_2_*.py" -v`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+test_a_complete_story_has_one_full_gate_and_one_done_when_run_per_ticket (test_story_2_one_builder_builds_a_whole_story_and_only_quick_checks_run_between_its_tickets.Story2Build.test_a_complete_story_has_one_full_gate_and_one_done_when_run_per_ticket) ... ok
+test_a_red_full_gate_reopens_the_ticket_that_broke_it (test_story_2_one_builder_builds_a_whole_story_and_only_quick_checks_run_between_its_tickets.Story2Build.test_a_red_full_gate_reopens_the_ticket_that_broke_it) ... FAIL
+test_a_story_is_one_build_line_whose_prompt_names_every_ticket_in_order (test_story_2_one_builder_builds_a_whole_story_and_only_quick_checks_run_between_its_tickets.Story2Build.test_a_story_is_one_build_line_whose_prompt_names_every_ticket_in_order) ... ok
+test_a_ticket_that_fails_its_quick_check_goes_back_before_the_full_gate (test_story_2_one_builder_builds_a_whole_story_and_only_quick_checks_run_between_its_tickets.Story2Build.test_a_ticket_that_fails_its_quick_check_goes_back_before_the_full_gate) ... ok
+test_each_ticket_gets_the_quick_checks_and_no_full_gate_before_the_last_is_judged (test_story_2_one_builder_builds_a_whole_story_and_only_quick_checks_run_between_its_tickets.Story2Build.test_each_ticket_gets_the_quick_checks_and_no_full_gate_before_the_last_is_judged) ... ok
+test_two_stories_are_two_builds_and_two_full_runs (test_story_2_one_builder_builds_a_whole_story_and_only_quick_checks_run_between_its_tickets.Story2Build.test_two_stories_are_two_builds_and_two_full_runs) ... ok
+
+======================================================================
+FAIL: test_a_red_full_gate_reopens_the_ticket_that_broke_it (test_story_2_one_builder_builds_a_whole_story_and_only_quick_checks_run_between_its_tickets.Story2Build.test_a_red_full_gate_reopens_the_ticket_that_broke_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/feature-flow/plans/stories/acceptance/test_story_2_one_builder_builds_a_whole_story_and_only_quick_checks_run_between_its_tickets.py", line 73, in test_a_red_full_gate_reopens_the_ticket_that_broke_it
+    self.assertEqual(run.count("GATE-FULL"), 1)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1
+
+----------------------------------------------------------------------
+Ran 6 tests in 13.971s
+
+FAILED (failures=1)
