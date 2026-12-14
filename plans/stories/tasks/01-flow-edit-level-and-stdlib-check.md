@@ -1,7 +1,7 @@
 # Stop raising a flow-edit ticket to level 3, and make the stdlib import check read real imports
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -63,13 +63,13 @@ prints feature_flow/conductor/workspace.py
 ## Answer
 
 
-**Built**: `feature_flow/conductor/policy/levels.py` (`declared(text)`, no flow-edit), `feature_flow/conductor/levelcalc.py` (new: `flow_edit_allowed`, `base_level`, `measure_level` as functions taking the workspace), `feature_flow/conductor/workspace.py` (the three are class attributes bound to those functions; 367 lines), `feature_flow/conductor/schedulers/serial.py` (`footprint` calls `declared(text)`, `floorguard` import dropped), `tests/stdlib_imports.py` (new), `tests/run.sh` (the stdlib check calls it), `tests/py/test_policy.py`, `tests/py/test_levels.py`, `tests/py/test_stdlib_imports.py` (new), `plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py`. Test-only commit first: `test(stories): 01 failing test`.
+**Built**: `feature_flow/conductor/policy/levels.py` (`declared(text)`, no flow-edit), `feature_flow/conductor/levelcalc.py` (new: `flow_edit_allowed`, `base_level`, `measure_level` as functions taking the workspace), `feature_flow/conductor/workspace.py` (the three are class attributes bound to those functions; 367 lines), `feature_flow/conductor/schedulers/serial.py` (`footprint` calls `declared(text)`, `floorguard` import dropped), `tests/stdlib_imports.py` (new), `tests/run.sh` (the stdlib check calls it), `tests/py/test_policy.py`, `tests/py/test_levels.py`, `tests/py/test_stdlib_imports.py` (new). `plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py` is not changed: restored to its 13d896b content. Test-only commit first: `test(stories): 01 failing test`.
 
 **Proof** (each run fresh after the last edit):
 - `test_policy.py` Ran 9, OK; `test_levels.py` Ran 29, OK; it holds `test_flow_edit_alone_stays_level_2` (state level 2, LEVEL-2 in log, no LEVEL-3) and `test_flow_edit_with_a_sensitive_path_is_level_3`.
 - `test_stdlib_imports.py` Ran 6, OK; `python3 tests/stdlib_imports.py feature_flow packages/forkboard/forkboard` printed `stdlib only: 140 files`, exit 0.
 - `test_conductor_package.py` Ran 6, OK; `wc -l workspace.py` 367.
-- `test_rebuild_maintainer.py` (conductor-rebuild acceptance) Ran 12, OK.
+- Not run: the frozen `test_rebuild_maintainer.py` (goes stale on purpose).
 - `test_schedulers.py` Ran 13, OK; `test_batch_drive.py` Ran 6, OK.
 - Also OK: test_fast_drive, test_tester_drive, test_levels_drive, test_layout, test_own_install. Python 3.9 parse of feature_flow, scripts, tests passed. The whole `tests/run.sh` was left to the conductor's gate.
 - Before the change the new tests failed (test_policy errors=2, test_levels failures=1, test_stdlib_imports failures=6).
@@ -85,3 +85,5 @@ prints feature_flow/conductor/workspace.py
 floor guard: the diff weakens the bar instead of meeting it
 ticket-edit: plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py: only your own ticket, map.md and learnings.md may change
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+**Review fixes**: the one finding (floor guard: edit to `plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py`) is fixed: `git checkout 13d896b -- <path>`, committed; `git diff 13d896b -- plans/conductor-rebuild` is empty. Re-ran the Done when commands: test_conductor_package, test_policy (9), test_levels (29), test_stdlib_imports (6), test_schedulers (13), test_batch_drive (6) all OK; stdlib helper printed `stdlib only: 140 files`, exit 0; workspace.py 367 lines; story 6 acceptance Ran 2, OK.
