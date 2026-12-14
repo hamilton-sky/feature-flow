@@ -109,6 +109,24 @@ class GateSkip(unittest.TestCase):
         self.full()
         self.assertEqual(self.runs(), 2)
 
+    def test_a_green_run_on_a_dirty_tree_is_not_recorded_so_the_clean_tree_runs(self):
+        extra = self.repo.path("new.txt")
+        extra.write_text("a\n", encoding="utf-8")
+        self.full()
+        self.assertEqual(self.c.get("gate_green"), "")
+        extra.unlink()  # the dirty change is discarded: the clean tree never ran
+        self.c.events = []
+        self.full()
+        self.assertEqual(self.runs(), 2)
+        self.assertNotIn("GATE-SKIP-UNCHANGED", " ".join(self.c.events))
+
+    def test_a_dirty_green_run_clears_an_older_key(self):
+        self.full()
+        self.assertTrue(self.c.get("gate_green"))
+        self.repo.path("new.txt").write_text("a\n", encoding="utf-8")
+        self.full()
+        self.assertEqual(self.c.get("gate_green"), "")
+
     def test_a_modified_tracked_file_runs_again(self):
         self.full()
         self.repo.path("plans/f/spec.md").write_text("# Spec\nchanged\n", encoding="utf-8")
