@@ -3,7 +3,7 @@
 import os
 
 from feature_flow.conductor.buildchecks import gate_note
-from feature_flow.conductor import block_routes, block_targets, contract, scouts
+from feature_flow.conductor import block_routes, block_targets, contract, scouts, stories
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
@@ -50,7 +50,7 @@ def record_verdict(ws, reply, final=False):
     the feature review, which has no ticket level to raise and no ticket to pause for a question. A pair review's
     file holds both reviewers' replies, one after the other."""
     text = read_reply(reply)
-    pair = not final and ws.get("review_pass") == "pair"
+    pair = stories.pair(ws) if final else ws.get("review_pass") == "pair"
     replies = contract.parse_each(text, "reviewer") if pair else [contract.parse(text, "reviewer")]
     problem = next((r.problem for r in replies if r.problem), "" if replies else "no review verdict")
     every = [r.legacy.groups[0].lower() for r in replies if r.legacy]
@@ -87,6 +87,8 @@ def record_verdict(ws, reply, final=False):
     ws.st["verdict"] = found or "none"
     ws.save()
     ws.log("VERDICT-%s" % (found or "none").upper())
+    if final and found == "pass":
+        stories.record_pass(ws)
     return "OK" if found else "RETRY " + (problem or "no review verdict")
 
 

@@ -3,6 +3,7 @@ read by feature_flow.plan.stories): which story a ticket belongs to, which ticke
 a story is complete and due for its full run, and the settings a plan with stories refuses."""
 
 import os
+import re
 
 from feature_flow.infra import git
 from feature_flow.plan import stories, tickets
@@ -45,10 +46,11 @@ def complete(c, name):
 
 
 def due_story(c):
-    """The first story, by its first ticket, that is complete and has a ticket among the deferred ones; or None."""
+    """The first story, by its first ticket, that is complete, not closed (its review was `none`) and has a ticket
+    among the deferred ones; or None."""
     deferred = {num for num, _ in c.deferred()}
     for s in load(c):
-        if complete(c, s.name) and deferred & {tickets.number(p) for p in members(c, s.name)}:
+        if s.name not in c.all.get("stories_closed", "").split() and complete(c, s.name) and deferred & {tickets.number(p) for p in members(c, s.name)}:
             return s
     return None
 
@@ -81,6 +83,115 @@ def oldest_base(items):
     if result.returncode != 0 or not result.stdout.strip():
         raise Stop("cannot find where the story's tickets started: %s" % result.stderr.strip())
     return result.stdout.strip()
+
+
+LIGHTEST = ("this is a diff-only review of a story, run no command: not the Done when commands and not the Test "
+            "command, the conductor already ran them. read the diff")
+FIRST = ("a second reviewer checks the story's Done when and scope at the same time: do the quality review only "
+         "(the guide's checks 2 and 3), and probe the combined diff as a hostile caller")
+SECOND_NOTE = ("a second reviewer checks the code's quality at the same time: do the spec checks only (the "
+               "guide's checks 1 and 4)")
+
+
+def _conductor(ws):
+    return getattr(ws, "c", ws)
+
+
+def review(ws):
+    """(name, depth) of the story whose review is under way, or None."""
+    found = ws.all.get("story_review", "").split()
+    return (found[0], found[1]) if len(found) == 2 else None
+
+
+def review_items(ws):
+    """[(num, base)] the feature review covers: the deferred tickets of the story under review, else all of them."""
+    found = review(ws)
+    if not found:
+        return ws.deferred()
+    nums = {tickets.number(p) for p in members(_conductor(ws), found[0])}
+    return [item for item in ws.deferred() if item[0] in nums]
+
+
+def pair(ws):
+    """True when the review under way is a strict story's pair."""
+    return (review(ws) or ("", ""))[1] == "strict"
+
+
+def notes(ws, part=0):
+    """The conductor's notes for the review of a story: its scope and depth. part 0 is the one (or the first)
+    reviewer, 1 the second reviewer of a pair. [] outside a story review."""
+    found = review(ws)
+    if not found:
+        return []
+    out = ["this is the review of story `%s`, not of the whole feature: only its tickets are in scope" % found[0]]
+    if found[1] == "lightest":
+        out.append(LIGHTEST)
+    if found[1] == "strict":
+        out.append(SECOND_NOTE if part else FIRST)
+    return out
+
+
+def begin_review(c):
+    """After a story's checkpoint passed: True when its review is handed out next (story_review is set), False
+    for a `none` story (STORY-DONE logged, the story closed, its tickets stay deferred for the final review)."""
+    name = c.all.get("checkpoint_story", "")
+    found = next((s for s in load(c) if s.name == name), None)
+    if not name or found is None:
+        return True
+    if found.depth == "none":
+        c.all["stories_closed"] = " ".join(c.all.get("stories_closed", "").split() + [name])
+        c.all.update({"checkpoint_round": "", "checkpoint_story": ""})
+        c.save()
+        c.log("STORY-DONE %s none" % name)
+        return False
+    c.all["story_review"] = "%s %s" % (name, found.depth)
+    c.save()
+    return True
+
+
+def _leave(ws):
+    ws.all.update({"phase": "", "story_review": "", "checkpoint_story": "", "final_base": "", "review_attempt": "",
+                   "review_sha": "", "scout_key": "", "checkpoint_sha": "", "verdict": ""})
+
+
+def record_pass(ws):
+    """The verdict of a story's review is a pass: log STORY-DONE once (a retried review would log it again)."""
+    found = review(ws)
+    if found and ws.all.get("story_logged") != found[0]:
+        ws.all["story_logged"] = found[0]
+        ws.log("STORY-DONE %s %s" % found)
+
+
+def passed(ws):
+    """The story's review passed: its tickets leave the deferred list, its review state is cleared."""
+    nums = {num for num, _ in review_items(ws)}
+    ws.all["deferred"] = " ".join(i for i in ws.all.get("deferred", "").split() if i.split(":")[0] not in nums)
+    _leave(ws)
+    ws.all.update({"checkpoint_round": "", "story_logged": ""})
+    ws.save()
+
+
+def failed(ws, findings):
+    """The story's review failed: reopen the ticket the first blocker or major finding names, else the story's
+    last ticket, with the findings. No fix ticket is written."""
+    from feature_flow.conductor import checkpoint  # checkpoint imports this module
+    c = _conductor(ws)
+    name = review(ws)[0]
+    paths = members(c, name)
+    nums = {int(tickets.number(p)): tickets.number(p) for p in paths}
+    target = tickets.number(paths[-1])
+    for line in findings.splitlines():
+        found = re.match(r"^[ \t]*[0-9]+\.[ \t]+(blocker|major)\b.*\(ticket[ \t]+0*([0-9]+)\)", line, re.I)
+        if found and int(found.group(2)) in nums:
+            target = nums[int(found.group(2))]
+            break
+    base = dict(c.deferred()).get(target, git.head())
+    _leave(ws)
+    checkpoint.reopen(c, (target, base, checkpoint.ticket_path(c, target), None), "story review of %s" % name,
+                      findings)
+    c.all["story_review"] = c.all["checkpoint_story"] = ""
+    c.save()
+    c.log("STORY-FAIL %s" % name)
 
 
 def stops(c, lanes):

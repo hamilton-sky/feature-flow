@@ -1,7 +1,7 @@
 # Review each story at the depth the plan sets, and send a failed review back to a named ticket
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -68,4 +68,10 @@ prints OK
 - `feature_flow/conductor/phases/final.py` (`hand_out`, `judge`, `prompt`, `feature_base`), `feature_flow/conductor/phases/review.py` (`record_verdict`, `pair_verdict`, `Review.prompt`), `feature_flow/conductor/checkpoint.py` (`run`, `reopen`), `feature_flow/conductor/schedulers/serial.py` (`pick_ticket`), `guides/review-feature.md` (read-only), `tests/py/test_checkpoint_drive.py`
 
 ## Answer
+
+- **Built**: `feature_flow/conductor/stories.py` (closed stories skipped by `due_story`; `begin_review`, `review_items`, `notes`, `record_pass`, `passed`, `failed`), `phases/final.py` (base, ticket list, prompt, pair line and pass/fail use the story), `phases/review.py` (`record_verdict(final=True)` reads a pair file for a strict story), `schedulers/serial.py` (`none` story: no review, next ticket), `tests/py/test_story_review.py` (new, 11 tests, test-only commit first).
+- **Proof**: ran fresh, each printed OK: test_story_review (11 tests), test_story_drive, test_checkpoint_drive, test_fast_drive, test_golden, test_evaluate, test_conductor_package, test_schedulers, test_review_pass, test_golden_flow, test_phases, test_contract_prompts, test_lint_conductor_text. Acceptance `test_story_[37]_*.py`: 13 tests OK. `tests/stdlib_imports.py`: stdlib only. The whole Test command: left to the conductor's gate.
+- **Decisions**: state keys `story_review` ("name depth"), `stories_closed`, `story_logged`. The depth notes are in stories.py, so `prompts.py` is unchanged. `STORY-DONE` is logged when the pass verdict is recorded (the acceptance test reads the log right after `verdict`), once per story via `story_logged`. The round count is `checkpoint_round`, cleared when a story passes or closes, so it is per story. A story fail calls `checkpoint.reopen`, so it logs `CHECKPOINT-FAIL` and `STORY-FAIL`.
+- **Shortcuts taken**: STORY-DONE is logged at verdict time, so a reviewer who edits files after a pass verdict (the retry path) leaves a logged STORY-DONE that a later fail does not retract. Worth fixing if the eval count must be exact in that case. `strict` pair is also not labelled `pair_` in specialty.judged (take_verdict labels pairs only for tickets).
+- **For later tickets**: ticket 07 docs can say the story review state is `story_review` in the run state. Lanes and relay stay stopped with stories, so lane.py was not changed.
 

@@ -58,18 +58,19 @@ class StoryReview(unittest.TestCase):
         self.assertFalse(line.endswith(" pair"), line)
         prompt = self.flow("prompt")[1].lower()
         self.assertNotIn(SECOND.lower(), prompt)
-        self.assertIn("diff-only review, run no command", prompt)
+        self.assertIn("diff-only review of a story, run no command", prompt)
 
     def test_none_has_no_story_review_and_the_final_review_names_its_tickets(self):
         self.d.setup(PLAN, depths=[("s1", "none"), ("s2", "none")])
-        seen = self.drive()
-        self.assertEqual([line.split()[0] for line in seen], ["BUILD", "BUILD", "REVIEW", "DONE"], seen)
+        seen = self.drive(until=lambda line: line.startswith("REVIEW"))
+        self.assertEqual([line.split()[0] for line in seen], ["BUILD", "BUILD", "REVIEW"], seen)
         self.assertEqual(seen[2].split()[2], "all")
+        self.assertIn("01, 02, 03, 04, 05, 06", self.flow("prompt")[1])
+        self.answer(base.PASS)
+        self.assertTrue(self.flow("next")[1].startswith("DONE"))
         self.assertEqual(self.events().count("GATE-FULL"), 2)
         self.assertEqual(self.events().count("STORY-DONE"), 2)
         self.assertIn("STORY-DONE s1 none", self.repo.log())
-        prompt = self.flow("prompt")[1]
-        self.assertIn("01, 02, 03, 04, 05, 06", prompt)
 
     def test_a_none_story_followed_by_a_light_story_reviews_only_the_light_one(self):
         self.d.setup(PLAN, depths=[("s1", "none"), ("s2", "light")])
@@ -83,6 +84,7 @@ class StoryReview(unittest.TestCase):
         self.to_review("light")
         self.assertEqual(self.repo.state().get("deferred", "").count(":"), 3)
         self.answer(base.PASS)
+        self.flow("next")
         self.assertIn("STORY-DONE s1 light", self.repo.log())
         self.assertNotIn("FEATURE-PASS", self.repo.log())
         self.assertEqual(self.repo.state().get("deferred", "").count(":"), 0)
@@ -129,6 +131,7 @@ class StoryReview(unittest.TestCase):
         self.finish(2)
         self.flow("next")
         self.answer(base.PASS)
+        self.flow("next")
         self.assertEqual(self.repo.state().get("checkpoint_round", ""), "")
         self.assertEqual(self.repo.state().get("story_review", ""), "")
 

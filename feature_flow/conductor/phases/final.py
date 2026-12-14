@@ -4,7 +4,7 @@ reviewed once. It is no ticket's phase and has no lane; a failure becomes a fix 
 import os
 from pathlib import Path
 
-from feature_flow.conductor import fix_floor, prompts, scouts, step_context
+from feature_flow.conductor import fix_floor, prompts, scouts, step_context, stories
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
@@ -14,6 +14,7 @@ from feature_flow.conductor.store import NOTE_SEP
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase
 from feature_flow.conductor.phases.review import record_verdict, take_verdict
+from feature_flow.conductor.replies import SECOND
 
 
 class Final(Phase):
@@ -25,7 +26,7 @@ class Final(Phase):
     def round_tickets(cls, ws):
         """[(NN, base)] of the tickets that had their own review in this run, when the whole round is reviewed at the
         end (FLOW_ROUND_REVIEW=on), else []."""
-        if not ws.round_review:
+        if not ws.round_review or stories.review(ws):
             return []
         return [tuple(item.split(":", 1)) for item in ws.all.get("reviewed", "").split() if ":" in item]
 
@@ -33,6 +34,8 @@ class Final(Phase):
     def feature_base(cls, ws):
         """The oldest base of the deferred tickets and the round's reviewed ones: the review covers from there to
         HEAD."""
+        if stories.review(ws):
+            return stories.oldest_base(stories.review_items(ws))
         bases = sorted({base for _, base in ws.deferred() + cls.round_tickets(ws)})
         if len(bases) == 1:
             return bases[0]
@@ -64,7 +67,8 @@ class Final(Phase):
         ws.all["verdict"] = ""
         guards.mark_relay(ws, ws.all)
         ws.save()
-        return ws.emit("REVIEW %s all %s" % (ws.plan.as_posix(), ws.all["final_base"]))
+        return ws.emit("REVIEW %s all %s%s" % (ws.plan.as_posix(), ws.all["final_base"],
+                                               " pair" if stories.pair(ws) else ""))
 
     @classmethod
     def judge(cls, ws):
@@ -75,6 +79,13 @@ class Final(Phase):
             return Outcome(cls.hand_out(ws, retry=True))
         ws.all["edit_note"] = ""
         verdict = take_verdict(ws, ws.feature)
+        if verdict == "pass" and stories.review(ws):
+            ws.write_due("story review (left for later)")
+            stories.passed(ws)
+            return Outcome(ws.scheduler().resume())
+        if verdict == "fail" and stories.review(ws):
+            stories.failed(ws, state.read_text(ws.findings_file, "findings") or "")
+            return Outcome(ws.scheduler().resume())
         if verdict == "pass":
             ws.write_due("feature review (left for later)")
             for key in ("phase", "deferred", "reviewed", "final_base", "final_round", "review_attempt", "review_sha",
@@ -132,21 +143,24 @@ class Final(Phase):
 
     @classmethod
     def prompt(cls, ws):
-        nums = [num for num, _ in ws.deferred()]
+        nums = [num for num, _ in stories.review_items(ws)]
         tasks = os.environ.get("FLOW_TICKETS") or "tasks"
         selected = specialty.select(ws, "reviewer", baseline=ws.all["final_base"])
         deferred = specialty.deferred_reviewers(ws, ws.plan / tasks, nums)
         word = "review-checkpoint" if ws.checkpointing() else "review-feature"
-        try:
+
+        def one(part):
             text = prompts.feature_review(
                 ws.scripts, ws.feature, ws.plan.as_posix(), ws.all["final_base"], nums,
                 [n for n in [cls.checkpoint_note(ws), cls.final_note(ws), gate_note(ws, ws.all.get("review_sha")),
-                             ws.all.get("edit_note", "")] if n],
+                             ws.all.get("edit_note", "")] + stories.notes(ws, part) if n],
                 tasks, ws.prompts_top, specialty=selected[0] if selected else None,
                 deferred=[(num, pick[0] if pick else None) for num, pick in deferred],
                 python=prompts.python_word(ws.at(ws.commands)), context=step_context.of(ws.c, "feature-review"),
                 ticket_rev=cls.ticket_rev(ws))
-            text += prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
+            return text + prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
+        try:
+            text = one(0) + ("\n%s\n\n%s" % (SECOND, one(1)) if stories.pair(ws) else "")
         except FileNotFoundError as err:
             raise Stop(str(err))
         specialty.stage(ws, word, selected)

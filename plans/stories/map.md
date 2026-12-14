@@ -49,3 +49,4 @@ A plan can group its tickets into stories of 3 to 5 (`Story: <name>` in each tic
 03 — gate_green is recorded only when the tree is clean after a full run (else cleared), so a green run on a dirty tree never skips the clean one
 04 — Graph.story read from the header; feature_flow/plan/stories.py (DEPTHS, read, problems) and lint() report story grouping errors
 05 — a plan with Story: lines builds each story as one BUILD (stories.py, STORY-BUILD), judge_batch runs Smoke + Quick + floor/footprint/test-first per ticket (storychecks.py) and no gate at HEAD, checkpoint.due/run fire per complete story; lanes and relay stop with stories, Lanes: auto takes one lane
+06 — a story's review runs at its depth (story_review in the run state, Final scoped to the story's deferred tickets): none closes the story and defers to the final review, lightest adds a diff-only note, strict is a pair; a fail reopens the named ticket (STORY-FAIL), a pass logs STORY-DONE

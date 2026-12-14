@@ -4,7 +4,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import checkpoint, guards, repair, resume as run_resume
+from feature_flow.conductor import checkpoint, guards, repair, resume as run_resume, stories
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.build import Build
 from feature_flow.conductor.phases.final import Final
@@ -66,7 +66,8 @@ class SerialScheduler:
             raise Stop("working tree is not clean, commit or stash first: %s%s"
                        % (" ".join(dirty[:5]), " and %d more" % (len(dirty) - 5) if len(dirty) > 5 else ""))
         if checkpoint.due(c) and checkpoint.run(c) == checkpoint.PASSED:  # every N tickets: gate and review them
-            return Final.hand_out(c)
+            if stories.begin_review(c):  # not a `none` story: its review is next
+                return Final.hand_out(c)
         nxt = checks.flow_status(c.scripts, c.feature, "--next")
         before = self.end.before(nxt.code == 0)
         if before is not None:
