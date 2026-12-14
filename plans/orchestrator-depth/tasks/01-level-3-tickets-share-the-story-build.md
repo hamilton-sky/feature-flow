@@ -1,7 +1,7 @@
 # Let a level 3 ticket stay in its story's build, with a strict story review and a checklist
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -69,6 +69,8 @@ prints OK
 
 **Ruling (po)**: both disputed acceptance tests (`test_a_level_3_ticket_outside_any_story_is_built_alone_with_its_own_review` and `test_the_checklist_names_a_ticket_with_a_sensitive_path`) are TEST WRONG. The two failing tests are referred to the tester, who fixes them; no code change, and I did not edit them. Level 3 still comes from the diff.
 
+
+**Footprint review finding (round 1)**: the paths it lists (checkpoint.py, repair.py, plan/tickets.py, guides/build.md, test_prompts.py, test_recovery.py) belong to tickets 02 and 03, whose commits fell in this ticket's range after a `resume`. This ticket changed none of them. The user-approved plan repair added them to this ticket's `Touches:`, so the footprint is now covered. No code change. Check block re-run fresh: test_story_drive.py Ran 15 OK; test_story_review.py Ran 16 OK; test_policy.py Ran 10 OK; test_conductor_package.py Ran 6 OK; test_batch_drive.py Ran 6 OK.
 Handoff: ticket 01 is done: a story's level 3 tickets stay in the story build with a strict review and a checklist, and the code is unchanged by the ruling. The two failing acceptance tests are the tester's to fix.
 
 ## Review findings (round 1, checkpoint, acceptance tests)
