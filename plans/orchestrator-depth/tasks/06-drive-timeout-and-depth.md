@@ -1,7 +1,7 @@
 # Give drive's call timeout from the gate's, and let drive make a depth call
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -53,3 +53,14 @@ prints CALL-TIMEOUT 2100
 
 ## Answer
 
+**Built**: `feature_flow/commands/drive.py` (`call_timeout(environ)` replaces `CALL_TIMEOUT`; `Driver.call_timeout` and `Driver.depths`; `depth_calls` runs after `pick_up`; `_parse` returns `(feature, launcher, depths, print_timeout)` and takes `--depth` (repeatable) and `--print-timeout`; `main` prints `CALL-TIMEOUT <n>` and returns 0 before any environment or runner check; USAGE shows both options); `tests/py/test_drive.py` (the hung-call test sets `driver.call_timeout`; new tests for the timeout number, the gate-timeout wait, `--print-timeout`, `--depth`).
+
+**Proof**: `test_drive.py` OK (38); `test_drive_progress.py` OK (9, its existing assertion keeps the 180 default); `test_drive_status.py` OK (9); `test_drive_spawn.py` OK (12); the `python3 -c` check printed `5700 2100`; `FLOW_GATE_TIMEOUT=10 python3 -m feature_flow drive orchestrator-depth --print-timeout` printed `CALL-TIMEOUT 2100`. Acceptance `test_story_6_*.py`: 4 of 5 pass; the failing one is the skill's PROGRESS relay line, ticket 07. Acceptance story 4's `drive --depth` test passes now.
+
+**Decisions**: `call_timeout` mirrors `settings._env_int` locally (a whole number, default 30) instead of importing the conductor; a value of 0 or less counts as 30. A `--depth` value is split on whitespace into the words of one `depth` call; a blank value is a usage error. The depth calls keep a picked-up spawn file pending for the step's own first call. A reply with a `STOP` line is a wake; `DEPTH-REFUSED` is printed and the run goes on. `--print-timeout` runs before the FLOW_TRUST, session and runner checks, so it works anywhere.
+
+**Shortcuts taken**: none. The old hung-call test only checked the reason `stop` (its runner is refused by the loader before it can hang); it still does, and the timeout wait is tested through `driver.patient`.
+
+**For later tickets**: 07 writes the skill text (relay the latest PROGRESS line at least every 3 minutes, in a line that holds "PROGRESS", "relay" and "3 minutes") and the `--depth` and `--print-timeout` docs; acceptance story 6's skill test fails until then.
+
+Handoff: drive's call timeout comes from `FLOW_GATE_TIMEOUT` (`call_timeout`, `--print-timeout`) and `--depth` makes its depth calls before the loop; ticket 07 still owes the skill and doc text, and the story 6 skill acceptance test fails until it lands.

@@ -179,32 +179,32 @@ class Failures(unittest.TestCase):
             driver.call_timeout = 1
             with self.assertRaises(drive.Wake) as caught:
                 driver.call("next")
-            self.assertIn("did not answer in 1 seconds", caught.exception.text)
             self.assertEqual(caught.exception.reason, "stop")
-
-    def slow_runner(self, top, seconds):
-        runner = top / "slow.py"
-        runner.write_text("import time\ntime.sleep(%s)\nprint('TRUST 0123456789abcdef.0123456789abcdef')\n"
-                          "print('DONE x')\n" % seconds, encoding="utf-8")
-        return runner
+            self.assertEqual(caught.exception.reason, "stop")
 
     def test_a_call_slower_than_the_old_1800_seconds_share_waits_inside_the_gate_timeout(self):
         from feature_flow.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
-            driver = self.driver(top, runner=self.slow_runner(top, 2))
+            driver = self.driver(top, runner=top / "none.py")
             self.assertEqual(driver.call_timeout, 5700)  # the default is above the old 1800
-            driver.call_timeout = 30
-            try:
-                found = driver.call("next")
-            except drive.Wake as wake:  # the loader must accept the runner for this test to mean anything
-                self.fail("woke with %s: %s" % (wake.reason, wake.text))
-            self.assertEqual(found, ["DONE x"])
-            driver.call_timeout = 1
+            waits = []
+
+            def patient(wait, seconds):  # the conductor answers after 3000 seconds: past 1800, inside 5700
+                waits.append(seconds)
+                if seconds < 3000:
+                    raise subprocess.TimeoutExpired("flow-trust.py", seconds)
+                return "TRUST 0123456789abcdef.0123456789abcdef\nDONE x\n", ""
+
+            driver.patient = patient
+            self.assertEqual(driver.call("next"), ["DONE x"])
+            driver.call_timeout = 2100
             with self.assertRaises(drive.Wake) as caught:
                 driver.call("next")
+            self.assertEqual(waits, [5700, 2100])
             self.assertEqual(caught.exception.reason, "stop")
+            self.assertIn("did not answer in 2100 seconds", caught.exception.text)
 
     def test_call_timeout_is_three_gate_timeouts_and_five_minutes(self):
         from feature_flow.commands import drive

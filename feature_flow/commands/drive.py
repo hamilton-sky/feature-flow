@@ -5,7 +5,8 @@ flow-trust.py with the release's pin and loader, and the TRUST digest of one cal
 each agent through a launcher (launch.py) and hands control back with one WAKE line only when the run needs the
 orchestrator: a question for the user, a STOP, a re-plan, a handoff, DONE, or what drive cannot run itself.
 
-usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher NAME]
+usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher NAME] [--depth "<args>"]...
+       feature-flow drive <feature> --print-timeout
 """
 
 import os
@@ -21,11 +22,10 @@ from pathlib import Path
 from feature_flow.commands import block_api, blocks, doctor, drive_spawn, launch
 from feature_flow.infra import state
 
-USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>]"
+USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... | feature-flow drive <feature> --print-timeout"
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
 ADVISED = ("tester", "reviewer")  # an ASK for these goes to flow-advisor
 AGENT_TIMEOUT = 3600  # seconds one step's agents may run before drive gives up with WAKE launcher
-CALL_TIMEOUT = 1800  # seconds one conductor call may run before drive gives up with WAKE stop
 MAX_CALLS = 2000  # conductor calls one drive run may make before it hands back
 ASK_WORDS, DECIDE_WORDS = 5, 4  # words of an ASK / DECIDE line without a lane word
 PROGRESS_SECONDS = 180  # default FLOW_PROGRESS
@@ -79,14 +79,28 @@ def progress_interval(environ):
     return int(value)
 
 
+def call_timeout(environ):
+    """Seconds one conductor call may run before drive gives up with WAKE stop: three gate timeouts and five minutes
+    (the gate and the Done when checks may each run the whole timeout). FLOW_GATE_TIMEOUT is read as settings.py reads
+    it, a whole number of minutes, 30 when unset; 0 (no limit) counts as 30. ValueError names a bad value."""
+    value = environ.get("FLOW_GATE_TIMEOUT", "")
+    try:
+        minutes = int(value) if value.strip() else 30
+    except ValueError:
+        raise ValueError("FLOW_GATE_TIMEOUT must be a whole number of minutes, not %s" % value)
+    return (3 * (minutes if minutes > 0 else 30) + 5) * 60
+
+
 def _utc_now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Driver:
-    def __init__(self, feature, top, runner, launcher, environ, interval=None):
+    def __init__(self, feature, top, runner, launcher, environ, interval=None, depths=()):
         self.feature, self.top, self.runner, self.launcher = feature, top, runner, launcher
         self.environ = environ
+        self.call_timeout = call_timeout(environ)
+        self.depths = list(depths)  # the --depth values: one `depth` call each, before the loop
         self.interval = progress_interval(environ) if interval is None else interval
         self.ticket, self.step, self.since = "-", "next", time.monotonic()
         self.due = self.since + self.interval
@@ -149,13 +163,13 @@ class Driver:
                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace", env=env,
                                     cwd=str(self.top))
             try:
-                stdout, stderr = self.patient(lambda t: proc.communicate(timeout=t), CALL_TIMEOUT)
+                stdout, stderr = self.patient(lambda t: proc.communicate(timeout=t), self.call_timeout)
             except BaseException:
                 proc.kill()
                 proc.communicate()
                 raise
         except subprocess.TimeoutExpired:
-            raise Wake("stop", "flow-trust.py did not answer in %d seconds" % CALL_TIMEOUT, "")
+            raise Wake("stop", "flow-trust.py did not answer in %d seconds" % self.call_timeout, "")
         except (OSError, ValueError) as err:
             raise Wake("stop", "cannot run flow-trust.py: %s" % err, "")
         done = subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
@@ -357,12 +371,26 @@ class Driver:
                 raise Wake("launcher", "cannot start %s through %s: it is not on PATH. Install or fix that command, "
                            "or pass --launcher" % (cli, cli), "")
             self.pick_up()
+            self.depth_calls()
             self.loop()
         except Wake as wake:
             return self.finish(wake)
         except (Exception, KeyboardInterrupt) as err:  # any other failure still ends in one WAKE line
             return self.finish(Wake("stop", "drive failed: %s: %s. Report it and show python3 scripts/flow-status.py %s"
                                     % (type(err).__name__, err, self.feature), ""))
+
+    def depth_calls(self):
+        """One `depth` call for each --depth value, its reply lines printed; a refusal is printed and the run goes
+        on, a STOP is a wake. A picked-up spawn file stays pending for the step's own first call."""
+        pending, self.pending = self.pending, False
+        try:
+            for value in self.depths:
+                self.mark("depth")
+                for line in self.checked(self.call("depth", *value.split())):
+                    if line.strip():
+                        print(line, flush=True)
+        finally:
+            self.pending = pending
 
     def pick_up(self):
         """A pending spawn file: carry its step on with the saved replies, before any conductor call."""
@@ -445,7 +473,8 @@ class Driver:
 
 
 def _parse(argv):
-    feature, name = None, None
+    """(feature, launcher name or None, the --depth values, whether --print-timeout was given)."""
+    feature, name, depths, show = None, None, [], False
     args = list(argv)
     while args:
         arg = args.pop(0)
@@ -453,20 +482,33 @@ def _parse(argv):
             if not args:
                 raise Usage("--launcher needs a value")
             name = args.pop(0)
+        elif arg == "--depth":
+            if not args or not args[0].strip():
+                raise Usage('--depth needs a value: "<story> <action> ... <reason>"')
+            depths.append(args.pop(0))
+        elif arg == "--print-timeout":
+            show = True
         elif arg.startswith("-") or feature is not None:
             raise Usage("unexpected argument %s" % arg)
         else:
             feature = arg
     if feature is None:
         raise Usage("a feature name is needed")
-    return feature, name
+    return feature, name, depths, show
 
 
 def main(argv):
     try:
-        feature, name = _parse(argv)
+        feature, name, depths, show = _parse(argv)
         if not state.plain_feature(feature) or not feature.isprintable():
             raise Usage("the feature must be a plain folder name, not %s" % feature)
+        try:
+            timeout = call_timeout(os.environ)
+        except ValueError as err:
+            raise Usage(str(err))
+        if show:
+            print("CALL-TIMEOUT %d" % timeout)
+            return 0
         top = block_api.project_root()
         if top is None or Path.cwd().resolve() != top:
             raise Usage("run drive from the top of the feature's Git worktree")
@@ -491,4 +533,4 @@ def main(argv):
     except Usage as err:
         sys.stderr.write("feature-flow drive: %s\n%s\n" % (err, USAGE))
         return 2
-    return Driver(feature, top, runner.resolve(), launcher, dict(os.environ), interval).run()
+    return Driver(feature, top, runner.resolve(), launcher, dict(os.environ), interval, depths).run()
