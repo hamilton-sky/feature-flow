@@ -38,3 +38,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 1. minor feature_flow/conductor/stories.py:53: the `due_story` condition is a single line of 152 characters, against the roughly 120-character style of the surrounding code. Split the condition, for example by computing `closed = c.all.get("stories_closed", "").split()` first. (no rule) (pair review)
 - 2. minor feature_flow/conductor/stories.py:163,185: `story_logged` is still reset in `passed` and `failed`, but nothing reads or sets it any more, because `STORY-DONE` moved to judge time. Remove both resets. (no rule) (pair review)
 - 3. minor plans/stories/learnings.md: the first (06) entry says `STORY-DONE` is logged at record time, and the second (06) entry says the opposite. The code does the second. Delete the stale first entry so a later builder isn't misled. (no rule) (pair review)
+
+## 07-docs-release-and-the-bar (left for later)
+
+- 1. minor docs/limits.md: the new sentence "Since 0.55.0 it no longer makes the ticket level 3 by itself: ..." is followed by "the runner then prints `FLOW-EDIT <files>`". "then" now reads as following the Sensitive: advice instead of the flow-edit build - move the 0.55.0 sentence after the FLOW-EDIT clause. (no rule) (pair review)
+- 2. minor CONTRIBUTING.md: the Quick line sits in its own bullet, not inside the `bash tests/run.sh` paragraph. It is acceptable and the Done when grep matches. (no rule) (pair review)
