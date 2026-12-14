@@ -132,15 +132,26 @@ class Launchers(unittest.TestCase):
                 launch.get("claude").run("ticket-builder", PROMPT, ROOT, self.reply)
 
     def test_claude_reply_is_the_result_field_and_plain_output_passes_through(self):
+        # the shim runs through this interpreter, so no shell or .cmd file stands between it and its arguments
+        shim = self.tmp / "claude_shim.py"
         for out, want in (('{"result": "done it"}', "done it"), ("plain words", "plain words")):
-            shim = self.tmp / "claude"
-            shim.write_text("#!%s\nimport sys\nsys.stdin.read()\nprint(%r)\n" % (sys.executable, out), encoding="utf-8")
-            shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
-            # Windows finds a program on PATH by its extension, the way npm installs claude.cmd
-            (self.tmp / "claude.cmd").write_text('@"%s" "%s" %%*\r\n' % (sys.executable, shim), encoding="utf-8")
-            with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):
+            shim.write_text("import sys\nsys.stdin.read()\nprint(%r)\n" % out, encoding="utf-8")
+            started = lambda argv: [sys.executable, str(shim)] + list(argv[1:])
+            with mock.patch.object(launch, "resolved", started):
                 self.assertEqual(launch.get("claude").run("ticket-builder", PROMPT, ROOT, self.reply).strip(), want)
 
+    def test_a_program_is_started_by_its_full_path_on_path(self):
+        program = self.tmp / "claude"
+        program.write_text("#!/bin/sh\n", encoding="utf-8")
+        program.chmod(program.stat().st_mode | stat.S_IEXEC)
+        (self.tmp / "claude.cmd").write_text("@echo off\r\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):
+            found = launch.resolved(["claude", "-p"])
+        self.assertEqual(Path(found[0]).parent, self.tmp)
+        self.assertEqual(Path(found[0]).stem.lower(), "claude")
+        self.assertEqual(found[1:], ["-p"])
+        with mock.patch.dict(os.environ, {"PATH": str(self.tmp / "none")}):
+            self.assertEqual(launch.resolved(["claude", "-p"]), ["claude", "-p"])
 
 if __name__ == "__main__":
     unittest.main()
