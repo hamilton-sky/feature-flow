@@ -112,3 +112,30 @@ def run(c, args):
     line = "DEPTH %s %s->%s %s" % (story, cur, new, reason)
     c.log(line)
     return line
+
+
+def retighten(c, story, source):
+    """After a failure (source: quick check, full run, story review or acceptance) put the story back to its planned
+    depth, logging it; nothing when it is at the planned depth already."""
+    cur, plan = current(c, story), planned(c, story)
+    if cur == plan or not plan:
+        return None
+    found = _stored(c)
+    found[story] = plan
+    c.all[KEY] = " ".join("%s=%s" % pair for pair in sorted(found.items()))
+    c.save()
+    c.log("DEPTH %s %s->%s re-tighten: %s" % (story, cur, plan, source))
+    return plan
+
+
+def retighten_ticket(c, path, source):
+    """retighten the story of the ticket at path; nothing for a ticket outside a story."""
+    story = stories.of(c, path) if stories.active(c) else None
+    if story is not None:
+        retighten(c, story.name, source)
+
+
+def retighten_all(c, source):
+    """retighten every story whose depth differs from its planned one."""
+    for name in sorted(_stored(c)):
+        retighten(c, name, source)

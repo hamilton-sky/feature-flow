@@ -29,3 +29,4 @@ A story takes the highest level of its tickets, and a level 3 ticket stays in it
 02 — reopened after ticket 01's acceptance failure; no code change, check block passes again
 03 — a reopened story ticket keeps its test-first pass: buildchecks.kept logs TESTFIRST-KEPT when the run log has its TESTFIRST-PASS and its test commit is before the new base.
 04 — `depth` command (`conductor/depth.py`): ladder strict/light/lightest, floor in `depth.floor`, state key `story_depth`, `stories.begin_review` reads `depth.effective`; the reason minimum is 2 characters because the acceptance tests use `r1`.
+05 — `depth.retighten*` puts a failing story back to its planned depth (calls in stories.failed, checkpoint.run, batch.judge_batch, schedulers/end.py); eval totals `depth_changes`, `depth_retightens`, `level3_stories`; `Build.judge`'s send-back of a story ticket built alone is not covered.

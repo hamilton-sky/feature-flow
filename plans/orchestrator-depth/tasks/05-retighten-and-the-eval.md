@@ -1,7 +1,7 @@
 # Put a failing lightened story back to its planned depth, and count depth in the eval
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -55,3 +55,15 @@ prints OK
 
 ## Answer
 
+**Built**: `depth.py` (`retighten`, `retighten_ticket`, `retighten_all`); calls in `stories.failed` (story review), `checkpoint.run` (its three reopen paths, source `full run`), `schedulers/batch.py` `judge_batch` failure branch (`quick check`); `eval_counts.py` (`counts` gains `depth_retightens`, `level3_stories`; new `depth_changes(rows)`; `line` adds the depth part), `evaluate.py` (totals `depth_changes`, counts fed with event and detail); tests `tests/py/test_depth.py` (`Retighten`: one test per source, plus never lightened and the planned-depth target) and `tests/py/test_evaluate.py` (existing counts expectations extended, `DepthTotalsTests`).
+Extra file: feature_flow/conductor/schedulers/end.py - the `ACCEPT-FAIL` log line lives there (`check_acceptance`), not in `phases/final.py`, so the final-acceptance call is one line there.
+
+**Proof**: `test_depth.py` OK (17); `test_evaluate.py` OK (21); `test_story_drive.py` OK (16); `test_story_review.py` OK (16); `test_checkpoint_drive.py` OK (12); `test_conductor_package.py` OK (6); `test_golden.py` OK (14); acceptance `test_story_5_*.py` OK (8); Smoke passed.
+
+**Decisions**: the re-tighten sets the `story_depth` pair to the planned depth and does nothing when equal or when the story has no planned depth. Per-ticket failures in a story all log source `quick check`, any of the three checkpoint reopen paths `full run`. `eval_counts.counts` takes each event as its name or `name detail` (evaluate passes both) so a re-tighten can be told from a change. A failure outside a story changes nothing (`retighten_ticket` returns for a ticket with no story).
+
+**Shortcuts taken**: the send-back of a story ticket built alone in `Build.judge` (`phases/build.py`) does not call re-tighten: build.py is outside `Touches:`, and only one extra file is allowed (used for `end.py`). A story ticket built alone (after a reopen) that fails there keeps its lighter depth until another failure source fires; the story review and the story-end run still re-tighten. Worth a call there if the plan allows build.py.
+
+**For later tickets**: 06 only needs `depth.run` for `drive --depth` (no change to re-tighten). 07 documents the `depth_changes`, `depth_retightens` and `level3_stories` totals and the `DEPTH ... re-tighten: <source>` line.
+
+Handoff: re-tighten is in at the story review, the story-end run, the story's quick check and the final acceptance, and the eval counts depth; the `Build.judge` send-back of a story ticket built alone is not covered (build.py is outside Touches). Ticket 06 adds `drive --depth` and the call timeout; nothing here changes for it.

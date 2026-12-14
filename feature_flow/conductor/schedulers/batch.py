@@ -6,7 +6,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, buildchecks, repair, stories, storychecks, storylevel
+from feature_flow.conductor import block_runtime, buildchecks, depth, repair, stories, storychecks, storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.ask import Ask
@@ -188,6 +188,7 @@ class BatchScheduler(SerialScheduler):
                          "due_minors": ""})
             if failure:
                 c.log("BATCH-FAIL")
+                depth.retighten_ticket(c, path, "quick check")
                 c.all["no_batch"] = " ".join(c.all.get("no_batch", "").split() + [c.get("num")])
                 tickets.append_findings(path, 1, failure[0], failure[1])
                 tickets.set_open(path)

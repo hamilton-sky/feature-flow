@@ -3,3 +3,4 @@
 - (03) Existing story review tests that finish only ticket 02 after a failure now also need `finish(3)`: 03 is reopened with it.
 - (03) A bare test handle in test_buildchecks has no `log_file`: read it with getattr. Story drive tests: `setup(first=(n,))` makes ticket n Test first: yes; its test commit must be under a Touches path (add `tests/`).
 - (04) facade.py is at the 299 cap: read new settings as `c.settings.<name>`. A refusal is an exception (`depth.Refused`) caught in `cli.run`, exit 1. Acceptance story 4 uses 2-character reasons (`r1`).
+- (05) ACCEPT-FAIL is logged in `schedulers/end.py`, not `phases/final.py`. A story test with `Acceptance:` gets a TEST step first: write `plans/f/acceptance/check.py` and `spec.md`, commit, then `next`.

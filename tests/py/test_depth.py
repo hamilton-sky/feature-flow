@@ -141,7 +141,7 @@ class Depth(DepthCase):
 
 
 FAIL_02 = "FEATURE\n1. major x.py (ticket 02): wrong - fix it\n\nREVIEW: FAIL\n"
-ACCEPT = "Acceptance: `%s -c \"import glob, sys; sys.exit(1 if glob.glob('w*/accfail.txt') else 0)\"`\n" % base.PYTHON.strip('"')
+ACCEPT = "Acceptance: `%s -c \"import os, sys; sys.exit(0 if os.path.exists('w9') else 1)\"`\n" % base.PYTHON.strip('"')
 
 
 class Retighten(DepthCase):
@@ -189,12 +189,13 @@ class Retighten(DepthCase):
         self.lightened(extra=ACCEPT)
         self.assertEqual(self.depth("s2", "lighten", "also"), (0, "DEPTH s2 strict->light also"))
 
-        def build(num, times):
-            if num == 1 and times == 1:
-                self.repo.path("w1").mkdir(exist_ok=True)
-                self.repo.path("w1/accfail.txt").write_text("x\n", encoding="utf-8")
-
-        self.drive(hook=build, until=lambda line: "ACCEPT-FAIL" in self.repo.log())
+        self.repo.path("plans/f/spec.md").write_text("# Spec\n\n## Stories\n\n- [ ] x\n", encoding="utf-8")
+        self.repo.commit("spec")
+        self.assertTrue(self.flow("next")[1].startswith("TEST plans/f "))
+        self.repo.path("plans/f/acceptance").mkdir(parents=True, exist_ok=True)
+        self.repo.path("plans/f/acceptance/check.py").write_text("pass\n", encoding="utf-8")
+        self.repo.commit("test(f): acceptance tests")
+        self.drive(until=lambda line: "ACCEPT-FAIL" in self.repo.log())
         self.assertEqual(self.retightens(), ["DEPTH s1 light->strict re-tighten: acceptance",
                                              "DEPTH s2 light->strict re-tighten: acceptance"])
 

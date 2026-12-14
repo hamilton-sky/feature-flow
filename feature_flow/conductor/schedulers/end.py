@@ -7,7 +7,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, checkpoint, fix_floor, guards, interpreter
+from feature_flow.conductor import block_runtime, checkpoint, depth, fix_floor, guards, interpreter
 from feature_flow.conductor.handlers import run_steps
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.final import Final
@@ -79,6 +79,7 @@ class EndOfRun:
             c.save()
             return None
         c.log("ACCEPT-FAIL " + self.acceptance_command())
+        depth.retighten_all(c, "acceptance")
         out = interpreter.walk(c, "run", {"stage": "accept-fail", "end": self, "result": result})
         return out.line if out is not None else self.fix_acceptance(result)
 

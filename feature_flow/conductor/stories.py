@@ -240,6 +240,8 @@ def failed(ws, findings):
             target = nums[int(found.group(2))]
             break
     base = dict(c.deferred()).get(target, git.head())
+    from feature_flow.conductor import depth  # depth imports this module
+    depth.retighten(c, name, "story review")
     checkpoint.reopen(c, (target, base, checkpoint.ticket_path(c, target), None), "story review of %s" % name,
                       findings)
     _leave(ws)
