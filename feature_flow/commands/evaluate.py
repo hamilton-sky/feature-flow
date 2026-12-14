@@ -522,8 +522,9 @@ def render(record, out_dir, wrote_form):
             "lane %s x%d" % kv for kv in sorted(t["rebuilds_by_lane"].items())))
     if t["catches_by_check"]:
         lines.append("  caught by: " + ", ".join("%s x%d" % kv for kv in sorted(t["catches_by_check"].items())))
-    if eval_counts.line(t):
-        lines.append(eval_counts.line(t))
+    counted = eval_counts.line(t)
+    if counted:
+        lines.append(counted)
     lines.append("  reworked: %s" % (", ".join(t["reworked"]) or "none"))
     if t.get("settled_at_plan"):
         lines.append("  settled at plan approval (never built): %s" % ", ".join(t["settled_at_plan"]))

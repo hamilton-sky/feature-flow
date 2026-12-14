@@ -167,3 +167,13 @@ LEVEL: 3 (already level 3, no raise)
 STATUS: done
 EVIDENCE: for f in <the 17 Done when test files>; python3 -m unittest discover -s tests/py -p "$f.py" printed OK for all 17 (e.g. test_gate_skip: Ran 11 tests OK); git status clean.
 REVIEW: PASS
+
+## Answer (round 2 fixes)
+
+**Review fixes**:
+1. major (dirty-tree record): `gateskip.record` now writes `gate_green` only when `git.changes(cwd=<folder>)` is empty after the run, else it clears the key. Tests `test_a_green_run_on_a_dirty_tree_is_not_recorded_so_the_clean_tree_runs` (green run with an untracked file, file discarded, next full run runs, no `GATE-SKIP-UNCHANGED`) and `test_a_dirty_green_run_clears_an_older_key` added in `tests/py/test_gate_skip.py`; both failed before the fix (test-only commit `test(stories): 03 failing test`).
+2. minor: `evaluate.render` computes `eval_counts.line(t)` once (684 lines, under 700).
+3. minor: `Gate.run` reads `git.head` once on the skip path (`buildchecks.py` 377 lines, under 400). `key` returns an empty string when there is no head, and `unchanged` treats an empty key as no match.
+4. minor, not done: `gate_passed` on a skip. It holds the set of gate parts that passed, which a skip does not know, so setting it would not be simple and could let a Done when check wrongly reuse a run. Left as before.
+
+**Proof (fresh, one file at a time, all OK)**: test_gate_skip 13, test_evaluate 19, test_tester_drive 16, test_checkpoint_drive 12, test_gate_note 9, test_buildchecks 19, test_golden 14, test_golden_flow 5, test_gate 29, test_quick_gate 7, test_standard 18, test_conductor 19, test_ticket_acceptance 6, test_interpreter_ticket 9, test_report 9, test_conductor_package 6, test_layout 7; `tests/stdlib_imports.py` passes. The whole Test command: left to the conductor's gate. The Story 5 acceptance file stays with the tester per the po ruling.

@@ -16,12 +16,15 @@ def key(c, changed):
     path = c.at(c.commands)
     text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
     digest = hashlib.sha256((text + "\n\0\n" + "\n".join(sorted(changed or ()))).encode("utf-8")).hexdigest()
-    return "%s %s" % (git.head(cwd=folder), digest)
+    head = git.head(cwd=folder)
+    return "%s %s" % (head, digest) if head else ""
 
 
 def record(c, changed):
-    """A full run just passed: remember the tree it passed at."""
-    c.st["gate_green"] = key(c, changed)
+    """A full run just passed: remember the tree it passed at, but only a clean tree: a run that passed with an
+    uncommitted or untracked change says nothing about the clean tree left when that change is discarded."""
+    clean = not git.changes(cwd=getattr(c, "folder", None))
+    c.st["gate_green"] = key(c, changed) if clean else ""
 
 
 def clear(c):

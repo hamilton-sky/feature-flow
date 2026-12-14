@@ -62,8 +62,9 @@ class Gate:
         quick = c.gate_quick() if self.quick is None else self.quick
         changed = git.diff_names(c.get("base"), "HEAD", c.plan.as_posix(), cwd=_folder(c)) if c.get("base") else None
         if not quick and gateskip.unchanged(c, changed):
-            c.log("GATE-SKIP-UNCHANGED " + git.head(cwd=_folder(c))[:12])
-            record_gate(c, True, False, git.head(cwd=_folder(c)))
+            head = git.head(cwd=_folder(c))
+            c.log("GATE-SKIP-UNCHANGED " + head[:12])
+            record_gate(c, True, False, head)
             return None, "", []
         result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=_folder(c), changed=changed,
                              log=c.log, archive_cwd=c.top if _folder(c) is not None else None)
