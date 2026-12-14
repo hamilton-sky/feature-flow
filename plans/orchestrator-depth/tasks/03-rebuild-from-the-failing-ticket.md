@@ -1,7 +1,7 @@
 # Rebuild a failing story from the failing ticket onward
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -52,3 +52,11 @@ prints OK
 
 ## Answer
 
+- **Built**: `feature_flow/conductor/stories.py` (`reopen_after`: later resolved tickets of the story get a `Rebuild` section and `Status: open`); `feature_flow/conductor/checkpoint.py` (`reopen` calls it, commits the first ticket and the later ones in one commit with `git.commit_paths`, removes all of them from `deferred`, and adds to `no_batch` only a ticket outside a story); tests in `tests/py/test_story_review.py` and `tests/py/test_story_drive.py`. The failing-test commit is `9c481b3`. `stories.failed` needed no change: it goes through `checkpoint.reopen`, so the story review, the gate blame, a Done when failure and a ticket acceptance failure all share the one place. No new `storylevel.py` code was needed.
+- **Proof**: `test_story_review.py` 16 tests OK, `test_story_drive.py` 15 tests OK, `test_checkpoint_drive.py` 12 tests OK, `test_conductor_package.py` 6 tests OK; the story 3 acceptance tests (5) OK; Smoke OK. Before the change 3 of the new or updated tests failed.
+- **Decisions**: the round counter is untouched (`reopen` counts one round per call, and the later tickets are reopened inside that call). The `Rebuild` text is `ticket <NN> failed (<source>); this ticket was built on it and is built again`, where source is `story review of <name>` for a review and the checkpoint source (`gate`, a Done when or acceptance source) otherwise. A story ticket is recognised by `stories.of`, which needs `stories.active` (gate on).
+- **Shortcuts taken**: none.
+- **Review fixes**: none (no findings).
+- **For later tickets**: ticket 05 adds its re-tighten call in `checkpoint.reopen` (both failure paths go through it) and in `stories.failed`; the existing tests `test_a_failed_review_reopens_the_named_ticket_and_the_story_runs_again` (renamed) and `test_the_rounds_are_counted_per_story`/`test_the_round_limit_stops_the_run` in `test_story_review.py` now finish ticket 03 as well. I did not replace the 20-line Status regex in `checkpoint.ticket_ends` with `tickets.status_of_text` (ticket 02 left it; it behaves the same).
+
+Handoff: A failed story review or story-end run now reopens the failing ticket and every later resolved ticket of its story in `checkpoint.reopen`, in one commit and one round; ticket 05 can hook its re-tighten into `checkpoint.reopen` and `stories.failed`.

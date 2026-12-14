@@ -1,2 +1,3 @@
 - (01) `tests/py/test_story_drive.py` `StoryDrive` is the fixture of `test_story_review.py` too; a ticket header that gives its own `Touches:` now replaces the default `w<n>/`. Acceptance fixture `drive()` after a manual `next` re-sends BUILD 01 and STOPs at the floor guard: do not call `next` before it.
 - (02) In a story drive test, `finish(1)` alone leaves 02 and 03 reopened and built alone (`no_batch`), so the prompt of BUILD 02 comes from `ticket_prompt`, not `batch_note`; `notes=` of `ticket_prompt` is shown to reviewers only.
+- (03) Existing story review tests that finish only ticket 02 after a failure now also need `finish(3)`: 03 is reopened with it.

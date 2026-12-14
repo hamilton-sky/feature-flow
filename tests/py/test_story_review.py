@@ -186,6 +186,7 @@ class StoryReview(unittest.TestCase):
         self.answer(FAIL_02)
         self.flow("next")
         self.finish(2)
+        self.finish(3)
         self.flow("next")
         self.answer(base.PASS)
         self.flow("next")

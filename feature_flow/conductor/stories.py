@@ -100,6 +100,21 @@ def rest(c, first, alone):
     return story, [graph.path[n] for n in taken[1:]]
 
 
+def reopen_after(c, path, source):
+    """With the ticket at path reopened because of source: reopen every later resolved ticket of its story, each with
+    a `Rebuild` note, and return their paths in number order ([] outside a story). The caller commits them."""
+    story = of(c, path) if active(c) else None
+    if story is None:
+        return []
+    num = tickets.number(path)
+    later = [p for p in members(c, story.name) if int(tickets.number(p)) > int(num) and tickets.status(p) in tickets.DONE]
+    for other in later:
+        tickets.append_section(other, "Rebuild", "ticket %s failed (%s); this ticket was built on it and is built "
+                               "again" % (num, source))
+        tickets.set_open(other)
+    return later
+
+
 def oldest_base(items):
     """The commit a review of the deferred items [(num, base)] starts from: their oldest base."""
     bases = sorted({base for _, base in items})

@@ -110,10 +110,13 @@ def reopen(c, item, source, report):
                    % (c.feature, c.max_rounds, source))
     tickets.append_findings(path, round_no, "checkpoint, %s" % source, report)
     tickets.set_open(path)
-    if not git.commit_file(path, "chore(%s): %s back to open from the checkpoint" % (c.feature, num)):
+    later = stories.reopen_after(c, path, source)
+    if not git.commit_paths([path] + later, "chore(%s): %s back to open from the checkpoint" % (c.feature, num)):
         raise Stop("cannot commit %s. this session must be allowed to run git commit" % path)
-    c.all["deferred"] = " ".join(i for i in c.all.get("deferred", "").split() if not i.startswith(num + ":"))
-    c.all["no_batch"] = " ".join(c.all.get("no_batch", "").split() + [num])  # in fast mode: built alone
+    nums = {num} | {tickets.number(p) for p in later}
+    c.all["deferred"] = " ".join(i for i in c.all.get("deferred", "").split() if i.split(":")[0] not in nums)
+    if not (stories.active(c) and stories.of(c, path)):  # a story ticket stays in its story's build
+        c.all["no_batch"] = " ".join(c.all.get("no_batch", "").split() + [num])  # in fast mode: built alone
     c.all.update({"checkpoint_round": round_no, "phase": ""})
     c.save()
     c.all["num"] = num
