@@ -105,6 +105,13 @@ class Wakes(unittest.TestCase):
         lines = done.stdout.rstrip("\n").splitlines()
         self.assertNotRegex(lines[-2], r"^TRUST ", "no TRUST line after a STOP the runner printed first")
 
+    @staticmethod
+    def builder_called(fx):
+        try:
+            return any(c.get("agent") == "ticket-builder" for c in fx.calls())
+        except ValueError:
+            return False
+
     # | `drive` killed mid-run | the handoff file's resume line already holds the latest digest |
     def test_a_killed_drive_leaves_a_resume_line_with_a_digest_the_conductor_trusts(self):
         fx = Fixture(self, {"builder_sleep": 40})
@@ -115,11 +122,12 @@ class Wakes(unittest.TestCase):
                                 universal_newlines=True, start_new_session=True)
         try:
             deadline = time.time() + 90
-            while time.time() < deadline and not (fx.fake_dir / "calls.jsonl").exists():
+            while time.time() < deadline and not self.builder_called(fx):
                 if proc.poll() is not None:
                     break
                 time.sleep(0.3)
             self.assertIsNone(proc.poll(), "drive ended early, exit %s" % proc.poll())
+            self.assertTrue(self.builder_called(fx), "the builder was never called")
         finally:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
