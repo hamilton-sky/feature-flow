@@ -46,7 +46,7 @@ class StoriesLintTests(unittest.TestCase):
         (self.plan / "tasks" / ("%02d-t.md" % num)).write_text(text, encoding="utf-8")
 
     def graph(self):
-        paths = sorted(str(p) for p in (self.plan / "tasks").glob("*.md"))
+        paths = sorted(p.as_posix() for p in (self.plan / "tasks").glob("*.md"))
         return tickets.Graph(paths), (self.plan / "commands.md").read_text(encoding="utf-8")
 
     def lint(self):
