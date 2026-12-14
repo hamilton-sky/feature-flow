@@ -1,7 +1,7 @@
 # Rebuild a failing story from the failing ticket onward
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -60,3 +60,7 @@ prints OK
 - **For later tickets**: ticket 05 adds its re-tighten call in `checkpoint.reopen` (both failure paths go through it) and in `stories.failed`; the existing tests `test_a_failed_review_reopens_the_named_ticket_and_the_story_runs_again` (renamed) and `test_the_rounds_are_counted_per_story`/`test_the_round_limit_stops_the_run` in `test_story_review.py` now finish ticket 03 as well. I did not replace the 20-line Status regex in `checkpoint.ticket_ends` with `tickets.status_of_text` (ticket 02 left it; it behaves the same).
 
 Handoff: A failed story review or story-end run now reopens the failing ticket and every later resolved ticket of its story in `checkpoint.reopen`, in one commit and one round; ticket 05 can hook its re-tighten into `checkpoint.reopen` and `stories.failed`.
+
+## Rebuild
+
+ticket 01 failed (acceptance tests); this ticket was built on it and is built again

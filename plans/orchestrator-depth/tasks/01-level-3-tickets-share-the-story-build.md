@@ -1,7 +1,7 @@
 # Let a level 3 ticket stay in its story's build, with a strict story review and a checklist
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -66,3 +66,50 @@ prints OK
 **Review fixes**: none (no findings).
 
 **For later tickets**: ticket 04 reads the story's level from `story_level3` (`storylevel.of_story(c, numbers)`) for its floor. Two of the 12 acceptance tests in `test_story_1_*.py` still fail, and I could not change them: `test_a_level_3_ticket_outside_any_story_is_built_alone_with_its_own_review` calls `flow next` once and then `drive()`, which calls `next` again before ticket 01 is built, so the run STOPs at the floor guard on 01 whatever the code does (shown by calling `next` twice at once); `test_the_checklist_names_a_ticket_with_a_sensitive_path` only lists `src/auth/x.txt` in `Touches:` and never writes it, so no `Sensitive:` path is in the diff and the ticket's own rule ("a `Sensitive:` path in a ticket's diff") cannot make it level 3. A human or the tester should decide whether to fix those two tests or to count a `Sensitive:` path in `Touches:` as level 3.
+
+## Review findings (round 1, checkpoint, acceptance tests)
+
+the acceptance tests its `Acceptance:` line maps to it fail at the checkpoint, with every ticket since the last one built.
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p "test_story_1_*.py" -v`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+
+    FEATURE
+    - tickets met: <NN, NN, ...> | NOT MET: <NN: the bullet>
+    1. blocker|major|minor <file> (ticket NN): <finding> - <what to change>
+
+    STATUS: done
+    EVIDENCE: <the command you ran and what it printed>
+    REVIEW: PASS
+
+The indentation above only marks where the template starts and stops. Write your own report flush left, as plain text, and **do not wrap it in a code fence**.
+
+`STATUS: fail` goes with `REVIEW: FAIL`; if you cannot finish, end `STATUS: blocked` with the reason on `EVIDENCE:`. The last line of your whole reply must be exactly `REVIEW: PASS` or `REVIEW: FAIL`, flush left, with nothing after it. The flow takes the last line that matches `^REVIEW: (PASS|FAIL)[[:space:]]*$`, so a decorated verdict line is not found and counts as no verdict.
+
+`PASS` only if every ticket is met and there is no `blocker` or `major` finding. `minor` findings are listed but do not fail the review. When in doubt, fail it and say why.
+
+---
+
+## Do and don't
+
+Do:
+- End your reply with these lines, flush left, nothing after them: `STATUS: done | fail | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: <role>` (only with STATUS: ask), `REVIEW: PASS`, `REVIEW: FAIL`.
+- Put the command you ran and what it printed on the `EVIDENCE:` line.
+- Write `MET (conductor)` only for a Done when bullet a conductor note says passed (the gate or the ticket's check block) at the commit you review. To ask, put the question under `## Question` and end `STATUS: ask`, `ASK: <role>`, `REVIEW: ASK <role>`.
+
+Don't:
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Edit a file or commit: your reply is your only output.
+
+Your task: review the whole feature `f` (feature pass), from commit `522cf98b1a46c92cff6d131b2de7e15f877fa37b` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02, 03.
+Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
+Do not edit any file or create a commit. Your final reply must end with these lines, flush left, in this order: `STATUS: done | fail | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: <role>` (only with STATUS: ask), and last, exactly `REVIEW: PASS` or `REVIEW: FAIL`.
+The conductor notes: the conductor ran the full gate and each of these tickets' Done when checks at HEAD, and they passed; each ticket also passed the floor guard and the footprint check as it was built. read the combined diff for what those checks cannot see. this is a checkpoint, not the end: tickets not built yet are not part of this review, so do not report what they will add
+The conductor notes: the conductor's gate ran the whole Test command (`"/usr/local/bin/python3" -c "import glob, sys; open(r'/tmp/tmp27xf8p8w/full-runs.txt', 'a').write('x'); sys.exit(1 if glob.glob('w*/bad.txt') else 0)"`) at commit 27a0f4dd7561 and it passed: count a Done when bullet that asks for the Test command, or a part of it, to pass as MET (conductor)
+The conductor notes: this is the review of story `s1`, not of the whole feature: only its tickets are in scope
+
+----------------------------------------------------------------------
+Ran 12 tests in 26.219s
+
+FAILED (failures=2)
