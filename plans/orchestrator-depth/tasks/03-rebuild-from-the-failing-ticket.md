@@ -1,7 +1,7 @@
 # Rebuild a failing story from the failing ticket onward
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -54,6 +54,15 @@ prints OK
 
 ## Answer
 
+Rebuild after the story-end failure (new scope bullet: a reopened story ticket keeps its test-first pass). The earlier reopen work below stays as built.
+
+- **Built (this pass)**: `feature_flow/conductor/buildchecks.py` (new `kept(c)`, called first in `TestFirst.run` after the test-first wanted check; 395 lines): when the run log has a `TESTFIRST-PASS` for this ticket and its failing-test commit (`proof.test_commit`) is an ancestor of the new base, it logs `TESTFIRST-KEPT <ticket>` and the check passes without running; otherwise the check is as before, so a real lost start still stops with `TESTFIRST-LOST-START`. `tests/py/test_story_drive.py`: new `test_a_reopened_story_ticket_keeps_its_test_first_pass`, and `setup` got a `first=()` argument (tickets with `Test first: yes`) and a Test command that is also red where `tests/red.txt` exists without `w*/code.txt`. Failing-test commit `69e4f99` (failed with `TESTFIRST-FAIL`, `TESTFIRST-LOST-START`, `STOP`).
+- **Proof (this pass)**: `test_story_drive.py` 16 tests OK; `test_story_review.py` OK; `test_checkpoint_drive.py` OK; `test_conductor_package.py` OK; `test_buildchecks.py` 19 OK; `test_proof.py` 53 OK; Smoke OK.
+- **Decisions (this pass)**: no change in `checkpoint.py` was needed: every reopen path (story review, story-end run, acceptance, footprint send-back) ends in a build whose test-first check runs through `TestFirst.run`, so the one place is the check. The pass is read from the run log, not new state. The conductor's `resume` was not touched.
+- **Shortcuts taken (this pass)**: the keep is by ticket number from the run log: a log that was reset keeps no pass, so the old stop applies.
+
+Earlier answer:
+
 - **Built**: `feature_flow/conductor/stories.py` (`reopen_after`: later resolved tickets of the story get a `Rebuild` section and `Status: open`); `feature_flow/conductor/checkpoint.py` (`reopen` calls it, commits the first ticket and the later ones in one commit with `git.commit_paths`, removes all of them from `deferred`, and adds to `no_batch` only a ticket outside a story); tests in `tests/py/test_story_review.py` and `tests/py/test_story_drive.py`. The failing-test commit is `9c481b3`. `stories.failed` needed no change: it goes through `checkpoint.reopen`, so the story review, the gate blame, a Done when failure and a ticket acceptance failure all share the one place. No new `storylevel.py` code was needed.
 - **Proof**: `test_story_review.py` 16 tests OK, `test_story_drive.py` 15 tests OK, `test_checkpoint_drive.py` 12 tests OK, `test_conductor_package.py` 6 tests OK; the story 3 acceptance tests (5) OK; Smoke OK. Before the change 3 of the new or updated tests failed.
 - **Decisions**: the round counter is untouched (`reopen` counts one round per call, and the later tickets are reopened inside that call). The `Rebuild` text is `ticket <NN> failed (<source>); this ticket was built on it and is built again`, where source is `story review of <name>` for a review and the checkpoint source (`gate`, a Done when or acceptance source) otherwise. A story ticket is recognised by `stories.of`, which needs `stories.active` (gate on).
@@ -61,7 +70,7 @@ prints OK
 - **Review fixes**: none (no findings).
 - **For later tickets**: ticket 05 adds its re-tighten call in `checkpoint.reopen` (both failure paths go through it) and in `stories.failed`; the existing tests `test_a_failed_review_reopens_the_named_ticket_and_the_story_runs_again` (renamed) and `test_the_rounds_are_counted_per_story`/`test_the_round_limit_stops_the_run` in `test_story_review.py` now finish ticket 03 as well. I did not replace the 20-line Status regex in `checkpoint.ticket_ends` with `tickets.status_of_text` (ticket 02 left it; it behaves the same).
 
-Handoff: A failed story review or story-end run now reopens the failing ticket and every later resolved ticket of its story in `checkpoint.reopen`, in one commit and one round; ticket 05 can hook its re-tighten into `checkpoint.reopen` and `stories.failed`.
+Handoff: A reopened story ticket whose test-first passed earlier in the run logs `TESTFIRST-KEPT <ticket>` and is not stopped by `TESTFIRST-LOST-START` (`buildchecks.kept`). A failed story review or story-end run now reopens the failing ticket and every later resolved ticket of its story in `checkpoint.reopen`, in one commit and one round; ticket 05 can hook its re-tighten into `checkpoint.reopen` and `stories.failed`.
 
 ## Rebuild
 

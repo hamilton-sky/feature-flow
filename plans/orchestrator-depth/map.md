@@ -27,3 +27,4 @@ A story takes the highest level of its tickets, and a level 3 ticket stays in it
 02 — a story builder's prompt lists each resolved ticket's `Handoff:` line (`stories.handoff_text`, also for a story ticket built alone via `build.py`); `tickets.status_of_text` is the one Status rule (`repair.resolved_changed` uses it, so findings text no longer counts as resolved).
 03 — `checkpoint.reopen` (shared by the story review and the story-end run) reopens the failing ticket plus every later resolved ticket of its story via `stories.reopen_after` (a `Rebuild` section each, one commit, one round); a story ticket is not added to `no_batch`.
 02 — reopened after ticket 01's acceptance failure; no code change, check block passes again
+03 — a reopened story ticket keeps its test-first pass: buildchecks.kept logs TESTFIRST-KEPT when the run log has its TESTFIRST-PASS and its test commit is before the new base.

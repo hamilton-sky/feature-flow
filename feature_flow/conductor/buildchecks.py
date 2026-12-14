@@ -17,7 +17,7 @@ import shlex
 from feature_flow.conductor import block_runtime, gateskip, lanes
 from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import tickets
-from feature_flow.infra import git
+from feature_flow.infra import git, state
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.store import NOTE_SEP
 
@@ -270,6 +270,8 @@ class TestFirst:
     def run(self, c):
         if not proof.wants_test_first(c.ticket_at_base()):
             return None, "", []
+        if kept(c):
+            return None, "", []
         test = tickets.commands_value(_at(c, c.commands), "Test")
         if not test:
             c.log("TESTFIRST-SKIP")
@@ -299,6 +301,22 @@ class TestFirst:
         if c.get("testfirst_seen"):
             c.st["testfirst_seen"] = ""
         return None, "", [text] if text else []
+
+
+def kept(c):
+    """True, with TESTFIRST-KEPT logged, for a ticket reopened after its test-first check passed in this run: the
+    rebuild starts after its failing-test commit, so the check is not run again and keeps the pass."""
+    base, num = c.get("base"), c.get("num")
+    log_file = getattr(c, "log_file", None)  # a bare test handle has none
+    text = state.read_text(log_file) if log_file else ""
+    rows = state.parse_log(text) if text else []
+    if not base or ("TESTFIRST-PASS", num) not in {(event, who) for who, event, _ in rows}:
+        return False
+    test = proof.test_commit(c.feature, num, cwd=_folder(c))
+    if not (test and git.is_ancestor(test, base, cwd=_folder(c))):
+        return False
+    c.log("TESTFIRST-KEPT %s" % num)
+    return True
 
 
 def lost_start(c):
