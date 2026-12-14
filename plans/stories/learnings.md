@@ -3,3 +3,4 @@
 (03) The tester's gate now logs GATE-FULL/GATE-PASS too, and a green run leaves `gate_green` in the state: goldens carry both. eval_counts.line gets the whole totals dict, so it must read only its own keys.
 (03) A full run that passed on a dirty tree must not leave gate_green: gateskip.record checks git.changes itself, so buildchecks.py needs no extra lines.
 (04) tests/py/test_lint.py-style helper that rewrites commands.md loses earlier lines: accumulate extra lines when a test calls it twice.
+(05) A story's tickets are judged on their own commits, so a file outside the ticket's Touches fails the footprint before any full run: test fixtures must put the file that breaks Test inside the ticket's folder.

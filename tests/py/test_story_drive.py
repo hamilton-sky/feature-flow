@@ -33,7 +33,7 @@ class StoryDrive(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.counts = Path(tmp.name) / "full-runs.txt"
         self.reply = Path(tmp.name) / "reply.txt"
-        test = ("%s -c \"import os, sys; open(r'%s', 'a').write('x'); sys.exit(1 if os.path.exists('bad.txt') else 0)\""
+        test = ("%s -c \"import glob, sys; open(r'%s', 'a').write('x'); sys.exit(1 if glob.glob('w*/bad.txt') else 0)\""
                 % (PYTHON, self.counts))
         lines = ["# Commands: f\n", "Smoke: `%s -c \"pass\"`" % PYTHON, "Test: `%s`" % test, "Quick: `%s`" % QUICK,
                  "Sensitive: `src/auth/`"] + ["Story %s: %s" % depth for depth in depths]
@@ -167,7 +167,7 @@ class StoryDrive(unittest.TestCase):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
         self.flow("next")
         self.finish(1)
-        self.finish(2, hook=lambda num, times: self.repo.path("bad.txt").write_text("broken\n", encoding="utf-8"))
+        self.finish(2, "bad.txt")
         self.finish(3)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)

@@ -13,7 +13,7 @@ from feature_flow.conductor import prompts
 from feature_flow.verify import checks, floorguard, gate
 from feature_flow.plan import modes, repaircheck, status, tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_repair, block_runtime, budget, planning, repair, specialty_plan
+from feature_flow.conductor import block_repair, block_runtime, budget, planning, repair, specialty_plan, stories
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.settings import MAX_LANES, _env_int, mode_ok
 
@@ -55,6 +55,7 @@ def before_start(c):
     mode_ok("lanes_range", lanes=wanted)
     mode_ok("lanes_relay", lanes=wanted, relay=c.relay)
     mode_ok("lanes_top", lanes=wanted, cwd=Path.cwd().resolve(), top=c.top)
+    stories.stops(c, wanted)
     if busy and wanted != c.num("lanes") and not auto:
         raise Stop("lane(s) %s still hold tickets from the last session, which ran with FLOW_LANES=%d. start with "
                    "that, or reset to drop them" % (",".join(map(str, busy)), c.num("lanes")))
@@ -109,7 +110,8 @@ def lanes_wanted(c, busy):
         return int(value), False
     if busy:
         return c.num("lanes"), True
-    if os.environ.get("FLOW_FAST") == "1" or c.fast() or c.relay or Path.cwd().resolve() != c.top:
+    if os.environ.get("FLOW_FAST") == "1" or c.fast() or c.relay or Path.cwd().resolve() != c.top \
+            or stories.active(c):
         return 1, True
     folder = c.plan / os.environ.get("FLOW_TICKETS", "tasks")
     graph = tickets.Graph(tickets.ticket_files(folder))

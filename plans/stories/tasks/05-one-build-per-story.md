@@ -1,7 +1,7 @@
 # Build a whole story in one BUILD, check each ticket quickly, and run the full Test once at the story's end
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02, 03, 04
 Test first: yes
 Level: 3
@@ -73,3 +73,12 @@ prints OK
 
 ## Answer
 
+**Built**: `feature_flow/conductor/stories.py` (new: `load`, `active`, `of`, `members`, `complete`, `due_story`, `rest`, `oldest_base`, `stops`), `feature_flow/conductor/storychecks.py` (new: `Smoke`, `ticket_checks`), `workspace.py` (`checkpointing()` also true with `stories.active`), `schedulers/batch.py` (`begin` takes a story branch, `story_for`, a story `batch_note`, `judge_batch` runs no gate at HEAD and `ticket_checks` per ticket), `checkpoint.py` (`due` by story, `run(c, only=None)`, `checkpoint_story` kept in the run state), `settings.py` (`stories_lanes`, `stories_relay` rules), `guards.py` (`stories.stops` in `before_start`, `Lanes: auto` takes one lane), `tests/py/test_story_drive.py` (new), `tests/py/test_settings.py` (rows for the two rules).
+
+**Proof** (each run fresh, all print OK): test_conductor_package (6), test_story_drive (10), test_settings (11), test_guards (18), test_batch_drive (6), test_checkpoint_drive (12), test_buildchecks (19), test_schedulers (13), test_golden (14), test_golden_flow (5), test_conductor (19), test_standard (18), test_fast_drive (14). `python3 tests/stdlib_imports.py ...` prints `stdlib only: 146 files`. Test first: commit `test(stories): 05 failing test` failed 9 of 10 drive tests before the code.
+
+**Decisions**: the story branch in `begin` sits before `batch_for` (never called with stories). `STORY-BUILD` is logged only when the builder takes more than `first`. `story_for` also skips tickets in `block_runtime.ticket_numbers` (as `batch_for` does). `checkpoint.run` with no `only` picks the due story itself, so `serial.py` is unchanged; at the end of the run (`at_end`) a story that is not due leaves all deferred tickets to one checkpoint as before. A story's review base is `stories.oldest_base` of its deferred tickets. `Lanes: auto` with stories returns 1 lane without the `LANES-AUTO` log. `buildchecks.py` is unchanged (`ticket_checks` builds its own list); `guards.smoke_command` is reused by `storychecks.Smoke`.
+
+**Shortcuts taken**: `stories.active` reads the plan folder on each call (about nine small files) with no cache; it is worth caching if a plan with hundreds of tickets makes `checkpointing()` slow.
+
+**For later tickets**: ticket 06 reads `c.all["checkpoint_story"]` (the story's name after a passed story checkpoint, empty otherwise) and `stories.due_story` returns a `plan.stories.Story` (name, depth, numbers). The story review is still the feature review of all deferred tickets. Acceptance trap: `plans/stories/acceptance/test_story_2_*.py::test_a_red_full_gate_reopens_the_ticket_that_broke_it` writes `bad.txt` at the repo root while ticket 02 has `Touches: w2/`, so the footprint check (ticket 02's own quick-stage check, required by this ticket) reopens 02 before any full run and `GATE-FULL` stays 0 (that test fails with `0 != 1`; the other five pass). The test cannot be met without dropping the footprint check; the tester should put the bad file inside the ticket's folder (my own test does: `w2/bad.txt`).

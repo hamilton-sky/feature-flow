@@ -14,7 +14,7 @@ import re
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import buildchecks
+from feature_flow.conductor import buildchecks, stories
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.store import NOTE_SEP
 
@@ -30,6 +30,8 @@ def due(c, at_end=False):
         return False  # gated at this commit already: its review is next, or it passed
     if at_end:
         return True
+    if stories.active(c):  # a story's end, not every N tickets
+        return stories.due_story(c) is not None
     if c.settings.gate_every < 2 or len(c.deferred()) < c.settings.gate_every:
         return False
     waiting = c.all.get("checkpoint_wait", "")
@@ -118,17 +120,21 @@ def reopen(c, item, source, report):
     c.log("CHECKPOINT-FAIL")
 
 
-def run(c):
+def run(c, only=None):
     """The checkpoint at HEAD: PASSED (the feature review of the deferred tickets is next) or REOPENED (one ticket
-    is open again and the run goes on with it)."""
+    is open again and the run goes on with it). only: the ticket numbers to check and blame (the deferred tickets
+    of a story); by default a due story's with stories, else every deferred ticket."""
     from feature_flow.conductor.phases.final import Final  # final imports the phases, which import this
     if not git.is_clean():
         raise Stop("working tree is not clean at the checkpoint of %s, commit or stash first" % c.feature)
     home = git._git("symbolic-ref", "-q", "--short", "HEAD", check=False).stdout.strip()
     if not home:
         raise Stop("HEAD is detached at the checkpoint of %s. a builder must not switch branches" % c.feature)
-    base = Final.feature_base(c)
-    items = c.deferred()
+    story = stories.due_story(c) if only is None and stories.active(c) else None
+    if story:
+        only = [tickets.number(p) for p in stories.members(c, story.name)]
+    items = [item for item in c.deferred() if only is None or item[0] in only]
+    base = stories.oldest_base(items) if only else Final.feature_base(c)
     c.all.update({"num": "all", "ticket": "", "due_checks": ""})
     c.log("CHECKPOINT %d" % len(items))
     c.st["base"] = base
@@ -165,6 +171,7 @@ def run(c):
     else:
         c.all.pop("checkpoint_acceptance", None)
     c.all.update({"num": "all", "ticket": "", "base": base, "checkpoint_sha": git.head(), "checkpoint_wait": ""})
+    c.all["checkpoint_story"] = story.name if story else ""
     c.save()
     c.log("CHECKPOINT-PASS")
     return PASSED

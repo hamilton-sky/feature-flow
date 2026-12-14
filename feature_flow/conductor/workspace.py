@@ -12,7 +12,7 @@ import contextlib
 import os
 from pathlib import Path
 
-from feature_flow.conductor import codehash, codeintel, levelcalc, scouts
+from feature_flow.conductor import codehash, codeintel, levelcalc, scouts, stories
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
@@ -109,7 +109,7 @@ class Workspace:
         """True when the plan's `Gate:` is `batch N` or `end` with the gate on: each ticket gets only the cheap
         checks (Quick, the floor guard, the footprint, test first), and the full gate, the Done when checks and one
         review of the tickets since the last checkpoint run every N tickets (conductor.checkpoint)."""
-        return bool(self.gate_on) and self.settings.gate_every != 1
+        return bool(self.gate_on) and (self.settings.gate_every != 1 or stories.active(self))
 
     def has_quick(self):
         """True when commands.md has a usable Quick command."""
