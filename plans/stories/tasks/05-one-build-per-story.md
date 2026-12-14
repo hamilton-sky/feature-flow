@@ -1,7 +1,7 @@
 # Build a whole story in one BUILD, check each ticket quickly, and run the full Test once at the story's end
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02, 03, 04
 Test first: yes
 Level: 3
