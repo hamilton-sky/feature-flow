@@ -1,7 +1,7 @@
 # Leave a handoff note per ticket, give a fresh story builder the notes, and read a ticket's status from its header
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -56,7 +56,11 @@ prints open
 - **Decisions**: the paragraph reads `Story `<name>`.` then `Resolved tickets of this story, with the note each left:` then `- NN: Handoff: <text>` or `- NN: no handoff note`; the story name line makes the name come before the notes. A fresh builder is usually a build of one ticket (the batch is not set), so the paragraph is also appended in `Build.prompt` for a single story ticket. `handoffs` reads only the text after `## Answer`, the last `Handoff:` line.
 - **Shortcuts taken**: none.
 - **Review fixes**: none (no findings).
-- **For later tickets**: `Extra file: feature_flow/conductor/phases/build.py - a story ticket built alone (no batch) takes its prompt from `ticket_prompt`, which has no place for the note, and the acceptance test needs the note at the last ticket of a story.` I did not touch `feature_flow/conductor/checkpoint.py` (not in Touches, so it would be a second extra file): its `ticket_ends` still has the same 20-line regex, which already behaves like `status_of_text`; ticket 03 (which touches checkpoint.py) may swap it for `tickets.status_of_text(text) in tickets.DONE` and drop the then unused `import re` if nothing else uses it. When a story ticket is built after a partial batch, the earlier tickets of the story stay resolved and show up in this paragraph.
+- **For later tickets**: I did not touch `feature_flow/conductor/checkpoint.py` (not in Touches, so it would be a second extra file): its `ticket_ends` still has the same 20-line regex, which already behaves like `status_of_text`; ticket 03 (which touches checkpoint.py) may swap it for `tickets.status_of_text(text) in tickets.DONE` and drop the then unused `import re` if nothing else uses it. When a story ticket is built after a partial batch, the earlier tickets of the story stay resolved and show up in this paragraph.
+
+Extra file: feature_flow/conductor/phases/build.py - a story ticket built alone (no batch) takes its prompt from `ticket_prompt`, which has no place for the note, and the acceptance test needs the note at the last ticket of a story.
+
+- **Footprint finding (round 1)**: this is the only path outside Touches, and it is named in the line above as the one extra file; the plan did not need to change.
 
 Handoff: Handoff notes are read by `stories.handoff_text` (batch prompt and single story ticket prompt) and `tickets.status_of_text` is the shared status rule; ticket 03 can reuse `status_of_text` in `checkpoint.ticket_ends`.
 
