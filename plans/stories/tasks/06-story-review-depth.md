@@ -116,3 +116,26 @@ Review finding 1 (major): STORY-DONE is logged when the pass verdict is recorded
 What I did: finding 3 (reopen first, then clear state) and clearing `story_logged` in `failed`, so a story that fails and later passes is logged again. test_story_review, test_story_drive, test_checkpoint_drive, test_conductor_package print OK.
 
 Options: (a) the po rules the acceptance test wrong and lets it read the log after `next` (then I move the log to `passed` and add the finding-2 test); (b) keep the early log and accept that eval may count a discarded pass (the po says the count is of recorded passes); (c) eval counts STORY-DONE minus a later STORY-FAIL of the same story (touches eval_counts.py, outside this ticket's Touches).
+
+## Consulted (po)
+
+**Question:**
+
+Review finding 1 (major): STORY-DONE is logged when the pass verdict is recorded, so a pass that `judge` later discards (reviewer edited files, retry) or a verdict re-run that becomes a fail leaves STORY-DONE followed by STORY-FAIL, and `feature-flow eval` over-counts. The right fix is to log STORY-DONE in `stories.passed` (judge time, at the next `next`). The acceptance test `plans/stories/acceptance/test_story_3_...py::test_a_passed_story_logs_story_done_with_its_depth` reads the log right after `verdict` and before `next`, and I cannot edit acceptance tests.
+
+What I did: finding 3 (reopen first, then clear state) and clearing `story_logged` in `failed`, so a story that fails and later passes is logged again. test_story_review, test_story_drive, test_checkpoint_drive, test_conductor_package print OK.
+
+Options: (a) the po rules the acceptance test wrong and lets it read the log after `next` (then I move the log to `passed` and add the finding-2 test); (b) keep the early log and accept that eval may count a discarded pass (the po says the count is of recorded passes); (c) eval counts STORY-DONE minus a later STORY-FAIL of the same story (touches eval_counts.py, outside this ticket's Touches).
+
+**Answer:**
+
+Option (a). The acceptance test is wrong to read the log before `next`.
+
+- Log `STORY-DONE` in `stories.passed`, at judge time, and keep your finding 3 and `story_logged` changes.
+- Add the finding-2 test.
+- Do not edit the acceptance test. Leave `test_a_passed_story_logs_story_done_with_its_depth` failing and note it as a disputed test. The tester changes it to read the log after `next`, as in the earlier rulings in `decisions.md`.
+- Do not choose (b) or (c). (b) keeps a known over-count, and (c) changes `eval_counts.py`, which is outside this ticket's Touches.
+
+spec.md line 55: "A passed story logs `STORY-DONE <name> <depth>`." The spec's happy path (line 107) says: "A pass logs `STORY-DONE` and the next story starts."
+
+The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
