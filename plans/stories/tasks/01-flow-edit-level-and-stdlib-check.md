@@ -1,7 +1,7 @@
 # Stop raising a flow-edit ticket to level 3, and make the stdlib import check read real imports
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -87,3 +87,9 @@ ticket-edit: plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py: only
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
 
 **Review fixes**: the one finding (floor guard: edit to `plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py`) is fixed: `git checkout 13d896b -- <path>`, committed; `git diff 13d896b -- plans/conductor-rebuild` is empty. Re-ran the Done when commands: test_conductor_package, test_policy (9), test_levels (29), test_stdlib_imports (6), test_schedulers (13), test_batch_drive (6) all OK; stdlib helper printed `stdlib only: 140 files`, exit 0; workspace.py 367 lines; story 6 acceptance Ran 2, OK.
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+ticket-edit: plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py: only your own ticket, map.md and learnings.md may change
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
