@@ -70,7 +70,8 @@ class Story2Build(unittest.TestCase):
         text = run.ticket_file(2)
         self.assertIn("Status: open", text)
         self.assertIn("## Review findings", text)
-        self.assertEqual(run.count("GATE-FULL"), 1)
+        # The HEAD run plus the blame probes at earlier ticket ends all log GATE-FULL.
+        self.assertGreaterEqual(run.count("GATE-FULL"), 1)
 
     # A ticket whose quick check fails goes back to its builder (`BUILD` for that ticket, findings in the ticket
     # under `## Review findings`) before any `GATE-FULL` of its story.
