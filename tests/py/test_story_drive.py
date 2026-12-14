@@ -210,8 +210,23 @@ class StoryDrive(unittest.TestCase):
         self.assertIn("Status: open", text)
         self.assertIn("## Review findings", text)
         self.assertIn("Status: resolved", self.repo.path(self.paths[1]).read_text(encoding="utf-8"))
-        self.assertIn("Status: resolved", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
+        third = self.repo.path(self.paths[3]).read_text(encoding="utf-8")
+        self.assertIn("Status: open", third)
+        self.assertIn("ticket 02 failed", third)
+        self.assertIn(self.paths[3], self.flow("prompt")[1])
+        self.assertEqual(self.repo.state()["checkpoint_round"], "1")
         self.assertIn("CHECKPOINT-FAIL", self.events())
+
+    def test_a_red_full_run_at_the_last_ticket_reopens_only_that_ticket(self):
+        self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
+        self.flow("next")
+        self.finish(1)
+        self.finish(2)
+        self.finish(3, "bad.txt")
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
+        for num, status in ((1, "resolved"), (2, "resolved"), (3, "open")):
+            self.assertIn("Status: " + status, self.repo.path(self.paths[num]).read_text(encoding="utf-8"))
 
     def test_a_level_3_ticket_of_a_story_is_built_with_its_story_and_has_no_review_of_its_own(self):
         self.setup([("s1", []), ("s1", ["Level: 3"]), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])

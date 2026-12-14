@@ -137,7 +137,7 @@ class StoryReview(unittest.TestCase):
         self.assertNotIn("STORY-DONE", self.repo.log())
         self.assertIn("EDIT-UNDONE", self.repo.log())
 
-    def test_a_failed_review_reopens_the_named_ticket_and_the_story_runs_again(self):
+    def test_a_failed_review_reopens_the_named_ticket_and_the_ones_after_it_and_the_story_runs_again(self):
         self.to_review("light")
         self.answer(FAIL_02)
         out = self.flow("next")[1]
@@ -147,7 +147,15 @@ class StoryReview(unittest.TestCase):
         self.assertIn("wrong - fix it", text)
         self.assertIn("STORY-FAIL s1", self.repo.log())
         self.assertEqual(list(self.repo.path("plans/f/tasks").glob("*fixes*")), [])
+        self.assertIn("Status: resolved", self.repo.path(self.paths[1]).read_text(encoding="utf-8"))
+        third = self.repo.path(self.paths[3]).read_text(encoding="utf-8")
+        self.assertIn("Status: open", third)
+        self.assertIn("ticket 02 failed (story review of s1); this ticket was built on it and is built again", third)
+        self.assertEqual(self.repo.state()["checkpoint_round"], "1")
+        self.assertIn(self.paths[3], self.flow("prompt")[1])
+        self.assertEqual([e for e in self.events() if e == "STORY-BUILD"], ["STORY-BUILD", "STORY-BUILD"])
         self.finish(2)
+        self.finish(3)
         again = self.flow("next")[1]
         self.assertTrue(again.startswith("REVIEW plans/f all "), again)
         self.assertEqual(self.events().count("GATE-FULL"), 2)
@@ -157,6 +165,8 @@ class StoryReview(unittest.TestCase):
         self.answer(FAIL_NONE)
         out = self.flow("next")[1]
         self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
+        self.assertIn("Status: resolved", self.repo.path(self.paths[2]).read_text(encoding="utf-8"))
+        self.assertIn("Status: open", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
 
     def test_the_round_limit_stops_the_run(self):
         self.to_review("light")
@@ -167,6 +177,7 @@ class StoryReview(unittest.TestCase):
                 self.assertIn("user", out)
                 return
             self.finish(2)
+            self.finish(3)
             self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
         self.fail("the run never stopped")
 
