@@ -14,7 +14,7 @@ import json
 import re
 import shlex
 
-from feature_flow.conductor import block_runtime, lanes
+from feature_flow.conductor import block_runtime, gateskip, lanes
 from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
@@ -61,11 +61,19 @@ class Gate:
     def run(self, c):
         quick = c.gate_quick() if self.quick is None else self.quick
         changed = git.diff_names(c.get("base"), "HEAD", c.plan.as_posix(), cwd=_folder(c)) if c.get("base") else None
+        if not quick and gateskip.unchanged(c, changed):
+            c.log("GATE-SKIP-UNCHANGED " + git.head(cwd=_folder(c))[:12])
+            record_gate(c, True, False, git.head(cwd=_folder(c)))
+            return None, "", []
         result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=_folder(c), changed=changed,
                              log=c.log, archive_cwd=c.top if _folder(c) is not None else None)
         c.log("GATE-QUICK" if quick else "GATE-FULL")
         c.log("GATE-PASS" if result.ok else "GATE-FAIL")
         record_gate(c, result.ok, quick, git.head(cwd=_folder(c)))
+        if not quick and result.ok:
+            gateskip.record(c, changed)
+        elif not quick:
+            gateskip.clear(c)
         if not result.ok:
             return "gate (quick)" if quick else "gate (full)", result.out, []
         # what passed, so a Done when check that only runs one of these again is not run a second time

@@ -124,6 +124,7 @@ class CountsTests(unittest.TestCase):
         counts = eval_counts.counts(["BUILD", "GATE-FULL"])
         self.assertEqual(counts, {"stories": 0, "full_runs_skipped": 0, "quick_checks": 0})
         self.assertEqual(eval_counts.line(counts), "")
+        self.assertEqual(eval_counts.line(dict(counts, tickets=3)), "")  # a whole totals dict, other keys non-zero
         self.assertEqual(eval_counts.counts([]), counts)
 
     def test_the_run_summary_totals_carry_them(self):

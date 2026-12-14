@@ -1,7 +1,7 @@
 # Skip a full gate run on an unchanged tree, and count it in the eval
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -77,3 +77,12 @@ prints OK
 
 ## Answer
 
+**Built**: `feature_flow/conductor/gateskip.py` (new: `key`, `record`, `clear`, `unchanged`), `feature_flow/conductor/buildchecks.py` (+8 lines, now 376: the skip before the run, `record`/`clear` after it, full runs only), `feature_flow/conductor/phases/test.py` (`Test.judge` runs `buildchecks.Gate(quick=False).run(ws)`; keeps `TEST-GATE-PASS`/`FAIL` and the failure note), `feature_flow/commands/eval_counts.py` (new: `counts`, `line`), `feature_flow/commands/evaluate.py` (+3 lines, now 683), `tests/py/test_gate_skip.py` (new, 11 tests), `tests/py/test_evaluate.py` (`CountsTests`), `tests/py/golden/` (8 files re-recorded). Test-only commit: `test(stories): 03 failing test`.
+
+**Proof**: each run fresh with `python3 -m unittest discover -s tests/py -p "<file>"`: test_gate_skip 11 OK, test_evaluate 19 OK (then 19 OK after the line fix), test_tester_drive 16 OK, test_checkpoint_drive 12 OK, test_gate_note 9 OK, test_buildchecks 19 OK, test_gate 29 OK, test_quick_gate 7 OK, test_standard 18 OK, test_conductor 19 OK, test_ticket_acceptance 6 OK, test_interpreter_ticket 9 OK, test_report 9 OK, test_golden 14 OK (after `--record`), test_golden_flow 5 OK, test_conductor_package 6 OK, test_layout 7 OK. `plans/stories/acceptance` test_story_7: 4 OK. Smoke command and `tests/stdlib_imports.py` pass. The whole Test command: left to the conductor's gate.
+
+**Decisions**: the digest is sha256 of the commands.md text, a separator and the sorted changed list. `unchanged` reads the key live, so a commit, an untracked or modified file, other commands text or another changed set all miss. `eval_counts.line` reads only its three keys, so `render` can pass the whole totals dict. `counts` takes event names. Golden re-recording changed only: the tester's gate now logs `GATE-FULL` and `GATE-PASS` (it goes through `Gate`) in 2 recordings, and the `gate_green` state key appears in 8, one `gate_at` key in 1.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: the batch and lane gates (`schedulers/batch.py`, `lane.py`) call `checks.gate` directly and are not skipped. A skipped `Gate.run` does not set `c.gate_passed`, so a Done when check that would reuse it runs its command again. `tests/py/timings.json` has no `test_gate_skip` entry (outside Touches). No `test_story_5_*` acceptance file exists in the tree.
