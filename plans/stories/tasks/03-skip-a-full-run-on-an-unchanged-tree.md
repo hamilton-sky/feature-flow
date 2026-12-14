@@ -1,7 +1,7 @@
 # Skip a full gate run on an unchanged tree, and count it in the eval
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -86,3 +86,13 @@ prints OK
 **Shortcuts taken**: none.
 
 **For later tickets**: the batch and lane gates (`schedulers/batch.py`, `lane.py`) call `checks.gate` directly and are not skipped. A skipped `Gate.run` does not set `c.gate_passed`, so a Done when check that would reuse it runs its command again. `tests/py/timings.json` has no `test_gate_skip` entry (outside Touches). No `test_story_5_*` acceptance file exists in the tree.
+
+## Review findings (round 1, acceptance tests)
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m unittest discover -s plans/stories/acceptance -p "test_story_5_*.py" -v`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+
+----------------------------------------------------------------------
+Ran 0 tests in 0.000s
+
+NO TESTS RAN
