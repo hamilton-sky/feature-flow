@@ -1,7 +1,7 @@
 # Leave a handoff note per ticket, give a fresh story builder the notes, and read a ticket's status from its header
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -67,3 +67,7 @@ Handoff: Handoff notes are read by `stories.handoff_text` (batch prompt and sing
 ## Review findings (round 1, footprint check)
 
 the build changed paths outside the ticket's `Touches:` line (guides/build.md feature_flow/conductor/stories.py feature_flow/conductor/schedulers/batch.py feature_flow/conductor/repair.py feature_flow/plan/tickets.py tests/py/test_story_drive.py tests/py/test_recovery.py tests/py/test_prompts.py): feature_flow/conductor/phases/build.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
+
+## Review findings (round 1, footprint check)
+
+the build changed paths outside the ticket's `Touches:` line (guides/build.md feature_flow/conductor/stories.py feature_flow/conductor/schedulers/batch.py feature_flow/conductor/repair.py feature_flow/plan/tickets.py tests/py/test_story_drive.py tests/py/test_recovery.py tests/py/test_prompts.py): feature_flow/conductor/checkpoint.py, feature_flow/conductor/phases/build.py, tests/py/test_story_review.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
