@@ -32,3 +32,9 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 1. minor feature_flow/conductor/stories.py: `active(c)` rebuilds the whole ticket graph from disk on every call, and it now runs inside `Workspace.checkpointing()`, which is called often - cache the graph for the call, or read it once per begin or judge. (no rule) (pair review)
 - 2. minor feature_flow/conductor/checkpoint.py: `run(c)` called at_end with a due story checks only that story's deferred tickets. Deferred tickets of other, incomplete stories wait for a later run. This is harmless as written, because `due` fires again after the head moves, but it is not stated anywhere - add a one-line comment, or a test. (no rule) (pair review)
 - 3. minor feature_flow/conductor/storychecks.py: `Smoke.run` reads the folder through `getattr(c, "folder", None)`, which hides a missing attribute - use `c.folder` if it always exists. (no rule) (pair review)
+
+## 06-story-review-depth (left for later)
+
+- 1. minor feature_flow/conductor/stories.py:53: the `due_story` condition is a single line of 152 characters, against the roughly 120-character style of the surrounding code. Split the condition, for example by computing `closed = c.all.get("stories_closed", "").split()` first. (no rule) (pair review)
+- 2. minor feature_flow/conductor/stories.py:163,185: `story_logged` is still reset in `passed` and `failed`, but nothing reads or sets it any more, because `STORY-DONE` moved to judge time. Remove both resets. (no rule) (pair review)
+- 3. minor plans/stories/learnings.md: the first (06) entry says `STORY-DONE` is logged at record time, and the second (06) entry says the opposite. The code does the second. Delete the stale first entry so a later builder isn't misled. (no rule) (pair review)
