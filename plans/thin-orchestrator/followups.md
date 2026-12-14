@@ -33,3 +33,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 ## 04-skill-docs-and-release (left for later)
 
 - 1. minor skills/feature-flow/SKILL.md and adapters/codex/feature-flow/SKILL.md: the new `drive` text and the old step-by-step loop paragraph are now one very long line ("... carry on by hand. Before the `prompt` of every `BUILD` ..."). It is hard to read and to diff - put the step-by-step loop in its own paragraph. (no rule) (pair review)
+
+## 07-acceptance-fixes-1 (left for later)
+
+- 1. minor feature_flow/commands/drive.py:357: message reads "cannot start claude through claude: it is not on PATH" - drop the duplicate launcher name. (no rule) (pair review)
+- 2. minor feature_flow/commands/drive.py:355: the getattr guard exists only for the fake launcher; add a short comment. A CLI vanishing mid-run is still covered by the OSError wake at line 243. (no rule) (pair review)
