@@ -21,3 +21,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/conductor/gateskip.py: the clean-tree check uses git.changes, which ignores gitignored files, so a change to an ignored file the Test command reads (config, fixtures) does not force a rerun - note it in the module docstring or the spec's Risks; no code change needed now. (no rule) (pair review)
 - 2. minor feature_flow/conductor/buildchecks.py: a skipped run does not set c.gate_passed, so a Done when check that repeats a gate part reruns it after a skip; this errs on the safe side, so leave it unless the eval shows the cost. (no rule) (pair review)
+
+## 04-story-grouping-and-lint (left for later)
+
+- 1. minor feature_flow/plan/stories.py: `Gate: off unsafe ` with trailing whitespace, or a `Gate:` value starting with `<` (an unfilled placeholder), is reported as a non-"off unsafe" gate. This is strict but safe, and the message is accurate enough. If you want it lenient, strip the value before comparing. (no rule) (pair review)
+- 2. minor feature_flow/plan/stories.py: `read` is called by `problems` and again by each caller, so ticket 05 will parse twice. This is harmless. (no rule) (pair review)
