@@ -1,7 +1,7 @@
 # Leave a handoff note per ticket, give a fresh story builder the notes, and read a ticket's status from its header
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -62,6 +62,8 @@ Extra file: feature_flow/conductor/phases/build.py - a story ticket built alone 
 
 - **Review fixes**: footprint finding (round 1, latest): `checkpoint.py` and `tests/py/test_story_review.py` were changed by ticket 03's commits, which count in this range. The plan repair (commit 3863e14) added both to this ticket's Touches, so they are no longer outside it; I made no code change. Re-ran the check block: test_story_drive.py (15 tests) OK, test_recovery.py (43) OK, test_prompts.py (17) OK, `grep -q "Handoff:" guides/build.md` exit 0, `status_of_text(...)` prints `open`. The only remaining extra file is the one named above.
 - **Footprint finding (round 1)**: this is the only path outside Touches, and it is named in the line above as the one extra file; the plan did not need to change.
+
+Re-checked after the plan repair: the check block passes again (test_story_drive.py 15, test_recovery.py 43, test_prompts.py 17 OK; grep exit 0; status_of_text prints `open`).
 
 Handoff: Handoff notes are read by `stories.handoff_text` (batch prompt and single story ticket prompt) and `tickets.status_of_text` is the shared status rule; ticket 03 can reuse `status_of_text` in `checkpoint.ticket_ends`.
 
