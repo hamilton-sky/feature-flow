@@ -115,3 +115,28 @@ Options: (a) widen Touches to `adapters/codex/feature-flow/SKILL.md` and let the
 Minor findings fixed in this round: finding 3 (docs/limits.md: the two parentheses in a row are reworded, the 0.55.0 sentence now follows the parenthetical). Finding 2: `docs/commands-and-settings.md` has no event list (`grep -c "GATE-"` prints 0), so it needs no change. Finding 4 was accepted as written by the reviewer.
 
 Proof: `python3 -m feature_flow --version` printed `feature-flow 0.55.0`; test_proof, test_roles_contract and test_own_install each printed OK.
+
+## Consulted (architect)
+
+**Question:**
+
+Review finding 1 (major): `.agents/skills/feature-flow/SKILL.md` lacks the story sentences. It is installed from `adapters/codex/feature-flow/SKILL.md` by `install.py`, and that adapter is not in this ticket's Touches. With the adapter unchanged, a fresh `python3 install.py <tmp> --agent all` gives the same `.agents` file as now, so a hand edit of the `.agents` copy would differ from a fresh install and break the ticket's own rule. I did not edit either file.
+
+Options: (a) widen Touches to `adapters/codex/feature-flow/SKILL.md` and let the build add the story sentences there, then refresh `.agents` from a fresh install (check the 90-line limit and `scripts/flow-trust.py` pin are untouched); (b) accept that the Codex skill does not mention stories and have the reviewer drop finding 1.
+
+Minor findings fixed in this round: finding 3 (docs/limits.md: the two parentheses in a row are reworded, the 0.55.0 sentence now follows the parenthetical). Finding 2: `docs/commands-and-settings.md` has no event list (`grep -c "GATE-"` prints 0), so it needs no change. Finding 4 was accepted as written by the reviewer.
+
+Proof: `python3 -m feature_flow --version` printed `feature-flow 0.55.0`; test_proof, test_roles_contract and test_own_install each printed OK.
+
+**Answer:**
+
+Take option (a). Widen ticket 07's Touches to include `adapters/codex/feature-flow/SKILL.md`, and drop finding 1 only after the fix is in.
+
+What the builder should do now:
+1. Add the story sentences to `adapters/codex/feature-flow/SKILL.md`. Say that a `BUILD` may be a story, built like a batch, and that a `REVIEW <plan> all` may be a story's review. Word them like the sentences already in `skills/feature-flow/SKILL.md`.
+2. Do not hand-edit `.agents`. Run `python3 install.py <a temp folder> --agent all` and copy the changed `.agents/skills/feature-flow/SKILL.md` back. Never run `install.py .`.
+3. Leave `scripts/flow-trust.py` and the `flow-trust.py` loader line alone, so the pinned sha256 and `tests/py/test_skill_trust.py` still hold.
+4. Keep the adapter close to its current length. It is 89 lines and I found no 90-line limit in `tests/py`. Add the sentences to existing lines instead of adding new ones.
+5. Rerun `test_own_install`, `test_skill_trust`, `test_skills`, `test_roles_contract` and `test_proof`. Also update `plans/stories/map.md` line 53 and ticket 07's note at line 72, since the gap is closed.
+
+This is a where-code-belongs call, so it is mine to make. The spec promises the skill says a `BUILD` may be a story, and the Codex skill is the same skill for another agent. Adding the sentences there keeps that promise. It adds no scope and no cost. Option (b) would leave Codex users with a skill that does not know the `BUILD` and `REVIEW` shapes the conductor now prints.
