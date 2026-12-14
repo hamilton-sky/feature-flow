@@ -107,3 +107,12 @@ LEVEL: 3
 STATUS: done
 EVIDENCE: ran `python3 -m unittest discover -s tests/py -p "test_story_review.py"`, which printed "Ran 11 tests in 42.284s OK". `test_story_drive.py` printed "Ran 10 tests OK" and `test_evaluate.py` printed "Ran 19 tests OK". `git status --short` printed nothing.
 REVIEW: PASS
+
+
+## Ask: po
+
+Review finding 1 (major): STORY-DONE is logged when the pass verdict is recorded, so a pass that `judge` later discards (reviewer edited files, retry) or a verdict re-run that becomes a fail leaves STORY-DONE followed by STORY-FAIL, and `feature-flow eval` over-counts. The right fix is to log STORY-DONE in `stories.passed` (judge time, at the next `next`). The acceptance test `plans/stories/acceptance/test_story_3_...py::test_a_passed_story_logs_story_done_with_its_depth` reads the log right after `verdict` and before `next`, and I cannot edit acceptance tests.
+
+What I did: finding 3 (reopen first, then clear state) and clearing `story_logged` in `failed`, so a story that fails and later passes is logged again. test_story_review, test_story_drive, test_checkpoint_drive, test_conductor_package print OK.
+
+Options: (a) the po rules the acceptance test wrong and lets it read the log after `next` (then I move the log to `passed` and add the finding-2 test); (b) keep the early log and accept that eval may count a discarded pass (the po says the count is of recorded passes); (c) eval counts STORY-DONE minus a later STORY-FAIL of the same story (touches eval_counts.py, outside this ticket's Touches).
