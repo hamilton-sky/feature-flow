@@ -9,7 +9,7 @@ Story: depth-command
 Floor: allow flow-edit
 Builder: backend
 Acceptance: python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p "test_story_4_*.py" -v
-Touches: feature_flow/conductor/depth.py, feature_flow/conductor/stories.py, feature_flow/cli.py, feature_flow/plan/lint.py, feature_flow/conductor/settings.py, tests/py/test_depth.py, tests/py/test_lint_conductor_text.py, tests/py/test_story_review.py, feature_flow/conductor/buildchecks.py, feature_flow/conductor/checkpoint.py, tests/py/test_story_drive.py
+Touches: feature_flow/conductor/depth.py, feature_flow/conductor/stories.py, feature_flow/cli.py, feature_flow/plan/lint.py, feature_flow/conductor/settings.py, tests/py/test_depth.py, tests/py/test_lint_conductor_text.py, tests/py/test_story_review.py
 
 The command and its floor (spec.md, Story 4, Interfaces, Decisions). New file `feature_flow/conductor/depth.py` (new; standard library only; under 400 lines, `facade.py` is at 299 of 300 and gets no change).
 
@@ -19,7 +19,6 @@ The command and its floor (spec.md, Story 4, Interfaces, Decisions). New file `f
 - **State and effect.** A change writes the run-state key `story_depth` (`<story>=<depth>` pairs, space separated). `depth.effective(c, story)` is that depth, else the planned one, raised to `strict` for a story with a level 3 ticket as ticket 01 does; `stories.begin_review` takes the depth from `depth.effective` instead of `found.depth`. The planned depth is `commands.md`'s, read at HEAD, never written.
 - **The log and the reply.** A change logs and prints `DEPTH <story> <from>-><to> <reason>`. A refusal prints `DEPTH-REFUSED <story> <from>-><to> floor <name>: <reason>` (for the lock, `floor FLOW_DEPTH_LOCK`), logs the same line, makes no change and exits 1 (the CLI's handling of `block_propose.Refused` is the model: a small exception class caught in `cli.main`, not a `STOP`, so drive does not wake on it).
 - Tests, each failing first, in `tests/py/test_depth.py` (new; the plan setup of `tests/py/test_story_drive.py` is the model) and `tests/py/test_story_review.py`: each action and its `DEPTH` line; a story lightened to `light` is reviewed by one reviewer; each of the seven floor names refused with the name in the printed line and in the log, and no state change; a level 3 story refused at `lightest`; a `none` story; the lock refuses `lighten` and allows `add`; a missing reason and an unknown story are usage errors. `tests/py/test_lint_conductor_text.py` still pins the two command lists together.
-- **A reopened story ticket keeps its test-first pass** in `feature_flow/conductor/buildchecks.py` and `feature_flow/conductor/checkpoint.py`. When a story failure (story review fail, story-end full run fail, acceptance fail) or a footprint send-back reopens a story ticket whose test-first check already passed in this run, the rebuild keeps that pass instead of running test-first again from a new start. Today the new start is after the ticket's failing-test commit, so the check stops with `TESTFIRST-LOST-START`, and `resume` then counts later tickets' commits as the reopened ticket's. Log a stable line `TESTFIRST-KEPT <ticket>`. Test, failing first, in `tests/py/test_story_drive.py`: a reopened story ticket whose test-first passed earlier is not stopped by `TESTFIRST-LOST-START` and the log holds `TESTFIRST-KEPT`.
 
 ## Not in this ticket
 
@@ -31,7 +30,6 @@ The command and its floor (spec.md, Story 4, Interfaces, Decisions). New file `f
 
 - `test_depth.py`, `test_story_review.py` and `test_lint_conductor_text.py` print `OK`, and `test_depth.py` has a test for each of the seven floor names and for the lock.
 - `python3 -c "from feature_flow import cli; print('depth' in cli.COMMANDS, 'depth' in cli.RUNNER_ONLY)"` prints `True True`.
-- A reopened story ticket whose test-first check passed earlier in this run is not stopped by `TESTFIRST-LOST-START`: the rebuild logs `TESTFIRST-KEPT`, and `test_story_drive.py` has a test for it and prints `OK`.
 - `test_conductor_package.py` and `test_golden.py` print `OK`.
 
 ```check
@@ -45,8 +43,6 @@ prints OK
 $ python3 -m unittest discover -s tests/py -p "test_conductor_package.py"
 prints OK
 $ python3 -m unittest discover -s tests/py -p "test_golden.py"
-prints OK
-$ python3 -m unittest discover -s tests/py -p "test_story_drive.py"
 prints OK
 $ python3 -c "from feature_flow import cli; print('depth' in cli.COMMANDS, 'depth' in cli.RUNNER_ONLY)"
 prints True True

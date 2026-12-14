@@ -9,7 +9,7 @@ Story: level-3-stories
 Floor: allow flow-edit
 Builder: backend
 Acceptance: python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p "test_story_3_*.py" -v
-Touches: feature_flow/conductor/storylevel.py, feature_flow/conductor/stories.py, feature_flow/conductor/checkpoint.py, tests/py/test_story_review.py, tests/py/test_story_drive.py
+Touches: feature_flow/conductor/storylevel.py, feature_flow/conductor/stories.py, feature_flow/conductor/checkpoint.py, tests/py/test_story_review.py, tests/py/test_story_drive.py, feature_flow/conductor/buildchecks.py
 
 Today a failed story review (`stories.failed`) or a failed story-end run (`checkpoint.run` -> `checkpoint.reopen`) reopens one ticket. Make it that ticket and every later ticket of the same story (spec.md, Story 3 and Decisions).
 
@@ -18,6 +18,7 @@ Today a failed story review (`stories.failed`) or a failed story-end run (`check
 - The round counter counts the failure once: `checkpoint_round` goes up by one per failure, not per reopened ticket, and the limit stop is unchanged.
 - The next `BUILD` starts at the lowest reopened ticket and its prompt lists the later reopened ones (`stories.rest` as ticket 01 left it). A ticket resolved before the failing one is untouched.
 - Tests, each failing first, in `tests/py/test_story_review.py` (a review failure naming the second ticket of 3: the second and third open, the first resolved, one `BUILD` for the second listing the third, `checkpoint_round` 1; a finding naming no ticket reopens the last only) and `tests/py/test_story_drive.py` (the full run failing at the second ticket's end: second and third reopened, one build; failing at the third: only it). Update the existing tests there that expect the old single reopen (`test_a_failed_review_reopens_the_named_ticket_and_the_story_runs_again`, `test_a_red_full_run_reopens_the_ticket_whose_end_fails_it`).
+- **A reopened story ticket keeps its test-first pass** in `feature_flow/conductor/buildchecks.py` and `feature_flow/conductor/checkpoint.py`. When a story failure (story review fail, story-end full run fail, acceptance fail) or a footprint send-back reopens a story ticket whose test-first check already passed in this run, the rebuild keeps that pass instead of running test-first again from a new start. Today the new start is after the ticket's failing-test commit, so the check stops with `TESTFIRST-LOST-START`, and `resume` then counts later tickets' commits as the reopened ticket's. Log a stable line `TESTFIRST-KEPT <ticket>`. Test, failing first, in `tests/py/test_story_drive.py`: a reopened story ticket whose test-first passed earlier is not stopped by `TESTFIRST-LOST-START` and the log holds `TESTFIRST-KEPT`.
 
 `checkpoint.py` is 177 lines and `stories.py` 195 (limit 400 each); put a helper longer than about 20 lines in `feature_flow/conductor/storylevel.py` (new, if ticket 01 did not make it), else in `stories.py`.
 
@@ -32,6 +33,7 @@ Today a failed story review (`stories.failed`) or a failed story-end run (`check
 - `test_story_review.py` and `test_story_drive.py` print `OK`, with the tests above among them.
 - `test_checkpoint_drive.py` prints `OK` (a plan without stories reopens one ticket as before).
 - `test_conductor_package.py` prints `OK`.
+- A reopened story ticket whose test-first check passed earlier in this run is not stopped by `TESTFIRST-LOST-START`: the rebuild logs `TESTFIRST-KEPT`, and `test_story_drive.py` has a test for it and prints `OK`.
 
 ```check
 # The conductor runs this block before review.
