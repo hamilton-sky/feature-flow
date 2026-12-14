@@ -1,7 +1,7 @@
 # Let a Quick command name the files a ticket changed, and run test first through it
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -75,3 +75,13 @@ prints OK
 **Shortcuts taken**: test first checks file existence at HEAD, not at the candidate commit, so a test file the later code deleted is not named. It stops working for a ticket that removes its own new test file; upgrade by reading the file list from the commit's tree. `batch.py` and `lane.py` call `checks.gate` with no `changed`, so a placeholder Quick is skipped there (ticket 05 decides what they pass).
 
 **For later tickets**: ticket 05 and 03: a gate called without `changed` skips a placeholder Quick (prints the skip line and runs no Test in its place). Ticket 07 writes the Quick line `python3 tests/shard.py only {changed:tests/py/test_*.py}`.
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+skip: tests/py/test_quick_fill.py: @unittest.skipIf(os.name == "nt", "the expected quoting is the POSIX shell's")
+skip: tests/py/test_shard.py: code, out = self.only("-v", "tests/py/test_quick_fill.py")
+skip: tests/py/test_shard.py: code, out = self.only("test_quick_fill.py")
+skip: tests/py/test_shard.py: code, out = self.only("tests/py/test_quick_fill.py", bad)
+skip: tests/py/test_shard.py: self.assertEqual(self.only()[0], 2)
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
