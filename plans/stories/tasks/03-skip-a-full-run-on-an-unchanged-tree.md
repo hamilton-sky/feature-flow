@@ -1,7 +1,7 @@
 # Skip a full gate run on an unchanged tree, and count it in the eval
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
