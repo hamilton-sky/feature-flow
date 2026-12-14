@@ -91,6 +91,16 @@ class StoryReview(unittest.TestCase):
         out = self.flow("next")[1]
         self.assertTrue(out.startswith("BUILD %s 04 " % self.paths[4]), out)
 
+    def test_a_recorded_pass_that_judge_rejects_leaves_no_story_done(self):
+        self.to_review("light")
+        self.answer(base.PASS)
+        ticket = self.repo.path(self.paths[1])
+        ticket.write_text(ticket.read_text(encoding="utf-8") + "\nreviewer edit\n", encoding="utf-8")
+        again = self.flow("next")[1]
+        self.assertTrue(again.startswith("REVIEW plans/f all "), again)
+        self.assertNotIn("STORY-DONE", self.repo.log())
+        self.assertIn("EDIT-UNDONE", self.repo.log())
+
     def test_a_failed_review_reopens_the_named_ticket_and_the_story_runs_again(self):
         self.to_review("light")
         self.answer(FAIL_02)

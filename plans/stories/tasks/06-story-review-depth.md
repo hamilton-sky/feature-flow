@@ -1,7 +1,7 @@
 # Review each story at the depth the plan sets, and send a failed review back to a named ticket
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -139,3 +139,12 @@ Option (a). The acceptance test is wrong to read the log before `next`.
 spec.md line 55: "A passed story logs `STORY-DONE <name> <depth>`." The spec's happy path (line 107) says: "A pass logs `STORY-DONE` and the next story starts."
 
 The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
+
+## Answer (round 2, after review findings and the po's ruling)
+
+- **Built**: `feature_flow/conductor/stories.py` (`record_pass` removed; `passed` logs `STORY-DONE <name> <depth>` at judge time; `failed` reopens first, then clears state and `story_logged`), `feature_flow/conductor/phases/review.py` (the `record_pass` call in `record_verdict` removed), `tests/py/test_story_review.py` (new test `test_a_recorded_pass_that_judge_rejects_leaves_no_story_done`, seen failing first for the right reason: STORY-DONE was in the log after an EDIT-UNDONE retry).
+- **Proof**: ran fresh, each printed OK: test_story_review (12 tests), test_story_drive (10), test_checkpoint_drive (12), test_fast_drive (14), test_golden (14), test_evaluate (19), test_conductor_package (6), test_schedulers (13), test_review_pass (12), test_golden_flow (5), test_phases (8), test_contract_prompts (9). Acceptance `test_story_[37]_*.py`: 13 tests, 1 failure, the disputed one below. The whole Test command: left to the conductor's gate.
+- **Review fixes**: 1 (major): STORY-DONE is now logged in `stories.passed`, so a pass `judge` discards or a verdict that becomes a fail leaves none. 2 (minor): test added. 3 (minor): `failed` reopens before it clears state (done in the earlier round, kept).
+- **Disputed test**: `test_a_passed_story_logs_story_done_with_its_depth` in plans/stories/acceptance reads the log right after `verdict` and before `next`; the po ruled it TEST WRONG (decisions.md). Left failing and unedited, for the tester.
+- **Shortcuts taken**: `story_logged` is now only cleared, never set (kept as the po asked); remove it when convenient.
+- **For later tickets**: STORY-DONE appears only after `next`, not after `verdict`.

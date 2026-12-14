@@ -154,17 +154,10 @@ def _leave(ws):
                    "review_sha": "", "scout_key": "", "checkpoint_sha": "", "verdict": ""})
 
 
-def record_pass(ws):
-    """The verdict of a story's review is a pass: log STORY-DONE once (a retried review would log it again)."""
-    found = review(ws)
-    if found and ws.all.get("story_logged") != found[0]:
-        ws.all["story_logged"] = found[0]
-        ws.log("STORY-DONE %s %s" % found)
-
-
 def passed(ws):
     """The story's review passed: its tickets leave the deferred list, its review state is cleared."""
     nums = {num for num, _ in review_items(ws)}
+    ws.log("STORY-DONE %s %s" % review(ws))
     ws.all["deferred"] = " ".join(i for i in ws.all.get("deferred", "").split() if i.split(":")[0] not in nums)
     _leave(ws)
     ws.all.update({"checkpoint_round": "", "story_logged": ""})

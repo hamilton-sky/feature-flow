@@ -87,8 +87,6 @@ def record_verdict(ws, reply, final=False):
     ws.st["verdict"] = found or "none"
     ws.save()
     ws.log("VERDICT-%s" % (found or "none").upper())
-    if final and found == "pass":
-        stories.record_pass(ws)
     return "OK" if found else "RETRY " + (problem or "no review verdict")
 
 
