@@ -1,7 +1,7 @@
 # Let a level 3 ticket stay in its story's build, with a strict story review and a checklist
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -55,3 +55,14 @@ prints OK
 
 ## Answer
 
+**Built**: `feature_flow/conductor/storylevel.py` (new: records a story's level 3 tickets in run-state key `story_level3` as JSON {number: reason}, words the checklist line); `stories.py` (`rest` lost `level_of` and both level 3 exclusions, `begin_review` raises `light`/`lightest` to `strict` when the story holds a level 3 ticket and logs `STORY-LEVEL3 <story> <numbers>`, `notes` adds one checklist line per level 3 ticket to both reviewers); `schedulers/batch.py` (`story_for` call, `judge_batch` fails a level 3 ticket only when it is in no story, else records it); `phases/build.py` (`judge`: a level 3 story ticket is recorded, skips its own full gate and Done when, and defers); `policy/review.py` (`after_checks(..., story=False)` defers at level 3 when story is True). Tests: `test_story_drive.py` (the old "built alone" test replaced, `open_tickets_of` no longer skips `Level: 3`, a level 3 ticket outside a story is still built alone, and the fixture no longer adds its own `Touches:` when a ticket gives one), `test_story_review.py` (light and strict pair with the ticket and reason named, a `Sensitive:` diff, a `none` story stays `none`), `test_policy.py` (`story=True` defers at level 3).
+
+**Proof**: ran fresh, after the last edit: `test_story_drive.py` Ran 11 OK; `test_story_review.py` Ran 16 OK; `test_policy.py` Ran 10 OK; `test_conductor_package.py` Ran 6 OK; `test_batch_drive.py` Ran 6 OK. Smoke (Python 3.9 parse) printed nothing and exit 0. `stories.py` is 207 lines, `batch.py` 231, `storylevel.py` 41. The failing-first commit is `test(orchestrator-depth): 01 failing test` (it failed: 1, 4 and 1 tests). Last Done when bullet (whole Test command): none asked; left to the conductor's gate.
+
+**Decisions**: the reason of a declared `Level: 3` is worded by `storylevel.reason` as "the ticket declares Level: 3", since `levels.describe` words no reason for it; the other reasons are `levels.describe`'s own text after "raised because ". A story ticket is "in a story" by `stories.of(...)` on the plan. `none` stays `none` (begin_review returns before the raise). The pair/notes functions needed no change beyond `notes`.
+
+**Shortcuts taken**: the recorded entry is never cleared when a story passes or fails (it is overwritten when the ticket is judged again); a ticket whose level 3 came from a run before this change is not on the checklist. It matters only if a story is resumed across the upgrade.
+
+**Review fixes**: none (no findings).
+
+**For later tickets**: ticket 04 reads the story's level from `story_level3` (`storylevel.of_story(c, numbers)`) for its floor. Two of the 12 acceptance tests in `test_story_1_*.py` still fail, and I could not change them: `test_a_level_3_ticket_outside_any_story_is_built_alone_with_its_own_review` calls `flow next` once and then `drive()`, which calls `next` again before ticket 01 is built, so the run STOPs at the floor guard on 01 whatever the code does (shown by calling `next` twice at once); `test_the_checklist_names_a_ticket_with_a_sensitive_path` only lists `src/auth/x.txt` in `Touches:` and never writes it, so no `Sensitive:` path is in the diff and the ticket's own rule ("a `Sensitive:` path in a ticket's diff") cannot make it level 3. A human or the tester should decide whether to fix those two tests or to count a `Sensitive:` path in `Touches:` as level 3.

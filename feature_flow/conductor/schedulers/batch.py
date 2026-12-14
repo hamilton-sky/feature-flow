@@ -8,7 +8,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, buildchecks, repair, stories, storychecks
+from feature_flow.conductor import block_runtime, buildchecks, repair, stories, storychecks, storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.ask import Ask
@@ -39,7 +39,7 @@ class BatchScheduler(SerialScheduler):
         stories.rest). Fast-mode batching is not used in a plan with stories."""
         c = self.c
         alone = set(c.all.get("no_batch", "").split()) | repair.suspended(c).keys() | block_runtime.ticket_numbers(c)
-        story, more = stories.rest(c, first, lambda path: self.footprint(path)[1], alone)
+        story, more = stories.rest(c, first, alone)
         if more:
             c.log("STORY-BUILD %s %d" % (story.name, len(more) + 1))
         return more
@@ -162,9 +162,13 @@ class BatchScheduler(SerialScheduler):
                     source, report, _ = buildchecks.run(c, storychecks.ticket_checks(c) if story
                                                         else buildchecks.pipeline(c, gate=False))
                     failure = (source, report) if source else None
-                if failure is None and c.measure_level() >= 3:
-                    failure = ("batch", "%s: a batch cannot defer its review, so build it alone"
-                               % c.get("level_note"))
+                if failure is None:
+                    level = c.measure_level()
+                    if stories.of(c, path) is not None:  # a story's level 3 ticket stays in its build
+                        storylevel.record(c, level)
+                    elif level >= 3:
+                        failure = ("batch", "%s: a batch cannot defer its review, so build it alone"
+                                   % c.get("level_note"))
                 results.append((path, start, failure, c.get("due_checks")))
                 start = end
         finally:

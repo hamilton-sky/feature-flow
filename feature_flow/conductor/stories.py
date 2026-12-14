@@ -7,6 +7,7 @@ import re
 
 from feature_flow.infra import git
 from feature_flow.plan import stories, tickets
+from feature_flow.conductor import storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.settings import mode_ok
 
@@ -55,19 +56,19 @@ def due_story(c):
     return None
 
 
-def rest(c, first, level_of, alone):
+def rest(c, first, alone):
     """(the story of first, the paths of the open tickets one builder takes after first, in number order). None
-    and [] when first is in no story, is in alone or is level 3. A ticket is left out when it is in alone, is level
-    3 (level_of(path)), or is blocked by an unresolved ticket that is neither first nor already taken."""
+    and [] when first is in no story or is in alone. A ticket is left out when it is in alone, or is blocked by an
+    unresolved ticket that is neither first nor already taken."""
     graph, found = _read(c)
     num = int(tickets.number(first))
     story = next((s for s in found if num in s.numbers), None)
-    if story is None or graph.lab[num] in alone or level_of(first) >= 3:
+    if story is None or graph.lab[num] in alone:
         return story, []
     taken = [num]
     for n in story.numbers:
         path = graph.path[n]
-        if (n <= num or tickets.status(path) != "open" or graph.lab[n] in alone or level_of(path) >= 3
+        if (n <= num or tickets.status(path) != "open" or graph.lab[n] in alone
                 or any(b not in taken and tickets.status(graph.path[b]) not in tickets.DONE for b in graph.blk[n])):
             continue
         taken.append(n)
@@ -112,6 +113,10 @@ def review_items(ws):
     return [item for item in ws.deferred() if item[0] in nums]
 
 
+def _numbers(c, name):
+    return {tickets.number(p) for p in members(c, name)}
+
+
 def pair(ws):
     """True when the review under way is a strict story's pair."""
     return (review(ws) or ("", ""))[1] == "strict"
@@ -124,6 +129,7 @@ def notes(ws, part=0):
     if not found:
         return []
     out = ["this is the review of story `%s`, not of the whole feature: only its tickets are in scope" % found[0]]
+    out += storylevel.checklist(storylevel.of_story(ws, _numbers(_conductor(ws), found[0])))
     if found[1] == "lightest":
         out.append(LIGHTEST)
     if found[1] == "strict":
@@ -144,7 +150,13 @@ def begin_review(c):
         c.save()
         c.log("STORY-DONE %s none" % name)
         return False
-    c.all["story_review"] = "%s %s" % (name, found.depth)
+    depth = found.depth
+    level3 = storylevel.of_story(c, _numbers(c, name))
+    if level3:
+        c.log("STORY-LEVEL3 %s %s" % (name, " ".join(level3)))
+        if depth in ("light", "lightest"):
+            depth = "strict"
+    c.all["story_review"] = "%s %s" % (name, depth)
     c.save()
     return True
 

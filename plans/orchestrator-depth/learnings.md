@@ -1,0 +1,1 @@
+- (01) `tests/py/test_story_drive.py` `StoryDrive` is the fixture of `test_story_review.py` too; a ticket header that gives its own `Touches:` now replaces the default `w<n>/`. Acceptance fixture `drive()` after a manual `next` re-sends BUILD 01 and STOPs at the floor guard: do not call `next` before it.

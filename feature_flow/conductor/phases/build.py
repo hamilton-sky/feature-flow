@@ -4,7 +4,7 @@ from feature_flow.conductor import lanes, prompts, scouts, step_context
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_routes, block_runtime, buildchecks, guards
+from feature_flow.conductor import block_routes, block_runtime, buildchecks, guards, stories, storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import ask as ask_phase
 from feature_flow.conductor.phases import review as review_phase
@@ -74,7 +74,10 @@ class Build(Phase):
             report = block_routes.on_fail(ws, source, report)
             return Outcome(ws.send_back(source, report, kind="check"))
         level = ws.measure_level()
-        if ws.checkpointing() and level >= 3:  # it keeps its own review, so the full gate and Done when run now too
+        in_story = level >= 3 and stories.of(ws, ws.ticket()) is not None
+        if in_story:  # it is reviewed with its story, whose end runs the full gate and the Done when checks
+            storylevel.record(ws, level)
+        if ws.checkpointing() and level >= 3 and not in_story:  # it keeps its own review, so the full gate and Done when run now too
             source, report, own = buildchecks.run(ws, [buildchecks.Gate(quick=False), buildchecks.DoneWhen(),
                                                        buildchecks.TicketAcceptance()])
             if source:
@@ -90,7 +93,7 @@ class Build(Phase):
         decision, review_pass, more, events = review.after_checks(
             level, ws.fast(), ws.gate_on, ws.checks_ran, ws.small_note() if level == 0 else "",
             proof.review_mode(ws.ticket_at_base()), ws.get("spec_ok"), ws.num("round"), ws.get("level_note"),
-            pair=ws.reviewers == 2 and not ws.lane, checkpoint=ws.checkpointing())
+            pair=ws.reviewers == 2 and not ws.lane, checkpoint=ws.checkpointing(), story=in_story)
         if decision == "defer":
             return Outcome(ws.defer_review(), True)
         ws.st["review_pass"] = review_pass

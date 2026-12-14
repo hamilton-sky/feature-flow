@@ -23,3 +23,4 @@ A story takes the highest level of its tickets, and a level 3 ticket stays in it
 ## Open questions
 
 - None that block the build. Two readings of the brief are decided in spec.md, Decisions (the `DEPTH` log line, and the review ladder as the "check blocks"); the user may overrule either.
+01 — a story's level 3 tickets stay in its build (recorded in run-state key `story_level3`, `storylevel.py`); a story with one is reviewed at `strict` (not `none`) with a checklist line per ticket and logs `STORY-LEVEL3`; `after_checks(story=True)` defers level 3; two acceptance tests of story 1 look flawed (see ticket 01 Answer).

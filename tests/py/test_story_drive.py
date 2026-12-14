@@ -41,7 +41,8 @@ class StoryDrive(unittest.TestCase):
         self.paths, self.spec = {}, spec
         for num, (story, more) in enumerate(spec, 1):
             level = [] if any(line.startswith("Level:") for line in more) else ["Level: 2"]
-            header = (["Story: %s" % story] if story else []) + level + ["Touches: w%d/" % num] + list(more)
+            touches = [] if any(line.startswith("Touches:") for line in more) else ["Touches: w%d/" % num]
+            header = (["Story: %s" % story] if story else []) + level + touches + list(more)
             blocked = "%02d" % (num - 1) if chained and num > 1 else "—"
             self.paths[num] = "plans/f/tasks/%02d-t%d.md" % (num, num)
             repo.path(self.paths[num]).write_text(ticket(num, header, blocked), encoding="utf-8")
