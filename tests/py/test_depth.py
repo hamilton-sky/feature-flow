@@ -11,7 +11,7 @@ L3_PLAN = [("s1", []), ("s1", ["Level: 3"]), ("s1", [])] + PLAN[3:]
 FLOOR = ("smoke", "quick-check", "floor-guard", "footprint", "full-test", "acceptance", "final-review")
 
 
-class Depth(unittest.TestCase):
+class DepthCase(unittest.TestCase):
     def setUp(self):
         self.d = base.StoryDrive("setup")  # the story build's own fixture, used without its tests
         self.addCleanup(self.d.doCleanups)
@@ -40,6 +40,8 @@ class Depth(unittest.TestCase):
     def plan(self, depths=("strict", "strict"), plan=PLAN, **env):
         self.d.setup(plan, depths=[("s1", depths[0]), ("s2", depths[1])], **env)
 
+
+class Depth(DepthCase):
     def test_lighten_logs_and_prints_the_line_and_the_review_is_one_reviewer(self):
         self.plan()
         self.assertEqual(self.depth("s1", "lighten", "two", "clean", "passes"),
@@ -136,6 +138,77 @@ class Depth(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertRegex(out, r"^DEPTH-REFUSED s1 strict->light no effect now: ")
         self.assertEqual(self.log_lines("DEPTH"), [])
+
+
+FAIL_02 = "FEATURE\n1. major x.py (ticket 02): wrong - fix it\n\nREVIEW: FAIL\n"
+ACCEPT = "Acceptance: `%s -c \"import glob, sys; sys.exit(1 if glob.glob('w*/accfail.txt') else 0)\"`\n" % base.PYTHON.strip('"')
+
+
+class Retighten(DepthCase):
+    """Any failure puts a lightened story back to its planned depth, with a `re-tighten: <source>` reason."""
+
+    def lightened(self, **kw):
+        self.plan(**kw)
+        self.assertEqual(self.depth("s1", "lighten", "passing"), (0, "DEPTH s1 strict->light passing"))
+
+    def retightens(self):
+        return [l for l in self.log_lines("DEPTH") if " re-tighten: " in l]
+
+    def build_three(self, second="x.txt"):
+        self.flow("next")
+        self.finish(1)
+        self.finish(2, second)
+        self.finish(3)
+        return self.flow("next")[1]
+
+    def test_a_failing_quick_check_re_tightens(self):
+        self.lightened()
+        out = self.build_three("quickbad.txt")
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
+        self.assertEqual(self.retightens(), ["DEPTH s1 light->strict re-tighten: quick check"])
+
+    def test_a_red_story_end_full_run_re_tightens(self):
+        self.lightened()
+        out = self.build_three("bad.txt")
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
+        self.assertEqual(self.retightens(), ["DEPTH s1 light->strict re-tighten: full run"])
+
+    def test_a_failing_story_review_re_tightens_and_the_rebuilt_story_is_a_pair(self):
+        self.lightened()
+        self.assertFalse(self.to_review().endswith(" pair"))
+        self.reply.write_text(FAIL_02, encoding="utf-8")
+        self.assertEqual(self.flow("verdict", str(self.reply)), (0, "OK"))
+        out = self.flow("next")[1]
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
+        self.assertEqual(self.retightens(), ["DEPTH s1 light->strict re-tighten: story review"])
+        self.finish(2)
+        self.finish(3)
+        self.assertTrue(self.flow("next")[1].endswith(" pair"))
+
+    def test_a_failing_final_acceptance_re_tightens_every_lightened_story(self):
+        self.lightened(extra=ACCEPT)
+        self.assertEqual(self.depth("s2", "lighten", "also"), (0, "DEPTH s2 strict->light also"))
+
+        def build(num, times):
+            if num == 1 and times == 1:
+                self.repo.path("w1").mkdir(exist_ok=True)
+                self.repo.path("w1/accfail.txt").write_text("x\n", encoding="utf-8")
+
+        self.drive(hook=build, until=lambda line: "ACCEPT-FAIL" in self.repo.log())
+        self.assertEqual(self.retightens(), ["DEPTH s1 light->strict re-tighten: acceptance",
+                                             "DEPTH s2 light->strict re-tighten: acceptance"])
+
+    def test_a_story_that_was_not_lightened_logs_no_depth_when_it_fails(self):
+        self.plan()
+        out = self.build_three("bad.txt")
+        self.assertTrue(out.startswith("BUILD "), out)
+        self.assertEqual(self.log_lines("DEPTH"), [])
+
+    def test_a_re_tighten_goes_to_the_planned_depth_not_to_strict(self):
+        self.plan(depths=("light", "light"))
+        self.assertEqual(self.depth("s1", "lighten", "one"), (0, "DEPTH s1 light->lightest one"))
+        self.build_three("bad.txt")
+        self.assertEqual(self.retightens(), ["DEPTH s1 lightest->light re-tighten: full run"])
 
 
 if __name__ == "__main__":

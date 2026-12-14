@@ -117,12 +117,14 @@ class CountsTests(unittest.TestCase):
 
     def test_counts_and_the_line(self):
         counts = eval_counts.counts(self.EVENTS)
-        self.assertEqual(counts, {"stories": 2, "full_runs_skipped": 1, "quick_checks": 2})
+        self.assertEqual(counts, {"stories": 2, "full_runs_skipped": 1, "quick_checks": 2, "depth_retightens": 0,
+                                  "level3_stories": 0})
         self.assertEqual(eval_counts.line(counts), "  stories 2, quick checks 2, full runs skipped as unchanged 1")
 
     def test_a_log_without_them_counts_zero_and_has_no_line(self):
         counts = eval_counts.counts(["BUILD", "GATE-FULL"])
-        self.assertEqual(counts, {"stories": 0, "full_runs_skipped": 0, "quick_checks": 0})
+        self.assertEqual(counts, {"stories": 0, "full_runs_skipped": 0, "quick_checks": 0, "depth_retightens": 0,
+                                  "level3_stories": 0})
         self.assertEqual(eval_counts.line(counts), "")
         self.assertEqual(eval_counts.line(dict(counts, tickets=3)), "")  # a whole totals dict, other keys non-zero
         self.assertEqual(eval_counts.counts([]), counts)
@@ -133,6 +135,29 @@ class CountsTests(unittest.TestCase):
         self.assertEqual((totals["stories"], totals["full_runs_skipped"], totals["quick_checks"]), (2, 1, 2))
         plain = evaluate.run_summary(evaluate.timed(LOG))[1]
         self.assertEqual((plain["stories"], plain["full_runs_skipped"], plain["quick_checks"]), (0, 0, 0))
+
+
+class DepthTotalsTests(unittest.TestCase):
+    DEPTH = ("2026-10-23T10:04:30Z,-,DEPTH s1 strict->light two clean passes\n"
+             "2026-10-23T10:04:40Z,01,STORY-LEVEL3 s1 02\n"
+             "2026-10-23T10:04:50Z,-,DEPTH s1 light->strict re-tighten: quick check\n")
+
+    def test_totals_hold_the_depth_changes_in_log_order_and_the_counts(self):
+        totals = evaluate.run_summary(evaluate.timed(LOG + self.DEPTH))[1]
+        self.assertEqual(totals["depth_changes"], [
+            {"story": "s1", "from": "strict", "to": "light", "reason": "two clean passes"},
+            {"story": "s1", "from": "light", "to": "strict", "reason": "re-tighten: quick check"}])
+        self.assertEqual((totals["depth_retightens"], totals["level3_stories"]), (1, 1))
+        self.assertEqual(eval_counts.line(totals),
+                         "  depth changes 2 (re-tightened 1), stories with a level 3 ticket 1")
+
+    def test_a_log_without_them_has_an_empty_list_zeros_and_the_same_other_totals(self):
+        plain = evaluate.run_summary(evaluate.timed(LOG))[1]
+        self.assertEqual((plain["depth_changes"], plain["depth_retightens"], plain["level3_stories"]), ([], 0, 0))
+        self.assertEqual(eval_counts.line(plain), "")
+        with_depth = evaluate.run_summary(evaluate.timed(LOG + self.DEPTH))[1]
+        for key in ("tickets", "builds", "reviews", "catches", "reworked", "catches_by_check"):
+            self.assertEqual(with_depth[key], plain[key], key)
 
 
 class EvalCommandTests(unittest.TestCase):
