@@ -61,8 +61,8 @@ class Story3Depth(unittest.TestCase):
     def test_a_passed_story_logs_story_done_with_its_depth(self):
         run, line = self.to_review("light")
         self.assertEqual(run.reply_for(line, None), (0, "OK"))
-        self.assertIn("STORY-DONE s1 light", run.repo.log())
         out = run.next()
+        self.assertIn("STORY-DONE s1 light", run.repo.log())
         self.assertTrue(out.startswith("BUILD %s 04 " % run.paths[4]), out)
 
     # A review that fails sends the story back: `next` hands out a `BUILD` for the ticket the first blocker or

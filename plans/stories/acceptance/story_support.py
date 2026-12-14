@@ -21,8 +21,8 @@ PAIR_PASS = PASS + "\n=== SECOND REVIEWER ===\n\n" + PASS
 SECOND = "=== SECOND REVIEWER ==="
 QUICK_OK = "%s -c \"pass\"" % PYTHON
 QUICK_BAD_FILE = ("%s -c \"import os,sys; sys.exit(1 if os.path.exists('quickbad.txt') else 0)\"" % PYTHON)
-# the full Test command fails while bad.txt exists
-TEST_CMD = "%s -c \"import os,sys; sys.exit(1 if os.path.exists('bad.txt') else 0)\"" % PYTHON
+# the full Test command fails while a ticket folder holds a bad.txt (w<n>/bad.txt)
+TEST_CMD = "%s -c \"import glob,sys; sys.exit(1 if glob.glob('w*/bad.txt') else 0)\"" % PYTHON
 SMOKE = "%s -c \"pass\"" % PYTHON
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
 

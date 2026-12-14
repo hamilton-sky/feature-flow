@@ -61,7 +61,7 @@ class Story2Build(unittest.TestCase):
 
         def hook(num, times):
             if num == 2 and times == 1:
-                run.repo.path("bad.txt").write_text("broken\n", encoding="utf-8")
+                run.repo.path("w2/bad.txt").write_text("broken\n", encoding="utf-8")
 
         run.build_story(1, hook)
         out = run.next()
