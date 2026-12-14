@@ -1,7 +1,7 @@
 # Make the acceptance tests pass, round 1
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: no
 Level: 2
@@ -87,6 +87,12 @@ If you are sure a test asks for something spec.md does not say, do not work arou
     FAILED (failures=1)
 
 ## Answer
+
+- **Built**: no code changed.
+- **Proof**: the only failing acceptance test was test_a_red_full_gate_reopens_the_ticket_that_broke_it (3 != 1 GATE-FULL). The product owner ruled it TEST WRONG (see Consulted). The run above shows 54 of 55 passing. The whole Test command is left to the conductor's gate.
+- **Decisions**: option A. Blame probes keep logging GATE-FULL; the tester changes line 73.
+- **Shortcuts taken**: none.
+- **For later tickets**: the tester must change the assertion at line 73 of the story 2 acceptance test.
 
 ## Ask: po
 

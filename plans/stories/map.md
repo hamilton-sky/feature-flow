@@ -53,3 +53,4 @@ A plan can group its tickets into stories of 3 to 5 (`Story: <name>` in each tic
 07 — docs, templates, CONTRIBUTING Quick line and the 0.55.0 release written; version 0.55.0; the Codex adapter skill (outside Touches) does not mention stories
 07 — user decided the Codex adapter skill story sentences are a follow-up after this feature (review finding 1)
 08 — bar run: version 0.55.0, run.sh 467 passed 0 failed; acceptance has 2 failures plus no story 5 tests, all three sent to the tester by PO ruling
+09 — acceptance round 1: no code change; the one failing test (GATE-FULL count with blame probes) ruled wrong by the po, the tester changes it
