@@ -117,3 +117,24 @@ Question: the test has ticket 02's builder write `bad.txt` at the repo root, a f
 What I checked: the other five story 2 tests pass; my own `tests/py/test_story_drive.py` covers the red full run with `w2/bad.txt` and passes; the conflict is only the file's location. Dropping the per-ticket footprint check would break spec line 44 and the ticket's own `judge_batch` rule.
 
 Options: (1) tester moves the file into the ticket's folder (recommended); (2) the spec says a footprint miss is not checked per ticket in a story, and the build changes.
+
+## Consulted (po)
+
+**Question:**
+
+Test: `test_a_red_full_gate_reopens_the_ticket_that_broke_it` in `plans/stories/acceptance/test_story_2_one_builder_builds_a_whole_story_and_only_quick_checks_run_between_its_tickets.py` (line 73, `GATE-FULL` count 0, expected 1).
+
+Question: the test has ticket 02's builder write `bad.txt` at the repo root, a file outside that ticket's `Touches: w2/`, and expects the footprint check to pass so that the full run is red and reopens 02. spec.md line 44 and the Design flow (line 137: Smoke, quick gate, floor guard, footprint, test first) say each ticket is judged on its own commits with the footprint check before any full gate, so the footprint check reopens 02 first and no `GATE-FULL` is logged. Should the test put the breaking file inside the ticket's folder (`w2/bad.txt`), or does the spec want a footprint miss to be left to the full run?
+
+What I checked: the other five story 2 tests pass; my own `tests/py/test_story_drive.py` covers the red full run with `w2/bad.txt` and passes; the conflict is only the file's location. Dropping the per-ticket footprint check would break spec line 44 and the ticket's own `judge_batch` rule.
+
+Options: (1) tester moves the file into the ticket's folder (recommended); (2) the spec says a footprint miss is not checked per ticket in a story, and the build changes.
+
+**Answer:**
+
+The test is wrong. A file outside the ticket's `Touches:` must fail the footprint check on that ticket's own commits, before any full gate. The tester should put the breaking file inside the ticket's folder and make the full Test command fail on it there:
+- In the hook at test line 64, write `w2/bad.txt` instead of `bad.txt`.
+- In `plans/stories/acceptance/story_support.py` line 25, change TEST_CMD so it fails on `w*/bad.txt`, for example with `glob.glob('w*/bad.txt')` as `tests/py/test_story_drive.py` does. Moving the file alone would leave the full run green.
+- Keep the per-ticket footprint check in the build.
+
+The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
