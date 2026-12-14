@@ -1,7 +1,7 @@
 """One ticket at a time: hand out the lowest ready ticket, and end through the shared end of run."""
 
 from feature_flow.conductor import lanes
-from feature_flow.verify import checks, floorguard
+from feature_flow.verify import checks
 from feature_flow.plan import tickets
 from feature_flow.infra import git
 from feature_flow.conductor import checkpoint, guards, repair, resume as run_resume
@@ -116,5 +116,5 @@ class SerialScheduler:
         decides whether it may run beside another (a lane) or with another (a batch). The level is raised to 3
         as base_level raises it."""
         text = self.c.show_head(path)
-        level, _ = levels.declared(text, "flow-edit" in floorguard.allow_line(text).split())
+        level, _ = levels.declared(text)
         return lanes.touches(text), level

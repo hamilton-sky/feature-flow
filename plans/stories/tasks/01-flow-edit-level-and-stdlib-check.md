@@ -1,7 +1,7 @@
 # Stop raising a flow-edit ticket to level 3, and make the stdlib import check read real imports
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -65,3 +65,20 @@ prints feature_flow/conductor/workspace.py
 
 ## Answer
 
+
+**Built**: `feature_flow/conductor/policy/levels.py` (`declared(text)`, no flow-edit), `feature_flow/conductor/levelcalc.py` (new: `flow_edit_allowed`, `base_level`, `measure_level` as functions taking the workspace), `feature_flow/conductor/workspace.py` (the three are class attributes bound to those functions; 367 lines), `feature_flow/conductor/schedulers/serial.py` (`footprint` calls `declared(text)`, `floorguard` import dropped), `tests/stdlib_imports.py` (new), `tests/run.sh` (the stdlib check calls it), `tests/py/test_policy.py`, `tests/py/test_levels.py`, `tests/py/test_stdlib_imports.py` (new), `plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py`. Test-only commit first: `test(stories): 01 failing test`.
+
+**Proof** (each run fresh after the last edit):
+- `test_policy.py` Ran 9, OK; `test_levels.py` Ran 29, OK; it holds `test_flow_edit_alone_stays_level_2` (state level 2, LEVEL-2 in log, no LEVEL-3) and `test_flow_edit_with_a_sensitive_path_is_level_3`.
+- `test_stdlib_imports.py` Ran 6, OK; `python3 tests/stdlib_imports.py feature_flow packages/forkboard/forkboard` printed `stdlib only: 140 files`, exit 0.
+- `test_conductor_package.py` Ran 6, OK; `wc -l workspace.py` 367.
+- `test_rebuild_maintainer.py` (conductor-rebuild acceptance) Ran 12, OK.
+- `test_schedulers.py` Ran 13, OK; `test_batch_drive.py` Ran 6, OK.
+- Also OK: test_fast_drive, test_tester_drive, test_levels_drive, test_layout, test_own_install. Python 3.9 parse of feature_flow, scripts, tests passed. The whole `tests/run.sh` was left to the conductor's gate.
+- Before the change the new tests failed (test_policy errors=2, test_levels failures=1, test_stdlib_imports failures=6).
+
+**Decisions**: the delegates in `workspace.py` are class attributes (`base_level = levelcalc.base_level`), the shortest one-line form that keeps `self.base_level()` calls working; the three function bodies are unchanged except `declared`'s call. The acceptance row `("Level: 2", True, ...)` became `("Level: 2\nFloor: allow flow-edit", (2, ""))`. The helper takes `ast.unparse` for the statement text (Python 3.9+, as the repo parses with 3.9).
+
+**Shortcuts taken**: none.
+
+**For later tickets**: `workspace.py` is 367 lines, so 3 lines of room under the 370 target, 33 under 400; put new level or story code in new modules. `levelcalc.py` is 49 lines. The acceptance file's comment above `test_declared_ignores_a_flow_edit_line_in_the_text` still describes the old caller flag (left, it is a comment in a finished plan). Docs (`guides/plan.md`, `docs/how-it-works.md`) still say flow-edit raises to 3: ticket 07.

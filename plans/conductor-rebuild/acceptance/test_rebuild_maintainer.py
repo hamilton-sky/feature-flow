@@ -94,31 +94,28 @@ class Levels(unittest.TestCase):
     def test_declared_returns_todays_level_and_reason(self):
         declared = self.levels().declared
         rows = (
-            ("Level: 1", False, (1, "")),
-            ("Level: 2", False, (2, "")),
-            ("Level: 3", False, (3, "")),
-            ("Test first: no", False, (0, "")),
-            ("Level: 1\nReview: full", False, (3, "the ticket says Review: full")),
-            ("Review: full", False, (3, "the ticket says Review: full")),
-            ("Type: convert\nLevel: 2", False, (3, "the ticket is Type: convert")),
-            ("Level: 2", True, (3, "the ticket edits the flow's own code (Floor: allow flow-edit)")),
-            ("Level: 1\nReview: full", True, (3, "the ticket says Review: full")),
-            ("Level: 3\nReview: full", True, (3, "")),
+            ("Level: 1", (1, "")),
+            ("Level: 2", (2, "")),
+            ("Level: 3", (3, "")),
+            ("Test first: no", (0, "")),
+            ("Level: 1\nReview: full", (3, "the ticket says Review: full")),
+            ("Review: full", (3, "the ticket says Review: full")),
+            ("Type: convert\nLevel: 2", (3, "the ticket is Type: convert")),
+            ("Level: 2\nFloor: allow flow-edit", (2, "")),
+            ("Level: 3\nReview: full", (3, "")),
         )
-        for header, flow_edit, want in rows:
+        for header, want in rows:
             text = FULL_TICKET % header
             if "Type: convert" in header:
                 text = text.replace("Type: task\n", "")
-            self.assertEqual(tuple(declared(text, flow_edit)), want, header)
+            self.assertEqual(tuple(declared(text)), want, header)
 
     # Edge case: A ticket not yet committed at its base -> `base_level` ... counts `Floor: allow flow-edit` only from
     # the committed ticket ... The pure rules take the flag from the caller so these differences stay.
-    def test_declared_takes_the_flow_edit_flag_from_the_caller_not_the_text(self):
+    def test_declared_ignores_a_flow_edit_line_in_the_text(self):
         declared = self.levels().declared
         text = FULL_TICKET % "Level: 1\nFloor: allow flow-edit"
-        self.assertEqual(tuple(declared(text, False)), (1, ""))
-        self.assertEqual(tuple(declared(text, True)),
-                         (3, "the ticket edits the flow's own code (Floor: allow flow-edit)"))
+        self.assertEqual(tuple(declared(text)), (1, ""))
 
     def test_measured_raises_never_lowers_with_todays_reasons(self):
         measured = self.levels().measured

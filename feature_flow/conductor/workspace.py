@@ -12,15 +12,15 @@ import contextlib
 import os
 from pathlib import Path
 
-from feature_flow.conductor import codehash, codeintel, scouts
-from feature_flow.verify import checks, floorguard, proof
+from feature_flow.conductor import codehash, codeintel, levelcalc, scouts
+from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor import budget as time_budget
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import REGISTRY, Phase
 from feature_flow.conductor.phases.build import Build
-from feature_flow.conductor.policy import levels, limits
+from feature_flow.conductor.policy import limits
 from feature_flow.conductor.policy.levels import CONVERT
 from feature_flow.conductor.policy.review import FINDING, FULL_ROUNDS
 from feature_flow.conductor.store import NOTE_SEP, TicketState
@@ -290,22 +290,8 @@ class Workspace:
         """The Conductor's check_code on this Workspace's state, looked up on its class at each call."""
         return type(self.c).check_code(self, allowed, final)
 
-    def flow_edit_allowed(self):
-        try:
-            source = git._git("show", "%s:%s" % (self.plan_rev(), Path(self.ticket()).as_posix()), check=False,
-                              cwd=self.folder)
-        except OSError:
-            return False
-        if source.returncode != 0:
-            return False
-        return "flow-edit" in floorguard.allow_line(source.stdout).split()
-
-    def base_level(self):
-        """The level known before the build, from the ticket at base: its `Level:` line, raised to 3 by
-        `Review: full`, `Type: convert` or `Floor: allow flow-edit`. 0 when none of these is there."""
-        level, why = levels.declared(self.ticket_at_base(), self.flow_edit_allowed())
-        self.st["level_note"] = levels.describe(level, why) if level else ""
-        return level
+    flow_edit_allowed = levelcalc.flow_edit_allowed
+    base_level = levelcalc.base_level  # the level steps live in levelcalc.py; each takes the Workspace as self
 
     def commands_at_base(self):
         """commands.md as it was at the base commit, or "" when it was not there."""
@@ -315,25 +301,7 @@ class Workspace:
         except RuntimeError:
             return ""
 
-    def measure_level(self):
-        """Raise the ticket's level from the built diff, never lower it: a path on commands.md's
-        `Sensitive:` line makes it 3, and a level 1 diff over the small limits makes it 2."""
-        level = self.num("level")
-        hit = []
-        patterns = tickets.sensitive_patterns(self.commands_at_base())
-        if patterns and level < 3:
-            hit = [p for p in git.diff_names(self.get("base"), "HEAD", self.plan.as_posix(), cwd=self.folder)
-                   if tickets.matches_sensitive(p, patterns)]
-        files, lines, binary = 0, 0, False
-        if level == 1 and not hit:  # the size only matters to a level 1 diff that no Sensitive path raised
-            files, lines, binary = git.diff_size(self.get("base"), "HEAD", self.plan.as_posix(), cwd=self.folder)
-        level, why = levels.measured(level, hit, files, lines, binary, self.small_files, self.small_lines)
-        if why:
-            self.st["level_note"] = levels.describe(level, why)
-        self.st["level"] = level
-        if level:
-            self.log("LEVEL-%d" % level)
-        return level
+    measure_level = levelcalc.measure_level
 
     def small_note(self):
         """The note for the reviewer when the built diff is small enough for one review, else ""."""
