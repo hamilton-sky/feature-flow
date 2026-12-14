@@ -1,7 +1,7 @@
 # Leave a handoff note per ticket, give a fresh story builder the notes, and read a ticket's status from its header
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -59,3 +59,7 @@ prints open
 - **For later tickets**: `Extra file: feature_flow/conductor/phases/build.py - a story ticket built alone (no batch) takes its prompt from `ticket_prompt`, which has no place for the note, and the acceptance test needs the note at the last ticket of a story.` I did not touch `feature_flow/conductor/checkpoint.py` (not in Touches, so it would be a second extra file): its `ticket_ends` still has the same 20-line regex, which already behaves like `status_of_text`; ticket 03 (which touches checkpoint.py) may swap it for `tickets.status_of_text(text) in tickets.DONE` and drop the then unused `import re` if nothing else uses it. When a story ticket is built after a partial batch, the earlier tickets of the story stay resolved and show up in this paragraph.
 
 Handoff: Handoff notes are read by `stories.handoff_text` (batch prompt and single story ticket prompt) and `tickets.status_of_text` is the shared status rule; ticket 03 can reuse `status_of_text` in `checkpoint.ticket_ends`.
+
+## Review findings (round 1, footprint check)
+
+the build changed paths outside the ticket's `Touches:` line (guides/build.md feature_flow/conductor/stories.py feature_flow/conductor/schedulers/batch.py feature_flow/conductor/repair.py feature_flow/plan/tickets.py tests/py/test_story_drive.py tests/py/test_recovery.py tests/py/test_prompts.py): feature_flow/conductor/phases/build.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
