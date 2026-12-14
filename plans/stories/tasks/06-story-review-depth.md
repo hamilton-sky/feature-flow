@@ -1,7 +1,7 @@
 # Review each story at the depth the plan sets, and send a failed review back to a named ticket
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -75,3 +75,35 @@ prints OK
 - **Shortcuts taken**: STORY-DONE is logged at verdict time, so a reviewer who edits files after a pass verdict (the retry path) leaves a logged STORY-DONE that a later fail does not retract. Worth fixing if the eval count must be exact in that case. `strict` pair is also not labelled `pair_` in specialty.judged (take_verdict labels pairs only for tickets).
 - **For later tickets**: ticket 07 docs can say the story review state is `story_review` in the run state. Lanes and relay stay stopped with stories, so lane.py was not changed.
 
+
+## Review findings (round 1, pair review)
+
+Reviewed 01936f6 (the ticket's last commit, END = HEAD, nothing later skipped). Read the ticket at ef4dc7a without its Answer, the diff of code and tests, and the touched modules. Level 3 probe: inputs touched were the reviewer reply file (verdict, findings text, `(ticket NN)` token), the `story_review` / `stories_closed` / `story_logged` run-state keys, the story depth from the plan, and the pending `pair` flag. A `(ticket NN)` naming a ticket outside the story is ignored and falls back to the last ticket. A minor finding cannot pick the target. A pair reply file is parsed per reviewer and the worse wins. Sizes are within limits (stories.py 202, final.py 221, prompts.py untouched).
+
+QUALITY
+1. major feature_flow/conductor/stories.py (`record_pass`, called from `record_verdict` in feature_flow/conductor/phases/review.py): STORY-DONE is logged when the verdict is recorded, before `Final.judge` accepts it. `judge` can still discard the pass (`undo_edit` finds the reviewer changed files, then `hand_out(retry=True)`), and a re-run of `verdict` can overwrite it with a fail. The log then holds STORY-DONE followed by STORY-FAIL for the same story, and `feature-flow eval` (feature_flow/commands/eval_counts.py counts STORY-DONE) over-counts stories. `failed()` also leaves `story_logged` set, so when the story later really passes, STORY-DONE is suppressed and the story is not counted at all. Log STORY-DONE in `stories.passed` (judge time), and clear `story_logged` in `failed` and `_leave` if the early log stays. If the early log is kept only for acceptance tests that read the log right after `verdict`, say so in the ticket and change those tests instead. (no rule)
+2. minor tests/py/test_story_review.py: no test covers a recorded pass that `judge` then rejects, which is how finding 1 got through. Add one. (no rule)
+3. minor feature_flow/conductor/stories.py (`failed`): `_leave(ws)` clears state in memory before `checkpoint.reopen` can raise Stop at the round limit, and `ws.save()` is not called first. This is harmless today because a resumed run re-judges and stops again, but it is fragile. Reopen first, then clear. (no rule)
+
+STATUS: fail
+EVIDENCE: ran `python3 -m unittest discover -s tests/py -p "<name>.py"` for test_story_review (11 tests OK), test_conductor_package (6 OK), test_story_drive (10 OK), test_checkpoint_drive (12 OK) and test_evaluate (19 OK); `git status --short` is clean. I did not re-run test_fast_drive, test_golden, test_schedulers, test_review_pass or test_golden_flow; the conductor gate's passing run of bash tests/run.sh at 01936f6 covers them (MET (conductor)). `grep` shows eval_counts.py counts "STORY-DONE" events.
+REVIEW: FAIL
+
+=== SECOND REVIEWER ===
+SPEC
+- `python3 -m unittest discover -s tests/py -p "test_story_review.py"` prints `OK`: MET (conductor). I also re-ran it and it printed "Ran 11 tests ... OK".
+- `python3 -m unittest discover -s tests/py -p "test_story_drive.py"` prints `OK`: MET (conductor). I also re-ran it and it printed "Ran 10 tests ... OK".
+- The final feature review is unchanged, shown by `test_checkpoint_drive.py`, `test_fast_drive.py` and `test_golden.py` printing `OK`: MET (conductor), from the conductor's gate (the whole `bash tests/run.sh` passed at 01936f6) and its check block. I did not re-run these.
+- `python3 -m unittest discover -s tests/py -p "test_evaluate.py"` prints `OK`: MET (conductor). I also re-ran it and it printed "Ran 19 tests ... OK".
+- scope: OK. Every changed file in `ef4dc7a..01936f6` is listed under Touches or is the ticket's own bookkeeping (`plans/stories/map.md`, `plans/stories/learnings.md` and the ticket). `prompts.py` and `checkpoint.py` are untouched. `stories.py` is 202 lines, under the 300 limit, and the other modules are under 400.
+- test first: OK. Commit 58b653b adds `tests/py/test_story_review.py` alone, and the conductor saw it fail before the code. The tests cover the pair line and two prompts, a pair file with one FAIL, light, lightest and none, the reopened named ticket and the last-ticket fallback, no fix ticket, GATE-FULL running again, the round limit, and a pass that logs `STORY-DONE`.
+
+Findings
+- Minor: the new tests never run `feature-flow eval` on a story run, which the ticket's test list asks for ("`feature-flow eval` counts it as a story"). Only the logged `STORY-DONE` events are asserted. The acceptance test and `test_evaluate.py` cover the eval side and pass, so I did not fail on this. (no rule)
+- The review ran `ef4dc7a..01936f6`, which is HEAD, so no later commits were left out. The ticket's `Status` changed from open to resolved. I did not read the Answer. The working tree is clean.
+
+LEVEL: 3
+
+STATUS: done
+EVIDENCE: ran `python3 -m unittest discover -s tests/py -p "test_story_review.py"`, which printed "Ran 11 tests in 42.284s OK". `test_story_drive.py` printed "Ran 10 tests OK" and `test_evaluate.py` printed "Ran 19 tests OK". `git status --short` printed nothing.
+REVIEW: PASS
