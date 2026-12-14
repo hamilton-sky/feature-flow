@@ -113,3 +113,16 @@ The conductor notes: this is the review of story `s1`, not of the whole feature:
 Ran 12 tests in 26.219s
 
 FAILED (failures=2)
+
+## Ask: po
+
+Two acceptance tests of `test_story_1_*.py` still fail after the code was checked again. I believe both tests are wrong, and I may not edit them. The tester or the PO should fix them (or say what the spec means).
+
+1. `test_a_level_3_ticket_outside_any_story_is_built_alone_with_its_own_review`. It calls `flow next` (BUILD 01), then `drive()`, which calls `next` again before ticket 01 is built. I reproduced it: the second `next` logs CHECKS and re-hands BUILD 01 as a failed round (ticket unchanged). Four rounds later the run STOPs with "still fails the floor guard after 3 round(s)". Every other test in the file calls `next` once and then builds. Nothing about level 3 is involved: a level 2 ticket in the same position fails the same way. spec.md does not say that a repeated `next` with no commit is a no-op, and making it one would change the conductor's retry counting for every ticket (out of scope).
+2. `test_the_checklist_names_a_ticket_with_a_sensitive_path`. Ticket 02 only lists `src/auth/x.txt` in `Touches:`. `finish(2)` writes only `w2/x.txt`, so no `Sensitive:` path is in the diff. spec.md (Edge cases: "Level 3 comes from the diff (a `Sensitive:` path), seen only after the build") and `levelcalc.measure_level` measure it from the built diff, so ticket 02 is level 2 and is not on the checklist. This is not a code bug.
+
+Checked: the other 10 tests of the file pass; `levelcalc.measure_level` and `base_level`; spec.md lines 35 and 105.
+
+Options:
+- A. Fix test 1 (drop the first `self.flow("next")` or build 01 before `drive()`), and test 2 (have `finish(2)` write `src/auth/x.txt` through its `hook`). No code change.
+- B. For test 2 only, decide that a `Sensitive:` path in `Touches:` also makes a ticket level 3 before the build. That changes spec.md's rule (level 3 "from the diff") and `levelcalc.base_level`; it needs a new ticket.
