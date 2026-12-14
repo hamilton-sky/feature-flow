@@ -47,6 +47,18 @@ The session runs `prompt`, `next` and `verdict` with the lane from the `BUILD` o
 - **Mid-run.** `mode small` and `mode <the plan's mode>` (or `fast on` and `fast off`, through the runner, like `next`) switch it between phases. Asking the session to go faster runs `fast on`. Asking again while fast is on offers the re-plan below. Tickets already passed without a review still get the feature review, whichever way it is switched.
 - **The cost.** A mistake in an early ticket is found at the end, when later tickets may have built on it. Use it for small or low-risk features. `reset` keeps the list of deferred tickets, so they still get the feature review.
 
+## Stories
+
+A plan of about 5 or more tickets can group them into stories: `Story: <name>` in each ticket of 3 to 5 tickets, and a line `Story <name>: <depth>` in `commands.md`. Stories work beside checkpoints, not instead of them:
+
+- **One build.** One builder session builds the whole story (`STORY-BUILD` in the log), committing each ticket on its own.
+- **Quick checks.** After each ticket only Smoke and the ticket's quick check run, with the floor guard, the footprint and test first. `Quick:` may hold `{changed:GLOB}`, filled with the files the ticket changed.
+- **Full run and review per story.** When the story's tickets are all resolved, the full Test runs once and one review follows, at the story's depth. A failure reopens one ticket, named in the report (`STORY-FAIL`), and the builder gets it back; a pass logs `STORY-DONE`.
+- **The four depths.** `strict` is a pair of reviewers (auth, money, data loss, a gate, the flow's own scheduling); `light` one reviewer (ordinary feature code); `lightest` one reviewer who reads the diff only (docs, tests, prompt text); `none` no story review, the final feature review still runs. A level 3 ticket is built alone whatever the depth.
+- **A repeated full run is skipped.** A full gate run on a clean tree at a commit already proved green, with the same `commands.md` and changed files, is skipped and logged (`GATE-SKIP-UNCHANGED`).
+
+A plan without `Story:` lines runs as before. Lanes and relay stop with stories, and `--lint` rejects stories in `careful` and `fix` modes.
+
 ## When the gate runs (checkpoints)
 
 A `Gate:` line in `commands.md` says when the expensive checks run. The cheap ones are scripts that take seconds, so they still run after every ticket and catch a cheating build at once. The full gate and the reviewer are what cost time and money, so they can wait for a few tickets.

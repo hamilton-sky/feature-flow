@@ -12,6 +12,7 @@ Architect: <optional architect specialty>
 Designer: <optional designer specialty>
 PO: <optional product-owner specialty>
 Acceptance: <optional: the command that runs the acceptance tests of the spec story this ticket completes, e.g. python -m pytest plans/<feature>/acceptance/test_story_2_export_to_csv.py -q; delete this line otherwise>
+Story: <optional: the name of the story this ticket belongs to, 3 to 5 tickets numbered one after another; delete this line otherwise>
 Touches: <the paths this ticket changes, comma separated: a folder ends with /, a * glob crosses folders. e.g. src/export/, tests/test_export.py>
 
 <What to do and why, in prose. Name files, functions and types. Never use line numbers.

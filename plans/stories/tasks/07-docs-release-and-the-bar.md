@@ -1,7 +1,7 @@
 # Document stories and release 0.55.0
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 06
 Test first: no
 Level: 3
@@ -55,4 +55,19 @@ prints OK
 - `guides/plan.md` (ticket rules 8a and the Quick paragraph in step 2), `guides/plan-review.md`, `docs/releases.md` (0.54.0 for the shape), `tests/py/test_own_install.py`
 
 ## Answer
+
+**Built**: `guides/plan.md` (Quick placeholders replace "The planner never invents one"; new rule 8d for stories and the four depths; level 3 trigger now `Sensitive:` paths, flow-edit still allows the edit), `guides/plan-review.md` (check 15), `guides/templates/ticket.md` (`Story:`), `guides/templates/commands.md` (`Story <name>:`, Quick placeholders), `CONTRIBUTING.md` (the Quick line and one sentence), `docs/plans-and-tickets.md`, `docs/how-it-works.md`, `docs/speed.md` (new Stories section), `docs/field-run.md` (eval totals), `docs/limits.md`, `docs/releases.md` (0.55.0 section), `skills/feature-flow/SKILL.md` and its copy `.claude/skills/feature-flow/SKILL.md` (still 89 lines), version 0.55.0 in `feature_flow/__init__.py`, `.claude-plugin/plugin.json`, `tests/run.sh`.
+
+**Proof**:
+- `python3 -m feature_flow --version` printed `feature-flow 0.55.0`.
+- `test_own_install.py`, `test_roles_contract.py`, `test_proof.py` each printed `OK` (2, 4, 53 tests); also `test_plugin`, `test_install`, `test_skills`, `test_stories_lint` `OK`, and `tests/shard.py only` over every test file that reads guides/docs/CONTRIBUTING/releases: 361 tests `OK`.
+- `grep -F "Quick: python3 tests/shard.py only {changed:tests/py/test_*.py}" CONTRIBUTING.md` printed the line.
+- `docs/releases.md` has `## 0.55.0 — Stories`; `guides/plan.md` rule 8d and the Quick paragraph explain `Story:`, the depths and placeholders.
+- Fresh `python3 install.py <temp> --agent all` diffed equal to `.claude/skills/feature-flow` and `.agents/skills/feature-flow`.
+
+**Decisions**: `docs/commands-and-settings.md` has no list of log events, so it is unchanged. The rule 14 and Step 6 strings of `plan.md` are untouched. The new stories rule is 8d, placed after 8c. The plan review check is 15.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: `adapters/codex/feature-flow/SKILL.md` (the source of `.agents/skills/feature-flow/SKILL.md`) is not in this ticket's Touches, so it does not carry the story sentences: the Claude and Codex skills differ in that text. If the Codex skill should say it too, a follow-up ticket must add it and refresh the `.agents` copy. Ticket 08 runs the bar.
 

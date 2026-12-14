@@ -33,7 +33,8 @@ The lines `commands.md` can hold ([template](../guides/templates/commands.md)); 
 |---|---|---|
 | `Build:`, `Test:`, `Lint:` | yes (`Test:` at least) | the gate, after every ticket |
 | `Smoke:` | yes | run before every ticket; the run stops if it fails |
-| `Quick:` | no | a fast subset of Test for the tickets in the middle of a plan |
+| `Quick:` | no | a fast subset of Test for the tickets in the middle of a plan. It may name the files a ticket changed: `{changed}` is all of them, `{changed:GLOB}` those that match the glob (this repo's own: `python3 tests/shard.py only {changed:tests/py/test_*.py}`); a ticket with no matching file skips the quick check |
+| `Story <name>:` | no | the review depth of a [story](speed.md#stories): `strict`, `light`, `lightest` or `none`. One line per story, with the reason in `spec.md`'s Decisions |
 | `Run:` | no | how to start what the feature builds |
 | `Acceptance:` | no | turns on the [tester](helpers.md#acceptance-tests-the-tester); runs only `plans/<feature>/acceptance/` |
 | `Sensitive:` | no | paths that make any ticket touching them level 3 |
@@ -55,6 +56,7 @@ Blocked by: 01, 02         or —
 Test first: yes            yes | no
 Level: 2                   1 light | 2 standard | 3 boundary
 Touches: src/export/       the paths it changes; a build outside them goes back
+Story: export             optional: the story it belongs to (3 to 5 tickets numbered one after another, blocked only by lower numbers)
 Acceptance: <command>      optional: the acceptance tests of the story it completes; they must pass before review
 Floor: allow config        optional, only when a human decides the guard may let it through
 
