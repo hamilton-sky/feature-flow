@@ -1,7 +1,7 @@
 # Stop raising a flow-edit ticket to level 3, and make the stdlib import check read real imports
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -93,3 +93,5 @@ if a finding is intended, the ticket needs a line like: Floor: allow <category>
 floor guard: the diff weakens the bar instead of meeting it
 ticket-edit: plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py: only your own ticket, map.md and learnings.md may change
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+**Review fixes (round 2)**: the floor-guard finding is resolved by the plan repair (the ticket no longer touches or runs the frozen `plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py`). `python3 scripts/floor-guard.py stories 01 13d896b3af97b9c358774750d83e8aab6a53b77b ae9e748` prints `floor guard: clean`. Re-proved the Done when: test_conductor_package OK (6), test_policy OK (9), test_levels OK (29), test_stdlib_imports OK (6), test_schedulers OK (13), test_batch_drive OK (6); the stdlib helper printed `stdlib only: 140 files`, exit 0; workspace.py is 367 lines.
