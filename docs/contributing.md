@@ -48,10 +48,14 @@ Two jobs test Forkboard ([packages/forkboard/](../packages/forkboard/)) on its o
 
 The package is [`feature-flow-cli`](https://pypi.org/project/feature-flow-cli/) (the shorter `feature-flow` is likely refused by PyPI as too close to the existing `featureflow`). Its version is `__version__` in `feature_flow/__init__.py`.
 
-To release, bump `__version__`, merge it to `main`, then tag that commit and push the tag:
+To release, bump `__version__` and merge it to `main`. That is all: `.github/workflows/release.yml` runs on every push to `main` that changes `feature_flow/__init__.py`. When no tag `v<__version__>` exists yet, it builds the wheel and the sdist, runs `tests/package_smoke.py` on them, publishes them to PyPI, and then creates the tag on the merged commit. When the tag already exists, it does nothing.
+
+Pushing a tag by hand still works, for a commit the workflow did not release:
 
 ```bash
 git tag v0.1.1 && git push origin v0.1.1
 ```
 
-`.github/workflows/release.yml` checks that the tag matches `__version__`, builds the wheel and the sdist, runs `tests/package_smoke.py` on them and publishes them to PyPI. PyPI trusts the workflow as a trusted publisher (owner `hamilton-sky`, repository `feature-flow`, workflow `release.yml`, environment `pypi`), so no token is stored. PyPI never accepts the same version twice.
+The workflow then checks that the tag matches `__version__` before it publishes. Push one tag at a time: GitHub starts no workflow for a push that carries more than three tags. A tag the workflow creates itself starts no second run, so nothing is published twice.
+
+PyPI trusts the workflow as a trusted publisher (owner `hamilton-sky`, repository `feature-flow`, workflow `release.yml`, environment `pypi`), so no token is stored. PyPI never accepts the same version twice; the publish step skips a version that is already there, so its tag is still created.
