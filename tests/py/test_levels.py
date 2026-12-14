@@ -124,14 +124,24 @@ class Levels(unittest.TestCase):
         self.build(name="src/other.py")
         self.assertEqual(self.repo.state()["level"], "2")
 
-    def test_review_full_and_flow_edit_make_level_3(self):
-        for header, review in ((["Level: 1", "Review: full"], "spec"), (["Level: 2", "Floor: allow flow-edit"], "single")):
-            with self.subTest(header=header):
-                self.repo.close()
-                self.setUp()
-                self.plan(header)
-                self.build()
-                self.assertEqual((self.repo.state()["level"], self.review_pass()), ("3", review))
+    def test_review_full_makes_level_3(self):
+        self.plan(["Level: 1", "Review: full"])
+        self.build()
+        self.assertEqual((self.repo.state()["level"], self.review_pass()), ("3", "spec"))
+
+    def test_flow_edit_alone_stays_level_2(self):
+        self.plan(["Level: 2", "Floor: allow flow-edit"])
+        self.build()
+        self.assertEqual((self.repo.state()["level"], self.review_pass()), ("2", "single"))
+        log = self.repo.log()
+        self.assertIn("LEVEL-2", log)
+        self.assertNotIn("LEVEL-3", log)
+
+    def test_flow_edit_with_a_sensitive_path_is_level_3(self):
+        self.plan(["Level: 2", "Floor: allow flow-edit"], sensitive="src/auth/")
+        self.build(name="src/auth/login.py")
+        self.assertEqual(self.repo.state()["level"], "3")
+        self.assertIn("LEVEL-3", self.repo.log())
 
     def test_level_lowered_by_the_builder_is_ignored(self):
         self.plan(["Level: 3", "Floor: allow ticket-edit"])
