@@ -1,7 +1,7 @@
 # Leave a handoff note per ticket, give a fresh story builder the notes, and read a ticket's status from its header
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01
 Test first: yes
 Level: 3
