@@ -1,0 +1,25 @@
+# Map: orchestrator-depth
+
+## Destination
+
+A story takes the highest level of its tickets, and a level 3 ticket stays in its story's shared build, reviewed by a stricter story review that carries a checklist naming it. Each ticket leaves a `Handoff:` note, so a fresh builder resumes at the first unresolved ticket. A failing story rebuilds from the failing ticket onward. The orchestrator can add, remove or lighten a story's review blocks with the `depth` command (and `drive --depth`) inside a safety floor; every change is logged as `DEPTH`, shown in the eval as `depth_changes`, and any failure puts the story back to its planned depth. `drive` waits `3 x FLOW_GATE_TIMEOUT + 5` minutes per call. `repair-check` reads a ticket's own `Status:` line. Version 0.56.0.
+
+**The bar.** Ticket 08 runs `bash tests/run.sh`, which prints `0 failed`, with the tests of the spec's stories 1 to 7 among them.
+
+## How to work this
+
+- See what is ready: `python3 scripts/flow-status.py orchestrator-depth`. Take the lowest numbered READY ticket.
+- Claim: set `Status: claimed` in the ticket and save before starting.
+- Resolve: write the result under `## Answer`, set `Status: resolved`, then add one line to Decisions so far below.
+- See the graph: `python3 scripts/flow-status.py orchestrator-depth --mermaid`.
+- Commands live in `commands.md` (frozen). Lessons live in `learnings.md` (append only).
+- Status lives only in the ticket files. This map never repeats it.
+
+## Decisions so far
+
+- Outside facts relied on: `subprocess.run(timeout=...)` kills the child and re-raises `TimeoutExpired` (docs: https://docs.python.org/library/subprocess.html), and a grandchild holding the stdout pipe can block after the kill (https://bugs.python.org/issue31935); `drive.call` already kills the process and calls `communicate()` itself, so ticket 06 only changes the number. The floor pattern (a fixed floor, doubt selects everything, every decision carries its reason, a repository variable forces full) matches current practice (https://docs.openclaw.ai/ci/adaptive-testing); re-tightening after a failure is this project's own rule, with no outside source. No source was searched for handoff notes.
+- The code facts the plan rests on, read from the repo: `stories.rest` and `batch.judge_batch` are the two places a level 3 ticket is kept out of a story; `Build.judge` and `policy.review.after_checks` give a level 3 ticket its own full gate and pair; `stories.begin_review` sets `story_review`; `stories.failed` and `checkpoint.reopen` reopen the failing ticket; `repair.resolved_changed` reads `Status:` with a multiline regex over the whole text (the repair fault); `drive.CALL_TIMEOUT = 1800`; `FLOW_GATE_TIMEOUT` defaults to 30 (`settings.py`); `stories_closed` is a plain run-state key, so a new `story_depth` key needs no `RUN_KEYS` entry (lane keys only).
+
+## Open questions
+
+- None that block the build. Two readings of the brief are decided in spec.md, Decisions (the `DEPTH` log line, and the review ladder as the "check blocks"); the user may overrule either.

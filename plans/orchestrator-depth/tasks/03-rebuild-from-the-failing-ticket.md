@@ -1,0 +1,54 @@
+# Rebuild a failing story from the failing ticket onward
+
+Type: task
+Status: open
+Blocked by: 02
+Test first: yes
+Level: 3
+Story: level-3-stories
+Floor: allow flow-edit
+Builder: backend
+Acceptance: python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p "test_story_3_*.py" -v
+Touches: feature_flow/conductor/storylevel.py, feature_flow/conductor/stories.py, feature_flow/conductor/checkpoint.py, tests/py/test_story_review.py, tests/py/test_story_drive.py
+
+Today a failed story review (`stories.failed`) or a failed story-end run (`checkpoint.run` -> `checkpoint.reopen`) reopens one ticket. Make it that ticket and every later ticket of the same story (spec.md, Story 3 and Decisions).
+
+- In `stories.failed` and in `checkpoint.run`'s story path (the gate blame, a Done when failure, a ticket acceptance failure), after the named ticket is reopened with the findings, every later ticket of its story that is resolved is reopened too: `Status: open` (`tickets.set_open`), one appended section `Rebuild` saying `ticket <NN> failed (<source>); this ticket was built on it and is built again`, committed in the same commit as the first ticket's reopen where `checkpoint.reopen` allows it (else one commit each). They leave the `deferred` list like the first one. A failure at the story's last ticket reopens only that ticket.
+- `checkpoint.reopen` adds the reopened ticket to `no_batch` ("built alone"). For a story ticket do not: `stories.rest` leaves a `no_batch` ticket out of the build, which would split the story back into single builds. A ticket outside a story keeps `no_batch`.
+- The round counter counts the failure once: `checkpoint_round` goes up by one per failure, not per reopened ticket, and the limit stop is unchanged.
+- The next `BUILD` starts at the lowest reopened ticket and its prompt lists the later reopened ones (`stories.rest` as ticket 01 left it). A ticket resolved before the failing one is untouched.
+- Tests, each failing first, in `tests/py/test_story_review.py` (a review failure naming the second ticket of 3: the second and third open, the first resolved, one `BUILD` for the second listing the third, `checkpoint_round` 1; a finding naming no ticket reopens the last only) and `tests/py/test_story_drive.py` (the full run failing at the second ticket's end: second and third reopened, one build; failing at the third: only it). Update the existing tests there that expect the old single reopen (`test_a_failed_review_reopens_the_named_ticket_and_the_story_runs_again`, `test_a_red_full_run_reopens_the_ticket_whose_end_fails_it`).
+
+`checkpoint.py` is 177 lines and `stories.py` 195 (limit 400 each); put a helper longer than about 20 lines in `feature_flow/conductor/storylevel.py` (new, if ticket 01 did not make it), else in `stories.py`.
+
+## Not in this ticket
+
+- Re-tightening a lightened story after the failure: ticket 05 (it adds one call at these same places).
+- A failure outside a story (the checkpoint of a plan without stories reopens one ticket, as now).
+- Changing what the reviewer or the gate checks.
+
+## Done when
+
+- `test_story_review.py` and `test_story_drive.py` print `OK`, with the tests above among them.
+- `test_checkpoint_drive.py` prints `OK` (a plan without stories reopens one ticket as before).
+- `test_conductor_package.py` prints `OK`.
+
+```check
+# The conductor runs this block before review.
+$ python3 -m unittest discover -s tests/py -p "test_story_review.py"
+prints OK
+$ python3 -m unittest discover -s tests/py -p "test_story_drive.py"
+prints OK
+$ python3 -m unittest discover -s tests/py -p "test_checkpoint_drive.py"
+prints OK
+$ python3 -m unittest discover -s tests/py -p "test_conductor_package.py"
+prints OK
+```
+
+## Reference
+
+- spec.md § Story 3, Edge cases, Decisions (rebuild)
+- `feature_flow/conductor/stories.py` (`failed`, `rest`), `feature_flow/conductor/checkpoint.py` (`reopen`, `run`), `tests/py/test_story_review.py`
+
+## Answer
+
