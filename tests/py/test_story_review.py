@@ -60,6 +60,42 @@ class StoryReview(unittest.TestCase):
         self.assertNotIn(SECOND.lower(), prompt)
         self.assertIn("diff-only review of a story, run no command", prompt)
 
+    def level_3_plan(self, *header):
+        return [("s1", []), ("s1", list(header) or ["Level: 3"]), ("s1", [])] + PLAN[3:]
+
+    def test_a_light_story_with_a_level_3_ticket_is_a_pair_that_names_the_ticket_and_why(self):
+        line = self.to_review("light", self.level_3_plan())
+        self.assertTrue(line.endswith(" pair"), line)
+        prompt = self.flow("prompt")[1]
+        self.assertEqual(prompt.count(SECOND), 1)
+        for part in prompt.split(SECOND):
+            self.assertRegex(part, r"(?m)^.*\b02\b.*Level: 3.*$")
+        self.assertIn("STORY-LEVEL3 s1 02", self.repo.log())
+
+    def test_a_strict_story_with_a_level_3_ticket_is_a_pair_that_names_the_ticket(self):
+        line = self.to_review("strict", self.level_3_plan())
+        self.assertTrue(line.endswith(" pair"), line)
+        self.assertRegex(self.flow("prompt")[1], r"(?m)^.*\b02\b.*Level: 3.*$")
+
+    def test_a_story_with_a_sensitive_path_ticket_is_a_pair_that_names_the_path(self):
+        def touch_auth(num, built):
+            if num == 2:
+                path = self.repo.path("src/auth/x.txt")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("x\n", encoding="utf-8")
+
+        self.d.setup([("s1", []), ("s1", ["Touches: w2/, src/auth/"]), ("s1", [])] + PLAN[3:],
+                     depths=[("s1", "light"), ("s2", "light")])
+        seen = self.drive(hook=touch_auth, until=lambda line: line.startswith("REVIEW"))
+        self.assertTrue(seen[-1].endswith(" pair"), seen)
+        self.assertRegex(self.flow("prompt")[1], r"(?m)^.*\b02\b.*Sensitive.*$")
+
+    def test_a_none_story_with_a_level_3_ticket_stays_none(self):
+        self.d.setup(self.level_3_plan(), depths=[("s1", "none"), ("s2", "none")])
+        seen = self.drive(until=lambda line: line.startswith("REVIEW"))
+        self.assertEqual(seen[2].split()[2], "all")
+        self.assertIn("STORY-DONE s1 none", self.repo.log())
+
     def test_none_has_no_story_review_and_the_final_review_names_its_tickets(self):
         self.d.setup(PLAN, depths=[("s1", "none"), ("s2", "none")])
         seen = self.drive(until=lambda line: line.startswith("REVIEW"))

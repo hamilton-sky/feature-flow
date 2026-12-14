@@ -73,7 +73,7 @@ class StoryDrive(unittest.TestCase):
         """The numbers from num on, of num's story, that are still open."""
         story = self.spec[num - 1][0]
         return [n for n, (s, more) in enumerate(self.spec, 1) if n >= num and s == story and story
-                and "Level: 3" not in more and "Status: open" in self.repo.path(self.paths[n]).read_text("utf-8")]
+                and "Status: open" in self.repo.path(self.paths[n]).read_text("utf-8")]
 
     def drive(self, hook=None, until=None, stop_after=None, limit=60):
         """Run to DONE or STOP, building each BUILD line like a builder of its story would. Returns the lines."""
@@ -178,16 +178,27 @@ class StoryDrive(unittest.TestCase):
         self.assertIn("Status: resolved", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
         self.assertIn("CHECKPOINT-FAIL", self.events())
 
-    def test_a_level_3_ticket_of_a_story_is_built_alone(self):
-        self.setup([("s1", []), ("s1", []), ("s1", ["Level: 3"]), ("s2", []), ("s2", []), ("s2", [])])
+    def test_a_level_3_ticket_of_a_story_is_built_with_its_story_and_has_no_review_of_its_own(self):
+        self.setup([("s1", []), ("s1", ["Level: 3"]), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 01 " % self.paths[1]), out)
-        self.assertIn("STORY-BUILD s1 2", self.repo.log())
-        self.assertNotIn(self.paths[3], self.flow("prompt")[1].split("This build is")[1])
-        self.finish(1)
-        self.finish(2)
+        self.assertIn("STORY-BUILD s1 3", self.repo.log())
+        prompt = self.flow("prompt")[1]
+        at = [prompt.find(self.paths[n]) for n in (1, 2, 3)]
+        self.assertTrue(all(i >= 0 for i in at), prompt)
+        for num in (1, 2, 3):
+            self.finish(num)
         rc, out = self.flow("next")
-        self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
+        self.assertTrue(out.startswith("REVIEW plans/f all "), out)
+        self.assertEqual(self.events().count("GATE-FULL"), 1)
+        self.assertEqual(self.events().count("REVIEW-DEFERRED"), 3)
+
+    def test_a_level_3_ticket_outside_a_story_is_still_built_alone(self):
+        self.setup([("s1", []), ("s1", []), ("s1", []), (None, ["Level: 3"])], depths=[("s1", "light")])
+        seen = self.drive(until=lambda line: line.startswith("BUILD %s" % self.paths[4]))
+        self.finish(4)
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("REVIEW %s 04 " % self.paths[4]), out)
         self.assertEqual(self.repo.log().count("STORY-BUILD"), 1)
 
     def test_a_builder_that_stops_early_leaves_the_rest_to_single_builds(self):
