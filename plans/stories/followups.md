@@ -26,3 +26,9 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/plan/stories.py: `Gate: off unsafe ` with trailing whitespace, or a `Gate:` value starting with `<` (an unfilled placeholder), is reported as a non-"off unsafe" gate. This is strict but safe, and the message is accurate enough. If you want it lenient, strip the value before comparing. (no rule) (pair review)
 - 2. minor feature_flow/plan/stories.py: `read` is called by `problems` and again by each caller, so ticket 05 will parse twice. This is harmless. (no rule) (pair review)
+
+## 05-one-build-per-story (left for later)
+
+- 1. minor feature_flow/conductor/stories.py: `active(c)` rebuilds the whole ticket graph from disk on every call, and it now runs inside `Workspace.checkpointing()`, which is called often - cache the graph for the call, or read it once per begin or judge. (no rule) (pair review)
+- 2. minor feature_flow/conductor/checkpoint.py: `run(c)` called at_end with a due story checks only that story's deferred tickets. Deferred tickets of other, incomplete stories wait for a later run. This is harmless as written, because `due` fires again after the head moves, but it is not stated anywhere - add a one-line comment, or a test. (no rule) (pair review)
+- 3. minor feature_flow/conductor/storychecks.py: `Smoke.run` reads the folder through `getattr(c, "folder", None)`, which hides a missing attribute - use `c.folder` if it always exists. (no rule) (pair review)
