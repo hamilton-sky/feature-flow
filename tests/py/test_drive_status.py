@@ -3,11 +3,14 @@
 import hashlib
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import helpers
+
+sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.commands import block_api
 
 assert helpers.ROOT.is_dir()

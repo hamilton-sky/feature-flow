@@ -10,6 +10,7 @@ from unittest import mock
 
 from helpers import ROOT
 
+sys.path.insert(0, str(ROOT))
 from feature_flow.commands import launch
 
 PROMPT = "Read /x/prompt-f-1.md in full (its sha256 is %s) and follow it as your whole prompt." % ("a" * 64)
@@ -135,6 +136,8 @@ class Launchers(unittest.TestCase):
             shim = self.tmp / "claude"
             shim.write_text("#!%s\nimport sys\nsys.stdin.read()\nprint(%r)\n" % (sys.executable, out), encoding="utf-8")
             shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
+            # Windows finds a program on PATH by its extension, the way npm installs claude.cmd
+            (self.tmp / "claude.cmd").write_text('@"%s" "%s" %%*\r\n' % (sys.executable, shim), encoding="utf-8")
             with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):
                 self.assertEqual(launch.get("claude").run("ticket-builder", PROMPT, ROOT, self.reply).strip(), want)
 

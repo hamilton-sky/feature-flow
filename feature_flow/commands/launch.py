@@ -7,6 +7,7 @@ comes from one table, MODELS, changed per run by FLOW_MODELS. It runs nothing of
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -78,6 +79,12 @@ def _environment():
     return {k: v for k, v in os.environ.items() if k not in SESSION_VARIABLES}
 
 
+def resolved(argv):
+    """argv with its program found on PATH: Windows starts claude.cmd or codex.cmd only by its full path."""
+    found = shutil.which(argv[0])
+    return [found or argv[0]] + list(argv[1:])
+
+
 class Launcher:
     name = ""
 
@@ -91,7 +98,7 @@ class Launcher:
         raise NotImplementedError
 
     def _start(self, argv, prompt, repo):
-        return subprocess.run(argv, input=prompt, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(repo),
+        return subprocess.run(resolved(argv), input=prompt, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(repo),
                               env=_environment(), universal_newlines=True, encoding="utf-8")
 
     def run(self, agent, prompt, repo, reply_file):

@@ -225,7 +225,7 @@ class Driver:
                 streams.append((stdin, stdout))
                 stdin.write(prompt.encode("utf-8"))
                 stdin.seek(0)
-                procs.append(subprocess.Popen(argv, stdin=stdin, stdout=stdout, stderr=subprocess.DEVNULL,
+                procs.append(subprocess.Popen(launch.resolved(argv), stdin=stdin, stdout=stdout, stderr=subprocess.DEVNULL,
                                               cwd=str(self.top), env=env))
             deadline = time.monotonic() + AGENT_TIMEOUT
             for proc in procs:

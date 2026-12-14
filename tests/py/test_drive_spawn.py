@@ -3,6 +3,7 @@ the next drive picks the saved replies up from .feature-flow/state/spawn-<featur
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -78,7 +79,8 @@ class Spawn(unittest.TestCase):
         self.assertIn(wakes(done)[0], self.fx.read(".feature-flow/state/handoff-f.md"))
         pending = json.loads(self.fx.read(PENDING))
         self.assertEqual((pending["digest"], pending["step"]), (self.fx.digest, "build"))
-        self.assertEqual(self.fx.repo.path(PENDING).stat().st_mode & 0o077, 0)
+        if os.name != "nt":  # Windows has no group or other mode bits
+            self.assertEqual(self.fx.repo.path(PENDING).stat().st_mode & 0o077, 0)
 
     def test_the_next_drive_carries_the_build_on_and_names_the_reviewer_not_the_builder(self):
         self.begin()

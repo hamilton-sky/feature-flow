@@ -16,6 +16,8 @@ from pathlib import Path
 
 import helpers
 from helpers import Repo
+
+sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.commands import blocks
 
 T1 = "plans/f/tasks/01-a.md"
@@ -463,9 +465,9 @@ class UsageErrors(unittest.TestCase):
         self.refused(self.fx.drive("--launcher", "bogus-launcher"), ["bogus-launcher"])
 
     def test_a_missing_agent_cli_wakes_launcher_before_any_conductor_call(self):
-        bare = tempfile.mkdtemp(prefix="bare-path-")
-        self.addCleanup(shutil.rmtree, bare, True)
-        shutil.copy2(shutil.which("git"), os.path.join(bare, os.path.basename(shutil.which("git"))))
+        # git's own folder: a copied git.exe does not run on Windows, where it looks for its other files
+        bare = os.path.dirname(shutil.which("git"))
+        self.assertIsNone(shutil.which("claude", path=bare), "claude sits next to git, pick another PATH")
         log = self.fx.repo.path(LOG)
         before = log.read_text(encoding="utf-8")
         done = self.fx.drive("--launcher", "claude", PATH=bare)
