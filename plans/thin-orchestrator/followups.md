@@ -38,3 +38,9 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor feature_flow/commands/drive.py:357: message reads "cannot start claude through claude: it is not on PATH" - drop the duplicate launcher name. (no rule) (pair review)
 - 2. minor feature_flow/commands/drive.py:355: the getattr guard exists only for the fake launcher; add a short comment. A CLI vanishing mid-run is still covered by the OSError wake at line 243. (no rule) (pair review)
+
+## feature review (left for later)
+
+- 1. minor feature_flow/commands/launch.py (ticket 01, with 02): Launcher.run, Launcher._start, _environment and Codex.run are used only by tests/py/test_launch.py. drive's start_all builds its own Popen (temp-file stdin/stdout, session variables stripped, reply file read) from launcher.command() and launcher.reply(). So the product starts agents one way and the launcher tests exercise another (for example Codex.run's own reply-file handling), and the two can drift - delete run/_start/_environment/Codex.run and point the launcher tests at command() and reply(), or make start_all call launcher.run for one agent. (no rule) (feature review)
+- 2. minor feature_flow/commands/launch.py (ticket 01): `--permission-prompts none` is the user's decision at plan approval, but no offline test can show that the real `claude` accepts that flag, and the paid run is out of scope - say in docs or the release note that the flag set is unverified against a real `claude -p`/`codex exec`. (no rule) (feature review)
+- 3. minor tests/py/timings.json (tickets 02, 03, 06): the five new test modules (test_drive, test_drive_progress, test_drive_spawn, test_drive_status, test_launch) have no timings entry. tests/shard.py weighs an unlisted file by size, so every file still lands in exactly one shard, but the slow drive tests (about 65 s to 3 min each) may be balanced badly - refresh with `python3 tests/shard.py time` (CONTRIBUTING.md). (no rule) (feature review)
