@@ -78,7 +78,7 @@ class Only(unittest.TestCase):
         return result.returncode, result.stdout
 
     def test_only_runs_just_the_named_file(self):
-        code, out = self.only("tests/py/test_quick_fill.py")
+        code, out = self.only("-v", "tests/py/test_quick_fill.py")
         self.assertEqual(code, 0, out)
         self.assertIn("OK", out)
         self.assertIn("test_quick_fill", out)

@@ -3,6 +3,7 @@
 usage: python tests/shard.py <k> <n> [-v]    run shard k of n
        python tests/shard.py all [n] [-v]    run all n shards (default: one per CPU, at least 4) side by side, each
                                              in its own process and its own temp folder; exit 1 when any shard fails
+       python tests/shard.py only <file>...  run just those test files of tests/py (paths or file names) in one process
        python tests/shard.py time [n]        time every test file on its own, n at a time (default 4), and write the
                                              seconds to tests/py/timings.json
 
@@ -71,6 +72,20 @@ def one(k, n, verbose):
     sys.path.insert(0, str(HERE))
     suite = unittest.defaultTestLoader.loadTestsFromNames(names)
     result = unittest.TextTestRunner(verbosity=2 if verbose else 1).run(suite)
+    return 0 if result.wasSuccessful() else 1
+
+
+def only(names, verbose):
+    """Run just the named test files of tests/py (a path or a bare file name each) in this process."""
+    modules = []
+    for name in names:
+        path = Path(name).resolve() if Path(name).is_file() else HERE / Path(name).name
+        if path.parent != HERE or not path.name.startswith("test_") or path.suffix != ".py" or not path.is_file():
+            print("only: %s is not a test_*.py file of tests/py" % name, file=sys.stderr)
+            return 2
+        modules.append(path.stem)
+    sys.path.insert(0, str(HERE))
+    result = unittest.TextTestRunner(verbosity=2 if verbose else 1).run(unittest.defaultTestLoader.loadTestsFromNames(modules))
     return 0 if result.wasSuccessful() else 1
 
 
@@ -179,6 +194,11 @@ def main(argv):
         if args[0] == "time":
             return time_files(int(args[1]) if len(args) == 2 else DEFAULT_SHARDS, say=say)
         return every(int(args[1]) if len(args) == 2 else max(DEFAULT_SHARDS, os.cpu_count() or 1), verbose, say=say)
+    if args[:1] == ["only"]:
+        if len(args) < 2:
+            print("usage: python tests/shard.py only <test file>...", file=sys.stderr)
+            return 2
+        return only(args[1:], verbose)
     if len(args) < 2 or not args[0].isdigit() or not args[1].isdigit() or not 1 <= int(args[0]) <= int(args[1]):
         print("usage: python tests/shard.py <k> <n>  (1 <= k <= n), or python tests/shard.py all [n], "
               "or python tests/shard.py time [n]", file=sys.stderr)

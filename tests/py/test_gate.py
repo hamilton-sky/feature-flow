@@ -86,7 +86,7 @@ class GateTests(unittest.TestCase):
         self.placeholder_commands()
         code, out = self.quick_gate(["tests/a.txt", "src/x.txt"])
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.ran(), ["b", "l", "q tests/a.txt"])
+        self.assertEqual(self.ran(), ["b", "q tests/a.txt", "l"])
         self.assertIn("gate: Quick: echo q tests/a.txt >> ran.log\n", out)
 
     def test_a_quick_placeholder_with_no_match_is_skipped_and_test_does_not_take_its_place(self):

@@ -274,10 +274,10 @@ class TestFirst:
         try:
             ok, text = False, ""
             if quick:
-                ok, text = proof.test_first(c.get("base"), quick, _at(c, c.plan), c.gate_timeout, remember)
-                if ok:
-                    text = text.replace("the Test command", "the Quick command")
-            if not ok:
+                fill = proof.quick_filler(quick, _at(c, c.plan)) if proof.quick.has(quick) else None
+                ok, text = proof.test_first(c.get("base"), quick, _at(c, c.plan), c.gate_timeout, remember, fill=fill)
+                text = text.replace("the Test command", "the Quick command")
+            if not ok and not (quick and fill and text != proof.SKIPPED):
                 ok, text = proof.test_first(c.get("base"), test, _at(c, c.plan), c.gate_timeout, remember)
         except proof.GitError as err:
             raise Stop("test first check of %s: %s" % (c.ticket_name(), err))
