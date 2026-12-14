@@ -1,7 +1,7 @@
 # Let a level 3 ticket stay in its story's build, with a strict story review and a checklist
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -158,3 +158,7 @@ RULING: TEST WRONG for test 1. spec.md, Story 1: "A level 3 ticket outside any s
 RULING: TEST WRONG for test 2. spec.md, Edge cases: "Level 3 comes from the diff (a `Sensitive:` path), seen only after the build | The story is still reviewed at `strict`, the ticket is named in the checklist". The test never puts a sensitive path in the diff.
 
 The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
+
+## Review findings (round 1, footprint check)
+
+the build changed paths outside the ticket's `Touches:` line (feature_flow/conductor/storylevel.py feature_flow/conductor/stories.py feature_flow/conductor/schedulers/batch.py feature_flow/conductor/phases/build.py feature_flow/conductor/policy/review.py tests/py/test_story_drive.py tests/py/test_story_review.py tests/py/test_policy.py): feature_flow/conductor/checkpoint.py, feature_flow/conductor/repair.py, feature_flow/plan/tickets.py, guides/build.md, tests/py/test_prompts.py, tests/py/test_recovery.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
