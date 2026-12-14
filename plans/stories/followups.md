@@ -16,3 +16,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 3. minor feature_flow/verify/gate.py: with `quick` and a placeholder, changed=None (nothing known) skips Quick and does not run Test, so Build/Lint-less gates run nothing and exit 0. This is what the spec says; make sure the callers that pass quick=True always pass a changed list. (no rule) (pair review)
 - 4. minor feature_flow/verify/gate.py and quick.py: `unmatched` then `fill` each run `_paths` (os.path.exists per path) twice, and the docstring line added to gate.run is over 120 columns. Cosmetic; have `fill` return None through a single pass. (no rule) (pair review)
 - 5. minor tests/shard.py (only): a name that is not an existing file falls back to `HERE / Path(name).name`, so `feature_flow/test_quick_fill.py` silently runs tests/py/test_quick_fill.py. Harmless; reject a name with a folder part that is not tests/py. (no rule) (pair review)
+
+## 03-skip-a-full-run-on-an-unchanged-tree (left for later)
+
+- 1. minor feature_flow/conductor/gateskip.py: the clean-tree check uses git.changes, which ignores gitignored files, so a change to an ignored file the Test command reads (config, fixtures) does not force a rerun - note it in the module docstring or the spec's Risks; no code change needed now. (no rule) (pair review)
+- 2. minor feature_flow/conductor/buildchecks.py: a skipped run does not set c.gate_passed, so a Done when check that repeats a gate part reruns it after a skip; this errs on the safe side, so leave it unless the eval shows the cost. (no rule) (pair review)
