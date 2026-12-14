@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from dataclasses import dataclass
 
-from feature_flow.verify import floorguard, gate
+from feature_flow.verify import floorguard, gate, quick
 from feature_flow.infra import git, proc
 
 FENCE = "```"
@@ -338,11 +338,30 @@ def test_commit(feature, num, cwd=None, depth=1000):
     return None
 
 
-def test_first(base, test_command, plan_dir, timeout, remember):
+SKIPPED = "every candidate commit was skipped: the Quick command named no file there"
+
+
+def quick_filler(command, plan_dir):
+    """fill for test_first: a function from a commit's sha to the Quick command filled with the files that commit
+    changed outside the plan folder, None when a placeholder matches nothing."""
+    cwd = _repo_of(plan_dir)
+    prefix = repo_relative(plan_dir, cwd=cwd).rstrip("/") + "/"
+    top = git.toplevel(cwd=cwd)
+
+    def fill(sha):
+        out = git._git("diff-tree", "--no-commit-id", "--name-only", "-r", "-z", sha, cwd=cwd).stdout
+        names = [p for p in out.split("\0") if p and not p.startswith(prefix)]
+        return quick.fill(command, names, root=str(top) if top is not None else None)
+    return fill
+
+
+def test_first(base, test_command, plan_dir, timeout, remember, fill=None):
     """Prove a test-only commit between base and HEAD fails the Test command. Returns (ok, text): the note
     for the reviewer, or the send-back finding. remember(value) records the branch (or sha) to go back to
     while HEAD is detached, and "" once it is back. Raises GitError when git cannot switch. An absolute plan_dir
-    names the repo too: the check runs in the repo it is in; a relative one is read in the working folder."""
+    names the repo too: the check runs in the repo it is in; a relative one is read in the working folder.
+    fill, when given, maps a candidate's sha to the command to run there (None: not run); when no candidate
+    ran, the text is SKIPPED."""
     cwd = _repo_of(plan_dir)
     found = _candidates(base, plan_dir, cwd)
     if not found:
@@ -350,9 +369,16 @@ def test_first(base, test_command, plan_dir, timeout, remember):
                        "alone first, then the code. A test commit does not count when earlier commits already changed "
                        "production files. "
                        + RECOVER)
+    ran = 0
     for sha in found:
-        if _red(sha, test_command, timeout, remember, cwd):
+        command = fill(sha) if fill is not None else test_command
+        if command is None:
+            continue
+        ran += 1
+        if _red(sha, command, timeout, remember, cwd):
             return True, "the conductor saw %s fail the Test command before the code" % sha[:10]
+    if fill is not None and not ran:
+        return False, SKIPPED
     return False, ("the test-only commit(s) %s: the Test command passes without the production change (or timed "
                    "out after %s minutes), so it does not show a failing test before the code. Write a test that "
                    "fails without the production change. %s"

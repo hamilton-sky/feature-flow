@@ -72,5 +72,49 @@ class QuickGateDrive(unittest.TestCase):
         self.assertEqual(self.drive(FLOW_GATE_FULL="1"), ["test", "test", "test", "test"])
 
 
+class QuickPlaceholderTestFirst(unittest.TestCase):
+    """A `Test first: yes` ticket whose Quick has a placeholder runs Quick on the new test files, never Test."""
+
+    def setUp(self):
+        aux = tempfile.TemporaryDirectory()
+        self.addCleanup(aux.cleanup)
+        self.aux = Path(aux.name)
+
+    def drive(self, files):
+        quick = self.aux / "quick.py"
+        quick.write_text("import os, sys\nopen(%r, 'a').write(repr(sys.argv[1:]) + '\\n')\n"
+                         "sys.exit(0 if os.path.exists('code.txt') else 1)\n" % str(self.aux / "quick.log"),
+                         encoding="utf-8")
+        repo = Repo(tickets=())
+        self.addCleanup(repo.close)
+        repo.path("plans/f/commands.md").write_text(
+            "# Commands: f\n\nSmoke: `%s -c \"pass\"`\nTest: `%s -c \"open(%r, 'a').write('t'); import sys; sys.exit(1)\"`\n"
+            "Quick: `%s %s {changed:tests/*.txt}`\n" % (PYTHON, PYTHON, str(self.aux / "test.marker"), PYTHON, quick),
+            encoding="utf-8")
+        repo.path("plans/f/tasks/01-a.md").write_text(
+            ticket(1).replace("Test first: no", "Test first: yes"), encoding="utf-8")
+        repo.path("plans/f/tasks/02-b.md").write_text(ticket(2), encoding="utf-8")
+        repo.commit("plan")
+        env = {"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off", "FLOW_CODEINTEL": "off"}
+        rc, out = repo.flow("start", **env)
+        env["FLOW_SESSION"] = out.split()[1]
+        self.assertTrue(repo.flow("next", **env)[1].startswith("BUILD"))
+        for step, paths in enumerate(files):
+            for rel in paths:
+                repo.path(rel).parent.mkdir(parents=True, exist_ok=True)
+                repo.path(rel).write_text("x\n", encoding="utf-8")
+            if step == len(files) - 1:
+                repo.set_status("plans/f/tasks/01-a.md", "resolved")
+            repo.commit("step %d" % step)
+        repo.flow("next", **env)
+        return repo
+
+    def test_the_test_command_marker_is_never_written(self):
+        repo = self.drive([["tests/t.txt"], ["code.txt"]])
+        self.assertIn("TESTFIRST-PASS", repo.log())
+        self.assertIn("['tests/t.txt']", (self.aux / "quick.log").read_text(encoding="utf-8"))
+        self.assertFalse((self.aux / "test.marker").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

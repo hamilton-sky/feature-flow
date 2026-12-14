@@ -64,6 +64,7 @@ due_checks
 due_minors
 edit_note
 gate_at
+gate_green
 lanes
 level
 level_note

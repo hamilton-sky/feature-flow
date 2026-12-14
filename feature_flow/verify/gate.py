@@ -151,7 +151,8 @@ def timeout_minutes():
 def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, progress=None, timings=None,
         every=EVERY, announce=False, *, archive_cwd=None):
     """Run the gate for feature. out and err take text. timeout is minutes (a float is fine), 0 for none;
-    None reads FLOW_GATE_TIMEOUT. With quick, a usable Quick: value runs in the place of Test. cwd is the folder
+    None reads FLOW_GATE_TIMEOUT. With quick, a usable Quick: value runs in the place of Test (its {changed} placeholders are filled from changed;
+    when one matches nothing, Quick is skipped and Test does not take its place). cwd is the folder
     commands.md is read under and the commands run in, None for the working folder. changed is the paths the build
     changed, which pick the `Check <path>:` commands to run; None runs them all. progress, when given, takes a
     "still running" line every `every` seconds while a command runs, and with announce also each command as it
@@ -174,10 +175,18 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
         out("gate: no commands.md for " + feature + ", nothing to run\n")
         return 0
     from feature_flow.plan import tickets  # here, so scripts/gate.py stays quick to load
+    from feature_flow.verify import quick as quickfill
     quick_cmd = command(path, "Quick") if quick else ""
+    skipped = quickfill.unmatched(quick_cmd, changed, cwd) if quickfill.has(quick_cmd) else None
+    if skipped is not None:
+        out("gate: Quick skipped: no changed file matches %s\n" % skipped)
+    elif quickfill.has(quick_cmd):
+        quick_cmd = quickfill.fill(quick_cmd, changed, cwd)
     todo = []
     for key in KEYS:
         cmd = command(path, key)
+        if key == "Test" and skipped is not None:
+            continue
         if key == "Test" and quick_cmd != "" and not quick_cmd.startswith("<"):
             key, cmd = "Quick", quick_cmd
         todo.append((key, cmd))

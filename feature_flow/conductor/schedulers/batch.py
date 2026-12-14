@@ -8,7 +8,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, buildchecks, repair
+from feature_flow.conductor import block_runtime, buildchecks, repair, stories, storychecks
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.ask import Ask
@@ -24,11 +24,25 @@ class BatchScheduler(SerialScheduler):
         if tickets.number(first) in repair.suspended(c):
             return super().begin(first)
         self.start_ticket(first)
-        more = self.batch_for(first)
+        if stories.active(c):
+            more = self.story_for(first)
+        else:
+            more = self.batch_for(first)
+            if more:
+                c.log("BATCH %d" % (len(more) + 1))
         if more:
             c.st["batch"] = " ".join(more)
-            c.log("BATCH %d" % (len(more) + 1))
         return Build.hand_out(c)
+
+    def story_for(self, first):
+        """The open tickets of first's story that its builder also builds, in order, or [] for none (see
+        stories.rest). Fast-mode batching is not used in a plan with stories."""
+        c = self.c
+        alone = set(c.all.get("no_batch", "").split()) | repair.suspended(c).keys() | block_runtime.ticket_numbers(c)
+        story, more = stories.rest(c, first, lambda path: self.footprint(path)[1], alone)
+        if more:
+            c.log("STORY-BUILD %s %d" % (story.name, len(more) + 1))
+        return more
 
     def batch_for(self, first):
         """The ready tickets the builder of first also builds, in order, or [] for none. Only in fast mode
@@ -67,6 +81,14 @@ class BatchScheduler(SerialScheduler):
         """What the builder of a batch is told on top of the build guide for the first ticket."""
         c = self.c
         rest = c.get("batch").split()
+        if stories.active(c):
+            return ("This build is the whole story `%s`: `%s` (above), then %s. Build them one at a time, in this "
+                    "order, each exactly as the guide says for one ticket, with that ticket's path and number in "
+                    "place of the first one's: finish one completely (its commits, its Status set to resolved, its "
+                    "Answer) before you start the next, and never put two tickets in one commit. The conductor "
+                    "checks each ticket on its own commits. If one cannot be finished, set it back to open with an "
+                    "Attempt note and stop: do not start the next. Reply with what you built for each ticket."
+                    % (stories.of(c, c.ticket()).name, c.ticket(), ", ".join("`%s`" % p for p in rest)))
         return ("This build is a batch of %d small tickets: `%s` (above), then %s. Build them one at a time, in this "
                 "order, each exactly as the guide says for one ticket, with that ticket's path and number in place of "
                 "the first one's: finish one completely (its commits, its Status set to resolved, its Answer) before "
@@ -113,7 +135,8 @@ class BatchScheduler(SerialScheduler):
         built = [(path, end) for path, end in ends if end]
         # a checkpointed gate runs only Quick here (nothing without a Quick command): the full gate is the checkpoint's
         quick = True if c.checkpointing() else c.gate_quick()
-        gated = built and (c.has_quick() or not c.checkpointing())
+        story = stories.active(c)  # a story's tickets each run Quick on their own commits, nothing runs at HEAD
+        gated = built and (c.has_quick() or not c.checkpointing()) and not story
         gate = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, log=c.log) if gated else None
         if gated:
             c.log("GATE-PASS" if gate.ok else "GATE-FAIL")
@@ -136,7 +159,8 @@ class BatchScheduler(SerialScheduler):
                         buildchecks.record_gate(c, False, quick, "")
                         broke, failure = path, ("gate", result.out)
                 if failure is None:
-                    source, report, _ = buildchecks.run(c, buildchecks.pipeline(c, gate=False))
+                    source, report, _ = buildchecks.run(c, storychecks.ticket_checks(c) if story
+                                                        else buildchecks.pipeline(c, gate=False))
                     failure = (source, report) if source else None
                 if failure is None and c.measure_level() >= 3:
                     failure = ("batch", "%s: a batch cannot defer its review, so build it alone"

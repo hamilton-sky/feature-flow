@@ -48,12 +48,24 @@ class ModeRules(unittest.TestCase):
         ("batch", {"gate_on": False}, None),
         ("batch", {"relay": True}, None),
         ("batch", {"lanes": 2}, None),
+        ("stories_lanes", {"stories": True, "lanes": 2},
+         "a plan with stories builds one story at a time: FLOW_LANES or commands.md's Lanes: above 1 cannot be "
+         "used with it. drop the lanes or the Story: lines"),
+        ("stories_lanes", {"stories": True, "lanes": 1}, ""),
+        ("stories_lanes", {"stories": False, "lanes": 2}, ""),
+        ("stories_lanes", {"lanes": 2}, ""),
+        ("stories_relay", {"stories": True, "relay": True},
+         "FLOW_RELAY hands off after every phase, which a story's one build cannot do. drop FLOW_RELAY or the "
+         "Story: lines"),
+        ("stories_relay", {"stories": False, "relay": True}, ""),
+        ("stories_relay", {"stories": True}, ""),
     )
 
-    def test_the_table_has_the_six_rules(self):
+    def test_the_table_has_the_eight_rules(self):
         self.assertEqual([rule.name for rule in MODE_RULES],
-                         ["lanes_range", "lanes_relay", "lanes_top", "driver", "fast", "batch"])
-        self.assertEqual([rule.stop is None for rule in MODE_RULES], [False] * 5 + [True])
+                         ["lanes_range", "lanes_relay", "lanes_top", "driver", "fast", "batch", "stories_lanes",
+                          "stories_relay"])
+        self.assertEqual([rule.stop is None for rule in MODE_RULES], [False] * 5 + [True, False, False])
 
     def test_each_row_gives_its_condition_and_stop_text(self):
         for name, change, want in self.ROWS:

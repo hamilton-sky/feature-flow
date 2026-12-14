@@ -103,6 +103,7 @@ final_base
 final_round
 findings_for
 gate_at
+gate_green
 lanes
 level
 level_note

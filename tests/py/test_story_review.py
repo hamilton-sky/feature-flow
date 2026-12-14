@@ -1,0 +1,150 @@
+"""A story's review at the depth the plan sets: strict is a pair, light one reviewer, lightest one reviewer who
+reads the diff only, none no story review. A failed review reopens the ticket its finding names."""
+
+import unittest
+
+import test_story_drive as base
+
+SECOND = "=== SECOND REVIEWER ==="
+PLAN = [("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])]
+FAIL_02 = "FEATURE\n1. major x.py (ticket 02): wrong - fix it\n\nREVIEW: FAIL\n"
+FAIL_NONE = "FEATURE\n1. major x.py: wrong - fix it\n\nREVIEW: FAIL\n"
+
+
+class StoryReview(unittest.TestCase):
+    def setUp(self):
+        self.d = base.StoryDrive("setup")  # the story build's own fixture, used without its tests
+        self.addCleanup(self.d.doCleanups)
+
+    def __getattr__(self, name):
+        if name == "d":
+            raise AttributeError(name)
+        return getattr(self.d, name)
+
+    def to_review(self, depth, plan=PLAN, names=("s1", "s2")):
+        self.d.setup(plan, depths=[(name, depth) for name in names])
+        seen = self.drive(until=lambda line: line.startswith("REVIEW"))
+        self.assertTrue(seen[-1].startswith("REVIEW plans/f all "), seen)
+        return seen[-1]
+
+    def answer(self, text):
+        self.reply.write_text(text, encoding="utf-8")
+        self.assertEqual(self.flow("verdict", str(self.reply)), (0, "OK"))
+
+    def test_strict_is_a_pair_with_two_prompts_and_one_fail_fails_the_story(self):
+        line = self.to_review("strict")
+        self.assertTrue(line.endswith(" pair"), line)
+        prompt = self.flow("prompt")[1]
+        self.assertEqual(prompt.count(SECOND), 1)
+        self.answer(base.PASS + "\n%s\n\n" % SECOND + FAIL_02)
+        out = self.flow("next")[1]
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
+
+    def test_a_strict_pair_that_both_pass_passes_the_story(self):
+        self.to_review("strict")
+        self.answer(base.PASS + "\n%s\n\n" % SECOND + base.PASS)
+        out = self.flow("next")[1]
+        self.assertTrue(out.startswith("BUILD %s 04 " % self.paths[4]), out)
+        self.assertIn("STORY-DONE s1 strict", self.repo.log())
+
+    def test_light_is_one_reviewer(self):
+        line = self.to_review("light")
+        self.assertFalse(line.endswith(" pair"), line)
+        self.assertNotIn(SECOND, self.flow("prompt")[1])
+        self.assertNotIn("diff only", self.flow("prompt")[1].lower())
+
+    def test_lightest_is_one_reviewer_who_reads_the_diff_only(self):
+        line = self.to_review("lightest")
+        self.assertFalse(line.endswith(" pair"), line)
+        prompt = self.flow("prompt")[1].lower()
+        self.assertNotIn(SECOND.lower(), prompt)
+        self.assertIn("diff-only review of a story, run no command", prompt)
+
+    def test_none_has_no_story_review_and_the_final_review_names_its_tickets(self):
+        self.d.setup(PLAN, depths=[("s1", "none"), ("s2", "none")])
+        seen = self.drive(until=lambda line: line.startswith("REVIEW"))
+        self.assertEqual([line.split()[0] for line in seen], ["BUILD", "BUILD", "REVIEW"], seen)
+        self.assertEqual(seen[2].split()[2], "all")
+        self.assertIn("01, 02, 03, 04, 05, 06", self.flow("prompt")[1])
+        self.answer(base.PASS)
+        self.assertTrue(self.flow("next")[1].startswith("DONE"))
+        self.assertEqual(self.events().count("GATE-FULL"), 2)
+        self.assertEqual(self.events().count("STORY-DONE"), 2)
+        self.assertIn("STORY-DONE s1 none", self.repo.log())
+
+    def test_a_none_story_followed_by_a_light_story_reviews_only_the_light_one(self):
+        self.d.setup(PLAN, depths=[("s1", "none"), ("s2", "light")])
+        seen = self.drive(until=lambda line: line.startswith("REVIEW"))
+        self.assertEqual(seen[-1].split()[1], "plans/f")
+        self.assertEqual([line.split()[0] for line in seen], ["BUILD", "BUILD", "REVIEW"], seen)
+        self.assertIn("04, 05, 06", self.flow("prompt")[1])
+        self.assertNotIn("01, 02", self.flow("prompt")[1])
+
+    def test_a_pass_removes_only_the_stories_tickets_from_deferred(self):
+        self.to_review("light")
+        self.assertEqual(self.repo.state().get("deferred", "").count(":"), 3)
+        self.answer(base.PASS)
+        self.flow("next")
+        self.assertIn("STORY-DONE s1 light", self.repo.log())
+        self.assertNotIn("FEATURE-PASS", self.repo.log())
+        self.assertEqual(self.repo.state().get("deferred", "").count(":"), 0)
+        out = self.flow("next")[1]
+        self.assertTrue(out.startswith("BUILD %s 04 " % self.paths[4]), out)
+
+    def test_a_recorded_pass_that_judge_rejects_leaves_no_story_done(self):
+        self.to_review("light")
+        self.answer(base.PASS)
+        ticket = self.repo.path(self.paths[1])
+        ticket.write_text(ticket.read_text(encoding="utf-8") + "\nreviewer edit\n", encoding="utf-8")
+        again = self.flow("next")[1]
+        self.assertTrue(again.startswith("REVIEW plans/f all "), again)
+        self.assertNotIn("STORY-DONE", self.repo.log())
+        self.assertIn("EDIT-UNDONE", self.repo.log())
+
+    def test_a_failed_review_reopens_the_named_ticket_and_the_story_runs_again(self):
+        self.to_review("light")
+        self.answer(FAIL_02)
+        out = self.flow("next")[1]
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
+        text = self.repo.path(self.paths[2]).read_text(encoding="utf-8")
+        self.assertIn("Status: open", text)
+        self.assertIn("wrong - fix it", text)
+        self.assertIn("STORY-FAIL s1", self.repo.log())
+        self.assertEqual(list(self.repo.path("plans/f/tasks").glob("*fixes*")), [])
+        self.finish(2)
+        again = self.flow("next")[1]
+        self.assertTrue(again.startswith("REVIEW plans/f all "), again)
+        self.assertEqual(self.events().count("GATE-FULL"), 2)
+
+    def test_a_failed_review_that_names_no_ticket_reopens_the_last_one(self):
+        self.to_review("light")
+        self.answer(FAIL_NONE)
+        out = self.flow("next")[1]
+        self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
+
+    def test_the_round_limit_stops_the_run(self):
+        self.to_review("light")
+        for _ in range(8):
+            self.answer(FAIL_02)
+            out = self.flow("next")[1]
+            if out.startswith("STOP"):
+                self.assertIn("user", out)
+                return
+            self.finish(2)
+            self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
+        self.fail("the run never stopped")
+
+    def test_the_rounds_are_counted_per_story(self):
+        self.to_review("light")
+        self.answer(FAIL_02)
+        self.flow("next")
+        self.finish(2)
+        self.flow("next")
+        self.answer(base.PASS)
+        self.flow("next")
+        self.assertEqual(self.repo.state().get("checkpoint_round", ""), "")
+        self.assertEqual(self.repo.state().get("story_review", ""), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

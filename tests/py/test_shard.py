@@ -70,5 +70,34 @@ class Shards(unittest.TestCase):
             self.assertEqual(self.shard.main(args), 2, args)
 
 
+class Only(unittest.TestCase):
+    def run_only(self, *args):
+        result = subprocess.run([sys.executable, str(helpers.ROOT / "tests" / "shard.py"), "only"] + list(args),
+                                cwd=str(helpers.ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                universal_newlines=True)
+        return result.returncode, result.stdout
+
+    def test_only_runs_just_the_named_file(self):
+        code, out = self.run_only("-v", "tests/py/test_quick_fill.py")
+        self.assertEqual(code, 0, out)
+        self.assertIn("OK", out)
+        self.assertIn("test_quick_fill", out)
+        self.assertNotIn("test_gate", out)
+
+    def test_only_takes_a_bare_file_name(self):
+        code, out = self.run_only("test_quick_fill.py")
+        self.assertEqual(code, 0, out)
+
+    def test_only_rejects_a_path_that_is_not_a_test_file_of_tests_py(self):
+        for bad in ("tests/py/helpers.py", "tests/py/test_nope.py", "feature_flow/cli.py"):
+            code, out = self.run_only("tests/py/test_quick_fill.py", bad)
+            self.assertEqual(code, 2, out)
+            self.assertIn(bad, out)
+            self.assertNotIn("Ran ", out)
+
+    def test_only_with_no_file_is_a_usage_error(self):
+        self.assertEqual(self.run_only()[0], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from feature_flow import __version__
-from feature_flow.commands import eval_blocks, report
+from feature_flow.commands import eval_blocks, eval_counts, report
 from feature_flow.conductor import codeintel, lanes
 from feature_flow.plan import brainstorm_mode, tickets
 from feature_flow.infra import git, state, suggest
@@ -114,6 +114,7 @@ def run_summary(rows):
         "floor_relaxed": sorted({event[len("FLOOR-RELAXED-"):].lower() for _, _, event, _ in rows
                                  if event.startswith("FLOOR-RELAXED-")}),
         "rebuilds_by_lane": rebuilds_by_lane(rows),
+        **eval_counts.counts(event for _, _, event, _ in rows),
     }, {
         "stops": [{"ticket": n, "reason": r} for n, r in stops],
         "handoffs": run["HANDOFF"],
@@ -521,6 +522,9 @@ def render(record, out_dir, wrote_form):
             "lane %s x%d" % kv for kv in sorted(t["rebuilds_by_lane"].items())))
     if t["catches_by_check"]:
         lines.append("  caught by: " + ", ".join("%s x%d" % kv for kv in sorted(t["catches_by_check"].items())))
+    counted = eval_counts.line(t)
+    if counted:
+        lines.append(counted)
     lines.append("  reworked: %s" % (", ".join(t["reworked"]) or "none"))
     if t.get("settled_at_plan"):
         lines.append("  settled at plan approval (never built): %s" % ", ".join(t["settled_at_plan"]))

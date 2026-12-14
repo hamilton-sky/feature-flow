@@ -316,6 +316,34 @@ class TestFirst(unittest.TestCase):
         self.assertEqual(self.repo.porcelain(), "")
         self.assertEqual(self.repo.state().get("restore", ""), "")
 
+    def fill_run(self, fill, command=None):
+        self.prepare()
+        base = self.repo.git("rev-parse", "HEAD")
+        self.write("tests/t.txt", "test")
+        self.write("code.txt", "code")
+        seen = []
+        with chdir(self.repo.dir):
+            ok, text = proof.test_first(base, command or TEST_CMD, "plans/f", 1, seen.append,
+                                        fill=lambda sha: fill(sha, seen))
+        return ok, text, seen
+
+    def test_fill_red_at_a_candidate_passes(self):
+        ok, text, seen = self.fill_run(lambda sha, seen: TEST_CMD)
+        self.assertTrue(ok, text)
+        self.assertIn("fail", text)
+
+    def test_fill_green_at_every_candidate_fails_with_no_test_command_note(self):
+        ok, text, seen = self.fill_run(lambda sha, seen: py("pass"))
+        self.assertFalse(ok)
+        self.assertIsNot(text, proof.SKIPPED)
+        self.assertIn("passes without the production change", text)
+
+    def test_fill_none_everywhere_is_skipped(self):
+        ok, text, seen = self.fill_run(lambda sha, seen: None)
+        self.assertFalse(ok)
+        self.assertIs(text, proof.SKIPPED)
+        self.assertEqual(seen, [])  # no commit was checked out
+
     def test_a_timed_out_red_run_does_not_count(self):
         self.prepare(test_cmd=py("import os,sys,time; os.path.exists('code.txt') or time.sleep(30)"))
         self.write("tests/t.txt", "test")

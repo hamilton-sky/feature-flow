@@ -173,6 +173,12 @@ MODE_RULES = (
     ModeRule("batch", lambda f: (f["size"] < 2 or not f["fast_mode"] or not f["gate_on"] or f["relay"]
                                  or f["lanes"] > 1),
              None),
+    ModeRule("stories_lanes", lambda f: bool(f.get("stories")) and f["lanes"] > 1,
+             "a plan with stories builds one story at a time: FLOW_LANES or commands.md's Lanes: above 1 cannot be "
+             "used with it. drop the lanes or the Story: lines"),
+    ModeRule("stories_relay", lambda f: bool(f.get("stories")) and f["relay"],
+             "FLOW_RELAY hands off after every phase, which a story's one build cannot do. drop FLOW_RELAY or the "
+             "Story: lines"),
 )
 
 

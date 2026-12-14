@@ -19,7 +19,8 @@ Smoke: `<the quickest command that proves the base is healthy, run before every 
 
 Optional lines (delete the ones you do not need):
 
-Quick: `<the fast subset of Test, run after the tickets in the middle of the plan; Test runs after the last ticket and before each handoff>`
+Quick: `<the fast subset of Test, run after the tickets in the middle of the plan; Test runs after the last ticket and before each handoff. It may hold {changed} (the files the ticket changed) or {changed:GLOB} (those matching the glob), filled in for each ticket, e.g. python3 tests/shard.py only {changed:tests/py/test_*.py}>`
+Story <name>: `<strict, light, lightest or none: the review depth of the story whose tickets carry Story: <name>. one line per story, with the reason in spec.md's Decisions>`
 Typecheck: `<the type checker, such as tsc --noEmit or mypy, run after Lint>`
 Security: `<a security scan, such as semgrep --config auto --error, run after Lint>`
 Check <path>: `<a command for one part of the repo, run only when a ticket changes a path under it. replace <path> with it, e.g. Check web/: npm run e2e>`

@@ -11,7 +11,6 @@ sys.path.insert(0, str(ROOT))
 from feature_flow.conductor.policy import levels, limits, review  # the package under test, from this checkout
 
 TICKET = "# T\n\n%s\nStatus: open\nBlocked by: —\n\nbody\n\n## Done when\n\n- x\n\n## Answer\n"
-FLOW_EDIT = "the ticket edits the flow's own code (Floor: allow flow-edit)"
 FULL = "the ticket says Review: full"
 CONVERT = "the ticket is Type: convert"
 NOTE = "this ticket is level 2 (standard)"
@@ -28,30 +27,29 @@ def rounds(n):
 
 
 class Declared(unittest.TestCase):
-    # (header lines, flow_edit) -> (level, why)
+    # header lines -> (level, why)
     ROWS = (
-        ("Type: task", False, (0, "")),
-        ("Type: task\nLevel: 1", False, (1, "")),
-        ("Type: task\nLevel: 2", False, (2, "")),
-        ("Type: task\nLevel: 3", False, (3, "")),
-        ("Type: task\nLevel: 1\nReview: full", False, (3, FULL)),
-        ("Type: task\nReview: full", False, (3, FULL)),
-        ("Type: convert\nLevel: 2", False, (3, CONVERT)),
-        ("Type: task\nLevel: 1", True, (3, FLOW_EDIT)),
-        ("Type: task", True, (3, FLOW_EDIT)),
-        ("Type: convert\nReview: full", True, (3, FULL)),  # the first reason wins
-        ("Type: convert", True, (3, CONVERT)),
-        ("Type: task\nLevel: 3\nReview: full", True, (3, "")),  # already 3: not raised, no reason
-        ("Type: task\nLevel: 1\nFloor: allow flow-edit", False, (1, "")),  # the flag comes from the caller only
+        ("Type: task", (0, "")),
+        ("Type: task\nLevel: 1", (1, "")),
+        ("Type: task\nLevel: 2", (2, "")),
+        ("Type: task\nLevel: 3", (3, "")),
+        ("Type: task\nLevel: 1\nReview: full", (3, FULL)),
+        ("Type: task\nReview: full", (3, FULL)),
+        ("Type: convert\nLevel: 2", (3, CONVERT)),
+        ("Type: convert\nReview: full", (3, FULL)),  # the first reason wins
+        ("Type: convert", (3, CONVERT)),
+        ("Type: task\nLevel: 3\nReview: full", (3, "")),  # already 3: not raised, no reason
+        ("Type: task\nLevel: 1\nFloor: allow flow-edit", (1, "")),  # flow-edit does not raise the level
+        ("Type: task\nFloor: allow flow-edit", (0, "")),
     )
 
     def test_rows(self):
-        for header, flow_edit, want in self.ROWS:
-            self.assertEqual(levels.declared(TICKET % header, flow_edit), want, (header, flow_edit))
+        for header, want in self.ROWS:
+            self.assertEqual(levels.declared(TICKET % header), want, header)
 
     def test_only_the_header_counts(self):
         text = TICKET % "Type: task\nLevel: 1" + "\n## Notes\n\nType: convert\nReview: full\nLevel: 3\n"
-        self.assertEqual(levels.declared(text, False), (1, ""))
+        self.assertEqual(levels.declared(text), (1, ""))
 
 
 class Measured(unittest.TestCase):

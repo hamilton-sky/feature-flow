@@ -4,6 +4,18 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.55.0 — Stories
+
+A plan can group its tickets into stories, and the build checks less after each ticket and more at the end of each story. [Stories](speed.md#stories)
+
+- The plan: `Story: <name>` in each ticket of a story (3 to 5 tickets, numbered one after another) and `Story <name>: strict|light|lightest|none` in `commands.md`; the planner asks for stories from about 5 tickets and gives each depth a reason, the plan reviewer checks them, and `--lint` reports a story problem.
+- The build: one builder session builds a whole story as one `BUILD`, committing each ticket. After each ticket only Smoke and the ticket's quick check run; `Quick:` may hold `{changed}` or `{changed:GLOB}`, filled with the files the ticket changed (this repo's own: `python3 tests/shard.py only {changed:tests/py/test_*.py}`).
+- The checks: the full Test runs once per story, and a full run on a clean tree at a commit already proved green is skipped and logged (`GATE-SKIP-UNCHANGED`). A failure at the story's end reopens one ticket, named in the report.
+- The review: one review per story at its depth: `strict` a pair, `light` one reviewer, `lightest` one reviewer who reads the diff only, `none` none (the final feature review still runs).
+- The level: `Floor: allow flow-edit` no longer makes a ticket level 3 by itself; a `Sensitive:` path does. `feature-flow eval` counts stories, skipped full runs and quick checks. The stdlib import check in `tests/run.sh` reads real import statements only.
+
+A plan without stories runs as in 0.54.0.
+
 ## 0.54.0 — A thin orchestrator
 
 The routine build loop now runs in `feature-flow drive <feature>`, so the orchestrating session spends its context only on what needs it. `drive` starts each agent itself (Claude Code, Codex, or the orchestrator's own subagents) and ends with one `WAKE <reason>: <what to do>` line when a question, a stop, a re-plan, a handoff or the end needs the session. [The drive script](how-it-works.md#the-drive-script)

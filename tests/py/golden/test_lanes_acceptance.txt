@@ -75,6 +75,8 @@ DONE f is complete: 2 ticket(s) resolved in this run
 -,DRIVER-PERSON
 accept,TEST
 accept,STOP prompt 1: the tester has no lane. run prompt without one
+accept,GATE-FULL
+accept,GATE-PASS
 accept,TEST-GATE-PASS
 accept,TEST-WRITTEN
 01,LEASE-1
@@ -120,6 +122,8 @@ code_files
 code_sha
 done
 findings_for
+gate_at
+gate_green
 lanes
 limit
 num

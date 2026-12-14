@@ -54,6 +54,8 @@ DONE f is complete: 1 ticket(s) resolved in this run
 -,START
 -,DRIVER-PERSON
 accept,TEST
+accept,GATE-FULL
+accept,GATE-PASS
 accept,TEST-GATE-PASS
 accept,TEST-WRITTEN
 01,BUILD
@@ -86,6 +88,7 @@ due_checks
 due_minors
 edit_note
 gate_at
+gate_green
 lanes
 level
 level_note

@@ -1,7 +1,7 @@
 """The tester: writes the acceptance tests from spec.md before the build, or fixes the ones the product owner
 ruled wrong. It is no ticket's phase and has no lane; the conductor judges its tests itself."""
 
-from feature_flow.conductor import prompts, step_context
+from feature_flow.conductor import buildchecks, prompts, step_context
 from feature_flow.verify import checks, gate
 from feature_flow.infra import git
 from feature_flow.conductor import guards
@@ -51,12 +51,12 @@ class Test(Phase):
         if not changed:
             note = "the last tester committed nothing under %s" % folder
         elif ws.gate_on:
-            result = checks.gate(ws.scripts, ws.feature, ws.gate_timeout, log=ws.log)
-            ws.log("TEST-GATE-PASS" if result.ok else "TEST-GATE-FAIL")
-            if not result.ok:
+            source, out, _ = buildchecks.Gate(quick=False).run(ws)  # one suite with the checkpoint's gate
+            ws.log("TEST-GATE-FAIL" if source else "TEST-GATE-PASS")
+            if source:
                 note = ("with the acceptance tests committed, the gate fails. keep them where only the Acceptance "
                         "command runs them, never in what commands.md's Test command runs. the last lines: %s"
-                        % " ".join(gate.tail(result.out, 15).split())[:1200])
+                        % " ".join(gate.tail(out, 15).split())[:1200])
         if not note and ws.all.get("test_mode") != "fix":
             result = ws.scheduler().end.run_acceptance()
             if result.ok and checks.flow_status(ws.scripts, ws.feature, "--next").code != 10:  # waived after the last ticket

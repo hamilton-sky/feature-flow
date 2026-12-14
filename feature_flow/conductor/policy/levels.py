@@ -1,5 +1,5 @@
 """The ticket's level and the reason it was raised: from the ticket text before the build, from the diff after it.
-Pure: the caller reads the ticket, the diff and the flow-edit flag, and saves and logs the result."""
+Pure: the caller reads the ticket and the diff, and saves and logs the result."""
 
 from __future__ import annotations
 
@@ -11,10 +11,9 @@ CONVERT = re.compile(r"^Type:[ \t]*convert\b", re.IGNORECASE | re.MULTILINE)
 LEVEL_NAMES = {1: "light", 2: "standard", 3: "boundary"}
 
 
-def declared(text, flow_edit):
-    """(level, why) from the ticket text: its `Level:` line, raised to 3 by `Review: full`, `Type: convert` or
-    flow_edit (the caller's reading of `Floor: allow flow-edit`). 0 when none of these is there; why is "" when
-    the level was not raised."""
+def declared(text):
+    """(level, why) from the ticket text: its `Level:` line, raised to 3 by `Review: full` or `Type: convert`.
+    0 when none of these is there; why is "" when the level was not raised."""
     level = declared_level(text)
     why = ""
     if level < 3:
@@ -22,8 +21,6 @@ def declared(text, flow_edit):
             why = "the ticket says Review: full"
         elif CONVERT.search(text.split("\n## ", 1)[0]):
             why = "the ticket is Type: convert"
-        elif flow_edit:
-            why = "the ticket edits the flow's own code (Floor: allow flow-edit)"
     if why:
         level = 3
     return level, why
