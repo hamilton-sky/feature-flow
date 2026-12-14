@@ -1,7 +1,7 @@
 # Document stories and release 0.55.0
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 06
 Test first: no
 Level: 3
@@ -71,6 +71,8 @@ prints OK
 
 **For later tickets**: `adapters/codex/feature-flow/SKILL.md` (the source of `.agents/skills/feature-flow/SKILL.md`) is not in this ticket's Touches, so it does not carry the story sentences: the Claude and Codex skills differ in that text. If the Codex skill should say it too, a follow-up ticket must add it and refresh the `.agents` copy. Ticket 08 runs the bar.
 
+
+**Review fixes (round 1)**: finding 1 (`.agents` skill lacks the story sentences) is a user-approved follow-up, not fixed here. The user decided the Codex adapter skill text (`adapters/codex/feature-flow/SKILL.md` and its `.agents` copy) is changed in a follow-up after this feature, so neither file was edited; the `.agents` copy matches a fresh install. Findings 2 and 3 were fixed in e1e6581 (`docs/commands-and-settings.md` has no event list; `docs/limits.md` reworded); finding 4 was accepted as written.
 
 ## Review findings (round 1, pair review)
 

@@ -51,3 +51,4 @@ A plan can group its tickets into stories of 3 to 5 (`Story: <name>` in each tic
 05 — a plan with Story: lines builds each story as one BUILD (stories.py, STORY-BUILD), judge_batch runs Smoke + Quick + floor/footprint/test-first per ticket (storychecks.py) and no gate at HEAD, checkpoint.due/run fire per complete story; lanes and relay stop with stories, Lanes: auto takes one lane
 06 — a story's review runs at its depth (story_review in the run state, Final scoped to the story's deferred tickets): none closes the story and defers to the final review, lightest adds a diff-only note, strict is a pair; a fail reopens the named ticket (STORY-FAIL), a pass logs STORY-DONE
 07 — docs, templates, CONTRIBUTING Quick line and the 0.55.0 release written; version 0.55.0; the Codex adapter skill (outside Touches) does not mention stories
+07 — user decided the Codex adapter skill story sentences are a follow-up after this feature (review finding 1)
