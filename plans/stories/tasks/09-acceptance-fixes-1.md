@@ -99,3 +99,28 @@ A) Keep the code, rule the test wrong (the exact count 1 does not allow the blam
 B) Say blame runs must not log `GATE-FULL` (log a different event such as `GATE-BLAME`); the code changes, and eval's full-run counts then ignore blame runs.
 
 I recommend A.
+
+## Consulted (po)
+
+**Question:**
+
+Test: `test_a_red_full_gate_reopens_the_ticket_that_broke_it` (plans/stories/acceptance/test_story_2_...py line 73) expects `run.count("GATE-FULL") == 1` after a red full gate that reopens ticket 02. The run logs 3.
+
+What I checked: the code does what spec.md says. `checkpoint.run` runs the full gate once at HEAD (red), then `blame_gate` re-runs the gate by halving at earlier ticket ends (ticket 02 end: red, ticket 01 end: green) to find "the first ticket whose end fails it" (spec.md, line ~153 and the Quick/blame design). Each of those runs is `Gate(quick=False).run`, which logs `GATE-FULL` (the only logger, buildchecks.py:71). Three tickets give 1 + 2 = 3. spec.md line 45 says "exactly one `GATE-FULL`" for a complete story, which holds for the green case (that test passes); it says nothing on the count when a red gate is blamed.
+
+Options:
+A) Keep the code, rule the test wrong (the exact count 1 does not allow the blame search); the tester changes it (for example, at least 1, or 1 plus the blame runs).
+B) Say blame runs must not log `GATE-FULL` (log a different event such as `GATE-BLAME`); the code changes, and eval's full-run counts then ignore blame runs.
+
+I recommend A.
+
+**Answer:**
+
+Option A: keep the code and have the tester change the assertion.
+
+The tester should change line 73 of `test_a_red_full_gate_reopens_the_ticket_that_broke_it` to expect the HEAD run plus the blame probes. That is `run.count("GATE-FULL") >= 1`, or 1 plus the number of probes. Blame runs keep logging `GATE-FULL`.
+
+
+Spec line 45: "When the story is complete, the log has exactly one `GATE-FULL` for it and each ticket's Done when checks run once. A failure names the ticket it reopens".
+
+The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
