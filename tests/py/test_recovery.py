@@ -506,6 +506,56 @@ class Repair(unittest.TestCase):
         self.assertNotIn("pick another name", out)
 
 
+class RepairWithFindings(unittest.TestCase):
+    """A reviewer's `STATUS: done` inside `## Review findings` does not make an open ticket resolved."""
+
+    FINDINGS = "\n## Review findings\n\n1. major src/a.py (ticket 02): wrong - fix it\n\nSTATUS: done\nREVIEW: FAIL\n"
+
+    def setUp(self):
+        self.repo = helpers.Repo(tickets=())
+        self.addCleanup(self.repo.close)
+        tasks = self.repo.path("plans/f/tasks")
+        self.repo.path("src").mkdir()
+        for name in ("a.py", "b.py"):
+            self.repo.path("src/" + name).write_text("x = 1\n", encoding="utf-8")
+        (tasks / "01-done.md").write_text(ticket("Done", "resolved", "`src/a.py`") + "Done.\n", encoding="utf-8")
+        (tasks / "02-repair.md").write_text(ticket("Repair me", "open", "`src/a.py`") + self.FINDINGS,
+                                            encoding="utf-8")
+        self.repo.path("plans/f/commands.md").write_text("# Commands: f\n\nTest: `%s -c \"pass\"`\n" % sys.executable,
+                                                         encoding="utf-8")
+        self.repo.commit("plan")
+        shutil.copy(str(helpers.ROOT / "scripts" / "flow-status.py"), str(self.repo.path("scripts")))
+        for folder in ("agents", "guides"):
+            shutil.copytree(str(helpers.ROOT / folder), str(self.repo.path(folder)))
+        self.repo.path(".gitignore").write_text("__pycache__/\n", encoding="utf-8")
+        self.repo.commit("layout")
+        rc, out = self.repo.flow("next")
+        self.assertTrue(out.startswith("BUILD plans/f/tasks/02-repair.md 02 "), out)
+        rc, out = self.repo.flow("replan-prompt", "repair")
+        self.assertEqual(rc, 0, out)
+        path = self.repo.path("plans/f/tasks/02-repair.md")
+        path.write_text(path.read_text(encoding="utf-8").replace("Touches: `src/a.py`", "Touches: `src/a.py`, `src/b.py`"),
+                        encoding="utf-8")
+
+    def test_repair_check_accepts_a_repair_of_an_open_ticket_whose_findings_hold_a_status_done_line(self):
+        rc, out = self.repo.flow("repair-check")
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(out.startswith("OK repair check of f"), out)
+        self.assertNotIn("resolved ticket changed", out)
+
+    def test_the_committed_repair_is_accepted(self):
+        self.repo.commit("plan(f): repair the plan")
+        rc, out = self.repo.flow("next")
+        self.assertTrue(out.startswith("BUILD plans/f/tasks/02-repair.md 02 "), out)
+
+    def test_a_ticket_resolved_by_its_header_is_still_refused(self):
+        path = self.repo.path("plans/f/tasks/01-done.md")
+        path.write_text(path.read_text(encoding="utf-8") + "More.\n", encoding="utf-8")
+        rc, out = self.repo.flow("repair-check")
+        self.assertTrue(out.startswith("BLOCKED"), out)
+        self.assertIn("resolved ticket changed: plans/f/tasks/01-done.md", out)
+
+
 class RepairPaths(unittest.TestCase):
     def test_repair_returns_a_canonical_ticket_path_with_windows_separators(self):
         saved = {"repair_num": "01", "num": "01", "phase": "build"}

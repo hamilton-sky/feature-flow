@@ -59,7 +59,7 @@ class StoryDrive(unittest.TestCase):
     def flow(self, *args):
         return self.repo.flow(*args, **self.env)
 
-    def finish(self, num, name="x.txt", hook=None):
+    def finish(self, num, name="x.txt", hook=None, handoff=None):
         """The builder finishes ticket num: a file in its folder, its Status, one commit of its own."""
         folder = self.repo.path("w%d" % num)
         folder.mkdir(parents=True, exist_ok=True)
@@ -68,6 +68,9 @@ class StoryDrive(unittest.TestCase):
         if hook:
             hook(num, self.built[num])
         self.repo.set_status(self.paths[num], "resolved")
+        if handoff:
+            with self.repo.path(self.paths[num]).open("a", encoding="utf-8") as out:
+                out.write("\nHandoff: %s\n" % handoff)
         self.repo.commit("feat: %02d" % num)
 
     def open_tickets_of(self, num):
@@ -116,6 +119,38 @@ class StoryDrive(unittest.TestCase):
         self.assertNotIn(self.paths[4], prompt)
         self.assertIn("story `s1`", prompt)
         self.assertNotIn("a batch of", prompt)
+
+    def test_a_fresh_builder_starts_at_the_first_open_ticket_and_reads_the_handoff_of_the_resolved_one(self):
+        self.setup([("s1", []), ("s1", []), ("s1", [])])
+        self.flow("next")
+        self.finish(1, handoff="db table added")
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
+        prompt = self.flow("prompt")[1]
+        self.assertIn("Handoff: db table added", prompt)
+        self.assertIn("s1", prompt)
+        self.assertIn(self.paths[3], prompt)
+
+    def test_the_last_ticket_of_a_story_built_alone_still_gets_the_handoff_lines(self):
+        self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", [])])
+        self.flow("next")
+        self.finish(1, handoff="db table added")
+        self.finish(2, handoff="api added")
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
+        prompt = self.flow("prompt")[1]
+        self.assertLess(prompt.find("Handoff: db table added"), prompt.find("Handoff: api added"))
+        self.assertIn("Handoff: db table added", prompt)
+
+    def test_a_resolved_ticket_without_a_note_shows_no_handoff_note_and_a_story_with_none_resolved_adds_nothing(self):
+        self.setup([("s1", []), ("s1", []), ("s1", [])])
+        self.assertNotIn("Resolved tickets of this story", self.flow("prompt")[1])
+        self.flow("next")
+        self.finish(1)
+        self.flow("next")
+        prompt = self.flow("prompt")[1]
+        self.assertIn("Resolved tickets of this story, with the note each left:", prompt)
+        self.assertIn("no handoff note", prompt)
 
     def test_each_ticket_gets_its_own_quick_check_and_no_full_run_before_the_story_ends(self):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])

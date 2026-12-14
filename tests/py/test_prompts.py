@@ -162,6 +162,9 @@ class FullSuiteOwnerTests(unittest.TestCase):
         self.assertIn("`left to the conductor's gate`", text)
         self.assertNotIn("Run the whole Test command once, at the end, as Done when asks", text)
 
+    def test_the_build_prompt_asks_for_a_handoff_line_in_the_answer(self):
+        self.assertIn("Handoff:", self.prompt())
+
     def test_a_build_prompt_with_the_gate_on_says_nothing_more(self):
         self.assertNotIn(prompts.GATE_OFF, self.prompt())
 
