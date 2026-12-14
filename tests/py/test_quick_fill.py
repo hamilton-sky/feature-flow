@@ -2,6 +2,7 @@
 
 import os
 import shlex
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,7 +14,6 @@ sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.verify import quick  # the package under test, from this checkout
 
 
-@unittest.skipIf(os.name == "nt", "the expected quoting is the POSIX shell's")
 class Fill(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -57,7 +57,8 @@ class Fill(unittest.TestCase):
     def test_a_name_with_a_space_is_quoted(self):
         self.files("my test.py")
         got = quick.fill("run {changed}", ["my test.py"])
-        self.assertEqual(shlex.split(got), ["run", "my test.py"])
+        quoted = subprocess.list2cmdline(["my test.py"]) if os.name == "nt" else shlex.quote("my test.py")
+        self.assertEqual(got, "run " + quoted)
 
     def test_nothing_known_with_a_placeholder_gives_none(self):
         self.assertIsNone(quick.fill("run {changed}", None))

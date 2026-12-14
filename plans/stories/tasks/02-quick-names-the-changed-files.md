@@ -1,7 +1,7 @@
 # Let a Quick command name the files a ticket changed, and run test first through it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -73,6 +73,9 @@ prints OK
 **Decisions**: `fill` takes an optional `root` keyword (where paths must exist; gate passes its `cwd`, test first the repo top). `test_first` returns `(False, proof.SKIPPED)` when every candidate was skipped; `TestFirst` then runs the Test command, and with a placeholder Quick that ran and passed it fails without running Test (note says "the Quick command"). A Quick with no placeholder keeps the Quick-then-Test order. The skip line names the first unmatched placeholder.
 
 **Shortcuts taken**: test first checks file existence at HEAD, not at the candidate commit, so a test file the later code deleted is not named. It stops working for a ticket that removes its own new test file; upgrade by reading the file list from the commit's tree. `batch.py` and `lane.py` call `checks.gate` with no `changed`, so a placeholder Quick is skipped there (ticket 05 decides what they pass).
+
+
+**Review fixes** (round 1, floor guard): `tests/py/test_quick_fill.py`: removed the `skipIf(os.name == "nt")`; the space-name test now builds its expected text with the host's own quoting function (`list2cmdline` on Windows, `shlex.quote` elsewhere), so it runs on every platform. `tests/py/test_shard.py`: renamed the helper `only` to `run_only` so the guard no longer reads `.only(`. Re-proved: `test_quick_fill.py` 10 tests OK, `test_shard.py` 9 tests OK, `python3 tests/shard.py only tests/py/test_quick_fill.py` exit 0, OK.
 
 **For later tickets**: ticket 05 and 03: a gate called without `changed` skips a placeholder Quick (prints the skip line and runs no Test in its place). Ticket 07 writes the Quick line `python3 tests/shard.py only {changed:tests/py/test_*.py}`.
 
