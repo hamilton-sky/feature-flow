@@ -66,6 +66,48 @@ class GateTests(unittest.TestCase):
     def test_no_commands_md_is_not_an_error(self):
         self.assertEqual(self.run_gate("nofeature"), (0, "gate: no commands.md for nofeature, nothing to run\n", ""))
 
+    def quick_gate(self, changed, quick=True):
+        out, err = [], []
+        code = gate.run("f", out.append, err.append, quick=quick, changed=changed)
+        return code, timeless("".join(out))
+
+    def placeholder_commands(self):
+        self.commands(b"Build: `echo b >> ran.log`\nLint: `echo l >> ran.log`\nTest: `echo t >> ran.log`\n"
+                      b"Quick: `echo q {changed:tests/*.txt} >> ran.log`\n")
+        for name in ("tests/a.txt", "src/x.txt"):
+            (self.dir / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.dir / name).write_text("x\n", encoding="utf-8")
+
+    def ran(self):
+        path = self.dir / "ran.log"
+        return path.read_text(encoding="utf-8").split("\n")[:-1] if path.exists() else []
+
+    def test_a_quick_placeholder_runs_only_the_matching_files_with_build_and_lint(self):
+        self.placeholder_commands()
+        code, out = self.quick_gate(["tests/a.txt", "src/x.txt"])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.ran(), ["b", "l", "q tests/a.txt"])
+        self.assertIn("gate: Quick: echo q tests/a.txt >> ran.log\n", out)
+
+    def test_a_quick_placeholder_with_no_match_is_skipped_and_test_does_not_take_its_place(self):
+        self.placeholder_commands()
+        code, out = self.quick_gate(["src/x.txt"])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.ran(), ["b", "l"])
+        self.assertIn("gate: Quick skipped: no changed file matches {changed:tests/*.txt}\n", out)
+
+    def test_a_quick_placeholder_with_nothing_known_is_skipped(self):
+        self.placeholder_commands()
+        code, out = self.quick_gate(None)
+        self.assertEqual(self.ran(), ["b", "l"])
+        self.assertIn("gate: Quick skipped", out)
+
+    def test_a_gate_without_quick_ignores_the_placeholder_value(self):
+        self.placeholder_commands()
+        code, out = self.quick_gate(["src/x.txt"], quick=False)
+        self.assertEqual(self.ran(), ["b", "t", "l"])
+        self.assertNotIn("skipped", out)
+
     def test_no_feature_is_a_usage_error(self):
         self.assertEqual(self.run_gate(""), (2, "", "usage: python3 scripts/gate.py <feature>\n"))
 
