@@ -1,12 +1,18 @@
 """A plan's stories: the tickets that share a `Story: <name>` header line, and the checks on that grouping."""
 
 import re
-from collections import namedtuple
+from dataclasses import dataclass
 
 from feature_flow.plan import tickets
 
 DEPTHS = ("strict", "light", "lightest", "none")
-Story = namedtuple("Story", "name depth numbers")
+
+
+@dataclass(frozen=True)
+class Story:
+    name: str
+    depth: str
+    numbers: list
 
 
 def read(graph, commands_text):

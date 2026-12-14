@@ -1,7 +1,7 @@
 # Read a `Story:` grouping from the plan and lint it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -69,6 +69,8 @@ prints OK
 **Shortcuts taken**: none.
 
 **For later tickets**: `stories.read(graph, commands_text)` returns `Story(name, depth, numbers)` namedtuples; depth is `""` when missing. Only the lint calls `problems`; a plan with no `Story:` or `Story <name>:` line gets no new output.
+
+**Review fixes**: the gate's one failure, "the conductor and Forkboard import only the standard library" (`feature_flow/plan/stories.py:4`, the collections import). Replaced the namedtuple with a frozen `dataclasses.dataclass` `Story(name, depth, numbers)` in `feature_flow/plan/stories.py`. `python3 tests/stdlib_imports.py feature_flow packages/forkboard/forkboard` prints `stdlib only: 144 files`; test_stories_lint (13), test_lint (10), test_status (8) print OK; agent-contract --check prints OK.
 
 ## Review findings (round 1, gate (full))
 
