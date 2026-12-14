@@ -1,7 +1,7 @@
 # Read a `Story:` grouping from the plan and lint it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -60,3 +60,12 @@ prints OK
 
 ## Answer
 
+**Built**: `feature_flow/plan/tickets.py` (Graph `hasstory`/`story`, first word as written), new `feature_flow/plan/stories.py` (`DEPTHS`, `Story`, `read`, `problems`), `feature_flow/plan/lint.py` (adds `stories.problems` to its errors), new `tests/py/test_stories_lint.py` (13 tests). `test_lint.py` and `test_status.py` needed no change.
+
+**Proof**: `python3 -m unittest discover -s tests/py -p "test_stories_lint.py"` Ran 13 tests, OK; `test_lint.py` Ran 10, OK; `test_status.py` Ran 29, OK; `python3 scripts/flow-status.py agent-contract --check` printed `OK: 8 tickets, 0 ready now`; also test_levels, test_stdlib_imports, test_layout OK and the story_1 acceptance file Ran 10, OK. The test-only commit e7e93ba failed on the missing `feature_flow.plan.stories` import.
+
+**Decisions**: error order is by category across the plan (name, depth, size, orphan depth line, numbering, blockers, gate/mode). A `Gate:` line is found by a line regex, so any value but `off unsafe` is an error. Mode is read as its first word, lower-cased.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: `stories.read(graph, commands_text)` returns `Story(name, depth, numbers)` namedtuples; depth is `""` when missing. Only the lint calls `problems`; a plan with no `Story:` or `Story <name>:` line gets no new output.

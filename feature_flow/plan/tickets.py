@@ -155,6 +155,7 @@ class Graph:
         self.hasbuilder, self.builder = set(), {}
         self.haslevel, self.level = set(), {}
         self.hastouches, self.touches = set(), {}
+        self.hasstory, self.story = set(), {}
         self.mentions = {}
         for p in paths:
             self._read(p)
@@ -206,6 +207,9 @@ class Graph:
             if head and line.startswith("Level:") and cur not in self.haslevel:
                 self.haslevel.add(cur)
                 self.level[cur] = _first_word(line.lower(), "level:")
+            if head and line.startswith("Story:") and cur not in self.hasstory:
+                self.hasstory.add(cur)
+                self.story[cur] = re.sub(r"[ \t].*$", "", line[len("Story:"):].strip().replace("`", ""), flags=re.S)
             if head and line.startswith("Touches:") and cur not in self.hastouches:
                 self.hastouches.add(cur)
                 self.touches[cur] = [w for w in re.split(r"[,\s]+", line[len("Touches:"):].replace("`", ""))

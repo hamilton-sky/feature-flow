@@ -7,7 +7,7 @@ import re
 import shlex
 import shutil
 
-from feature_flow.plan import floor_patterns, specialties, tickets
+from feature_flow.plan import floor_patterns, specialties, stories, tickets
 
 
 def _env(name, default):
@@ -96,6 +96,7 @@ def lint(g, plan_dir, cwd=None):
             if not os.path.isfile(_under(cwd, rule)):
                 warnings.append("commands.md Rules: names `%s`, which does not exist here" % rule)
         errors += floorguard_problems(text, cwd)
+        errors += stories.problems(g, text)
     flow_errors, flow_warnings = flow_problems(plan_dir, cwd)
     errors += flow_errors
     warnings += flow_warnings

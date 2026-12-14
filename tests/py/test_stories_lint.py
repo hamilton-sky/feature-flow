@@ -27,7 +27,7 @@ class StoriesLintTests(unittest.TestCase):
         os.chdir(self.tmp.name)
         self.plan = Path("plans/f")
         (self.plan / "tasks").mkdir(parents=True)
-        self.base = "Test: `python3 -c pass`\n"
+        self.extra = ""
         self.commands("")
 
     def tearDown(self):
@@ -35,7 +35,9 @@ class StoriesLintTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def commands(self, text):
-        (self.plan / "commands.md").write_text("# Commands: f\n\n" + self.base + text, encoding="utf-8")
+        self.extra += text
+        (self.plan / "commands.md").write_text("# Commands: f\n\nTest: `python3 -c pass`\n" + self.extra,
+                                               encoding="utf-8")
 
     def ticket(self, num, story=None, blocked="—", status_word="open"):
         header = "Story: %s\n" % story if story else ""

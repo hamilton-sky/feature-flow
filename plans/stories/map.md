@@ -47,3 +47,4 @@ A plan can group its tickets into stories of 3 to 5 (`Story: <name>` in each tic
 02 — Quick placeholders {changed}/{changed:GLOB} filled by verify/quick.py (gate.run from `changed`, test first per candidate via proof.quick_filler + test_first(fill=)); unmatched Quick is skipped, never replaced by Test; `tests/shard.py only`
 03 — a full gate run at an unchanged key (commit + commands/changed digest, clean tree) is skipped via gateskip.py and logged GATE-SKIP-UNCHANGED; Test.judge goes through Gate; eval counts live in eval_counts.py
 03 — gate_green is recorded only when the tree is clean after a full run (else cleared), so a green run on a dirty tree never skips the clean one
+04 — Graph.story read from the header; feature_flow/plan/stories.py (DEPTHS, read, problems) and lint() report story grouping errors
