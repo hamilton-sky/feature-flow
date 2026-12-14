@@ -23,7 +23,7 @@ def ticket(num, header, blocked):
 
 
 class StoryDrive(unittest.TestCase):
-    def setup(self, spec, depths=(("s1", "light"), ("s2", "light")), chained=True, extra="", **env):
+    def setup(self, spec, depths=(("s1", "light"), ("s2", "light")), chained=True, extra="", first=(), **env):
         """spec: [(story or None, extra header lines)], numbered from 1, each touching its own folder w<n>/."""
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
@@ -33,8 +33,10 @@ class StoryDrive(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.counts = Path(tmp.name) / "full-runs.txt"
         self.reply = Path(tmp.name) / "reply.txt"
-        test = ("%s -c \"import glob, sys; open(r'%s', 'a').write('x'); sys.exit(1 if glob.glob('w*/bad.txt') else 0)\""
-                % (PYTHON, self.counts))
+        # red also where tests/red.txt is committed and w*/code.txt is not: the test of a Test first ticket
+        test = ("%s -c \"import glob, sys; open(r'%s', 'a').write('x'); "
+                "sys.exit(1 if glob.glob('w*/bad.txt') or (glob.glob('tests/red.txt') and not glob.glob('w*/code.txt')) "
+                "else 0)\"" % (PYTHON, self.counts))
         lines = ["# Commands: f\n", "Smoke: `%s -c \"pass\"`" % PYTHON, "Test: `%s`" % test, "Quick: `%s`" % QUICK,
                  "Sensitive: `src/auth/`"] + ["Story %s: %s" % depth for depth in depths]
         repo.path("plans/f/commands.md").write_text("\n".join(lines) + "\n" + extra, encoding="utf-8")
@@ -45,7 +47,10 @@ class StoryDrive(unittest.TestCase):
             header = (["Story: %s" % story] if story else []) + level + touches + list(more)
             blocked = "%02d" % (num - 1) if chained and num > 1 else "—"
             self.paths[num] = "plans/f/tasks/%02d-t%d.md" % (num, num)
-            repo.path(self.paths[num]).write_text(ticket(num, header, blocked), encoding="utf-8")
+            text = ticket(num, header, blocked)
+            if num in first:
+                text = text.replace("Test first: no", "Test first: yes")
+            repo.path(self.paths[num]).write_text(text, encoding="utf-8")
         repo.commit("plan")
         self.repo = repo
         self.env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
@@ -216,6 +221,29 @@ class StoryDrive(unittest.TestCase):
         self.assertIn(self.paths[3], self.flow("prompt")[1])
         self.assertEqual(self.repo.state()["checkpoint_round"], "1")
         self.assertIn("CHECKPOINT-FAIL", self.events())
+
+    def test_a_reopened_story_ticket_keeps_its_test_first_pass(self):
+        self.setup([("s1", []), ("s1", ["Touches: w2/, tests/"]), ("s1", []), ("s2", []), ("s2", []), ("s2", [])], first=(2,))
+        self.flow("next")
+        self.finish(1)
+        self.repo.path("tests").mkdir(exist_ok=True)
+        self.repo.path("tests/red.txt").write_text("red\n", encoding="utf-8")
+        self.repo.commit("test(f): 02 failing test")
+        self.finish(2, "bad.txt")
+        self.finish(3)
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
+        self.assertIn("TESTFIRST-PASS", self.events())
+
+        def fix(num, count):
+            if num == 2:
+                self.repo.path("w2/bad.txt").unlink()
+        self.finish(2, "code.txt", hook=fix)
+        self.finish(3)
+        rc, out = self.flow("next")
+        self.assertNotIn("TESTFIRST-LOST-START", self.events())
+        self.assertIn("TESTFIRST-KEPT", self.events())
+        self.assertNotIn("STOP", out.split()[0], out)
 
     def test_a_red_full_run_at_the_last_ticket_reopens_only_that_ticket(self):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
