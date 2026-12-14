@@ -9,7 +9,7 @@ Story: level-3-stories
 Floor: allow flow-edit
 Builder: backend
 Acceptance: python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p "test_story_[27]_*.py" -v
-Touches: guides/build.md, feature_flow/conductor/stories.py, feature_flow/conductor/schedulers/batch.py, feature_flow/conductor/repair.py, feature_flow/plan/tickets.py, tests/py/test_story_drive.py, tests/py/test_recovery.py, tests/py/test_prompts.py
+Touches: guides/build.md, feature_flow/conductor/stories.py, feature_flow/conductor/schedulers/batch.py, feature_flow/conductor/repair.py, feature_flow/plan/tickets.py, tests/py/test_story_drive.py, tests/py/test_recovery.py, tests/py/test_prompts.py, feature_flow/conductor/checkpoint.py, tests/py/test_story_review.py
 
 Two things that both read a ticket's own text: the handoff note (spec.md, Story 2) and the status of a ticket whose text holds findings (Story 7).
 
