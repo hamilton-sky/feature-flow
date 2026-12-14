@@ -13,7 +13,7 @@ from feature_flow.conductor.settings import mode_ok
 
 def _read(c):
     """(the ticket graph, the plan's stories), read from the plan folder and commands.md at HEAD."""
-    graph = tickets.Graph(tickets.ticket_files(c.at(c.plan / (os.environ.get("FLOW_TICKETS") or "tasks"))))
+    graph = tickets.Graph(tickets.ticket_files(c.at(c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")).as_posix()))
     return graph, stories.read(graph, c.show_head(c.commands))
 
 
