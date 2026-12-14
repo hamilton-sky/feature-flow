@@ -9,7 +9,7 @@ Story: level-3-stories
 Floor: allow flow-edit
 Builder: backend
 Acceptance: python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p "test_story_1_*.py" -v
-Touches: feature_flow/conductor/storylevel.py, feature_flow/conductor/stories.py, feature_flow/conductor/schedulers/batch.py, feature_flow/conductor/phases/build.py, feature_flow/conductor/policy/review.py, tests/py/test_story_drive.py, tests/py/test_story_review.py, tests/py/test_policy.py
+Touches: feature_flow/conductor/storylevel.py, feature_flow/conductor/stories.py, feature_flow/conductor/schedulers/batch.py, feature_flow/conductor/phases/build.py, feature_flow/conductor/policy/review.py, tests/py/test_story_drive.py, tests/py/test_story_review.py, tests/py/test_policy.py, feature_flow/conductor/checkpoint.py, feature_flow/conductor/repair.py, feature_flow/plan/tickets.py, guides/build.md, tests/py/test_prompts.py, tests/py/test_recovery.py
 
 Today a level 3 ticket is built alone, in three places. This ticket takes each out, for tickets that belong to a story (spec.md, Story 1 and Decisions).
 
