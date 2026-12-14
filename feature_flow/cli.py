@@ -10,6 +10,7 @@ from feature_flow.infra import git, state, suggest
 from feature_flow.conductor import Conductor, NoPhase, Stop
 from feature_flow.conductor.planning import Planner
 from feature_flow.conductor import plan_steps
+from feature_flow.conductor import depth as story_depth
 from feature_flow.conductor import block_add_check, block_decide, block_lock, block_propose
 from feature_flow.conductor import budget as time_budget, repair as run_repair, resume as run_resume
 
@@ -21,13 +22,14 @@ USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt 
          "       python3 scripts/flow.py <feature> asked setup|options|plan | reset [NN] | resume [NN] [--from <commit>]\n"
          "       python3 scripts/flow.py <feature> decide <step> prompt|<file> [lane]\n"
          "       python3 scripts/flow.py <feature> propose <file>|approval=<digest>|discard=<digest>\n"
+         "       python3 scripts/flow.py <feature> depth <story> lighten <reason...> | add|remove second-reviewer|reviewer-commands <reason...>\n"
          "       python3 scripts/flow.py <feature> plan-prompt <brief> [findings] | plan-review-prompt | plan-accept | plan-steps [<brief>]")
 COMMANDS = ("start", "next", "prompt", "verdict", "plan-prompt", "plan-review-prompt", "plan-accept", "reset", "resume", "fast", "scouts",
             "scout-prompt", "plan-scouts", "plan-scout-prompt", "consult-prompt", "budget", "replan-prompt",
-            "brainstorm-prompt", "asked", "repair-check", "mode", "add-check", "decide", "propose", "plan-steps")
+            "brainstorm-prompt", "asked", "repair-check", "mode", "add-check", "decide", "propose", "plan-steps", "depth")
 ARGS = {"verdict": (3, 4), "plan-prompt": (3, 4), "reset": (2, 3), "resume": (2, 3, 4, 5, 6, 7), "next": (2, 3), "prompt": (2, 3, 4), "fast": (3,), "scouts": (2, 3), "scout-prompt": (3, 4),
         "plan-scouts": (3,), "plan-scout-prompt": (3,), "consult-prompt": (4,), "brainstorm-prompt": (4,), "asked": (3,), "budget": (2, 3),
-        "replan-prompt": (2, 3, 4), "mode": (3,), "add-check": (4,), "decide": (4, 5), "propose": (3,), "plan-steps": (2, 3)}
+        "replan-prompt": (2, 3, 4), "mode": (3,), "add-check": (4,), "decide": (4, 5), "propose": (3,), "plan-steps": (2, 3), "depth": (2,) + tuple(range(3, 400))}
 WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file> [lane]"),
          "plan-prompt": ("the brief file", "<brief> [findings]"),
          "fast": ("on or off", "on|off"),
@@ -41,9 +43,10 @@ WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file>
                                "scout|web|architect|designer|po|skeptic <question file>"),
          "decide": ("the step and its prompt or the reply file", "<step> prompt|<file> [lane]"),
          "propose": ("the proposal file, or the digest to approve or discard",
-                     "<file>|approval=<digest>|discard=<digest>")}
+                     "<file>|approval=<digest>|discard=<digest>"),
+         "depth": ("the story, the action and the reason", "<story> lighten|add|remove [<block>] <reason...>")}
 RUNNER_ONLY = ("next", "prompt", "verdict", "fast", "mode", "scouts", "scout-prompt", "budget", "replan-prompt",
-               "repair-check", "add-check", "decide", "propose")
+               "repair-check", "add-check", "decide", "propose", "depth")
 
 
 def main(argv=None, scripts=None):
@@ -203,6 +206,8 @@ def run(args, scripts, trusted):
                 line = block_propose.propose(conductor, approval=action.removeprefix("discard="), discard=True)
             else:
                 line = block_propose.propose(conductor, action)
+        elif command == "depth":
+            line = story_depth.run(conductor, args[2:])
         elif command == "decide":
             line = block_decide.decide(conductor, args[2], args[3], args[4] if len(args) == 5 else None)
         elif command == "replan-prompt":
@@ -215,6 +220,9 @@ def run(args, scripts, trusted):
         print(handout)
         return 0
     except block_propose.Refused as refused:  # a change the ratchet refused: recorded, and the run keeps its flow
+        print(refused)
+        return 1
+    except story_depth.Refused as refused:  # a depth change the floor refused: logged, nothing changed
         print(refused)
         return 1
     except NoPhase as err:

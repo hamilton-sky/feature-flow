@@ -121,7 +121,7 @@ class Depth(unittest.TestCase):
         self.plan()
         bad = (("s1", "lighten"), ("s1", "remove", "second-reviewer"), ("s1", "add", "second-reviewer"),
                ("nosuch", "lighten", "why"), ("s1", "remove", "nosuchblock", "why"), ("s1", "flip", "why"),
-               ("s1", "lighten", "ab"), ("s1",), ())
+               ("s1", "lighten", "a"), ("s1",), ())
         for args in bad:
             with self.subTest(args=args):
                 rc, out = self.depth(*args)

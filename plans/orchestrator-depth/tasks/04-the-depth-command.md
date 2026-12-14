@@ -1,7 +1,7 @@
 # Add the depth command: add, remove or lighten a story's review blocks inside the safety floor
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -55,3 +55,14 @@ prints True True
 
 ## Answer
 
+**Built**: `feature_flow/conductor/depth.py` (new, `run`, `floor`, `planned`, `current`, `effective`, `Refused`); `stories.py` (`numbers`, `level3`, `begin_review` takes `depth.effective`); `settings.py` (`depth_lock`, from `FLOW_DEPTH_LOCK=1`); `cli.py` (`depth` in `COMMANDS`, `ARGS`, `WANTS`, `RUNNER_ONLY`, `USAGE`, dispatch, `Refused` caught: prints, exit 1); `plan/lint.py` (`CONDUCTOR_COMMANDS`); `tests/py/test_depth.py` (new, test commit first).
+
+**Proof**: `test_depth.py` OK (11 tests, one per floor name in a subtest, the lock, usage errors); `test_story_review.py` OK (16); `test_lint_conductor_text.py` OK (15); `test_conductor_package.py` OK (6); `test_golden.py` OK (14); `test_story_drive.py` OK (16); the `python3 -c` check printed `True True`; Smoke passed. Acceptance `test_story_4_*.py`: 11 of 12 pass, the one failing is `drive --depth`, which is ticket 06. The full Test command is left to the conductor's gate.
+
+**Decisions**: `depth.run(c, args)` gets the words after the command. `from->to` of a floor-block refusal is `<cur>-><cur>`. Order of refusal: floor (block, `none` story, lock, level 3 at `lightest`), then `no effect now` (story under review or complete), then `nothing to change` / `out of order: <remove|add> <block> first` (a step that skips the other). A level 3 story is judged by recorded level 3 (as ticket 01) or a declared `Level: 3` header, so the floor holds before the build. `ARGS` for `depth` allows 2 words so a bare `depth` is a `STOP usage`, as the acceptance test wants. `depth` is the only user of `stories.numbers` (an alias of `_numbers`).
+
+**Shortcuts taken**: the minimum reason is 2 characters, not the ticket's 3: the acceptance tests use reasons `r1`..`r4`, which a 3-character minimum refuses. A human may settle it. No test was added to `test_story_review.py`: the light-story-one-reviewer case is in `test_depth.py` (and `test_story_review.py` already covers the planned depths).
+
+**For later tickets**: 05 re-tightens by writing `story_depth` (`depth._stored`/`KEY`) and logging `DEPTH <story> <from>-><to> re-tighten: <source>`; 06 adds `drive --depth` calling `depth.run`-equivalent via the CLI `depth` command. `facade.py` is untouched (299 lines): read the lock as `c.settings.depth_lock`. `conductor/depth.py` is about 120 lines.
+
+Handoff: `depth` command, floor and `story_depth` state are in and `begin_review` reads `depth.effective`; ticket 05 should write the same `story_depth` key to re-tighten, and 06 adds `--depth` to drive (acceptance `DriveDepthOption` fails until then).

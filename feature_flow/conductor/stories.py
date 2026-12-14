@@ -157,6 +157,16 @@ def _numbers(c, name):
     return {tickets.number(p) for p in members(c, name)}
 
 
+numbers = _numbers
+
+
+def level3(c, name):
+    """The numbers of the story's tickets that are level 3: judged so, or declared `Level: 3`."""
+    graph, found = _read(c)
+    declared = {"%02d" % n for s in found if s.name == name for n in s.numbers if graph.level.get(n) == "3"}
+    return sorted(declared | set(storylevel.of_story(c, _numbers(c, name))))
+
+
 def pair(ws):
     """True when the review under way is a strict story's pair."""
     return (review(ws) or ("", ""))[1] == "strict"
@@ -190,12 +200,11 @@ def begin_review(c):
         c.save()
         c.log("STORY-DONE %s none" % name)
         return False
-    depth = found.depth
+    from feature_flow.conductor import depth as story_depth  # depth imports this module
+    depth = story_depth.effective(c, name)
     level3 = storylevel.of_story(c, _numbers(c, name))
     if level3:
         c.log("STORY-LEVEL3 %s %s" % (name, " ".join(level3)))
-        if depth in ("light", "lightest"):
-            depth = "strict"
     c.all["story_review"] = "%s %s" % (name, depth)
     c.save()
     return True

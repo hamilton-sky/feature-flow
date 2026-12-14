@@ -2,3 +2,4 @@
 - (02) In a story drive test, `finish(1)` alone leaves 02 and 03 reopened and built alone (`no_batch`), so the prompt of BUILD 02 comes from `ticket_prompt`, not `batch_note`; `notes=` of `ticket_prompt` is shown to reviewers only.
 - (03) Existing story review tests that finish only ticket 02 after a failure now also need `finish(3)`: 03 is reopened with it.
 - (03) A bare test handle in test_buildchecks has no `log_file`: read it with getattr. Story drive tests: `setup(first=(n,))` makes ticket n Test first: yes; its test commit must be under a Touches path (add `tests/`).
+- (04) facade.py is at the 299 cap: read new settings as `c.settings.<name>`. A refusal is an exception (`depth.Refused`) caught in `cli.run`, exit 1. Acceptance story 4 uses 2-character reasons (`r1`).

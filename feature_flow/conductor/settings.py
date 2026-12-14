@@ -87,6 +87,7 @@ class Settings:
     base_gate: bool = False  # the whole gate once at the base, before the first ticket
     scout_code: str = "normal"  # off, light, normal or deep: how far the code scouts (flow-scout) look
     scout_web: str = "normal"  # the same for the web scouts (flow-web)
+    depth_lock: bool = False  # FLOW_DEPTH_LOCK=1: `depth` refuses lighten and remove
     brainstorm_type: str = ""  # the brainstorm's Type: line, "" without one
     brainstorm_helpers: tuple = None  # the helpers its Helpers: line picks; None without one: any, up to the caps
     brainstorm_run_mode: str = ""  # its Mode: line, how the plan will be built; careful raises the helper limits
@@ -137,6 +138,7 @@ class Settings:
             reviewers=_reviewers(environ),
             round_review=environ.get("FLOW_ROUND_REVIEW", "off") == "on",
             base_gate=environ.get("FLOW_BASE_GATE", "off") == "on",
+            depth_lock=environ.get("FLOW_DEPTH_LOCK", "0") == "1",
             scout_code=code,
             scout_web=web,
             brainstorm_type=mode.get("type", ""),
