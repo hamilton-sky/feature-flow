@@ -126,3 +126,31 @@ Checked: the other 10 tests of the file pass; `levelcalc.measure_level` and `bas
 Options:
 - A. Fix test 1 (drop the first `self.flow("next")` or build 01 before `drive()`), and test 2 (have `finish(2)` write `src/auth/x.txt` through its `hook`). No code change.
 - B. For test 2 only, decide that a `Sensitive:` path in `Touches:` also makes a ticket level 3 before the build. That changes spec.md's rule (level 3 "from the diff") and `levelcalc.base_level`; it needs a new ticket.
+
+## Consulted (po)
+
+**Question:**
+
+Two acceptance tests of `test_story_1_*.py` still fail after the code was checked again. I believe both tests are wrong, and I may not edit them. The tester or the PO should fix them (or say what the spec means).
+
+1. `test_a_level_3_ticket_outside_any_story_is_built_alone_with_its_own_review`. It calls `flow next` (BUILD 01), then `drive()`, which calls `next` again before ticket 01 is built. I reproduced it: the second `next` logs CHECKS and re-hands BUILD 01 as a failed round (ticket unchanged). Four rounds later the run STOPs with "still fails the floor guard after 3 round(s)". Every other test in the file calls `next` once and then builds. Nothing about level 3 is involved: a level 2 ticket in the same position fails the same way. spec.md does not say that a repeated `next` with no commit is a no-op, and making it one would change the conductor's retry counting for every ticket (out of scope).
+2. `test_the_checklist_names_a_ticket_with_a_sensitive_path`. Ticket 02 only lists `src/auth/x.txt` in `Touches:`. `finish(2)` writes only `w2/x.txt`, so no `Sensitive:` path is in the diff. spec.md (Edge cases: "Level 3 comes from the diff (a `Sensitive:` path), seen only after the build") and `levelcalc.measure_level` measure it from the built diff, so ticket 02 is level 2 and is not on the checklist. This is not a code bug.
+
+Checked: the other 10 tests of the file pass; `levelcalc.measure_level` and `base_level`; spec.md lines 35 and 105.
+
+Options:
+- A. Fix test 1 (drop the first `self.flow("next")` or build 01 before `drive()`), and test 2 (have `finish(2)` write `src/auth/x.txt` through its `hook`). No code change.
+- B. For test 2 only, decide that a `Sensitive:` path in `Touches:` also makes a ticket level 3 before the build. That changes spec.md's rule (level 3 "from the diff") and `levelcalc.base_level`; it needs a new ticket.
+
+**Answer:**
+
+Option A for both tests. The tester fixes the tests and no code changes. Option B is out: it would change spec.md's rule that level 3 comes from the diff.
+
+1. `test_a_level_3_ticket_outside_any_story_is_built_alone_with_its_own_review`: the test makes a second `next` call before building ticket 01. The tester should either drop the first `self.flow("next")` and the assertions that depend on its output, or call `self.finish(1)`, `finish(2)` and `finish(3)` before `self.drive(...)`, so `drive()` starts from a built story, as the other tests do. spec.md never says a repeated `next` with no commit is a no-op. The conductor's retry counting must stay as it is, so no code change.
+2. `test_the_checklist_names_a_ticket_with_a_sensitive_path`: `Touches: ... src/auth/x.txt` only declares a path. The tester should have ticket 02 actually write a file under `src/auth/` when it is built, for example `finish(2, hook=...)` creating `src/auth/x.txt`. Without that write the diff has no `Sensitive:` path, so ticket 02 is level 2 and is correctly not on the checklist.
+
+RULING: TEST WRONG for test 1. spec.md, Story 1: "A level 3 ticket outside any story (in a plan with stories) is still built alone with its own reviews." The test does not exercise this rule; it breaks the build order by calling `next` twice.
+
+RULING: TEST WRONG for test 2. spec.md, Edge cases: "Level 3 comes from the diff (a `Sensitive:` path), seen only after the build | The story is still reviewed at `strict`, the ticket is named in the checklist". The test never puts a sensitive path in the diff.
+
+The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
