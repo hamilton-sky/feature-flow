@@ -1,7 +1,7 @@
 # Skip a full gate run on an unchanged tree, and count it in the eval
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -137,3 +137,33 @@ The product owner ruled the test wrong: leave it failing and finish the rest. Th
 **Po ruling**: the missing `test_story_5_*.py` acceptance tests are the tester's to write; the po ruled the Acceptance test wrong (see `plans/stories/decisions.md`), so it is left failing here (Ran 0 tests) and goes back to the tester once this ticket is resolved. I changed no code for it and did not touch the Acceptance line.
 
 **Proof (re-run fresh)**: every file of the check block run one at a time with `python3 -m unittest discover -s tests/py -p "<file>"` printed OK: test_conductor_package 6, test_layout 7, test_gate_skip 11, test_evaluate 19, test_tester_drive 16, test_checkpoint_drive 12, test_gate_note 9, test_buildchecks 19, test_golden 14, test_golden_flow 5, test_gate 29, test_quick_gate 7, test_standard 18, test_conductor 19, test_ticket_acceptance 6, test_interpreter_ticket 9, test_report 9. The earlier Built, Decisions, Shortcuts and For later tickets text stands.
+
+## Review findings (round 2, pair review)
+
+Reviewed 505c56acad72..8749feacee12 (END is HEAD, nothing later skipped). Ticket read without its Answer. Level 3 probe: inputs probed were the gate_green key (commit, commands.md text, changed list), the working tree state (tracked, untracked, ignored), the quick/full flag, a failed or aborted run, and the evals event names.
+
+QUALITY
+1. major feature_flow/conductor/gateskip.py (record, called from buildchecks.py Gate.run): a passing full run is recorded without checking that the tree was clean. A full run on a dirty tree (an uncommitted or untracked change the suite passed with) writes gate_green as "<HEAD> <digest>". If the dirty change is then discarded (git checkout/clean), the tree is clean at that HEAD with the same key, so the next full run is skipped and logged GATE-SKIP-UNCHANGED, and the reviewers' gate note says the whole Test command passed at a commit whose clean tree was never run. This is the red-change-passes-through case the ticket calls the boundary. - In Gate.run, call gateskip.record only when git.changes(cwd=_folder(c)) is empty after the run (otherwise clear the key), and add a test: full run green on a dirty tree, discard the change, next full run must run. (no rule)
+2. minor feature_flow/commands/evaluate.py render: eval_counts.line(t) is computed twice - assign it once (this costs no extra line). (no rule)
+3. minor feature_flow/conductor/buildchecks.py Gate.run: git.head is called twice on the skip path; read it once. (no rule)
+
+Checked and fine: key covers commit + commands.md text + sorted changed; a failed full run clears it; a quick run never records or clears it; Test.judge now goes through Gate.run, with TEST-GATE-PASS/FAIL and the failure note kept; skipped runs return (None, "", []) and record_gate keeps the gate note; eval_counts keys default to 0 and line ignores other totals keys; buildchecks.py grew 8 net lines as the ticket allows.
+
+STATUS: fail
+EVIDENCE: git diff --stat 505c56a..8749fea and git diff of feature_flow/ read in full; reasoned from gateskip.record (no clean-tree check before writing gate_green) and gateskip.unchanged. Done when checks: MET (conductor) (17 checks passed; whole Test command passed at 8749feacee12). Story 5 acceptance file missing: not counted, per the product owner's ruling.
+REVIEW: FAIL
+
+
+SPEC
+- test_gate_skip, test_evaluate, test_tester_drive, test_checkpoint_drive, test_gate_note print OK: MET - ran each one at a time; 11, 19, 16, 12, 9 tests, all OK; gate note unchanged (test_gate_note OK).
+- test_buildchecks, test_golden, test_golden_flow, test_gate, test_quick_gate, test_standard, test_conductor, test_ticket_acceptance, test_interpreter_ticket, test_report print OK: MET - ran each one at a time, all OK.
+- test_conductor_package and test_layout print OK: MET - both OK; buildchecks.py is 376 lines (368 + 8, within the allowance), evaluate.py 683 (+3, under 700).
+- Acceptance line (test_story_5_*.py, Ran 0 tests): not counted; the product owner ruled it goes back to the tester (decisions.md, Consulted). Not a failure here.
+- code vs ticket: gateskip.py key/record/clear/unchanged as specified; Gate.run skips on a matching key and clean tree (git.changes), logs GATE-SKIP-UNCHANGED + 12 chars, calls record_gate(c, True, False, commit), returns (None, "", []); full pass records, full fail clears, quick untouched; Test.judge goes through Gate(quick=False) and keeps TEST-GATE-PASS/FAIL and the failure note; eval_counts.counts/line as specified, evaluate.py wired in 3 lines. No defects found at level 3: every negative case (new commit, untracked, modified tracked, commands.md change, changed list, failed run, quick run, tester then checkpoint) has a test in test_gate_skip.py.
+- scope: OK - code and tests all in Touches; goldens updated for the repeat/new log lines; plans/stories decisions.md, learnings.md, map.md are flow bookkeeping. Range stops at 8749fea (ticket's last commit = HEAD), nothing later skipped.
+- test first: OK - 7cdd25c adds the failing test (conductor saw it fail); test_gate_skip.py would fail without gateskip.py/Gate.run change.
+
+LEVEL: 3 (already level 3, no raise)
+STATUS: done
+EVIDENCE: for f in <the 17 Done when test files>; python3 -m unittest discover -s tests/py -p "$f.py" printed OK for all 17 (e.g. test_gate_skip: Ran 11 tests OK); git status clean.
+REVIEW: PASS
