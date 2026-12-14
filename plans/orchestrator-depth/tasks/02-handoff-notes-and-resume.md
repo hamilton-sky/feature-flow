@@ -1,7 +1,7 @@
 # Leave a handoff note per ticket, give a fresh story builder the notes, and read a ticket's status from its header
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -78,3 +78,9 @@ the build changed paths outside the ticket's `Touches:` line (guides/build.md fe
 ## Rebuild
 
 ticket 01 failed (acceptance tests); this ticket was built on it and is built again
+
+## Answer (reopen note)
+
+Reopened only because the story-end acceptance check failed on ticket 01 (two tests ruled TEST WRONG, the tester fixes them) and ticket 03's rule reopens every later ticket of the story. No code change. Re-ran the check block: test_story_drive.py (15 tests) OK, test_recovery.py (43) OK, test_prompts.py (17) OK, `grep -q "Handoff:" guides/build.md` exit 0, `status_of_text(...)` prints `open`.
+
+Handoff: unchanged: code of ticket 02 is as built; only the story rebuild reopened it.
