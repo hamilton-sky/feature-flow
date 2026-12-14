@@ -452,6 +452,21 @@ def brainstorm(plan_dir, rows=()):
             "credit": brainstorm_mode.credit(text)}
 
 
+def wakes(folder, feature):
+    """The WAKE lines of drive's progress log in the state folder, counted by reason; None without the log."""
+    path = Path(folder) / ("progress-%s.log" % feature)
+    text = state.read_text(path) if path.is_file() and not path.is_symlink() else None
+    if text is None:
+        return None
+    by_reason = {}
+    for line in text.splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[1] == "WAKE" and parts[2].partition(":")[0]:
+            reason = parts[2].partition(":")[0]
+            by_reason[reason] = by_reason.get(reason, 0) + 1
+    return {"total": sum(by_reason.values()), "by_reason": by_reason}
+
+
 # ---- the command -----------------------------------------------------------------------
 
 def build(feature, top, out_dir, home, with_later):
@@ -484,6 +499,7 @@ def build(feature, top, out_dir, home, with_later):
                                      codeintel.kept(state.file_path(folder, feature, "codeintel"))),
         "timing": timing(rows, per),
         "verdict": read_verdict(out_dir / VERDICT_FILE),
+        "wakes": wakes(folder, feature),
     }
     record.update(eval_blocks.summary(top, feature))
     if record["tokens"] and totals["lanes"]:

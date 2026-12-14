@@ -147,6 +147,12 @@ OUTPUT_SCHEMAS = {
         "entries": _CONSULTATIONS, "reason": _TEXT,
     }, "reason"),
     "diff": _choice(_DIFF, _record({**_VALIDATION["properties"], "valid": {"const": False}})),
+    "drive_status": _record({
+        "feature": _TEXT, "progress": _TEXTS, "wake": _NULLABLE_TEXT,
+        "handoff": {"oneOf": [_record({
+            "updated": _TEXT, "last_wake": _TEXT, "flow_edits": _TEXT, "stands": _TEXT, "followups": _TEXT,
+        }), {"type": "null"}]},
+    }),
     "pending": _PENDING,
     "save_draft": _record({"saved": {"const": True}, "path": _TEXT}),
     "propose": _record({

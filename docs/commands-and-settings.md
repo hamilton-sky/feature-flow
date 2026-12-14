@@ -33,6 +33,7 @@ The trusted conductor runs the approved build. The block CLI also inspects defin
 ```bash
 python3 scripts/flow.py <feature> start|reset [NN]          the conductor (the skill runs it; also plan-prompt, plan-review-prompt, plan-accept)
 feature-flow resume <feature> [NN] [--from <commit>] [--accept-code] [--dry-run]   carry on after an upgrade or a reset: keep where the ticket started; --accept-code accepts changed flow code, --dry-run only says what it would do (also flow.py <feature> resume)
+FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent]   run the routine build loop by itself, and print one `WAKE <reason>: <what to do>` line when the run needs the orchestrator ([the drive script](how-it-works.md#the-drive-script))
 feature-flow doctor <feature> [--trust <digest>]          where a run stands and the safe next command, read-only (also flow-status.py <feature> --doctor, the repo's own copy)
 feature-flow config [<feature>] [--all]                   the mode and every setting a run will use, its value and where it came from, read-only (docs/modes.md)
 python3 scripts/flow-status.py <feature> --lint --baseline <commit>   a plan repair against the plan at <commit>: inherited problems (shown, not blocking), new ones (exit 1), footprint moves
@@ -74,6 +75,9 @@ The commands in `commands.md` run through `bash -c` on Linux and macOS and throu
 | `FLOW_RELAY` | `0` | `1` hands off after every build and every review |
 | `FLOW_AUTO` | unset | read by `start`: `1` marks a version 2 Block Flow run as unattended, recorded as `BLOCK-AUTO`: an `ask_human` takes its default and a looser change is refused. `FLOW_DRIVER=agent` has the same effect |
 | `FLOW_DRIVER` | `person` | read by `start`: `agent` when another agent drives the run: no handoffs (unless `FLOW_TICKETS_PER_SESSION` is set), and the eval says so |
+| `FLOW_LAUNCHER` | `claude` | read by `drive`: how it starts each agent: `claude` (headless Claude Code), `codex` (`codex exec`) or `subagent` (it starts nothing and wakes the orchestrator with `WAKE spawn`, for a host without an agent CLI). `--launcher NAME` on the command line wins |
+| `FLOW_MODELS` | the table below | read by `drive`: `<role>=<model>,...` changes the model of a role for one run (`default` drops the table's entry). Roles: `builder`, `tester`, `reviewer`, `scout`, `web`, `architect`, `designer`, `po`, `advisor`, `decider`. Defaults for `claude` and `subagent`: `builder`, `tester` and `reviewer` `sonnet`, `scout` and `web` `haiku`, the rest the role file's own model; for `codex`: none, so Codex's own default |
+| `FLOW_PROGRESS` | `180` | read by `drive`: seconds between `PROGRESS` lines while it waits; `0` turns them off. Every line is also written to `.feature-flow/state/progress-<feature>.log` |
 | `FLOW_LANES` | the plan's `Lanes:` line, else `1` | read by `start`: `2` to `4` builds tickets with disjoint `Touches:` side by side in worktrees (not with `FLOW_RELAY`); overrides `Lanes:` |
 | `FLOW_FAST` | unset | read by `start`: `1` defers the reviews of tickets below level 3 to one feature review at the end, `0` turns it off; unset keeps the run's setting **Ignored since 0.44.0:** the mode sets it; `start` and `feature-flow config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
 | `FLOW_BUDGET` | unset | read by `start`: minutes of active work before fast mode turns on, then a re-plan offer; `off` drops it |

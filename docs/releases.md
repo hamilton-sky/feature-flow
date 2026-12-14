@@ -4,6 +4,18 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.54.0 — A thin orchestrator
+
+The routine build loop now runs in `feature-flow drive <feature>`, so the orchestrating session spends its context only on what needs it. `drive` starts each agent itself (Claude Code, Codex, or the orchestrator's own subagents) and ends with one `WAKE <reason>: <what to do>` line when a question, a stop, a re-plan, a handoff or the end needs the session. [The drive script](how-it-works.md#the-drive-script)
+
+- The launchers: `claude`, `codex` and `subagent` (`FLOW_LAUNCHER`), each role on its own tools and hooks, with models from one table that `FLOW_MODELS` changes per run.
+- The subagent fallback: on a host without an agent CLI, `WAKE spawn` hands a step's roles to the session, and the next `drive` carries on from the saved replies.
+- Progress and handoff: `PROGRESS` lines every `FLOW_PROGRESS` seconds, `.feature-flow/state/progress-<feature>.log`, and a handoff file the session reads after clearing its context.
+- `drive_status`, a read tool of the block MCP server, and `wakes` in `eval.json`. [MCP](block-integrations.md)
+- The skills send the routine run to `drive`. Lanes and the step-by-step loop stay as they were.
+
+A run without `drive` runs as in 0.53.0.
+
 ## 0.53.0 — Every agent ends the same way
 
 Every agent prompt now carries a `## Do and don't` section and ends with the same lines: `STATUS:`, `EVIDENCE:` and, where the role may ask, `ASK:`. The old last lines (`REVIEW: PASS`, `PLAN: READY` and the rest) still work. [The agent contract](how-it-works.md#the-agent-contract)

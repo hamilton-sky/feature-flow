@@ -132,6 +132,24 @@ Every prompt carries a `## Do and don't` section (built by `contract.block(role)
 
 **Read only roles.** The reviewers, the consultants (`flow-architect`, `flow-designer`, `flow-po`, `flow-advisor`), the brainstorm helpers (`flow-skeptic`, `flow-lens`) and `flow-scout` have no Edit or Write tool, and in Claude Code a `PreToolUse` hook in their role file blocks shell commands that change files or the repository: git commands that write (`commit`, `add`, `stash`, `checkout`, `reset` and the like), `sed -i`, `rm`, `mv`, `cp`, `touch`, `tee` and output redirected into a file other than `/dev/null` or `/tmp/`. The hook reads the command's text, so a program that writes files itself (a test runner updating snapshots, a script) still gets through, and Claude Code ignores hooks in a plugin's agents. A Codex subagent cannot be limited at all: Codex gives every child its parent's sandbox. So the conductor is the backstop everywhere: when a reviewer or consultant leaves a tracked file changed, it saves the change as `.feature-flow/state/edit-<feature>-<NN>.patch`, puts the files back, throws that answer away and hands the same review to a fresh reviewer, with a note saying why (`EDIT-UNDONE` in the log). A second edit in a row stops the run, and so does a commit, which it cannot undo safely. A planner's draft reaches `plans/` only through `plan-accept`. On Codex the planner can research the web only if web search is on; otherwise it plans from the code and says so. The Codex planning path has not been run by hand.
 
+### The drive script
+
+`feature-flow drive <feature>` runs the routine loop so the orchestrating session does not spend its context on it. It is a client of the conductor, as `feature-flow blocks propose` is: every call goes through `flow-trust.py`, and the digest of one call is passed to the next. Start it with the session's token and the latest digest:
+
+```sh
+FLOW_TRUST=<digest> FLOW_SESSION=<token> FLOW_INVOKE=/feature-flow feature-flow drive <feature>
+```
+
+It runs `scouts`, `prompt`, the agents, `verdict` and `next` in turn, and ends with two lines: `TRUST <digest>` (keep it) and `WAKE <reason>: <what to do>`.
+
+- **Launchers.** `claude` (the default) starts each role as a headless `claude -p` process with the role file's own tools (`--allowedTools`) and, for a read only role, its `PreToolUse` hook, so it keeps the limits it has as a subagent. `codex` runs `codex exec`: a role with Edit or Write gets `--sandbox workspace-write` and the repository's git folder, any other role `--sandbox read-only`. `subagent` starts nothing (below). Neither agent process sees the session token or the digest. Models come from one table, changed per run by `FLOW_MODELS` ([settings](commands-and-settings.md#commands)).
+- **Wakes.** `done` (the feature is complete), `handoff` (the session's tickets are used up), `stop` (the conductor stopped the run), `replan` (a re-plan or repair is needed: it still needs your yes), `ask-user` (a question only the user can answer), `lanes` (the run has lanes: `drive` runs one lane at a time, so build them by hand), `launcher` (an agent could not be run or timed out) and `unknown` (a conductor line `drive` does not know). Any other failure ends in one `WAKE stop`. The skill says what the session does for each.
+- **The subagent fallback.** With `FLOW_LAUNCHER=subagent`, `drive` writes each role's prompt to a file and its reply file's name, records the half-done step in `.feature-flow/state/spawn-<feature>.json` and wakes with `WAKE spawn`. The session spawns each named role as its own subagent, saves every reply into its reply file and runs `drive` again; `drive` reads the spawn file first, checks it, carries the step on and removes the file after its next `TRUST`.
+- **The handoff file.** `.feature-flow/state/handoff-<feature>.md` holds the line to run `drive` again (with the session token: the file is owner-only in the git-ignored state folder), the last wake, the flow files edited, where the run stands and the open follow-ups. A session that cleared its context reads it to carry on.
+- **The progress log.** While `drive` waits it prints `PROGRESS <feature> ticket <NN> <step> <n> min` every `FLOW_PROGRESS` seconds (180 by default) and appends it, and every `WAKE`, to `.feature-flow/state/progress-<feature>.log`. The eval counts the wakes from it, and the `drive_status` MCP tool reads it ([MCP](block-integrations.md)).
+
+A run that does not use `drive` runs the conductor step by step, as before.
+
 The guides in `guides/` (installed to `.feature-flow/guides/`) hold the protocol: how to build, review, write the brief, plan, review a plan and show. The skill holds only what differs per agent.
 
 ## See the graph

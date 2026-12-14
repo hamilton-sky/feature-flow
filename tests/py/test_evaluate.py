@@ -246,6 +246,26 @@ class EvalCommandTests(unittest.TestCase):
         self.assertEqual(list(record["later"]["fix_commits"]), ["01"])
         self.assertIn("fixes since the run: 01 x1", out)
 
+    def test_the_wakes_are_counted_from_the_progress_log(self):
+        folder = state.state_dir(self.repo.dir)
+        self.assertIsNone(evaluate.wakes(folder, "f"))
+        (folder / "progress-f.log").write_text(
+            "2026-10-23T10:01:00Z PROGRESS f ticket 01 build 1 min\n"
+            "2026-10-23T10:02:00Z WAKE ask-user: 01 asks you\n"
+            "2026-10-23T10:03:00Z WAKE done: DONE f\n", encoding="utf-8")
+        self.assertEqual(evaluate.wakes(folder, "f"), {"total": 2, "by_reason": {"ask-user": 1, "done": 1}})
+        code, out, err = self.run_eval("f")
+        self.assertEqual(code, 0, err)
+        record = json.loads((self.repo.dir / "plans" / "f" / "eval.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["wakes"], {"total": 2, "by_reason": {"ask-user": 1, "done": 1}})
+
+    def test_a_run_with_no_progress_log_has_null_wakes(self):
+        code, out, err = self.run_eval("f")
+        self.assertEqual(code, 0, err)
+        record = json.loads((self.repo.dir / "plans" / "f" / "eval.json").read_text(encoding="utf-8"))
+        self.assertIn("wakes", record)
+        self.assertIsNone(record["wakes"])
+
     def test_no_log_says_so_with_a_hint(self):
         code, _, err = self.run_eval("g")
         self.assertEqual(code, 2)
