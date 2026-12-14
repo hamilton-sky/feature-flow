@@ -1,7 +1,7 @@
 # Skip a full gate run on an unchanged tree, and count it in the eval
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -131,3 +131,9 @@ The tests drive the observable behaviour in a throwaway repo, as the spec's Acce
 Option 2 would drop a check the spec promises (Story 5 and the map's bar line "a second full run on an unchanged tree is skipped and logged"). That would be a scope cut, and it is not mine to approve. The ticket's unit tests stay as extra coverage.
 
 The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
+
+## Answer (final, after the po ruling)
+
+**Po ruling**: the missing `test_story_5_*.py` acceptance tests are the tester's to write; the po ruled the Acceptance test wrong (see `plans/stories/decisions.md`), so it is left failing here (Ran 0 tests) and goes back to the tester once this ticket is resolved. I changed no code for it and did not touch the Acceptance line.
+
+**Proof (re-run fresh)**: every file of the check block run one at a time with `python3 -m unittest discover -s tests/py -p "<file>"` printed OK: test_conductor_package 6, test_layout 7, test_gate_skip 11, test_evaluate 19, test_tester_drive 16, test_checkpoint_drive 12, test_gate_note 9, test_buildchecks 19, test_golden 14, test_golden_flow 5, test_gate 29, test_quick_gate 7, test_standard 18, test_conductor 19, test_ticket_acceptance 6, test_interpreter_ticket 9, test_report 9. The earlier Built, Decisions, Shortcuts and For later tickets text stands.
