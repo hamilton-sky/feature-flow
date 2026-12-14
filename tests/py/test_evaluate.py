@@ -9,7 +9,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import evaluate  # the package under test, from this checkout
+from feature_flow.commands import eval_counts, evaluate  # the package under test, from this checkout
 from feature_flow.infra import state
 
 LOG = """2026-10-23T10:00:00Z,-,START
@@ -110,6 +110,28 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(verdict["plan"], "partly")
         self.assertEqual(verdict["hand_fixes"], "2")
         self.assertEqual((verdict["real_catches"], verdict["false_alarms"]), (1, 1))
+
+
+class CountsTests(unittest.TestCase):
+    EVENTS = ["STORY-DONE", "GATE-QUICK", "GATE-SKIP-UNCHANGED", "GATE-QUICK", "STORY-DONE", "GATE-FULL"]
+
+    def test_counts_and_the_line(self):
+        counts = eval_counts.counts(self.EVENTS)
+        self.assertEqual(counts, {"stories": 2, "full_runs_skipped": 1, "quick_checks": 2})
+        self.assertEqual(eval_counts.line(counts), "  stories 2, quick checks 2, full runs skipped as unchanged 1")
+
+    def test_a_log_without_them_counts_zero_and_has_no_line(self):
+        counts = eval_counts.counts(["BUILD", "GATE-FULL"])
+        self.assertEqual(counts, {"stories": 0, "full_runs_skipped": 0, "quick_checks": 0})
+        self.assertEqual(eval_counts.line(counts), "")
+        self.assertEqual(eval_counts.counts([]), counts)
+
+    def test_the_run_summary_totals_carry_them(self):
+        extra = "".join("2026-10-23T10:0%d:00Z,0%d,%s\n" % (i, i, e) for i, e in enumerate(self.EVENTS, 1))
+        totals = evaluate.run_summary(evaluate.timed(LOG + extra))[1]
+        self.assertEqual((totals["stories"], totals["full_runs_skipped"], totals["quick_checks"]), (2, 1, 2))
+        plain = evaluate.run_summary(evaluate.timed(LOG))[1]
+        self.assertEqual((plain["stories"], plain["full_runs_skipped"], plain["quick_checks"]), (0, 0, 0))
 
 
 class EvalCommandTests(unittest.TestCase):
