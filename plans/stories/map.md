@@ -52,3 +52,4 @@ A plan can group its tickets into stories of 3 to 5 (`Story: <name>` in each tic
 06 — a story's review runs at its depth (story_review in the run state, Final scoped to the story's deferred tickets): none closes the story and defers to the final review, lightest adds a diff-only note, strict is a pair; a fail reopens the named ticket (STORY-FAIL), a pass logs STORY-DONE
 07 — docs, templates, CONTRIBUTING Quick line and the 0.55.0 release written; version 0.55.0; the Codex adapter skill (outside Touches) does not mention stories
 07 — user decided the Codex adapter skill story sentences are a follow-up after this feature (review finding 1)
+08 — bar run: version 0.55.0, run.sh 467 passed 0 failed; acceptance has 2 failures plus no story 5 tests, all three sent to the tester by PO ruling
