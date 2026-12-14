@@ -1,7 +1,7 @@
 # Document stories and release 0.55.0
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 06
 Test first: no
 Level: 3
@@ -71,3 +71,37 @@ prints OK
 
 **For later tickets**: `adapters/codex/feature-flow/SKILL.md` (the source of `.agents/skills/feature-flow/SKILL.md`) is not in this ticket's Touches, so it does not carry the story sentences: the Claude and Codex skills differ in that text. If the Codex skill should say it too, a follow-up ticket must add it and refresh the `.agents` copy. Ticket 08 runs the bar.
 
+
+## Review findings (round 1, pair review)
+
+QUALITY
+Range: cc08c69..b04ac70 (END is HEAD, nothing later skipped). The ticket was read without its Answer. No file was changed and no command left files behind. Level 3 hostile-caller probe: this ticket adds no input, route, secret or limit (docs, templates, version strings and skill text only). I probed the places a doc could mislead a caller, namely the Quick `{changed}` placeholder text, the `flow-edit` level change, and `scripts/flow-trust.py` (not touched, hash pin intact). I found no way through. I did not count the three disputed acceptance tests against this ticket.
+1. major .agents/skills/feature-flow/SKILL.md: the ticket requires the installed copies `.claude/skills/...` and `.agents/skills/...` to match a fresh install, and only the `.claude` copy was updated. The `.agents` copy still has the 0.54.0 text: `grep -c "may be a story"` gives 0 there and 1 in the other two, and its REVIEW line ends "of the round in `standard`)". Agents that read the `.agents` skill never learn that a BUILD or a `REVIEW ... all` may be a story's. The fix is to run `python3 install.py <temp folder> --agent all` and copy the changed `.agents/skills/feature-flow/` files back (never `install.py .`). No test catches this, because `test_own_install` passes without the `.agents` update. (rule: no rule; the ticket's Skill bullet)
+2. minor docs/commands-and-settings.md: the ticket's bullet "the new log events in the list, if it has one" was not acted on. It names STORY-BUILD, STORY-FAIL, STORY-DONE and GATE-SKIP-UNCHANGED in neither the diff nor the file. A grep of the file for "GATE-" returned nothing, so it has no event list, and this is probably fine. Confirm that, and say so in the ticket. (no rule)
+3. minor docs/limits.md: the sentence "(since 0.55.0 it no longer makes the ticket level 3 by itself: ...)" is inserted in the middle of an existing parenthetical, which leaves two parentheses in a row: "(... itself: list ...) (never the run state ...)". Reword it. (no rule)
+4. minor CONTRIBUTING.md: the ticket asks for the Quick line "beside the `bash tests/run.sh` paragraph". It is a separate bullet with an indented line below it, and the Done when grep matches. This is acceptable as written. (no rule)
+
+I checked the claims about the conductor in the docs. `--lint` rejects stories in careful and fix modes (feature_flow/plan/stories.py:64). Lanes and relay stop with stories (feature_flow/conductor/stories.py:190). `GATE-SKIP-UNCHANGED` exists (commit 303dca0). The version is 0.55.0 in all three places. `scripts/` is untouched.
+
+STATUS: fail
+EVIDENCE: `grep -c "may be a story" .agents/skills/feature-flow/SKILL.md skills/feature-flow/SKILL.md .claude/skills/feature-flow/SKILL.md` printed 0 for .agents and 1 for each of the other two. `python3 -m feature_flow --version` printed `feature-flow 0.55.0`, and test_own_install, test_roles_contract and test_proof each printed OK.
+REVIEW: FAIL
+
+=== SECOND REVIEWER ===
+SPEC
+- `python3 -m feature_flow --version` prints `feature-flow 0.55.0`: MET - ran it, printed `feature-flow 0.55.0`.
+- `test_own_install.py` prints OK: MET - ran it, `Ran 2 tests ... OK`.
+- `test_roles_contract.py` and `test_proof.py` print OK: MET - ran both, `Ran 4 tests ... OK` and `Ran 53 tests ... OK`.
+- CONTRIBUTING.md holds the Quick line: MET - grep -F printed `  Quick: python3 tests/shard.py only {changed:tests/py/test_*.py}`, with a sentence saying a plan of this repo copies it and it is a strict subset of Test.
+- docs/releases.md has a 0.55.0 section and guides/plan.md explains Story:, the four depths and the Quick placeholders: MET - `## 0.55.0 — Stories` sits above 0.54.0 and ends "A plan without stories runs as in 0.54.0"; plan.md rule 8d and the Quick paragraph cover `Story:`, strict/light/lightest/none and `{changed}`/`{changed:GLOB}`.
+- The Test command (`bash tests/run.sh`) at b04ac70: MET (conductor).
+- Other ticket content checked: plan-review check 15, ticket and commands templates, plans-and-tickets, how-it-works (flow-edit no longer level 3), speed, field-run, limits, SKILL.md. The `.claude` copy equals skills/feature-flow/SKILL.md. `.agents/skills/feature-flow/SKILL.md` is a different adapter variant, unchanged, and it matches a fresh `install.py <tmp> --agent all` (cmp). Version bumped in `feature_flow/__init__.py`, plugin.json and tests/run.sh. docs/commands-and-settings.md has no event list, so it needed no change. scripts/flow-trust.py is untouched.
+- scope: OK - range cc08c69..b04ac70 (END is the newest commit touching the ticket, which is HEAD). Every changed file is in Touches, plus the plan's own map.md and learnings.md. The three acceptance failures the conductor reported (story 2 red full gate, story 3 STORY-DONE depth, and the missing story 5 tests) are the disputed ones sent to the tester by PO ruling, so I did not count them.
+- test first: n/a (Test first: no)
+- level: ticket is already level 3; no raise needed.
+- Ticket Status line: open -> resolved.
+- Answer section was not read.
+
+STATUS: done
+EVIDENCE: ran `python3 -m feature_flow --version` (printed feature-flow 0.55.0), `python3 -m unittest discover -s tests/py -p test_own_install.py` (OK), `test_roles_contract.py` (OK), `test_proof.py` (OK), and `grep -F "Quick: python3 tests/shard.py only {changed:tests/py/test_*.py}" CONTRIBUTING.md` (line found).
+REVIEW: PASS
