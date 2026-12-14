@@ -1,7 +1,7 @@
 # Let a level 3 ticket stay in its story's build, with a strict story review and a checklist
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -66,6 +66,10 @@ prints OK
 **Review fixes**: none (no findings).
 
 **For later tickets**: ticket 04 reads the story's level from `story_level3` (`storylevel.of_story(c, numbers)`) for its floor. Two of the 12 acceptance tests in `test_story_1_*.py` still fail, and I could not change them: `test_a_level_3_ticket_outside_any_story_is_built_alone_with_its_own_review` calls `flow next` once and then `drive()`, which calls `next` again before ticket 01 is built, so the run STOPs at the floor guard on 01 whatever the code does (shown by calling `next` twice at once); `test_the_checklist_names_a_ticket_with_a_sensitive_path` only lists `src/auth/x.txt` in `Touches:` and never writes it, so no `Sensitive:` path is in the diff and the ticket's own rule ("a `Sensitive:` path in a ticket's diff") cannot make it level 3. A human or the tester should decide whether to fix those two tests or to count a `Sensitive:` path in `Touches:` as level 3.
+
+**Ruling (po)**: both disputed acceptance tests (`test_a_level_3_ticket_outside_any_story_is_built_alone_with_its_own_review` and `test_the_checklist_names_a_ticket_with_a_sensitive_path`) are TEST WRONG. The two failing tests are referred to the tester, who fixes them; no code change, and I did not edit them. Level 3 still comes from the diff.
+
+Handoff: ticket 01 is done: a story's level 3 tickets stay in the story build with a strict review and a checklist, and the code is unchanged by the ruling. The two failing acceptance tests are the tester's to fix.
 
 ## Review findings (round 1, checkpoint, acceptance tests)
 
