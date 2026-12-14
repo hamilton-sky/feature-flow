@@ -1,7 +1,7 @@
 # Stop raising a flow-edit ticket to level 3, and make the stdlib import check read real imports
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -82,3 +82,9 @@ prints feature_flow/conductor/workspace.py
 **Shortcuts taken**: none.
 
 **For later tickets**: `workspace.py` is 367 lines, so 3 lines of room under the 370 target, 33 under 400; put new level or story code in new modules. `levelcalc.py` is 49 lines. The acceptance file's comment above `test_declared_ignores_a_flow_edit_line_in_the_text` still describes the old caller flag (left, it is a comment in a finished plan). Docs (`guides/plan.md`, `docs/how-it-works.md`) still say flow-edit raises to 3: ticket 07.
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+ticket-edit: plans/conductor-rebuild/acceptance/test_rebuild_maintainer.py: only your own ticket, map.md and learnings.md may change
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
