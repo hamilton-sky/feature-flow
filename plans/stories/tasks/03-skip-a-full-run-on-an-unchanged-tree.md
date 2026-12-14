@@ -96,3 +96,13 @@ the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 
 Ran 0 tests in 0.000s
 
 NO TESTS RAN
+
+## Ask: po
+
+The Acceptance line cannot pass: `python3 -m unittest discover -s plans/stories/acceptance -p "test_story_5_*.py" -v` prints `Ran 0 tests` and `NO TESTS RAN`, because no `test_story_5_*.py` file exists under `plans/stories/acceptance/`. The files there cover Stories 1, 2, 3, 4, 6 and 7 and `test_edge_cases.py`. The tester wrote none for Story 5 (spec.md, Story 5, the unchanged-tree skip), saying the spec named no interface for it. I cannot add or change acceptance tests, and I changed no code for this.
+
+What I checked: the directory listing above, and the ticket's own tests (`tests/py/test_gate_skip.py`, 11 tests, and `CountsTests` in `tests/py/test_evaluate.py`), which cover every negative case the ticket lists. Story 7's acceptance test (4 tests) passes.
+
+Question: how is Story 5 checked? Options:
+1. The tester writes `test_story_5_*.py` now that `feature_flow/conductor/gateskip.py` exists (its interface is `key`, `record`, `clear`, `unchanged`), and the Acceptance line then runs real tests.
+2. Story 5 is checked by the ticket's unit tests only, and the ticket's Acceptance line is dropped or replaced by the plan's owner.
