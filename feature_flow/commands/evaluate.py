@@ -590,6 +590,7 @@ def render(record, out_dir, wrote_form):
             sum(ci["queries"].values()), "y" if sum(ci["queries"].values()) == 1 else "ies",
             ", ".join("%s x%d" % kv for kv in sorted(ci["queries"].items())) or "none seen",
             ", ".join("%s x%d" % (v, ci["said"][v]) for v in codeintel.VERDICTS if ci["said"].get(v)) or "nothing"))
+    lines += eval_blocks.lines(record)
     you = record["you"]
     if you.get("guided_stops"):
         lines.append("  guided stops: %d (%s; the aim is 3 or fewer)" % (len(you["guided_stops"]), ", ".join(you["guided_stops"])))

@@ -26,6 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "py"
 TIMINGS = HERE / "timings.json"
+os.environ.setdefault("FLOW_HEALTH", "off")  # no fixture run calls a pyrepnix this machine has installed
 DEFAULT_SHARDS = 4
 TICK = 30  # seconds between the "still running" lines of `all`
 TAIL = 60

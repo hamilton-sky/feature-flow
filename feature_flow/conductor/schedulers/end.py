@@ -7,7 +7,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, checkpoint, depth, fix_floor, guards, interpreter
+from feature_flow.conductor import block_runtime, checkpoint, depth, fix_floor, guards, health, interpreter
 from feature_flow.conductor.handlers import run_steps
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.final import Final
@@ -156,6 +156,7 @@ class EndOfRun:
         else:
             c.st["phase"] = ""
             c.st["owner"] = ""
+        health.end(c)  # the second audit and the check of the changed files; may stop a careful run
         block_runtime.done(c)
         c.save()
         return c.emit("DONE %s is complete: %d ticket(s) resolved in this run%s" % (

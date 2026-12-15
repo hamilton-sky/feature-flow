@@ -26,6 +26,8 @@ blocks = ["jsonschema>=4.20,<5"]
 mcp = ["jsonschema>=4.20,<5", "mcp>=1.30,<2; python_version >= '3.10'"]
 # a separate tool the scouts and reviewers ask when it is installed (feature_flow/conductor/codeintel.py); never imported
 codeintel = ["codecortex>=0.29"]
+# pyrepnix, which feature_flow/conductor/health.py runs at a run's start and end when it is on PATH; never imported
+health = ["pyrepnix>=0.2.1; python_version >= '3.10'"]
 
 [project.urls]
 Homepage = "https://github.com/hamilton-sky/feature-flow"

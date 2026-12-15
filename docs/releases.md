@@ -4,6 +4,15 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.65.0 — Code health in a run
+
+A run reports whether it left the repo with fewer checks or new findings, using [pyrepnix](https://github.com/hamilton-sky/pyrepnix) when it is installed. [Commands and settings](commands-and-settings.md#code-health)
+
+- `pyrepnix audit` at the run's first start and again before `DONE`; `pyrepnix check <category> --changed <start>` on the changed files at the end, tests and coverage left out, five minutes in all. Report in `flow-<feature>.health`, `HEALTH-START` and `HEALTH-END` in the log.
+- A check lost during the run stops a `careful` run unless `Floor: allow config, reason: ...` allows it; other modes log `HEALTH-LOST`.
+- `eval` prints a `code health:` line and keeps a `health` block; `result-<feature>.json` has `health`. `feature-flow config` shows a `code health` row.
+- `Health: off` in `commands.md` turns it off. `pip install 'feature-flow-cli[health]'` installs pyrepnix (Python 3.10+).
+
 ## 0.62.0 — Stops counted by kind
 
 The eval tells feature-flow's own friction apart from the stops that are its job. [Field run](field-run.md)

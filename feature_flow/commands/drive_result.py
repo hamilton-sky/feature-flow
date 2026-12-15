@@ -88,6 +88,9 @@ def record(top, feature, environ, wake, code, when, evaluate=False):
               (str(found) if found is not None else None),
               "limit_reset": getattr(wake, "reset", None),
               "handoff": ".feature-flow/state/handoff-%s.md" % feature, "finished_at": when}
+    from feature_flow.conductor import health  # pyrepnix's report on the run, when it kept one
+
+    result["health"] = health.line(health.read(top / ".feature-flow" / "state", feature)) or None
     if error:
         result["eval_error"] = error
     from feature_flow.commands import drive_unattended  # the unattended policies' record, when there is one
