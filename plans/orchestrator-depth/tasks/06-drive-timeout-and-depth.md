@@ -1,7 +1,7 @@
 # Give drive's call timeout from the gate's, and let drive make a depth call
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -74,3 +74,7 @@ ticket 04 failed (acceptance tests); this ticket was built on it and is built ag
 **Review fixes (round 2)**: ticket 06 had no review finding of its own; it was sent back with 04 and 05 by the floor guard's ticket-edit rule. This commit touches only this ticket's file; no code changed. Proof, run fresh: `test_drive.py` 38 tests OK, `test_drive_progress.py` 5 OK, `test_drive_status.py` 9 OK, `test_drive_spawn.py` 12 OK; the `python3 -c` check printed `5700 2100`; acceptance `test_story_6_*.py` 4 of 5 (the failing one is the skill PROGRESS text, ticket 07). The `--print-timeout` check line (`python3 -m feature_flow drive ...`) was not re-run in this build: it is a feature-flow run command, which this session may not run (auto mode refused it). It printed `CALL-TIMEOUT 2100` in the earlier build and `drive.py` is unchanged since.
 
 Handoff: 06 is resolved with no code change; ticket 07 still owes the skill and doc text.
+
+## Rebuild
+
+ticket 05 failed (story review of depth-command); this ticket was built on it and is built again

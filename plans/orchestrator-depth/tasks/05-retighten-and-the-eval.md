@@ -1,7 +1,7 @@
 # Put a failing lightened story back to its planned depth, and count depth in the eval
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -83,3 +83,30 @@ if a finding is intended, the ticket needs a line like: Floor: allow <category>
 **Review fixes (round 2)**: the floor-guard finding (`ticket-edit` on ticket 06's file) came from an earlier rebuild committing ticket 06 after this ticket's fix commit e3b2356, so one range held two ticket files. This commit touches only this ticket's file; no code changed. Proof, run fresh: `test_depth.py` 18 tests OK, `test_evaluate.py` 21 OK, `test_story_drive.py` 16 OK, `test_story_review.py` 16 OK, `test_checkpoint_drive.py` 12 OK, `test_conductor_package.py` 6 OK.
 
 Handoff: 05 is resolved with no code change; 06 follows in its own commit.
+
+## Review findings (round 2, checkpoint, story review of depth-command)
+
+FEATURE (story depth-command, tickets 04, 05, 06)
+- tickets met: 04, 06 | NOT MET: 05: "Where it is called ... the send-back of a story ticket built alone in `Build.judge`". No retighten call exists on that path.
+
+1. major feature_flow/conductor/phases/build.py (ticket 05): `Build.judge` has two `ws.send_back(source, report, kind="check")` paths for a story ticket built alone: after `buildchecks.walk` fails, and after the level 3 `Gate`, `DoneWhen` and `TicketAcceptance` run fails. Neither calls `depth.retighten_ticket`. A lightened story whose ticket fails its own quick check on the non-batch path stays lightened. Add `depth.retighten_ticket(ws, ws.ticket(), "quick check")` before the send-back on the `walk` failure path, and a test in `test_depth.py` for a story ticket built alone. The ticket's Touches do not include `phases/build.py`; it may be named as an Extra file or Touches widened. (no rule)
+2. minor feature_flow/conductor/depth.py (ticket 04): the ticket says the reason is "at least 3 characters"; code and USAGE accept 2 (`len(reason) < 2`). Make it 3, or settle the number with the spec. (no rule)
+3. minor feature_flow/conductor/depth.py and feature_flow/commands/eval_counts.py (tickets 04, 05): the eval counts a re-tighten by reason text starting `re-tighten:`; a caller's `depth s lighten re-tighten: x` reason is counted as a re-tighten. Reject a reason that starts with `re-tighten:`, or count from a distinct marker. (no rule)
+4. minor feature_flow/conductor/depth.py (ticket 04): `floor` uses `stories.level3` (declared Level: 3 included) while `effective` uses only `storylevel.of_story` (recorded). Use one source for both. (no rule)
+5. minor feature_flow/conductor/schedulers/batch.py (ticket 05): the re-tighten guard is a string-prefix match `failure[0].startswith("gate")`. Name the source constants or comment why Done when and acceptance failures are excluded. (no rule)
+
+STATUS: fail
+EVIDENCE: `python3 -m unittest discover -s tests/py -p "test_depth.py"` printed "Ran 18 tests ... OK". `grep -n retighten feature_flow/conductor/phases/build.py` and `git diff 792e590..HEAD --stat` show no change to `phases/build.py`.
+REVIEW: FAIL
+
+=== SECOND REVIEWER ===
+FEATURE (story depth-command, diff 792e590..HEAD, tickets 04, 05, 06)
+- tickets met: 04, 05, 06. NOT MET: none.
+
+1. major feature_flow/conductor/depth.py (ticket 04, interacts with ticket 01's stories.begin_review): on a story with a level 3 ticket, `depth <story> lighten` from strict is accepted and logged as `DEPTH s1 strict->light ...`, but `effective()` forces light or lightest on such a story back to strict, so the review still runs strict and the lightening does nothing, yet it counts in `depth_changes`, and a later failure logs a spurious re-tighten. `test_a_level_3_story_never_goes_to_lightest` checks only printed lines. Fix: refuse any lightening of a story with a level 3 ticket, naming a floor such as `level-3-story`, since Story 1 says such a story is always reviewed at strict; test the actual review depth. (no rule)
+2. minor feature_flow/conductor/depth.py (ticket 04): reason minimum is 2 in code and USAGE; the ticket says 3. (no rule)
+3. minor feature_flow/commands/drive.py (ticket 06): `call_timeout` treats a negative `FLOW_GATE_TIMEOUT` like 0 (30). Harmless. (no rule)
+
+STATUS: fail
+EVIDENCE: ran Done when commands for 04-06 and acceptance stories 4-6: test_story_4 OK (12), test_story_5 OK (8), test_story_6 1 failure (skill wording owed by ticket 07). `FLOW_GATE_TIMEOUT=10 python3 -m feature_flow drive orchestrator-depth --print-timeout` printed `CALL-TIMEOUT 2100`.
+REVIEW: FAIL
