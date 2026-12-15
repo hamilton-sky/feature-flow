@@ -78,27 +78,72 @@ def gate_at(c, sha, base):
     return source, report
 
 
-def blame_gate(c, ends, base, home):
-    """The deferred ticket that broke the gate: the first one at whose end the gate fails, found by halving the
-    list (the gate passed before the first one). The last one when it fails at none of them, only at HEAD."""
+FAILED_LINE = re.compile(r"^gate: (\S+(?: \S+)?) (?:failed|timed out)|^\s*(?:FAIL|ERROR|FAILED)\b[: ]")
+
+
+def failure(report):
+    """What a red gate's report says failed, as a set of lines: the gate command that failed and the FAIL, ERROR
+    or FAILED lines of its output, with numbers taken out (times, counts, line numbers differ run to run)."""
+    found = set()
+    for line in (report or "").splitlines():
+        if FAILED_LINE.match(line):
+            found.add(re.sub(r"\d+(?:\.\d+)?", "#", line.strip()))
+    return found
+
+
+def same_failure(one, other):
+    """True when two red reports name the same failure: the same failing command and, when both list failing
+    tests, at least one in common."""
+    a, b = failure(one), failure(other)
+    gate_a = {line for line in a if line.startswith("gate: ")}
+    gate_b = {line for line in b if line.startswith("gate: ")}
+    if gate_a != gate_b:
+        return False
+    tests_a, tests_b = a - gate_a, b - gate_b
+    return not (tests_a and tests_b) or bool(tests_a & tests_b)
+
+
+def blame_gate(c, ends, base, home, head_report=""):
+    """(the deferred ticket that broke the gate, sure) when the gate fails at HEAD with head_report. A search
+    by halving finds a ticket at whose end the gate fails while it passed at the ticket before (or at base); then
+    the failure there is compared with the one at HEAD. When they differ (the gate went red, green and red again:
+    a different failure later), the tickets are walked back from the last one while the failure is HEAD's, and
+    the first of that run is blamed. sure is False when that still does not pin it down. None: no ticket built."""
     built = [item for item in ends if item[3]]
     if not built:
         return None
     c.st["batch_restore"] = home
     c.save()
+    seen = {}
+
+    def red(i):  # the gate's report at the end of built[i], "" when it passes (each end gated once)
+        if i not in seen:
+            source, report = gate_at(c, built[i][3], base)
+            seen[i] = (report or "red") if source else ""
+        return seen[i]
+
     lo, hi = 0, len(built) - 1  # the gate fails at HEAD, so assume it fails at the last end too
     try:
         while lo < hi:
             mid = (lo + hi) // 2
-            if gate_at(c, built[mid][3], base)[0]:
+            if red(mid):
                 hi = mid
             else:
                 lo = mid + 1
+        sure = bool(red(lo)) and same_failure(red(lo), head_report)
+        if not sure and red(len(built) - 1) and same_failure(red(len(built) - 1), head_report):
+            first = len(built) - 1  # walk back over the run of HEAD's own failure
+            while first > 0 and red(first - 1) and same_failure(red(first - 1), head_report):
+                first -= 1
+            lo, sure = first, first == 0 or not red(first - 1)
+        elif not red(lo):
+            lo = len(built) - 1  # it fails at HEAD only: the last ticket, unsure
     finally:
         git._git("checkout", "-q", home)
         c.st["batch_restore"] = ""
         c.save()
-    return built[lo]
+    c.log("CHECKPOINT-BLAME %s %d gate run(s)%s" % (built[lo][0], len(seen), "" if sure else " UNSURE"))
+    return built[lo], sure
 
 
 def reopen(c, item, source, report):
@@ -144,13 +189,21 @@ def run(c, only=None):
     source, report, _ = buildchecks.Gate(quick=False).run(c)
     ends = ticket_ends(c, items, base)
     if source:
-        culprit = blame_gate(c, ends, base, home)
-        if culprit is None:
+        found = blame_gate(c, ends, base, home, report)
+        if found is None:
             raise Stop("the full gate fails at the checkpoint of %s, and no deferred ticket's commit was found to "
                        "blame: %s" % (c.feature, (report.strip().splitlines() or [""])[-1]))
+        culprit, sure = found
         depth.retighten_ticket(c, culprit[2], "full run")
-        reopen(c, culprit, source, "the full gate failed at the checkpoint after this ticket (it passed before "
-               "it), so this ticket broke it. fix it on top of the code as it is now.\n\n" + report)
+        if sure:
+            why = ("the full gate failed at the checkpoint. it passed before this ticket and fails after it with the "
+                   "failure below, so this ticket most likely broke it. fix it on top of the code as it is now.")
+        else:
+            why = ("the full gate failed at the checkpoint, and the conductor could not pin the failure below on one "
+                   "ticket (it changed between tickets, or appears only at HEAD). this ticket is the best guess: "
+                   "check first whether the failure comes from this ticket's change at all, and say so in your "
+                   "Answer if it does not. fix it on top of the code as it is now.")
+        reopen(c, culprit, source, why + "\n\n" + report)
         return REOPENED
     acceptance_notes = []
     for item in ends:

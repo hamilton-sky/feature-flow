@@ -16,6 +16,8 @@ from feature_flow.conductor.errors import Stop
 
 def _limit(c, step):
     after = step["inputs"].get("after_tickets")
+    if isinstance(after, float) and after.is_integer():  # JSON's 2.0 passes the schema's integer check, as 2 does
+        after = int(after)
     if isinstance(after, int) and not isinstance(after, bool) and not c.settings.per_session_given:
         c.per_session = after  # the batch scheduler and the workspace read the same limit
     return c.per_session
