@@ -23,7 +23,7 @@ usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [-
        feature-flow view <feature> [--watch] [--no-open] [--out FILE]
        feature-flow reset <feature> [NN]
        feature-flow resume <feature> [NN] [--from <commit>] [--accept-code] [--dry-run]
-       feature-flow doctor <feature> [--trust <digest>]
+       feature-flow doctor <feature> [--trust <digest> | --portable]
        feature-flow config [<feature>] [--all]
        feature-flow report <feature>
        feature-flow eval <feature> [--later] [--out DIR] [--claude-home DIR]
@@ -36,7 +36,7 @@ usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [-
        feature-flow blocks book [ID] [--markdown]
        feature-flow blocks propose FEATURE FILE | --approve DIGEST | --discard DIGEST
        feature-flow blocks mcp [--repo PATH] [--write]
-       feature-flow drive <feature> [--launcher claude|codex|fake:<script>] [--exit-codes]
+       feature-flow drive <feature> [--launcher claude|codex|fake:<script>] [--exit-codes] [--start | --from-state]
        feature-flow brainstorm-page <feature> [--style NAME] [--fragment] [--out FILE]
        feature-flow brainstorm-page <feature> --live DIR | --asks STATE | --answer STATE <n> <text> | --apply STATE <figure> <version> | --picks STATE
        feature-flow brainstorm-page <feature> --serve DIR [--port N] [--agent-label NAME] | --answer-graph STATE <n> <graph.json>
@@ -49,7 +49,7 @@ resume carries on after an upgrade, a change to the flow's code or a reset: it k
 starts just before the ticket's failing test commit, or at --from), and with --accept-code accepts the flow code as it is
 now. --dry-run says what it would do and changes nothing. Every check still runs.
 doctor says where a run stands and the safe next command: phase, ticket, owner, the last step, pending findings, uncommitted
-changes, the flow code, and with --trust a TRUST digest's diagnosis. Read-only.
+changes, the flow code, and with --trust a TRUST digest's diagnosis. --portable checks whether a fresh machine (a CI runner with .feature-flow/state/ restored) can carry on the run, and exits 1 when it cannot. Read-only.
 config prints the mode and every setting a run of <feature> will use, its value and where it came from (without a
 feature, what a new plan gets); --all adds the internal ones. Read-only.
 report prints what a run did (builds, reviews, failed checks, stops) from its log in .feature-flow/state/. Read-only.

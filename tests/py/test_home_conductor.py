@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -69,8 +70,8 @@ class HomeConductor(unittest.TestCase):
         rc, out = self.finish()
         self.assertEqual(rc, 1, out)
         self.assertTrue(out.startswith("STOP flow code changed while building "), out)
-        # Windows prints forward slashes and may spell the temp folder differently (short or long name)
-        self.assertIn(".feature-flow/" + rel, out.replace("\\", "/"))
+        # a file outside the repo is named by where it is installed: the package's folder or the scripts' install
+        self.assertRegex(out.replace("\\", "/"), r"<(package|install)>/" + re.escape(rel))
 
     def test_start_and_next_run_from_the_repo_and_write_nothing_in_the_home(self):
         self.begin()
