@@ -7,11 +7,19 @@ orchestrator: a question for the user, a STOP, a re-plan, a handoff, DONE, or wh
 
 usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher NAME] [--depth "<args>"]...
                                                                        [--exit-codes]
+       feature-flow drive <feature> --start | --from-state [--launcher NAME] [--exit-codes]
        feature-flow drive <feature> --print-timeout
+
+--start runs `start` itself (FLOW_TRUST=new, FLOW_DRIVER=agent) and --from-state reads the digest and token from
+.feature-flow/state/session-<feature>, which drive keeps current with either flag or FLOW_UNATTENDED=1
+(drive_session.py), so a shell can run drive with no session around it. FLOW_DRIVE_MINUTES=<n> ends the run with
+WAKE time, between steps, once n minutes have passed.
 
 Every WAKE also writes .feature-flow/state/result-<feature>.json (drive_result.py). With --exit-codes or
 FLOW_UNATTENDED=1 the exit code names the reason: 0 done, 10 ask-user, 11 replan, 12 stop, 13 limit, 14 time,
 15 handoff, 16 launcher, 17 any other; without them drive exits 0 after a WAKE, as before.
+With FLOW_UNATTENDED=1, FLOW_ON_ASK_USER=po and FLOW_ON_REPAIR=allow let drive go past those stops by itself
+(drive_unattended.py); every default is stop.
 """
 
 import os
@@ -24,10 +32,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_spawn, launch
+from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch
 from feature_flow.infra import state, usage
 
-USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] | feature-flow drive <feature> --print-timeout"
+USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] [--start | --from-state] | feature-flow drive <feature> --print-timeout"
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
 ADVISED = ("tester", "reviewer")  # an ASK for these goes to flow-advisor
 AGENT_TIMEOUT = 3600  # seconds one step's agents may run before drive gives up with WAKE launcher
@@ -111,16 +119,22 @@ def _utc_now():
 
 
 class Driver:
-    def __init__(self, feature, top, runner, launcher, environ, interval=None, depths=(), exit_codes=False):
+    def __init__(self, feature, top, runner, launcher, environ, interval=None, depths=(), exit_codes=False,
+                 start=False, keep_session=False):
         self.feature, self.top, self.runner, self.launcher = feature, top, runner, launcher
         self.exit_codes = exit_codes or drive_result.unattended(environ)  # one exit code per WAKE reason
+        self.start = start  # --start: drive runs `start` itself (FLOW_TRUST=new, FLOW_DRIVER=agent) before its loop
+        self.keep_session = keep_session or start or drive_result.unattended(environ)  # write session-<feature>
+        limit = drive_session.minutes(environ)  # FLOW_DRIVE_MINUTES
+        self.deadline = time.monotonic() + limit if limit else None
+        self.limit_minutes = limit // 60 if limit else 0
         self.environ = environ
         self.call_timeout = call_timeout(environ)
         self.depths = list(depths)  # the --depth values: one `depth` call each, before the loop
         self.interval = progress_interval(environ) if interval is None else interval
         self.ticket, self.step, self.since = "-", "next", time.monotonic()
         self.due = self.since + self.interval
-        self.digest = environ["FLOW_TRUST"]
+        self.digest = "new" if start else environ["FLOW_TRUST"]
         self.trusted = True  # false once the runner printed something other than TRUST first
         self.edits = []
         self.state = state.state_dir(top)
@@ -203,6 +217,8 @@ class Driver:
             self.pending = False
             drive_spawn.remove(self.state, self.feature)
         self.write_resume()
+        if self.keep_session and self.environ.get("FLOW_SESSION"):
+            drive_session.write(self.state, self.feature, self.digest, self.environ["FLOW_SESSION"])
         return lines[1:]
 
     def action(self, lines):
@@ -258,6 +274,8 @@ class Driver:
                 procs.append(subprocess.Popen(launch.resolved(argv), stdin=stdin, stdout=stdout, stderr=stderr,
                                               cwd=str(self.top), env=env))
             deadline = time.monotonic() + AGENT_TIMEOUT
+            cut = self.deadline is not None and self.deadline < deadline  # FLOW_DRIVE_MINUTES ends first
+            deadline = min(deadline, self.deadline) if cut else deadline
             for proc in procs:
                 self.patient(proc.wait, max(0.0, deadline - time.monotonic()))
             replies = []
@@ -280,6 +298,8 @@ class Driver:
             raise Wake("launcher", "cannot start %s through %s: %s. Install or fix that command, or pass --launcher"
                        % (jobs[min(len(procs), len(jobs) - 1)][0], self.launcher.name, err), "")
         except subprocess.TimeoutExpired:
+            if cut:
+                self.out_of_time("%s was stopped before it finished; its step is repeated" % jobs[0][0])
             raise Wake("launcher", "%s through %s did not finish in %d seconds. Check that command, or pass --launcher"
                        % (jobs[0][0], self.launcher.name, AGENT_TIMEOUT), "")
         finally:
@@ -293,6 +313,12 @@ class Driver:
             for reply in files:
                 if reply.is_file():
                     reply.unlink()
+
+    def out_of_time(self, what=None):
+        """FLOW_DRIVE_MINUTES has run out: WAKE time, between steps."""
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise Wake("time", "drive ran for FLOW_DRIVE_MINUTES=%d minutes%s. Run drive again to carry on (with "
+                       "--from-state on a fresh machine)" % (self.limit_minutes, ": " + what if what else ""), "")
 
     def limited(self, agent, done):
         """A usage or rate limit stopped the agent: WAKE limit before its reply reaches the conductor, so no attempt,
@@ -364,6 +390,7 @@ class Driver:
             if self.feed:
                 line = self.feed.line
             else:
+                self.out_of_time()
                 self.mark("next")
                 line = self.action(self.call("next", after=after))
             self.line = line
@@ -404,14 +431,40 @@ class Driver:
             if cli in ("claude", "codex") and not shutil.which(cli):
                 raise Wake("launcher", "cannot start %s through %s: it is not on PATH. Install or fix that command, "
                            "or pass --launcher" % (cli, cli), "")
+            if self.start:
+                self.start_run()
             self.pick_up()
             self.depth_calls()
-            self.loop()
+            policy = drive_unattended.from_driver(self)  # FLOW_UNATTENDED=1: what drive may do with no person
+            while True:
+                try:
+                    self.loop()
+                except Wake as wake:
+                    if policy is None or not policy.handle(wake):
+                        raise
         except Wake as wake:
             return self.finish(wake)
         except (Exception, KeyboardInterrupt) as err:  # any other failure still ends in one WAKE line
             return self.finish(Wake("stop", "drive failed: %s: %s. Report it and show python3 scripts/flow-status.py %s"
                                     % (type(err).__name__, err, self.feature), ""))
+
+    def start_run(self):
+        """--start: take the feature with `start`, as an agent-driven run, and keep its token for every later call."""
+        self.mark("start")
+        saved = dict(self.environ)
+        self.environ.setdefault("FLOW_DRIVER", "agent")
+        try:
+            lines = self.checked(self.call("start"))
+        finally:
+            driver = self.environ.get("FLOW_DRIVER")
+            self.environ = saved
+        found = [line.split()[1] for line in lines if line.startswith("OK ") and len(line.split()) == 2]
+        if not found:
+            raise Wake("stop", "start did not take %s: %s" % (self.feature, " ".join(lines) or "no reply"),
+                       "\n".join(lines))
+        self.environ["FLOW_SESSION"] = found[0]
+        print("STARTED %s driver %s" % (self.feature, driver))
+        drive_session.write(self.state, self.feature, self.digest, found[0])
 
     def depth_calls(self):
         """One `depth` call for each --depth value, its reply lines printed; a refusal is printed and the run goes
@@ -438,7 +491,10 @@ class Driver:
     # -- the handoff file
 
     def resume_line(self):
-        return "FLOW_TRUST=%s FLOW_SESSION=%s feature-flow drive %s" % (self.digest, self.environ["FLOW_SESSION"], self.feature)
+        token = self.environ.get("FLOW_SESSION")
+        if not token:  # --start before start has answered: there is no run to resume yet
+            return "feature-flow drive %s --start" % self.feature
+        return "FLOW_TRUST=%s FLOW_SESSION=%s feature-flow drive %s" % (self.digest, token, self.feature)
 
     def write_atomic(self, text):
         self.state.mkdir(parents=True, exist_ok=True)
@@ -514,8 +570,9 @@ class Driver:
 
 
 def _parse(argv):
-    """(feature, launcher name or None, the --depth values, whether --print-timeout was given, --exit-codes)."""
-    feature, name, depths, show, codes = None, None, [], False, False
+    """(feature, launcher name or None, the --depth values, whether --print-timeout was given, the flags given of
+    --exit-codes, --start and --from-state)."""
+    feature, name, depths, show, flags = None, None, [], False, set()
     args = list(argv)
     while args:
         arg = args.pop(0)
@@ -529,20 +586,23 @@ def _parse(argv):
             depths.append(args.pop(0))
         elif arg == "--print-timeout":
             show = True
-        elif arg == "--exit-codes":
-            codes = True
+        elif arg in ("--exit-codes", "--start", "--from-state"):
+            flags.add(arg)
         elif arg.startswith("-") or feature is not None:
             raise Usage("unexpected argument %s" % arg)
         else:
             feature = arg
     if feature is None:
         raise Usage("a feature name is needed")
-    return feature, name, depths, show, codes
+    if {"--start", "--from-state"} <= flags:
+        raise Usage("--start and --from-state cannot be used together: --start takes the feature, --from-state "
+                    "carries on a run already taken")
+    return feature, name, depths, show, flags
 
 
 def main(argv):
     try:
-        feature, name, depths, show, codes = _parse(argv)
+        feature, name, depths, show, flags = _parse(argv)
         if not state.plain_feature(feature) or not feature.isprintable():
             raise Usage("the feature must be a plain folder name, not %s" % feature)
         try:
@@ -557,9 +617,21 @@ def main(argv):
             raise Usage("run drive from the top of the feature's Git worktree")
         if os.environ.get("FLOW_TRUSTED") == "1":
             raise Usage("drive runs through flow-trust.py itself: start it directly, not inside flow-trust.py")
+        environ = dict(os.environ)
+        if "--from-state" in flags:
+            try:
+                environ.update(drive_session.read(state.state_dir(top), feature))
+            except (drive_session.Refused, OSError) as err:
+                raise Usage(str(err))
         for name_ in ("FLOW_TRUST", "FLOW_SESSION"):
-            if not os.environ.get(name_):
-                raise Usage("%s is not set: pass the latest TRUST digest and the session token from start" % name_)
+            if not environ.get(name_) and "--start" not in flags:
+                raise Usage("%s is not set: pass the latest TRUST digest and the session token from start, or use "
+                            "--start or --from-state" % name_)
+        try:
+            drive_session.minutes(environ)
+            drive_unattended.settings(environ)
+        except ValueError as err:
+            raise Usage(str(err))
         try:
             interval = progress_interval(os.environ)
         except ValueError as err:
@@ -576,4 +648,5 @@ def main(argv):
     except Usage as err:
         sys.stderr.write("feature-flow drive: %s\n%s\n" % (err, USAGE))
         return 2
-    return Driver(feature, top, runner.resolve(), launcher, dict(os.environ), interval, depths, codes).run()
+    return Driver(feature, top, runner.resolve(), launcher, environ, interval, depths, "--exit-codes" in flags,
+                  "--start" in flags, "--from-state" in flags).run()

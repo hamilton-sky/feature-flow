@@ -184,29 +184,44 @@ def under(path, folder):
         return False
 
 
-def name(path, top):
-    """In-repo paths relative and POSIX, others absolute POSIX."""
-    return path.relative_to(top).as_posix() if under(path, top) else path.as_posix()
+def roots(here):
+    """The places the flow's code outside the repo is installed in, each with the label its files are named by, so
+    the same version installed again at another path (a fresh CI runner, another Python) hashes the same."""
+    return [("<install>", here.parent), ("<claude-home>", home("CLAUDE_HOME", ".claude")),
+            ("<agents-home>", home("AGENTS_HOME", ".agents")),
+            ("<feature-flow-home>", home("FEATURE_FLOW_HOME", ".feature-flow"))]
 
 
-def hash_files(paths, top):
+def name(path, top, places=()):
+    """In-repo paths relative and POSIX; a path under one of places (the deepest that holds it) as `<label>/rest`;
+    any other absolute POSIX."""
+    if under(path, top):
+        return path.relative_to(top).as_posix()
+    held = [(len(root.parts), label, root) for label, root in places if under(path, root)]
+    if held:
+        _, label, root = max(held)
+        return "%s/%s" % (label, path.relative_to(root).as_posix())
+    return path.as_posix()
+
+
+def hash_files(paths, top, places=()):
     """{name: sha256 of the file} for the paths that are files; a linked folder hashes as
     the sha256 of `link <its real path>`, and a link to nothing as `link <its target text>`,
     so swapping either is noticed."""
     each = {}
     for path in paths:
         if path.is_dir():
-            each[name(path, top)] = link_hash(os.path.realpath(str(path)))
+            each[name(path, top, places)] = link_hash(os.path.realpath(str(path)))
         elif path.is_file():
             try:
-                each[name(path, top)] = hashlib.sha256(path.read_bytes()).hexdigest()
+                each[name(path, top, places)] = hashlib.sha256(path.read_bytes()).hexdigest()
             except OSError:
-                each[name(path, top)] = "unreadable"
+                each[name(path, top, places)] = "unreadable"
         elif path.is_symlink():
             try:
-                each[name(path, top)] = link_hash(os.readlink(str(path)))
+                each[name(path, top, places)] = link_hash(os.readlink(str(path)))
             except OSError:
-                each[name(path, top)] = "unreadable"
+                each[name(path, top, places)] = "unreadable"
     return each
 
 
@@ -216,7 +231,7 @@ def link_hash(target):
 
 def snapshot(here, top, feature):
     """(code {name: sha256}, state {name: sha256})."""
-    return hash_files(code_files(here, top), top), hash_files(state_files(top, feature), top)
+    return hash_files(code_files(here, top), top, roots(here)), hash_files(state_files(top, feature), top)
 
 
 def part(each):

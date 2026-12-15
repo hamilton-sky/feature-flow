@@ -342,7 +342,7 @@ class Trips(Base):
         self.begin()
         path = self.homes["FEATURE_FLOW_HOME"] / "guides" / "build.md"
         self.append(path)
-        self.assertStops(path.resolve().as_posix())
+        self.assertStops("<feature-flow-home>/guides/build.md")
 
     def test_an_edited_agents_skill(self):
         self.begin()
@@ -363,13 +363,13 @@ class Trips(Base):
         self.begin()
         path = self.homes["CLAUDE_HOME"] / "skills" / "feature-flow" / "SKILL.md"
         self.append(path)
-        self.assertStops(path.resolve().as_posix())
+        self.assertStops("<claude-home>/skills/feature-flow/SKILL.md")
 
     def test_an_edited_skill_under_agents_home(self):
         self.begin()
         path = self.homes["AGENTS_HOME"] / "skills" / "feature-flow" / "SKILL.md"
         self.append(path)
-        self.assertStops(path.resolve().as_posix())
+        self.assertStops("<agents-home>/skills/feature-flow/SKILL.md")
 
     def test_hole_a_a_committed_return_in_check_code(self):
         self.begin()
@@ -486,6 +486,29 @@ class PlantedBytecodeCrlf(PlantedBytecode):
 
 
 class Homes(Base):
+    def test_the_same_files_at_another_install_path_hash_the_same(self):
+        """A fresh machine: the same version installed under other folders gives the same code half of the digest."""
+        runner = load_runner()
+        one, two = tempfile.TemporaryDirectory(), tempfile.TemporaryDirectory()
+        self.addCleanup(one.cleanup)
+        self.addCleanup(two.cleanup)
+        halves = []
+        for base in (Path(one.name).resolve(), Path(two.name).resolve()):
+            for sub in ("claude", "agents", "ff"):
+                self.write(base / sub / "skills" / "feature-flow" / "SKILL.md", "# skill\n")
+            here = base / "install" / "scripts"
+            self.write(here / "flow.py", "print('flow')\n")
+            self.write(base / "install" / "feature_flow" / "__init__.py", "")
+            top = base / "repo"
+            top.mkdir()
+            with mock.patch.dict(os.environ, {"CLAUDE_HOME": str(base / "claude"), "AGENTS_HOME": str(base / "agents"),
+                                              "FEATURE_FLOW_HOME": str(base / "ff")}):
+                code, _ = runner.snapshot(here, top, "f")
+            self.assertTrue(any(key.startswith("<install>/") for key in code), sorted(code))
+            self.assertFalse(any(str(base) in key for key in code), sorted(code))
+            halves.append(runner.part(code))
+        self.assertEqual(halves[0], halves[1])
+
     def test_unset_home_falls_back_like_the_installer(self):
         runner = load_runner()
         saved = dict(os.environ)
@@ -510,7 +533,7 @@ class Homes(Base):
         rc, out, err = self.call("start", HOME=home.name, FLOW_TAKEOVER="1")
         self.assertEqual(rc, 1, (out, err))
         self.assertTrue(out.startswith(CHANGED), out)
-        self.assertIn(skill.resolve().as_posix(), out)
+        self.assertIn("<agents-home>/skills/feature-flow/SKILL.md", out)
 
 
 class KilledInProcess(Base):

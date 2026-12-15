@@ -13,6 +13,26 @@ From the orchestrator-depth run's eval: where its time and stops went.
 - An `Extra file:` line in a bullet (`- **Extra file:** ...`) now counts.
 - Tokens without transcripts: `drive` records each agent's usage from `claude -p`, and `feature-flow usage <feature> <role> <tokens>` records a subagent's; `eval` reads them when it finds no Claude Code transcript.
 
+## 0.59.0 — Unattended answers and plan repairs
+
+A run nobody watches (`FLOW_UNATTENDED=1`) can be allowed to go past two stops by itself. Every default is `stop`, so nothing changes unless you opt in. [Commands and settings](commands-and-settings.md)
+
+- `FLOW_ON_ASK_USER=po`: when a ticket asks you, the product owner gives the final answer. It is written under `## Consulted (user)` marked as an assumption made in an unattended run, committed, and logged `ASSUMPTION <ticket> <answer>`.
+- `FLOW_ON_REPAIR=allow`: a ticket stopped by a plan gap gets a plan repair with no person. `repair-check` must pass, and a repair that relaxes any check is refused and undone. Logged `REPAIR-UNATTENDED <ticket> <why>`, at most `FLOW_REPAIR_MAX` (3) per run and one per ticket.
+- `FLOW_ON_REPLAN=stop`: a re-plan always waits for a person.
+- `result-<feature>.json` lists the run's `assumptions` and `repairs` (also kept in `.feature-flow/state/unattended-<feature>.json`), so the draft PR can name them for review.
+
+## 0.58.0 — Carry a run on a fresh machine
+
+A CI job that is thrown away after each run can start drive from a shell and carry the run on in the next job. [Commands and settings](commands-and-settings.md)
+
+- `drive --start` takes the feature itself (`FLOW_TRUST=new`, `FLOW_DRIVER=agent`), so a shell can start the build after the planning session has ended. `drive --from-state` reads the digest and token from `.feature-flow/state/session-<feature>` (mode 0600, refused when it is a link, not yours or readable by others), which drive writes after every call with either flag or `FLOW_UNATTENDED=1`.
+- The flow code's fingerprints (the TRUST digest's code half and the conductor's code snapshot) name a file outside the repo by where it is installed (`<install>/...`, `<claude-home>/...`, `<package>/...`) instead of its absolute path, so the same version installed again on another machine or Python matches. The digest changes once with this version: upgrade between features. flow-trust.py's pin changes in the skills.
+- `FLOW_DRIVE_MINUTES=<n>`: drive hands back with `WAKE time` (exit 14 with exit codes) between steps once n minutes have passed, so a job's time limit never cuts a conductor call in half.
+- `feature-flow doctor <feature> --portable`: read-only check of a restored machine: state files, full Git history, the run's commits, no cut-off step, the session file and the digest; exits 1 with one fix per failing row.
+
+Needed on the new machine: all of `.feature-flow/state/`, the pushed branch with full history (`fetch-depth: 0`), and the same feature-flow version installed the same way.
+
 ## 0.57.0 — Results for scripts and usage limits
 
 `drive` can be run by a script or a CI job that reads its result instead of a session that reads the WAKE line. [Commands and settings](commands-and-settings.md)
