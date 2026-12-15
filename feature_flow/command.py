@@ -27,6 +27,7 @@ usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [-
        feature-flow config [<feature>] [--all]
        feature-flow report <feature>
        feature-flow eval <feature> [--later] [--out DIR] [--claude-home DIR]
+       feature-flow usage <feature> <role> <tokens> [<model>]
        feature-flow import <spec-kit or openspec folder, or its tasks.md> <feature> [--dry-run]
        feature-flow blocks list [--version N] | get TYPE [--version N] | validate FILE|- | explain FILE|- | mode MODE [--version N]
        feature-flow blocks progress FEATURE | replay FEATURE | consultations FEATURE
@@ -89,7 +90,7 @@ def warn_old_conductor(top, write=sys.stderr.write):
               % (theirs, __version__))
 
 
-COMMANDS = ("install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "report", "eval", "import", "blocks", "drive", "brainstorm-page", "--version",
+COMMANDS = ("install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "report", "eval", "usage", "import", "blocks", "drive", "brainstorm-page", "--version",
             "--help")
 
 
@@ -121,6 +122,10 @@ def main(argv=None):
         return report.main(rest)
     if command == "eval":
         return evaluate.main(rest)
+    if command == "usage":
+        from feature_flow.infra import usage
+
+        return usage.main(rest, git.toplevel() or Path.cwd())
     if command == "import":
         return importer.main(rest)
     if command == "blocks":

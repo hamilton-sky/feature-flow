@@ -118,7 +118,7 @@ class TicketRevision(unittest.TestCase):
 
     def test_the_feature_review_reads_the_tickets_at_its_base_when_nothing_was_repaired(self):
         self.fast = True
-        repo = self.setup(FLOW_FAST="1")
+        self.setup(FLOW_FAST="1")
         line = self.until("REVIEW")
         base = line.split()[3]
         self.assertEqual(line, "REVIEW plans/f all %s" % base)

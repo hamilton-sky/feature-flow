@@ -150,6 +150,24 @@ def parse_each(text, role):
     return replies
 
 
+def split_each(text, role):
+    """The text of each reply in a file that holds several, cut where parse_each cuts it (after each old last
+    line), with the rest after the last cut kept as a reply of its own when it holds anything. parse(part) of
+    each part gives the Reply that parse_each gives for it."""
+    if role not in ROLES:
+        raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
+    lines, live = text.splitlines(), _live(text)
+    parts, start = [], 0
+    for i, line in enumerate(live):
+        if ROLES[role].legacy and ROLES[role].legacy.match(line):
+            parts.append("\n".join(lines[start:i + 1]))
+            start = i + 1
+    rest = "\n".join(lines[start:])
+    if rest.strip():
+        parts.append(rest)
+    return parts
+
+
 _OLD_LINES = {"reviewer": ("REVIEW: PASS", "REVIEW: FAIL"), "consultant": ("ANSWER: GIVEN", "ANSWER: USER"),
               "planner": ("PLAN: READY", "PLAN: QUESTIONS"), "plan-reviewer": ("PLAN-REVIEW: PASS", "PLAN-REVIEW: FAIL"),
               "lens": ("LENS: DONE",), "skeptic": ("SKEPTIC: DONE",), "decider": ("DECIDE: <option id> <reason>",)}

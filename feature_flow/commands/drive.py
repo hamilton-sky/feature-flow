@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch
-from feature_flow.infra import state
+from feature_flow.infra import state, usage
 
 USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] [--start | --from-state] | feature-flow drive <feature> --print-timeout"
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
@@ -287,6 +287,9 @@ class Driver:
                                                    stderr.read().decode("utf-8", errors="replace"))
                 self.limited(agent, done)
                 text = self.launcher.reply(done, reply)
+                used = getattr(self.launcher, "usage", lambda done: None)(done)
+                if used:
+                    usage.record(self.top, self.feature, agent, used[0], used[1], "drive")
                 if reply.is_file():  # a launcher that writes its reply to the file it was given (codex -o)
                     text = reply.read_text(encoding="utf-8", errors="replace")
                 replies.append(text or "")
