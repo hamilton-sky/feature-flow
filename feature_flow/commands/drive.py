@@ -97,6 +97,15 @@ def call_timeout(environ):
     return (3 * (minutes if minutes > 0 else 30) + 5) * 60
 
 
+def _say(line):
+    """Print a line the console's encoding may not hold (a limit message's middle dot on a Windows code page)."""
+    try:
+        print(line, flush=True)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(line.encode(encoding, "replace").decode(encoding), flush=True)
+
+
 def _utc_now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -497,7 +506,7 @@ class Driver:
             line += " (result file not written: %s)" % " ".join(str(err).split())
         if self.trusted:
             print("TRUST %s" % self.digest)
-        print(line)
+        _say(line)
         return code
 
 
