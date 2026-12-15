@@ -1,7 +1,7 @@
 # Give drive's call timeout from the gate's, and let drive make a depth call
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -117,3 +117,10 @@ FAILED (failures=1)
 Extra file: skills/feature-flow/SKILL.md - the story 6 acceptance test needs a line with `PROGRESS`, `relay` and `3 minutes`; I extended the existing `drive` line (still 89 lines).
 Proof, run fresh: `python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p 'test_story_6_*.py'` Ran 5 tests, OK. `pytest tests/py/test_skills.py test_skill_trust.py test_golden.py` pass; `test_own_install.py` fails only because the installed copies (.claude/.agents SKILL.md) now differ from the source: ticket 07 refreshes them with `install.py . --agent all --force`, as told. No test pins the skill's hash.
 Handoff: the skill's drive line now says to relay the latest PROGRESS line at least every 3 minutes; ticket 07 must refresh the installed SKILL.md copies (test_own_install) and write the `--depth` and `--print-timeout` docs.
+
+## Answer (round 4, after reset and plan repair)
+
+After a user-approved reset and plan repair, 06's Touches now include the two installed skill copies. The orchestrator refreshed `.claude/skills/feature-flow/SKILL.md` from a fresh install (commit 29fb19a). I ran `python3 install.py <empty tmpdir> --agent all --force` and compared: both `.claude` and `.agents` SKILL.md match, so nothing was copied and no code changed.
+Proof, run fresh: `test_drive.py` 38 OK, `test_drive_progress.py` 5 OK, `test_drive_status.py` 9 OK, `test_drive_spawn.py` 12 OK, `test_own_install.py` 2 OK; the `python3 -c` check printed `5700 2100`; `FLOW_GATE_TIMEOUT=10 python3 -m feature_flow drive orchestrator-depth --print-timeout` printed `CALL-TIMEOUT 2100`; acceptance `test_story_6_*.py` 5 OK. The whole Test command is left to the conductor's gate.
+
+Handoff: 06 is resolved; the skill line and both installed copies match a fresh install, so ticket 07 needs no refresh for them and only owes the `--depth` and `--print-timeout` docs.
