@@ -1,7 +1,7 @@
 # Add the depth command: add, remove or lighten a story's review blocks inside the safety floor
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -101,3 +101,9 @@ AssertionError: 3 != 2 : ['GATE-BATCH-1', 'START', 'DRIVER-PERSON', 'DEPTH s1 st
 Ran 12 tests in 41.629s
 
 FAILED (failures=1)
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+ticket-edit: plans/orchestrator-depth/tasks/05-retighten-and-the-eval.md: only your own ticket, map.md and learnings.md may change
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
