@@ -1,7 +1,7 @@
 # Give drive's call timeout from the gate's, and let drive make a depth call
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -108,3 +108,8 @@ AssertionError: [] is not true : no line of the skill tells the orchestrator to 
 Ran 5 tests in 1.417s
 
 FAILED (failures=1)
+
+**Story-end fix (acceptance sent back)**: acceptance `test_story_6_*.py` had one failing test, the skill's PROGRESS relay line. Story 6's Acceptance line covers it, so 06 adds it now (ticket 07 need not).
+Extra file: skills/feature-flow/SKILL.md - the story 6 acceptance test needs a line with `PROGRESS`, `relay` and `3 minutes`; I extended the existing `drive` line (still 89 lines).
+Proof, run fresh: `python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p 'test_story_6_*.py'` Ran 5 tests, OK. `pytest tests/py/test_skills.py test_skill_trust.py test_golden.py` pass; `test_own_install.py` fails only because the installed copies (.claude/.agents SKILL.md) now differ from the source: ticket 07 refreshes them with `install.py . --agent all --force`, as told. No test pins the skill's hash.
+Handoff: the skill's drive line now says to relay the latest PROGRESS line at least every 3 minutes; ticket 07 must refresh the installed SKILL.md copies (test_own_install) and write the `--depth` and `--print-timeout` docs.

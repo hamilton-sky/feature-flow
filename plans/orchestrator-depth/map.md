@@ -33,3 +33,4 @@ A story takes the highest level of its tickets, and a level 3 ticket stays in it
 06 — `drive.call_timeout(environ)` = (3 x gate minutes + 5) x 60 s (`--print-timeout`); `drive --depth "<args>"` makes one `depth` call each before the loop, a refusal does not end the run.
 05 — rebuild: a footprint or other non-gate batch failure no longer re-tightens a lightened story
 05 — round 3: level 3 story depth honoured down to light (PO ruling); Build.judge quick-check re-tighten; `re-tighten:` reason refused
+06 — skill's drive line tells the orchestrator to relay the latest PROGRESS line at least every 3 minutes (story 6 acceptance); installed copies still need refreshing (07).
