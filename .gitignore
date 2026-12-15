@@ -9,3 +9,5 @@ dist/
 node_modules/
 packages/forkboard/tests/browser/package-lock.json
 *.whl
+.coverage
+.coverage.*

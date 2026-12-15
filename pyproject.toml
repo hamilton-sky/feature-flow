@@ -91,3 +91,24 @@ select = ["E9", "F"]  # syntax errors and real mistakes: unused or undefined nam
 "feature_flow/conductor/facade.py" = ["F401"]
 "feature_flow/conductor/lanes.py" = ["F401"]
 "feature_flow/conductor/block_add_check.py" = ["F401"]
+
+# tools for working on feature-flow itself, never installed with the package. The "code health" job in
+# .github/workflows/tests.yml runs them as a report that does not fail the build (see CONTRIBUTING.md)
+[dependency-groups]
+dev = ["coverage>=7.10", "pip-audit>=2.7", "ruff==0.16.9", "pyrepnix>=0.2.1; python_version >= '3.10'"]
+
+[tool.coverage.run]
+source = ["feature_flow", "packages/forkboard/forkboard"]
+branch = true
+parallel = true
+# many tests run the feature-flow CLI in a child process; measure those too
+patch = ["subprocess"]
+
+[tool.coverage.report]
+skip_empty = true
+show_missing = false
+precision = 1
+
+# pyrepnix (https://github.com/hamilton-sky/pyrepnix) inventories which code-health checks the repo runs
+[tool.pyrepnix.tests]
+command = "python tests/shard.py all 4"  # the four CI shards side by side, instead of unittest discovery
