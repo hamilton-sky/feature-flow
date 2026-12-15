@@ -97,6 +97,28 @@ class Depth(DepthCase):
             self.assertRegex(out, r"^DEPTH-REFUSED s1 light->lightest floor level-3-story-light: ")
         self.assertTrue([l for l in self.log_lines("DEPTH-REFUSED") if "floor level-3-story-light" in l])
 
+    def test_a_lightened_level_3_story_is_reviewed_by_one_reviewer(self):
+        self.plan(plan=L3_PLAN)
+        self.assertEqual(self.depth("s1", "lighten", "one"), (0, "DEPTH s1 strict->light one"))
+        self.assertFalse(self.to_review().endswith(" pair"))
+        self.assertNotIn(SECOND, self.flow("prompt")[1])
+
+    def test_an_unchanged_level_3_story_planned_light_is_a_pair_and_the_first_change_reads_from_strict(self):
+        self.plan(depths=("light", "light"), plan=L3_PLAN)
+        self.assertEqual(self.depth("s1", "lighten", "one"), (0, "DEPTH s1 strict->light one"))
+        self.assertEqual(self.depth("s1", "add", "second-reviewer", "back"), (0, "DEPTH s1 light->strict back"))
+        self.assertTrue(self.to_review().endswith(" pair"))
+
+    def test_a_level_3_story_planned_light_with_no_depth_call_is_a_pair(self):
+        self.plan(depths=("light", "light"), plan=L3_PLAN)
+        self.assertTrue(self.to_review().endswith(" pair"))
+
+    def test_a_reason_starting_re_tighten_is_refused(self):
+        self.plan()
+        rc, out = self.depth("s1", "lighten", "re-tighten:", "quick", "check")
+        self.assertNotEqual(rc, 0, out)
+        self.assertEqual(self.log_lines("DEPTH"), [])
+
     def test_a_story_planned_none_takes_no_change(self):
         self.plan(depths=("none", "light"))
         for args in (("lighten", "why"), ("remove", "second-reviewer", "why"), ("add", "second-reviewer", "why")):
@@ -166,6 +188,14 @@ class Retighten(DepthCase):
         out = self.build_three("quickbad.txt")
         self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
         self.assertEqual(self.retightens(), ["DEPTH s1 light->strict re-tighten: quick check"])
+
+    def test_a_failing_quick_check_of_a_ticket_built_alone_re_tightens(self):
+        self.lightened()
+        self.build_three("quickbad.txt")
+        self.assertEqual(self.depth("s1", "lighten", "again"), (0, "DEPTH s1 strict->light again"))
+        self.finish(2, "quickbad.txt")
+        self.assertTrue(self.flow("next")[1].startswith("BUILD %s 02 " % self.paths[2]))
+        self.assertEqual(self.retightens(), ["DEPTH s1 light->strict re-tighten: quick check"] * 2)
 
     def test_a_footprint_failure_is_not_a_quick_check_failure_and_does_not_re_tighten(self):
         self.lightened()
