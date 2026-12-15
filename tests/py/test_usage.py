@@ -64,6 +64,26 @@ class Records(unittest.TestCase):
             self.assertEqual(usage.main(["f", "builder", "many"], self.top), 2)
             self.assertEqual(usage.main(["-f", "builder", "1"], self.top), 2)
 
+    def test_the_usage_command_reads_it_back(self):
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(usage.main(["f"], self.top), 0)
+        self.assertIn("no recorded usage for f yet", out.getvalue())
+        usage.record(self.top, "f", "ticket-builder", "sonnet", {"output": 9, "total": 300}, "drive", ticket="01")
+        usage.record(self.top, "f", "ticket-reviewer", "sonnet", {"total": 100}, "drive", ticket="-")
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(usage.main(["f"], self.top), 0)
+        text = out.getvalue()
+        self.assertIn("usage for f: 2 agent(s), 400 tokens", text)
+        self.assertIn("  role ticket-builder: 300 tokens, 9 output", text)
+        self.assertIn("  model sonnet: 400 tokens", text)
+        self.assertIn("  ticket 01: 300 tokens", text)
+        self.assertNotIn("ticket", usage.read(self.top, "f")[1])
+
+    def test_a_named_ticket_wins_over_the_time_split(self):
+        rows = evaluate.timed(LOG)
+        items = [{"time": "2026-10-23T10:06:00Z", "role": "builder", "model": "sonnet", "total": 5, "ticket": "01"}]
+        self.assertEqual(usage.summary(items, rows, evaluate.parse_iso)["by_ticket"], {"01": {"total": 5}})
+
     def test_the_summary_splits_by_model_role_and_ticket(self):
         rows = evaluate.timed(LOG)
         items = [{"time": "2026-10-23T10:01:00Z", "role": "builder", "model": "sonnet", "total": 100, "output": 7},
@@ -109,6 +129,16 @@ class EvalFallback(unittest.TestCase):
         self.assertEqual(record["tokens"]["total"]["total"], 900)
         self.assertEqual(record["tokens"]["source"], "recorded usage (usage)")
         self.assertIn("tokens: 900 in all (builder 900) from 1 agent(s)", out)
+
+    def test_recorded_usage_wins_over_transcripts_which_hold_the_driver(self):
+        usage.record(self.repo.dir, "f", "builder", "sonnet", {"total": 900}, "drive")
+        seen = {"source": "claude-code transcripts", "files": 2, "by_model": {"opus": {"cache_read": 5000}},
+                "total": {"input": 1, "output": 2, "cache_read": 5000, "cache_write": 3}, "by_ticket": {}}
+        got = evaluate.flow_tokens(seen, usage.summary(usage.read(self.repo.dir, "f"), [], evaluate.parse_iso))
+        self.assertEqual(got["total"]["total"], 900)
+        self.assertEqual(got["with_driver"]["total"]["cache_read"], 5000)
+        self.assertIs(evaluate.flow_tokens(seen, None), seen)
+        self.assertIsNone(evaluate.flow_tokens(None, None))
 
 
 if __name__ == "__main__":

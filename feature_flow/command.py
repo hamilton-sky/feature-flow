@@ -14,7 +14,7 @@ from feature_flow import __version__, cli
 from feature_flow.commands import config, doctor, install, evaluate, importer, report, uninstall
 from feature_flow.pages import brainstorm_page, view
 from feature_flow.commands import flow_status
-from feature_flow.infra import git, suggest
+from feature_flow.infra import git, state, suggest
 
 USAGE = """\
 usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [--private] [--force] [--dry-run]
@@ -25,9 +25,10 @@ usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [-
        feature-flow resume <feature> [NN] [--from <commit>] [--accept-code] [--dry-run]
        feature-flow doctor <feature> [--trust <digest> | --portable]
        feature-flow config [<feature>] [--all]
+       feature-flow mode-fit <feature> [set <mode>]
        feature-flow report <feature>
        feature-flow eval <feature> [--later] [--out DIR] [--claude-home DIR]
-       feature-flow usage <feature> <role> <tokens> [<model>]
+       feature-flow usage <feature> [<role> <tokens> [<model>]]
        feature-flow import <spec-kit or openspec folder, or its tasks.md> <feature> [--dry-run]
        feature-flow blocks list [--version N] | get TYPE [--version N] | validate FILE|- | explain FILE|- | mode MODE [--version N]
        feature-flow blocks progress FEATURE | replay FEATURE | consultations FEATURE
@@ -53,6 +54,8 @@ doctor says where a run stands and the safe next command: phase, ticket, owner, 
 changes, the flow code, and with --trust a TRUST digest's diagnosis. --portable checks whether a fresh machine (a CI runner with .feature-flow/state/ restored) can carry on the run, and exits 1 when it cannot. Read-only.
 config prints the mode and every setting a run of <feature> will use, its value and where it came from (without a
 feature, what a new plan gets); --all adds the internal ones. Read-only.
+mode-fit checks the drafted plan's mode against its own facts (ticket count, level 3 tickets, Sensitive: paths) and
+prints `MODE-FIT ok|raise|lighter <mode>: <reason>`; set <mode> rewrites the draft's Mode: line. It needs a plan.
 report prints what a run did (builds, reviews, failed checks, stops) from its log in .feature-flow/state/. Read-only.
 given a Spec Kit or OpenSpec task list, `import` starts plans/<feature>/ with one ticket per phase or section.
 blocks lists and inspects block types, validates or explains flow JSON, prints built-in mode flow definitions, and reads recorded feature evidence through the CLI or MCP. diff classifies a flow against its mode's template, pending shows the decisions and the change waiting for an answer, book reads the book of blocks, and propose sends a change to the running flow.
@@ -90,7 +93,7 @@ def warn_old_conductor(top, write=sys.stderr.write):
               % (theirs, __version__))
 
 
-COMMANDS = ("install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "report", "eval", "usage", "import", "blocks", "drive", "brainstorm-page", "--version",
+COMMANDS = ("install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "mode-fit", "report", "eval", "usage", "import", "blocks", "drive", "brainstorm-page", "--version",
             "--help")
 
 
@@ -114,6 +117,11 @@ def main(argv=None):
         return doctor.main(rest)
     if command == "config":
         return config.main(rest)
+    if command == "mode-fit":
+        if len(rest) not in (1, 3) or not state.plain_feature(rest[0]) or (len(rest) == 3 and rest[1] != "set"):
+            sys.stderr.write(USAGE)
+            return 2
+        return cli.mode_fit(rest[0], rest[1:])
     if command == "status":
         return flow_status.main(rest)
     if command == "view":

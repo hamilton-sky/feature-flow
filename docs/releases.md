@@ -4,6 +4,15 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.64.0 — Small mode, measured
+
+From the first measured `small` run outside feature-flow's own repo: 3 tickets, no stops, 3 active minutes. [Modes](modes.md)
+
+- `small` has no tester and no acceptance ticket: the planner leaves out the `Acceptance:` line, and the last ticket's check block runs the bar. `mode-fit` says so when a small plan still has an `Acceptance:` line. In that run the tester and the extra ticket were about a third of the tokens.
+- `feature-flow mode-fit <feature> [set <mode>]` runs the check from the command line too, not only through `flow-trust.py`.
+- `drive` prints a `PROGRESS` line every `FLOW_PROGRESS` seconds of the whole run. Before, each new step started the interval again, so a run of short steps printed none.
+- `feature-flow usage <feature>` prints what the run recorded, by role, model and ticket. `drive` now records the ticket each agent worked on.
+- `eval`'s tokens are the flow's own when the run recorded them: the Claude Code transcripts also hold the session that drove the run, so they go on a second line, `tokens with the driving session`, and under `tokens.with_driver` in `eval.json`.
 ## 0.63.0 — Fixes from an outside review of 0.59
 
 An outside code review of 0.59.0 found 16 problems (FF-01 to FF-16). All 16 are fixed.

@@ -336,6 +336,17 @@ def tokens(found, rows):
             "by_ticket": per, "by_ticket_note": "approximate: split by the time between log lines"}
 
 
+def flow_tokens(seen, recorded):
+    """The flow's own tokens. What the run recorded (drive's agents, `feature-flow usage`) wins: Claude Code's
+    transcripts also hold the session that drove the run, so they go under with_driver, beside it."""
+    if not recorded:
+        return seen
+    if seen:
+        recorded["with_driver"] = {"source": seen["source"], "files": seen["files"], "total": seen["total"],
+                                   "by_model": seen["by_model"]}
+    return recorded
+
+
 def parse_iso(value):
     if not isinstance(value, str):
         return None
@@ -501,7 +512,7 @@ def build(feature, top, out_dir, home, with_later):
         "driver": driven_by,
         "brainstorm": brainstorm(plan_dir, rows),
         "you": human,
-        "tokens": used or usage.summary(usage.read(top, feature), rows, parse_iso),
+        "tokens": flow_tokens(used, usage.summary(usage.read(top, feature), rows, parse_iso)),
         "codeintel": codeintel.merge(codeintel.use(asked),
                                      codeintel.kept(state.file_path(folder, feature, "codeintel"))),
         "timing": timing(rows, per),
@@ -578,6 +589,12 @@ def render(record, out_dir, wrote_form):
         roles = sorted(((role, n.get("total", 0)) for role, n in tok["by_role"].items()), key=lambda kv: -kv[1])
         lines.append("  tokens: %d in all (%s) from %d agent(s) the run recorded (%s)"
                      % (total.get("total", 0), ", ".join("%s %d" % kv for kv in roles), tok["agents"], tok["source"]))
+        driver = tok.get("with_driver")
+        if driver:
+            whole = driver["total"]
+            lines.append("  tokens with the driving session: %d input, %d output, %d cache read, %d cache write (from %d "
+                         "transcript file(s))" % (whole.get("input", 0), whole.get("output", 0),
+                                                 whole.get("cache_read", 0), whole.get("cache_write", 0), driver["files"]))
     elif tok:
         total = tok["total"]
         lines.append("  tokens: %d input, %d output, %d cache read, %d cache write (from %d transcript file(s))"

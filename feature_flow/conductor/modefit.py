@@ -99,7 +99,13 @@ def line(folder):
     if verdict == "lighter":
         return ("MODE-FIT lighter %s: %s. offer it with the plan; only the user's yes takes it (mode-fit set %s)"
                 % (mode, reason, mode))
-    return "MODE-FIT ok %s: %s" % (mode, reason)
+    extra = ""
+    commands = Path(folder) / "commands.md"
+    if mode == "small" and commands.is_file() and tickets.commands_text_value(
+            commands.read_text(encoding="utf-8"), "Acceptance"):
+        extra = (". note: its Acceptance: line starts a tester before the build, which a small plan leaves out: "
+                 "drop the line and let the last ticket's check block run the bar")
+    return "MODE-FIT ok %s: %s%s" % (mode, reason, extra)
 
 
 def set_mode(folder, mode):
