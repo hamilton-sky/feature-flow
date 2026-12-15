@@ -123,3 +123,33 @@ Options:
 3. Keep the code as is, but do not log or count the no-op change (log it as `no effect`): the lightening is refused with `no effect now`-style wording; also breaks the acceptance test's first assertion.
 
 The other fixes (build.py quick-check re-tighten with `Extra file: feature_flow/conductor/phases/build.py`, reason minimum, `re-tighten:` reason rejection, the `gate` constant) are not started; they wait for the answer.
+
+## Consulted (po)
+
+**Question:**
+
+Round 2 finding 1 (second reviewer) asks to refuse any lightening of a story with a level 3 ticket (floor `level-3-story`), because `effective()` forces such a story to strict. The acceptance test `plans/orchestrator-depth/acceptance/test_story_4_the_orchestrator_changes_depth_inside_the_floor.py::test_a_story_with_a_level_3_ticket_never_goes_below_light` demands the opposite: on a level 3 story at strict, `depth s1 lighten` must print `DEPTH s1 strict->light one step` (exit 0), and only the next step (light->lightest) is refused with a floor. Spec Story 4 says "a story with a level 3 ticket never goes below `light`"; spec Story 1 says such a story is "reviewed at `strict`" whatever commands.md says. The two conflict, and acceptance tests may not be changed.
+
+What I checked: depth.py `floor`/`effective`, the acceptance test lines 68-79, spec lines 34 and 59.
+
+Options:
+1. Keep the acceptance behaviour (lighten to `light` accepted for a level 3 story) and make `effective()` honour it: a level 3 story's review runs at the depth in force down to `light`, never lightest. Then Story 1's "light in commands.md is reviewed strict" applies only to the planned depth, not to an orchestrator change. Needs the spec line 34 reading settled.
+2. Refuse the lightening (the reviewer's fix): needs the acceptance test for story 4 changed by the tester, and Story 4's "never below light" reworded.
+3. Keep the code as is, but do not log or count the no-op change (log it as `no effect`): the lightening is refused with `no effect now`-style wording; also breaks the acceptance test's first assertion.
+
+The other fixes (build.py quick-check re-tighten with `Extra file: feature_flow/conductor/phases/build.py`, reason minimum, `re-tighten:` reason rejection, the `gate` constant) are not started; they wait for the answer.
+
+**Answer:**
+
+Option 1, and the code is wrong. Keep the acceptance behaviour: `depth s1 lighten` on a level 3 story at `strict` prints `DEPTH s1 strict->light one step` and exits 0. Only light->lightest is refused, with a `floor` named.
+
+Make `effective()` follow this order:
+- No `depth` call on the story: the planned depth, raised to `strict` if the story has a level 3 ticket (Story 1's rule, planned depth only).
+- An orchestrator `depth` entry on the story: that depth, clamped so a level 3 story is never below `light`. A story with no level 3 ticket has no clamp beyond the safety floor.
+
+Details for the builder:
+- `from` in the log must be the depth in force. For a level 3 story planned `light` or `lightest` with no `depth` call that is `strict`; a first `lighten` reads `strict->light`, and `add` from `light` goes back to `strict`.
+- The change must be real: the story review must actually run at `light` (one reviewer) after the change, so the logged DEPTH line is true in the eval. Test the real review depth.
+- Re-tighten returns to the planned depth as `effective()` computes it (`strict` for a level 3 story). Story 5 unchanged.
+- Reviewer's round 2 finding 1: decline it. Do not refuse the lightening, and do not log a `no effect` variant.
+- Proceed with the other fixes: quick-check re-tighten in Build.judge with the extra file build.py, reason minimum, `re-tighten:` reason rejection, `gate` constant.
