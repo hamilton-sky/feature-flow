@@ -147,3 +147,11 @@ FEATURE (story depth-command, tickets 04, 05, 06)
 STATUS: done
 EVIDENCE: test_depth.py (23), test_evaluate.py (21), test_story_review.py (16), test_lint_conductor_text.py (15), test_drive.py (38) OK; acceptance test_story_4 (12), test_story_5 (8), test_story_6 (5) OK; cli check printed `True True`.
 REVIEW: PASS
+
+## Ask: po
+
+Question: the round 2 finding asks for a reason minimum of 3 characters (ticket 04 says "at least 3 characters"), but an acceptance test needs a 2-character reason. `plans/orchestrator-depth/acceptance/test_story_4_the_orchestrator_changes_depth_inside_the_floor.py`, `test_remove_and_add_walk_the_ladder_by_block` (lines 42-45), calls `depth s1 remove second-reviewer r1`, `remove reviewer-commands r2`, `add reviewer-commands r3`, `add second-reviewer r4` and expects `DEPTH s1 strict->light r1` etc. with exit 0. `r1` to `r4` are 2 characters, so a 3-character minimum fails that test. Acceptance tests cannot be changed by the builder, and spec.md Story 4 does not give a minimum length.
+
+What I checked: every reason in `test_story_4_*.py` (the others are 3 or more characters: `why`, `one`, `same`, `risky`, `first reason`); `depth.py` line 101 is `len(reason) < 2`, the error text says "2 to 4096 characters" and USAGE says "at least 2 characters"; no code was changed.
+
+Options: (a) the PO rules the minimum is 2 characters and ticket 04's text changes to match (code stays as is); (b) the PO rules 3 and the tester changes `r1`..`r4` to reasons of 3 or more characters, then the builder changes `< 2` to `< 3`, both strings, and adds the `depth s1 lighten ab` usage-error test.
