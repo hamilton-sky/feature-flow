@@ -1,7 +1,7 @@
 # Give drive's call timeout from the gate's, and let drive make a depth call
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -64,6 +64,8 @@ prints CALL-TIMEOUT 2100
 **For later tickets**: 07 writes the skill text (relay the latest PROGRESS line at least every 3 minutes, in a line that holds "PROGRESS", "relay" and "3 minutes") and the `--depth` and `--print-timeout` docs; acceptance story 6's skill test fails until then.
 
 Handoff: drive's call timeout comes from `FLOW_GATE_TIMEOUT` (`call_timeout`, `--print-timeout`) and `--depth` makes its depth calls before the loop; ticket 07 still owes the skill and doc text, and the story 6 skill acceptance test fails until it lands.
+
+**Rebuild fix**: none needed; rebuilt unchanged. Proof: `test_drive.py` OK (38), `test_drive_progress.py` OK (5), `test_drive_status.py` OK (9), `test_drive_spawn.py` OK (12); `python3 -c` check printed `5700 2100`; `--print-timeout` printed `CALL-TIMEOUT 2100`; acceptance story 4 `drive --depth` test OK; story 6: 4 of 5, the skill PROGRESS test is ticket 07.
 
 ## Rebuild
 
