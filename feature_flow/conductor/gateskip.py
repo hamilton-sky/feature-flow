@@ -1,5 +1,7 @@
 """The unchanged-tree skip of the full gate: a full run that already passed at this commit, with the same
-commands.md and the same changed-file set, on a clean tree, is not run again.
+commands.md and the same changed-file set, on a clean tree, is not run again. Nor is one at a later commit whose
+only changes since the green commit are plan files (a ticket's Status and Answer, map.md, learnings.md): the Test
+command never reads them. The acceptance folder does not count as plan files here, since tests live there.
 
 The run state keeps `gate_green` as `<commit> <digest>`; the digest is a sha256 of the commands.md text and the
 sorted changed list the run was given. A quick run never touches it, a failed full run clears it, and a lane has
@@ -33,6 +35,27 @@ def clear(c):
 
 
 def unchanged(c, changed):
-    """True when the last green full run was at this very key and the tree is clean, untracked files included."""
+    """The green commit when the last green full run was at this very key, or at an earlier commit with the same
+    digest and only plan files changed since, and the tree is clean, untracked files included; "" otherwise."""
     green = c.get("gate_green", "")
-    return bool(green) and green == key(c, changed) and not git.changes(cwd=getattr(c, "folder", None))
+    now = key(c, changed)
+    if not green or not now or git.changes(cwd=getattr(c, "folder", None)):
+        return ""
+    commit, _, digest = green.partition(" ")
+    head, _, digest_now = now.partition(" ")
+    if digest != digest_now:
+        return ""
+    if commit == head or plan_only(c, commit, head):
+        return commit
+    return ""
+
+
+def plan_only(c, commit, head):
+    """True when every path changed in commit..head is under the plan folder and none under its acceptance folder."""
+    folder = getattr(c, "folder", None)
+    plan = c.plan.as_posix().rstrip("/") + "/"
+    try:
+        paths = git.diff_names(commit, head, plan + "acceptance", cwd=folder)
+    except RuntimeError:  # an unknown commit (history rewritten): run the gate
+        return False
+    return bool(paths) and all(path.startswith(plan) for path in paths)

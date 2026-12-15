@@ -227,6 +227,18 @@ class RealChecks(unittest.TestCase):
         c.events = []
         self.assertEqual(buildchecks.Footprint().run(c)[0], "footprint check")
 
+    def test_an_extra_file_line_inside_a_bullet_counts_too(self):
+        self.ticket("Touches: src/\n")
+        c = self.base()
+        self.work("src/a.txt")
+        self.work("setup.cfg")
+        with open(T1, "a", encoding="utf-8") as handle:
+            handle.write("\n- **Extra file:** `setup.cfg` - the new module has to be registered there\n")
+        self.repo.commit("answer")
+        source, report, notes = buildchecks.Footprint().run(c)
+        self.assertIsNone(source)
+        self.assertEqual(c.events, ['CHANGED ["setup.cfg", "src/a.txt"]', "FOOTPRINT-EXTRA"])
+
     def test_footprint_without_touches_logs_only_what_changed(self):
         c = self.base()
         self.work("other.txt")
@@ -254,6 +266,23 @@ class RealChecks(unittest.TestCase):
                          (None, "", ["the conductor ran no Done when checks: the ticket has no check block"]))
         self.assertFalse(c.checks_ran)
         self.assertEqual(c.events, ["DONEWHEN-SKIP"])
+
+    def test_an_acceptance_check_is_referred_while_the_tester_owes_a_ruling(self):
+        failing = py("print('Ran 2 tests'); import sys; sys.exit(1)")
+        self.repo.path("plans/f/commands.md").write_text("# Commands: f\n\nAcceptance: `%s`\n" % failing,
+                                                         encoding="utf-8")
+        self.ticket(done_when=FENCE + "check\n$ " + failing + "\nprints OK\n" + FENCE + "\n")
+        c = self.base()
+        self.assertEqual(buildchecks.DoneWhen().run(c)[0], "done when")  # no ruling: a plain failure
+        c = self.base()
+        c.all = {"accept_rulings": "RULING: TEST WRONG for test_x"}
+        source, _, notes = buildchecks.DoneWhen().run(c)
+        self.assertIsNone(source)
+        self.assertIn("REFERRED (conductor)", notes[0])
+        self.assertEqual(c.events, ["DONEWHEN-REFERRED 1"])
+        c = self.base()
+        c.all = {"accept_rulings": ""}  # the tester changed the tests: judged again
+        self.assertEqual(buildchecks.DoneWhen().run(c)[0], "done when")
 
     def test_done_when_defers_a_check_this_host_cannot_run(self):
         self.ticket(done_when=FENCE + "check\n$ " + py("import sys; sys.exit(1)") + "\nneeds a robot\n"

@@ -14,7 +14,7 @@ import json
 import re
 import shlex
 
-from feature_flow.conductor import block_runtime, gateskip, lanes
+from feature_flow.conductor import block_runtime, gateskip, lanes, ruledchecks
 from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
@@ -61,9 +61,10 @@ class Gate:
     def run(self, c):
         quick = c.gate_quick() if self.quick is None else self.quick
         changed = git.diff_names(c.get("base"), "HEAD", c.plan.as_posix(), cwd=_folder(c)) if c.get("base") else None
-        if not quick and gateskip.unchanged(c, changed):
+        green = gateskip.unchanged(c, changed) if not quick else ""
+        if green:
             head = git.head(cwd=_folder(c))
-            c.log("GATE-SKIP-UNCHANGED " + head[:12])
+            c.log("GATE-SKIP-UNCHANGED " + head[:12] + ("" if green == head else " plan files only since " + green[:12]))
             record_gate(c, True, False, head)
             return None, "", []
         result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=_folder(c), changed=changed,
@@ -93,7 +94,7 @@ class FloorGuard:
         return None, "", warnings[:1]
 
 
-EXTRA = re.compile(r"^Extra file:[ \t]*`?([^`\s]+)`?[ \t]*[-—:][ \t]*(\S.*)$", re.MULTILINE)
+EXTRA = re.compile(r"^(?:[ \t]*[-*+][ \t]+)?\**Extra file:\**[ \t]*`?([^`\s]+)`?[ \t]*[-—:][ \t]*(\S.*)$", re.MULTILINE)
 
 
 class Footprint:
@@ -155,6 +156,8 @@ class DoneWhen:
         met = (["%d Done when check(s) only run what the gate just passed at this commit, so the conductor did not run "
                 "them again: %s. count them as MET (conductor)" % (len(same), "; ".join("`%s`" % x.command for x in same))]
                if same else [])
+        found, ruled = ruledchecks.split(c, found)
+        met += ruledchecks.run(c, ruled, cwd=_folder(c))
         if not found:
             return None, "", met
         deferred = []
