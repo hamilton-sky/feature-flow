@@ -90,3 +90,4 @@ select = ["E9", "F"]  # syntax errors and real mistakes: unused or undefined nam
 # names kept importable from where they used to live (tests and older callers import them from here)
 "feature_flow/conductor/facade.py" = ["F401"]
 "feature_flow/conductor/lanes.py" = ["F401"]
+"feature_flow/conductor/block_add_check.py" = ["F401"]

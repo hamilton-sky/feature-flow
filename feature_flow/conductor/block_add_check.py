@@ -4,7 +4,8 @@ import json
 
 from feature_flow.conductor import block_admission as admission, block_repair, block_runtime
 from feature_flow.conductor.block_commit import (
-    discard as _discard, draft_diff as _draft_diff, recover_index as _recover_index, write_commit, write_draft as _write_draft,
+    discard as _discard, draft_diff as _draft_diff, recover_index as _recover_index, sync_index as _sync_index,
+    write_commit, write_draft as _write_draft,
 )
 from feature_flow.conductor.errors import Stop
 from feature_flow.infra import git
