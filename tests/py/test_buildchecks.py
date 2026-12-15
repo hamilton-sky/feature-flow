@@ -11,7 +11,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.infra import git  # the package under test, from this checkout
-from feature_flow.conductor import buildchecks
+from feature_flow.conductor import buildchecks, gatenote
 from feature_flow.conductor.errors import Stop
 
 T1 = "plans/f/tasks/01-a.md"
@@ -172,18 +172,18 @@ class RealChecks(unittest.TestCase):
         self.assertEqual(buildchecks.Gate(quick=False).run(c)[0], None)
         self.assertEqual(c.st["gate_at"], "full " + head)
         self.assertIn("ran the whole Test command (`%s`) at commit %s and it passed" % (py("pass"), head[:12]),
-                      buildchecks.gate_note(c, head))
+                      gatenote.gate_note(c, head))
         self.assertIn("did not pass the whole Test command at commit %s" % ("0" * 12),
-                      buildchecks.gate_note(c, "0" * 40))
+                      gatenote.gate_note(c, "0" * 40))
         self.assertEqual(buildchecks.Gate(quick=True).run(c)[0], None)
         self.assertEqual(c.st["gate_at"], "quick " + head)
-        self.assertIn("did not pass the whole Test command at commit %s" % head[:12], buildchecks.gate_note(c, head))
+        self.assertIn("did not pass the whole Test command at commit %s" % head[:12], gatenote.gate_note(c, head))
         self.commands(test=py("import sys; sys.exit(1)"))
         self.assertEqual(buildchecks.Gate(quick=False).run(c)[0], "gate (full)")
         self.assertEqual(c.st["gate_at"], "")
-        self.assertIn("did not pass", buildchecks.gate_note(c, head))
+        self.assertIn("did not pass", gatenote.gate_note(c, head))
         c.gate_on = False
-        self.assertIn("gate is off for this run", buildchecks.gate_note(c, head))
+        self.assertIn("gate is off for this run", gatenote.gate_note(c, head))
 
     def test_floor_guard(self):
         c = self.base()

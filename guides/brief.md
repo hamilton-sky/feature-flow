@@ -32,7 +32,7 @@ Use the named or inferred build mode, or take it from the brainstorm when Step 0
 
 ## Step 2: Approval 1
 
-For a routine request, put the suggested mode and one short reason next to the brief in chat. Use any mode the user named. The same yes approves the brief and mode. Show the brief and ask: plan this? yes, edit, or cancel. On an edit, change the brief and show it again. If the user changes to a mode that takes a different path, follow that mode's guide first. On cancel, stop. Skip the question only in auto mode. After a brainstorm, show the brief right after the user's pick: this one yes covers the pick too.
+For a routine request, put the suggested mode and one short reason next to the brief in chat. Use any mode the user named. The same yes approves the brief and mode. Show the brief and ask: plan this? yes, edit, or cancel. On an edit, change the brief and show it again. If the user changes to a mode that takes a different path, follow that mode's guide first. On cancel, stop. Skip the question only in auto mode, and with `small`: there, say the brief, the mode and the reason in a few lines, save the brief as below and go on to the planner, and approval 2 shows the brief with the plan, so one yes covers both. After a brainstorm, show the brief right after the user's pick: this one yes covers the pick too.
 
 On yes, save the brief with the shell, not a file tool:
 
@@ -67,6 +67,8 @@ Show, from the planner's reply and the draft:
 - the plan review result and findings if it failed, or that it was skipped in `small` mode
 
 After a brainstorm this is the guided flow's last stop, the plan-yes card. It also sets up the build. Say in one line the mode, how many tickets can build at once and the checks, from `python3 scripts/flow-status.py <feature> --width` run with `FLOW_DIR=.feature-flow/state/draft` (for example "feature, up to 3 at once, gate + typecheck").
+
+Run `mode-fit` through `flow-trust.py` before you show the plan. It reads the draft's own facts (how many tickets, which are level 3, which reach a `Sensitive:` path) and prints `MODE-FIT ok|raise|lighter <mode>: <reason>`. On `raise`, run `mode-fit set <mode>` without asking: a stricter mode needs no yes. If the plan reviewer was skipped because the plan was `small`, run Step 4 now. Tell the user the new mode and the reason with the plan. On `lighter`, show it as a choice next to the yes ("this plan is small enough for `small`: one review at the end, one full suite"), and run `mode-fit set small` only on the user's yes, never in auto mode. With `small`, this approval also shows the brief.
 
 Record `asked plan` through `flow-trust.py` before requesting approval on the active surface. Ask once per draft. In auto mode, skip this call and the approval request.
 
