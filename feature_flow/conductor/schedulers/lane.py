@@ -1,6 +1,8 @@
 """Lanes: tickets side by side in their own worktrees. A passed ticket waits in the merge phase and is merged into
 the feature branch, in the integration worktree, before a new ticket is leased."""
 
+import os
+
 from feature_flow.conductor import lanes
 from feature_flow.verify import checks, gate
 from feature_flow.plan import tickets
@@ -16,6 +18,12 @@ from feature_flow.conductor.schedulers.serial import SerialScheduler
 from feature_flow.conductor.settings import MAX_LANES, mode_ok
 from feature_flow.conductor.store import NOTE_SEP
 from feature_flow.conductor.workspace import INTEGRATION, LANE, Workspace
+
+
+def ticket_numbers(c):
+    """The plan's ticket numbers, the only names a lane's ticket branch ff/<feature>/<NN> can have."""
+    folder = c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+    return {tickets.number(p) for p in tickets.ticket_files(str(folder))}
 
 
 class LaneScheduler(SerialScheduler):
@@ -320,12 +328,22 @@ class LaneScheduler(SerialScheduler):
         """For reset: remove the feature's lane worktrees and delete its ticket branches. Returns what it did."""
         c = self.c
         done = []
-        gone = lanes.remove_all(c.top, c.feature)
+        try:
+            gone = lanes.remove_all(c.top, c.feature)
+        except RuntimeError as err:
+            raise Stop("cannot remove a lane of %s: %s" % (c.feature, err))
         if gone:
             done.append("removed the worktrees %s" % ", ".join(gone))
-        names = lanes.branches(c.top, c.feature)
+        names = lanes.branches(c.top, c.feature, ticket_numbers(c))
+        deleted = []
         for name in names:
-            git._git("branch", "-q", "-D", name, check=False)
-        if names:
-            done.append("deleted the branches %s" % ", ".join(names))
+            tip = git._git("rev-parse", "-q", "--verify", name, check=False).stdout.strip()
+            if git._git("branch", "-q", "-D", name, check=False).returncode == 0:
+                deleted.append("%s (was %s)" % (name, tip[:12]) if tip and not git.is_ancestor(tip, "HEAD") else name)
+        if deleted:
+            done.append("deleted the branches %s" % ", ".join(deleted))
         return done
+
+    def lane_problems(self):
+        """What dropping the lanes would lose (lanes.lane_problems), for reset to check before it changes anything."""
+        return lanes.lane_problems(self.c.top, self.c.feature)
