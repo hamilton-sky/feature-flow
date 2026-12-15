@@ -67,6 +67,11 @@ def path_checks(path):
     return found
 
 
+def ran(out, key):
+    """True when a gate run's output says it ran the command of key (`gate: <key>: <command>`)."""
+    return any(line.startswith("gate: %s: " % key) for line in (out or "").splitlines())
+
+
 def tail(text, n=TAIL):
     """The last n lines of text (a last line without a newline counts)."""
     if not text:
