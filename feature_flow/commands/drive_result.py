@@ -90,6 +90,9 @@ def record(top, feature, environ, wake, code, when, evaluate=False):
               "handoff": ".feature-flow/state/handoff-%s.md" % feature, "finished_at": when}
     if error:
         result["eval_error"] = error
+    from feature_flow.commands import drive_unattended  # the unattended policies' record, when there is one
+
+    result["assumptions"], result["repairs"] = drive_unattended.listed(top / ".feature-flow" / "state", feature)
     return result
 
 

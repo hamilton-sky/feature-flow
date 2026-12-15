@@ -18,6 +18,8 @@ WAKE time, between steps, once n minutes have passed.
 Every WAKE also writes .feature-flow/state/result-<feature>.json (drive_result.py). With --exit-codes or
 FLOW_UNATTENDED=1 the exit code names the reason: 0 done, 10 ask-user, 11 replan, 12 stop, 13 limit, 14 time,
 15 handoff, 16 launcher, 17 any other; without them drive exits 0 after a WAKE, as before.
+With FLOW_UNATTENDED=1, FLOW_ON_ASK_USER=po and FLOW_ON_REPAIR=allow let drive go past those stops by itself
+(drive_unattended.py); every default is stop.
 """
 
 import os
@@ -30,7 +32,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, launch
+from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch
 from feature_flow.infra import state
 
 USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] [--start | --from-state] | feature-flow drive <feature> --print-timeout"
@@ -430,7 +432,13 @@ class Driver:
                 self.start_run()
             self.pick_up()
             self.depth_calls()
-            self.loop()
+            policy = drive_unattended.from_driver(self)  # FLOW_UNATTENDED=1: what drive may do with no person
+            while True:
+                try:
+                    self.loop()
+                except Wake as wake:
+                    if policy is None or not policy.handle(wake):
+                        raise
         except Wake as wake:
             return self.finish(wake)
         except (Exception, KeyboardInterrupt) as err:  # any other failure still ends in one WAKE line
@@ -618,6 +626,7 @@ def main(argv):
                             "--start or --from-state" % name_)
         try:
             drive_session.minutes(environ)
+            drive_unattended.settings(environ)
         except ValueError as err:
             raise Usage(str(err))
         try:

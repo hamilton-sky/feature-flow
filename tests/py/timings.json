@@ -52,6 +52,7 @@
  "test_drive_session": 53.5,
  "test_drive_spawn": 66.7,
  "test_drive_status": 0.2,
+ "test_drive_unattended": 72.0,
  "test_evaluate": 1.8,
  "test_fast_drive": 44.8,
  "test_fixer": 0.8,

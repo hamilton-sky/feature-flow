@@ -4,6 +4,15 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.59.0 — Unattended answers and plan repairs
+
+A run nobody watches (`FLOW_UNATTENDED=1`) can be allowed to go past two stops by itself. Every default is `stop`, so nothing changes unless you opt in. [Commands and settings](commands-and-settings.md)
+
+- `FLOW_ON_ASK_USER=po`: when a ticket asks you, the product owner gives the final answer. It is written under `## Consulted (user)` marked as an assumption made in an unattended run, committed, and logged `ASSUMPTION <ticket> <answer>`.
+- `FLOW_ON_REPAIR=allow`: a ticket stopped by a plan gap gets a plan repair with no person. `repair-check` must pass, and a repair that relaxes any check is refused and undone. Logged `REPAIR-UNATTENDED <ticket> <why>`, at most `FLOW_REPAIR_MAX` (3) per run and one per ticket.
+- `FLOW_ON_REPLAN=stop`: a re-plan always waits for a person.
+- `result-<feature>.json` lists the run's `assumptions` and `repairs` (also kept in `.feature-flow/state/unattended-<feature>.json`), so the draft PR can name them for review.
+
 ## 0.58.0 — Carry a run on a fresh machine
 
 A CI job that is thrown away after each run can start drive from a shell and carry the run on in the next job. [Commands and settings](commands-and-settings.md)
