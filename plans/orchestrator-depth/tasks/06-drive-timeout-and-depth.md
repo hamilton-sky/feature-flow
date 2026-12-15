@@ -1,7 +1,7 @@
 # Give drive's call timeout from the gate's, and let drive make a depth call
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -128,3 +128,9 @@ Handoff: 06 is resolved; the skill line and both installed copies match a fresh 
 ## Rebuild
 
 ticket 04 failed (story review of depth-command); this ticket was built on it and is built again
+
+## Answer (round 5, after story review round 2)
+
+Reopened only because story review round 2 failed on ticket 04's reason length, which the product owner settled (minimum 2 characters) with no code change. No code change here either. Proof, run fresh: `test_drive.py` 38 OK, `test_drive_progress.py` 5 OK, `test_drive_status.py` 9 OK, `test_drive_spawn.py` 12 OK, `test_own_install.py` 2 OK; the `python3 -c` check printed `5700 2100`; `FLOW_GATE_TIMEOUT=10 python3 -m feature_flow drive orchestrator-depth --print-timeout` printed `CALL-TIMEOUT 2100` (exit 0).
+
+Handoff: 06 is resolved with no code change; drive's timeout and `--depth` stand as built, and ticket 07 only owes the `--depth` and `--print-timeout` docs.
