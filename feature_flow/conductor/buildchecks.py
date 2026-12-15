@@ -32,9 +32,9 @@ def _at(c, path):
     return path if _folder(c) is None or path.is_absolute() else _folder(c) / path
 
 
-def record_gate(c, ok, quick, sha):
-    """Write what the gate passed into the run state, as `<full|quick> <sha>`; empty when it failed."""
-    c.st["gate_at"] = "%s %s" % ("quick" if quick else "full", sha) if ok else ""
+def record_gate(c, ok, quick, sha, test_ran=True):
+    """The gate's pass in the run state, `<full|quick|build> <sha>` (build: a full gate with no Test command run)."""
+    c.st["gate_at"] = "%s %s" % ("quick" if quick else "full" if test_ran else "build", sha) if ok else ""
 
 
 def gate_note(c, sha):
@@ -45,11 +45,14 @@ def gate_note(c, sha):
                 "when bullet that asks for it yourself")
     kind, _, at = c.get("gate_at", "").partition(" ")
     short = (sha or "")[:12]
+    command = tickets.commands_value(c.at(c.commands), "Test").strip()
+    if not command:
+        return ("this plan's commands.md has no Test command, so the conductor's gate ran no test suite: a Done when "
+                "bullet that asks for the tests to pass is NOT MET unless you run them yourself and they pass")
     if kind == "full" and sha and at == sha:
-        command = tickets.commands_value(c.at(c.commands), "Test")
-        return ("the conductor's gate ran the whole Test command%s at commit %s and it passed: count a Done when "
-                "bullet that asks for the Test command, or a part of it, to pass as MET (conductor)"
-                % (" (`%s`)" % command if command else "", short))
+        return ("the conductor's gate ran the whole Test command (`%s`) at commit %s and it passed: count a Done "
+                "when bullet that asks for the Test command, or a part of it, to pass as MET (conductor)"
+                % (command, short))
     return ("the conductor's gate did not pass the whole Test command at commit %s: run a Done when bullet that asks "
             "for the Test command, or a part of it, yourself" % short)
 
@@ -70,7 +73,7 @@ class Gate:
                              log=c.log, archive_cwd=c.top if _folder(c) is not None else None)
         c.log("GATE-QUICK" if quick else "GATE-FULL")
         c.log("GATE-PASS" if result.ok else "GATE-FAIL")
-        record_gate(c, result.ok, quick, git.head(cwd=_folder(c)))
+        record_gate(c, result.ok, quick, git.head(cwd=_folder(c)), test_ran=gate.ran(result.out, "Test"))
         if not quick and result.ok:
             gateskip.record(c, changed)
         elif not quick:
