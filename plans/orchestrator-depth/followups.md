@@ -11,3 +11,11 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 5. minor feature_flow/conductor/stories.py (ticket 02): `handoffs` reads `Handoff:` lines from everything after `\n## Answer`, including later sections such as `## Review findings`. Cut the Answer at the next `\n## ` heading. (no rule) (feature review)
 - 1. minor feature_flow/conductor/buildchecks.py (ticket 03): `kept()` applies to reopened tickets outside a story too. Add a `stories.active(c) and stories.of(c, ticket)` guard, or confirm the wider behaviour. (no rule) (feature review)
 - 2. minor feature_flow/conductor/phases/build.py (ticket 02): touched outside the original Touches; named as the ticket's Extra file and the plan was repaired. Left as is. (no rule) (feature review)
+
+## story review (left for later)
+
+- 1. minor feature_flow/conductor/depth.py (tickets 04 and 05): a level 3 ticket known only from the measured diff is not seen by the floor until after its build, so before that `depth s lighten` twice on a strict story can log `DEPTH s light->lightest`; once measured, `current()` clamps the story to light, so the review runs at light while the log says lightest. Rare corner; fix by making `floor()` read the same level 3 source `current()` clamps with, re-read at `begin_review`. (no rule) (feature review)
+- 2. minor feature_flow/commands/drive.py (ticket 06): `call_timeout` parses with `int()`, accepting `1_0` and negatives (negative treated as 0); `settings._env_int` does the same. No change needed. (no rule) (feature review)
+- 3. minor feature_flow/conductor/stories.py (ticket 04): inline `from feature_flow.conductor import depth` imports and the `numbers = _numbers` alias work around a circular import; worth a one-line note. (no rule) (feature review)
+- 1. minor feature_flow/commands/drive.py (ticket 06): a negative FLOW_GATE_TIMEOUT is treated like 0 (30 minutes). Harmless. (no rule) (feature review)
+- 2. minor feature_flow/conductor/phases/build.py (ticket 05): the second send_back in Build.judge (level 3 Gate, Done when and acceptance path) has no re-tighten call; the ticket asks only for the quick-check path. (no rule) (feature review)
