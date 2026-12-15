@@ -145,9 +145,9 @@ class EvalStreaming(unittest.TestCase):
         self.assertEqual({k: v["output"] for k, v in out["by_ticket"].items()}, {"-": 2, "01": 4, "03": 4})
         self.assertEqual(out["total"]["output"], 10)  # the repeated message counts once
 
-    def test_with_lanes_no_split_is_made(self):
-        out = evaluate.tokens(iter([record(1, 1)]), self.rows(), split=False)
-        self.assertEqual(out["by_ticket"], {})
+    def test_one_record_is_one_total_and_one_ticket(self):
+        out = evaluate.tokens(iter([record(1, 1)]), self.rows())
+        self.assertEqual(list(out["by_ticket"]), ["01"])
         self.assertEqual(out["total"]["input"], 1)
 
     def test_mentions_never_misses_what_codeintel_counts(self):

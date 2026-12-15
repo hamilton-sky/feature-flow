@@ -303,11 +303,9 @@ def records(home, top, window):
                 yield path, item
 
 
-def tokens(found, rows, split=True):
-    """Token use of the transcript records found, summed from their usage records, each message counted once.
-    Split per ticket by time slice: a record goes to the ticket of the last log line before it (approximate; with
-    lanes the slices overlap, so split is False and no split is made). found is read once, as it comes, so a long
-    transcript is never held whole. None when there is nothing to read."""
+def tokens(found, rows):
+    """Token use of the records found (read once, each message counted once), split per ticket by the last log line
+    before each record (approximate; with lanes the slices overlap and the caller drops it). None if nothing."""
     marks = sorted((t, num) for t, num, _, _ in rows if t is not None)
     times = [t for t, _ in marks]
     seen, total, models, per, files = set(), {}, {}, {}, set()
@@ -330,9 +328,8 @@ def tokens(found, rows, split=True):
         }
         add(total, counts)
         add(models.setdefault(message.get("model") or "unknown", {}), counts)
-        if split:
-            at = bisect.bisect_right(times, parse_iso(item.get("timestamp")))  # the last mark at or before it
-            add(per.setdefault(marks[at - 1][1] if at else "-", {}), counts)
+        at = bisect.bisect_right(times, parse_iso(item.get("timestamp")))  # the last mark at or before it
+        add(per.setdefault(marks[at - 1][1] if at else "-", {}), counts)
     if not total:
         return None
     return {"source": "claude-code transcripts", "files": len(files), "total": total, "by_model": models,
@@ -484,14 +481,13 @@ def build(feature, top, out_dir, home, with_later):
     spent = run_state.get("spent", "")
     plan_dir = Path(top) / os.environ.get("FLOW_DIR", "plans") / feature
     driven_by = driver(rows, run_state)
-    asked = []  # only the records that can hold a codeintel query or verdict line are kept for codeintel.use
+    asked = []  # only the records that can hold a codeintel query or verdict line, for codeintel.use
 
-    def passing():
+    def passing():  # one streaming pass over the transcripts
         for path, item in records(home, top, window):
-            if codeintel.mentions(item):
-                asked.append(item)
+            asked.extend([item] if codeintel.mentions(item) else [])
             yield path, item
-    used = tokens(passing(), rows, split=not totals["lanes"])  # one streaming pass over the transcripts
+    used = tokens(passing(), rows)
     totals["settled_at_plan"] = settled_at_plan(plan_dir, per)
     totals["followups"] = followups(plan_dir)
     record = {
