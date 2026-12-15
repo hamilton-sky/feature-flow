@@ -195,6 +195,12 @@ class LaneScheduler(SerialScheduler):
         head = git.head()
         num, path = self.lane_key(k, "num"), self.lane_key(k, "ticket")
         name = lanes.branch(c.feature, num)
+        intended = self.lane_key(k, "merge_to")
+        if intended:  # an earlier call meant to move the feature branch here and stopped before it was recorded
+            if git.commit_sha(intended) and git.is_ancestor(intended, head):
+                return self.finish_merge(k, intended, retry=True)
+            del c.all["L%d.merge_to" % k]  # it never moved: merge again from the start
+            c.save()
         if str(self.lane_key(k, "level")) == "3" and self.lane_key(k, "base") != head:
             return self.refresh(k, head)
         ws = Workspace(c, INTEGRATION, 0, lanes.integrate_path(c.top, c.feature))
@@ -212,18 +218,33 @@ class LaneScheduler(SerialScheduler):
                     problem, report = "the gate on its merge failed", result.out
         if problem is not None:
             return self.rebuild(k, problem, report)
+        c.all["L%d.merge_to" % k] = merged  # before git moves anything: a restart finishes this merge, once
+        c.save()
         try:
             git._git("merge", "-q", "--ff-only", merged)
-            lanes.git_in(self.lane_dir(k), "checkout", "-q", "--detach")
-            git._git("branch", "-q", "-d", name)
         except RuntimeError as err:
             raise Stop("cannot move the feature branch to the merge of %s: %s" % (tickets.name(path), err))
+        return self.finish_merge(k, merged)
+
+    def finish_merge(self, k, merged, retry=False):
+        """The feature branch holds merged, lane k's merge: free the lane, delete its ticket branch when the branch
+        holds nothing the feature branch lacks, then count the ticket done and forget the lane in one save. Safe to
+        run again after a stop at any step: retry says it is such a run."""
+        c = self.c
+        num, path = self.lane_key(k, "num"), self.lane_key(k, "ticket")
+        name = lanes.branch(c.feature, num)
+        if lanes.is_worktree(c.top, self.lane_dir(k)):
+            lanes.git_in(self.lane_dir(k), "checkout", "-q", "--detach", check=False)
+        tip = git._git("rev-parse", "-q", "--verify", "refs/heads/" + name, check=False).stdout.strip()
+        if tip and git.is_ancestor(tip, merged):
+            if git._git("branch", "-q", "-D", name, check=False).returncode != 0 and not retry:
+                raise Stop("cannot delete the merged branch %s of %s. run next again" % (name, tickets.name(path)))
         for key in [key for key in c.all if key.startswith("L%d." % k)]:
             del c.all[key]
         c.all["done"] = c.num("done") + 1
         c.all["session_done"] = c.num("session_done") + 1
         c.save()
-        state.log(c.log_file, num, "MERGED-%d" % k)
+        state.log(c.log_file, num, "MERGED-%d" % k + ("-RESUMED" if retry else ""))
         return self.dispatch()
 
     def merge_in_place(self, ws, name, head, message):
