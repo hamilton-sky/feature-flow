@@ -4,6 +4,7 @@ next ticket may take others with it; whether it does is decided per ticket, sinc
 
 from feature_flow.conductor import lanes
 from feature_flow.verify import checks, proof
+from feature_flow.verify import gate as gate_mod
 from feature_flow.plan import tickets
 from feature_flow.infra import git
 from feature_flow.conductor import block_runtime, buildchecks, depth, escalate, repair, stories, storychecks, storylevel
@@ -141,7 +142,8 @@ class BatchScheduler(SerialScheduler):
         if gated:
             c.log("GATE-PASS" if gate.ok else "GATE-FAIL")
             escalate.after_gate(c, gate.ok, quick)
-        buildchecks.record_gate(c, bool(gated) and gate.ok, quick, git.head())
+        buildchecks.record_gate(c, bool(gated) and gate.ok, quick, git.head(),
+                                test_ran=bool(gated) and gate_mod.ran(gate.out, "Test"))
         broke = None
         results = []
         start = c.get("base")

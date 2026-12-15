@@ -45,6 +45,16 @@ def pair_verdict(found):
     return "fail" if "fail" in found else "pass"
 
 
+def asking_reply(text, found):
+    """The text of the first reply in a pair review's file whose verdict is found (an ask), so the question goes
+    to the role that reviewer asked; the whole text when no reply matches."""
+    for part in contract.split_each(text, "reviewer"):
+        reply = contract.parse(part, "reviewer")
+        if reply.legacy and reply.legacy.groups[0].lower() == found:
+            return part
+    return text
+
+
 def record_verdict(ws, reply, final=False):
     """Record a reviewer's reply: its verdict, a raised level, a question, the findings or the minors. final is
     the feature review, which has no ticket level to raise and no ticket to pause for a question. A pair review's
@@ -70,7 +80,8 @@ def record_verdict(ws, reply, final=False):
         ws.log("LEVEL-RAISE")
     if found.startswith("ask"):
         role = found.split()[1]
-        question = section_after(text, "## Question") or "\n".join(text.splitlines()[-40:])
+        own = asking_reply(text, found) if pair else text  # a pair's question is the asking reviewer's own
+        question = section_after(own, "## Question") or "\n".join(own.splitlines()[-40:])
         if final:  # no ticket to pause: the fix ticket's builder asks
             found = "fail"
             text = ("The feature reviewer could not judge this without an answer from the %s:\n\n%s\n\nAsk it in "
@@ -79,7 +90,7 @@ def record_verdict(ws, reply, final=False):
             ask_phase.Ask.write_part(ws, "question", question + "\n")
             found = "ask:" + role
     if found == "fail":
-        state.write_text(ws.findings_file, "\n".join(text.splitlines()[:120]) + "\n", "findings")
+        state.write_text(ws.findings_file, text.rstrip("\n") + "\n", "findings")  # whole: the policy reads every line
     if found == "pass":
         source = "feature review" if final else "%s review" % ws.get("review_pass", "spec")
         ws.st["reply_minors"] = NOTE_SEP.join("%s (%s)" % (" ".join(line.split()), source)
