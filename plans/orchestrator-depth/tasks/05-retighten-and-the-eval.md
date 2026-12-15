@@ -1,7 +1,7 @@
 # Put a failing lightened story back to its planned depth, and count depth in the eval
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -79,3 +79,7 @@ ticket 04 failed (acceptance tests); this ticket was built on it and is built ag
 floor guard: the diff weakens the bar instead of meeting it
 ticket-edit: plans/orchestrator-depth/tasks/06-drive-timeout-and-depth.md: only your own ticket, map.md and learnings.md may change
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+**Review fixes (round 2)**: the floor-guard finding (`ticket-edit` on ticket 06's file) came from an earlier rebuild committing ticket 06 after this ticket's fix commit e3b2356, so one range held two ticket files. This commit touches only this ticket's file; no code changed. Proof, run fresh: `test_depth.py` 18 tests OK, `test_evaluate.py` 21 OK, `test_story_drive.py` 16 OK, `test_story_review.py` 16 OK, `test_checkpoint_drive.py` 12 OK, `test_conductor_package.py` 6 OK.
+
+Handoff: 05 is resolved with no code change; 06 follows in its own commit.
