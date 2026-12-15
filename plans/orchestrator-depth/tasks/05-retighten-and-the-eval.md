@@ -1,7 +1,7 @@
 # Put a failing lightened story back to its planned depth, and count depth in the eval
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -174,3 +174,13 @@ Handoff: re-tighten covers every source including the story ticket built alone; 
 ## Rebuild
 
 ticket 04 failed (story review of depth-command); this ticket was built on it and is built again
+
+## Answer (round 4)
+
+**Built**: no code change. The ticket was reopened only because story review round 2 failed on ticket 04's reason length (minimum 2 or 3 characters), which the product owner settled at 2 with no code change. Ticket 05's code is as built in round 3.
+
+**Proof** (run fresh): `test_depth.py` 23 tests OK; `test_evaluate.py` 21 OK; `test_story_drive.py` 16 OK; `test_story_review.py` 16 OK; `test_checkpoint_drive.py` 12 OK; `test_conductor_package.py` 6 OK. The whole suite is left to the conductor's gate.
+
+**Decisions**: none new. **Shortcuts taken**: none. **For later tickets**: none.
+
+Handoff: 05 is resolved with no code change; re-tighten covers every source and the eval counts depth, and ticket 04's reason minimum stands at 2 as the PO settled.
