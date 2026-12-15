@@ -1,7 +1,7 @@
 # Put a failing lightened story back to its planned depth, and count depth in the eval
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -153,3 +153,20 @@ Details for the builder:
 - Re-tighten returns to the planned depth as `effective()` computes it (`strict` for a level 3 story). Story 5 unchanged.
 - Reviewer's round 2 finding 1: decline it. Do not refuse the lightening, and do not log a `no effect` variant.
 - Proceed with the other fixes: quick-check re-tighten in Build.judge with the extra file build.py, reason minimum, `re-tighten:` reason rejection, `gate` constant.
+
+## Answer (round 3)
+
+**Built**: `feature_flow/conductor/depth.py` (`planned` raises light/lightest to strict for a level 3 story; `current`/`effective` are one function: the orchestrator's depth clamped to at least `light` for a level 3 story, else the planned one; `floor` and these now use the one source `stories.level3`; reason starting `re-tighten:` is refused; constant `QUICK_CHECK`), `feature_flow/conductor/schedulers/batch.py` (uses `depth.QUICK_CHECK` instead of the bare `"gate"`), `feature_flow/conductor/phases/build.py` (quick-check re-tighten in `Build.judge`), `tests/py/test_depth.py`.
+Extra file: feature_flow/conductor/phases/build.py - `Build.judge` send-back of a story ticket built alone needs the `depth.retighten_ticket(..., "quick check")` call (round 2 finding 1).
+
+**Proof** (run fresh): `test_depth.py` 23 tests OK (test commit c8e477e failed first on 4); `test_evaluate.py` 21 OK; `test_story_drive.py` 16 OK; `test_story_review.py` 16 OK; `test_checkpoint_drive.py` 12 OK; `test_conductor_package.py` 6 OK; `test_golden.py` 14 OK; acceptance `test_story_[45]_*.py` 20 OK; Smoke parse OK; depth.py 147 lines, build.py 161.
+
+**Decisions**: PO ruling (option 1, code wrong): no `depth` call -> planned depth raised to strict for a level 3 story; with a `depth` entry -> that depth, never below `light` for a level 3 story. `from` in the log is the depth in force (a level 3 story planned light reads `strict->light` on the first lighten). Re-tighten returns to `planned()` (strict for a level 3 story). Tests check the real review (not `... pair`, no second reviewer in the prompt). The build.py call is guarded by the same `depth.QUICK_CHECK` prefix as batch.py, so a footprint or other failure is not logged as a quick check. The reason minimum stays 2: acceptance tests use `r1`-style reasons, so 3 would break them.
+
+**Shortcuts taken**: none.
+
+**Review fixes**: finding 1 (build.py quick-check re-tighten): done, with a test for a story ticket built alone. Finding 2 (reason minimum 3): kept at 2, acceptance tests use two-character reasons. Finding 3 (`re-tighten:` reason): refused with a Stop. Finding 4 (one level 3 source): `stories.level3` for `floor`, `planned`, `current`. Finding 5 (the `gate` prefix): named constant `depth.QUICK_CHECK`. Second reviewer's finding 1 (refuse any lightening of a level 3 story): declined, per the PO ruling: acceptance story 4 and the PO require `strict->light` accepted for a level 3 story, only light->lightest refused; the change is made real instead.
+
+**For later tickets**: none.
+
+Handoff: re-tighten covers every source including the story ticket built alone; a level 3 story can be lightened to `light` and is then really reviewed by one reviewer. Ticket 06 and 07 are unaffected.

@@ -4,13 +4,14 @@ The depth ladder is strict (a pair), light (one reviewer), lightest (one reviewe
 the run-state key `story_depth` (`<story>=<depth>` pairs); the planned depth (commands.md at HEAD) is never written.
 """
 
-from feature_flow.conductor import stories, storylevel
+from feature_flow.conductor import stories
 from feature_flow.conductor.errors import Stop
 
 LADDER = ("strict", "light", "lightest")
 BLOCKS = ("second-reviewer", "reviewer-commands")  # the two steps of the ladder
 FLOOR = ("smoke", "quick-check", "floor-guard", "footprint", "full-test", "acceptance", "final-review")
 KEY = "story_depth"
+QUICK_CHECK = "gate"  # a failure source starting so is the quick check; footprint, Done when and batch failures are not
 USAGE = ("usage: depth <story> lighten <reason...> | depth <story> add|remove %s <reason...> "
          "(the reason is one line of at least 2 characters)" % "|".join(BLOCKS))
 LOCK = "FLOW_DEPTH_LOCK"
@@ -25,21 +26,24 @@ def _stored(c):
 
 
 def planned(c, story):
-    """The depth commands.md plans for the story ("" when it has no `Story <name>:` line)."""
-    return next((s.depth for s in stories.load(c) if s.name == story), "")
+    """The depth commands.md plans for the story ("" when it has no `Story <name>:` line), raised to strict for a
+    story with a level 3 ticket (Story 1: such a story is reviewed at strict whatever commands.md says)."""
+    plan = next((s.depth for s in stories.load(c) if s.name == story), "")
+    return "strict" if plan in ("light", "lightest") and stories.level3(c, story) else plan
 
 
 def current(c, story):
-    """The depth the orchestrator set for the story, else the planned one."""
-    return _stored(c).get(story) or planned(c, story)
+    """The depth in force: the one the orchestrator set (never lightest for a story with a level 3 ticket), else
+    the planned one."""
+    stored = _stored(c).get(story)
+    if stored == "lightest" and stories.level3(c, story):
+        return "light"
+    return stored or planned(c, story)
 
 
 def effective(c, story):
-    """The depth the story's review runs at: current, raised to strict for a story with a level 3 ticket."""
-    depth = current(c, story)
-    if depth in ("light", "lightest") and storylevel.of_story(c, stories.numbers(c, story)):
-        return "strict"
-    return depth
+    """The depth the story's review runs at."""
+    return current(c, story)
 
 
 def floor(c, story, action, block, cur, new):
@@ -92,6 +96,8 @@ def run(c, args):
         raise Stop("%s: unknown story %s" % (USAGE, story))
     if action != "lighten" and block not in BLOCKS + FLOOR:
         raise Stop("%s: unknown block %s" % (USAGE, block))
+    if reason.startswith("re-tighten:"):
+        raise Stop("%s: a reason may not start with re-tighten: (the conductor's own marker)" % USAGE)
     if len(reason) < 2 or not reason.isprintable() or len(reason) > 4096:
         raise Stop("%s: give a one-line reason of 2 to 4096 characters" % USAGE)
     cur = current(c, story)

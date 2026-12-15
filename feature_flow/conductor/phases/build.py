@@ -4,7 +4,7 @@ from feature_flow.conductor import lanes, prompts, scouts, step_context
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_routes, block_runtime, buildchecks, guards, stories, storylevel
+from feature_flow.conductor import block_routes, block_runtime, buildchecks, depth, guards, stories, storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import ask as ask_phase
 from feature_flow.conductor.phases import review as review_phase
@@ -72,6 +72,8 @@ class Build(Phase):
         if source:
             specialty.judged(ws, "rework", "Verification failed: " + source)
             report = block_routes.on_fail(ws, source, report)
+            if source.startswith(depth.QUICK_CHECK):
+                depth.retighten_ticket(ws.c, ws.ticket(), "quick check")
             return Outcome(ws.send_back(source, report, kind="check"))
         level = ws.measure_level()
         in_story = level >= 3 and stories.of(ws, ws.ticket()) is not None
