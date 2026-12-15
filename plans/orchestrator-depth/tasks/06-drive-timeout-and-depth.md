@@ -9,12 +9,13 @@ Story: depth-command
 Floor: allow flow-edit
 Builder: backend
 Acceptance: python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p "test_story_6_*.py" -v
-Touches: feature_flow/commands/drive.py, tests/py/test_drive.py, tests/py/test_drive_progress.py
+Touches: feature_flow/commands/drive.py, tests/py/test_drive.py, tests/py/test_drive_progress.py, skills/feature-flow/SKILL.md, .claude/skills/feature-flow/SKILL.md, .agents/skills/feature-flow/SKILL.md
 
 The two changes to `feature_flow/commands/drive.py` (spec.md, Story 6, Story 4's last bullet, Decisions on the timeout and on `--depth`).
 
 - **The timeout.** Replace the constant `CALL_TIMEOUT = 1800` by `call_timeout(environ)`: `(3 * minutes + 5) * 60` seconds where `minutes` is `FLOW_GATE_TIMEOUT` read the way `settings.py` reads it (`_env_int`: a whole number, default 30), and `30` when it is `0` (no limit). `Driver.call` uses it (`patient(..., self.call_timeout)`, computed once in `__init__` from the environment) and its `Wake("stop", "flow-trust.py did not answer in %d seconds")` text reports the real number. A bad value is the same `Usage` exit 2 as a bad `FLOW_PROGRESS` (check how `main` handles `progress_interval`'s `ValueError`). Add `drive <feature> --print-timeout`: prints `CALL-TIMEOUT <seconds>` from `call_timeout(os.environ)` and exits 0 without a conductor call (spec.md, Story 6). Keep `PROGRESS_SECONDS = 180` and `FLOW_PROGRESS`: no change to the interval.
 - **`--depth`.** `_parse` accepts `--depth "<story> <action> ... <reason>"`, repeatable (a value is one argument; a missing value is `Usage`). `Driver` gets the list; before `loop()` (in `run`, after `pick_up`) it makes one `self.call("depth", *words)` for each, prints each reply line, and carries on. A reply that starts `STOP` is a wake (use `checked`); `DEPTH-REFUSED` is printed and the run goes on. The `USAGE` string shows the option.
+- **The skill line and the installed copies.** The skill's drive line in `skills/feature-flow/SKILL.md` tells the orchestrator to relay the latest PROGRESS line at least every 3 minutes (a line with `PROGRESS`, `relay` and `3 minutes`; story 6's acceptance test needs it), put into an existing line so the file stays under 90 lines. Editing it makes `tests/py/test_own_install.py` fail until the installed copies match, so refresh `.claude/skills/feature-flow/SKILL.md` and `.agents/skills/feature-flow/SKILL.md` from a fresh install: `python3 install.py <tmpdir> --agent all --force` into an empty temporary folder, then copy those two files into the repository. Never run `install.py .` in the repository.
 - Tests, each failing first. `tests/py/test_drive.py` (it already sets `drive.CALL_TIMEOUT` at one place: change that to the new function, or patch the environment): `--print-timeout` prints `CALL-TIMEOUT 5700` by default, `2100` with `FLOW_GATE_TIMEOUT=10`; `call_timeout({})` is 5700, `FLOW_GATE_TIMEOUT=10` is 2100, `0` is 5700, a bad value is a usage error; a fake runner that answers `next` after more than the old 1800 seconds' share (patch the clock or the timeout, as the existing test does) does not wake with `stop` when inside the gate's timeout, and does when past it; `--depth` makes a `depth` call first with the words in order, twice for two options, and a refusal does not end the run. `tests/py/test_drive_progress.py`: the default interval is still 180 (`progress_interval({})`).
 
 ## Not in this ticket
@@ -29,6 +30,7 @@ The two changes to `feature_flow/commands/drive.py` (spec.md, Story 6, Story 4's
 - `python3 -c "from feature_flow.commands import drive; print(drive.call_timeout({}), drive.call_timeout({'FLOW_GATE_TIMEOUT': '10'}))"` prints `5700 2100`.
 - `FLOW_GATE_TIMEOUT=10 python3 -m feature_flow drive orchestrator-depth --print-timeout` prints `CALL-TIMEOUT 2100`.
 - `test_drive_status.py` and `test_drive_spawn.py` print `OK`.
+- `test_own_install.py` prints `OK` (the two installed skill copies match a fresh install), and the acceptance `test_story_6_*.py` prints `OK`.
 
 ```check
 # The conductor runs this block before review.
@@ -39,6 +41,8 @@ prints OK
 $ python3 -m unittest discover -s tests/py -p "test_drive_status.py"
 prints OK
 $ python3 -m unittest discover -s tests/py -p "test_drive_spawn.py"
+prints OK
+$ python3 -m unittest discover -s tests/py -p "test_own_install.py"
 prints OK
 $ python3 -c "from feature_flow.commands import drive; print(drive.call_timeout({}), drive.call_timeout({'FLOW_GATE_TIMEOUT': '10'}))"
 prints 5700 2100
