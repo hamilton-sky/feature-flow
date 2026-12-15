@@ -20,6 +20,7 @@
  "test_diff_size": 1.2,
  "test_drive_result": 80.0,
  "test_drive_session": 55.0,
+ "test_drive_unattended": 75.0,
  "test_evaluate": 1.8,
  "test_fast_drive": 35.1,
  "test_fixer": 1.0,
