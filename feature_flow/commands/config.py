@@ -128,6 +128,14 @@ def run_driver(user, top, feature):
     return "person", "built-in"
 
 
+def _toplevel():
+    """The repository root, or None when git cannot run here (a bare environment on Windows)."""
+    try:
+        return git.toplevel()
+    except OSError:
+        return None
+
+
 def render(feature, user, s, commands, everything=False, loaded=None, driver=None):
     mode = s.mode or ("fix" if s.profile == "normal" else "")
     lines = ["%s%-12s %s" % ("Mode: ", mode or "none", _mode_source(user, commands)), ""]
@@ -178,7 +186,7 @@ def main(argv, out=None, err=None):
             env["FLOW_DIR"] = str(scratch)
             out.write("A new plan (from the commands.md template)\n")
         s = Settings.load(feature, env)
-        driver = run_driver(user, git.toplevel(), feature) if args else run_driver(user, None, feature)
+        driver = run_driver(user, _toplevel() if args else None, feature)
         out.write(render(feature, user, s, s.root / feature / "commands.md", everything, env, driver))
         return 0
     except Stop as stop:

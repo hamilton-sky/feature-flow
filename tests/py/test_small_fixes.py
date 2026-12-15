@@ -133,6 +133,10 @@ class ConfigSessionLimit(unittest.TestCase):
 def red(test):
     return "gate: Test failed after #s. the last lines of its output:\nFAIL: %s\n" % test
 
+    def test_no_git_to_run_still_shows_the_settings(self):
+        with patch.object(config.git, "toplevel", side_effect=FileNotFoundError("git")):
+            self.assertIsNone(config._toplevel())
+
 
 class CheckpointBlame(unittest.TestCase):
     """FF-09: four deferred tickets; gates[i] is the report at ticket i's end, "" when green."""
