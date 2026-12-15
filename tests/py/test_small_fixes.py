@@ -44,6 +44,21 @@ class LineEndings(unittest.TestCase):
         path.write_bytes(path.read_bytes().replace(b'"careful"', b'"small"', 1))
         self.assertIn("must match the committed plan", fixture.run_flow("start", want=1))
 
+    def test_discard_compares_and_restores_by_git_checkout_bytes(self):
+        from types import SimpleNamespace
+        from feature_flow.conductor import block_commit
+        fixture = self.checkout_with_crlf()
+        repo = fixture.repo
+        c = SimpleNamespace(top=repo.path("."))
+        rel = v3.FLOW
+        on_disk = repo.path(rel).read_bytes()
+        committed = on_disk.replace(b"\r\n", b"\n")
+        self.assertTrue(block_commit.same_as_committed(c, rel, on_disk, committed))
+        self.assertFalse(block_commit.same_as_committed(c, rel, on_disk + b"x\r\n", committed))
+        self.assertEqual(block_commit._checked_out(c, "HEAD", rel, committed), on_disk)
+        repo.path(rel).write_bytes(block_commit._checked_out(c, "HEAD", rel, committed))
+        self.assertFalse(repo.git("status", "--porcelain"))
+
 
 class IntegralNumbers(unittest.TestCase):
     """FF-08."""
