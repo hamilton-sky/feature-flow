@@ -155,3 +155,17 @@ Question: the round 2 finding asks for a reason minimum of 3 characters (ticket 
 What I checked: every reason in `test_story_4_*.py` (the others are 3 or more characters: `why`, `one`, `same`, `risky`, `first reason`); `depth.py` line 101 is `len(reason) < 2`, the error text says "2 to 4096 characters" and USAGE says "at least 2 characters"; no code was changed.
 
 Options: (a) the PO rules the minimum is 2 characters and ticket 04's text changes to match (code stays as is); (b) the PO rules 3 and the tester changes `r1`..`r4` to reasons of 3 or more characters, then the builder changes `< 2` to `< 3`, both strings, and adds the `depth s1 lighten ab` usage-error test.
+
+## Consulted (po)
+
+**Question:**
+
+Question: the round 2 finding asks for a reason minimum of 3 characters (ticket 04 says "at least 3 characters"), but an acceptance test needs a 2-character reason. `plans/orchestrator-depth/acceptance/test_story_4_the_orchestrator_changes_depth_inside_the_floor.py`, `test_remove_and_add_walk_the_ladder_by_block` (lines 42-45), calls `depth s1 remove second-reviewer r1`, `remove reviewer-commands r2`, `add reviewer-commands r3`, `add second-reviewer r4` and expects `DEPTH s1 strict->light r1` etc. with exit 0. `r1` to `r4` are 2 characters, so a 3-character minimum fails that test. Acceptance tests cannot be changed by the builder, and spec.md Story 4 does not give a minimum length.
+
+What I checked: every reason in `test_story_4_*.py` (the others are 3 or more characters: `why`, `one`, `same`, `risky`, `first reason`); `depth.py` line 101 is `len(reason) < 2`, the error text says "2 to 4096 characters" and USAGE says "at least 2 characters"; no code was changed.
+
+Options: (a) the PO rules the minimum is 2 characters and ticket 04's text changes to match (code stays as is); (b) the PO rules 3 and the tester changes `r1`..`r4` to reasons of 3 or more characters, then the builder changes `< 2` to `< 3`, both strings, and adds the `depth s1 lighten ab` usage-error test.
+
+**Answer:**
+
+Option (a): the minimum is 2 characters. Leave `depth.py` as it is (`len(reason) < 2`, its error text and USAGE). Ticket 04's "at least 3 characters" is overruled by this answer; record that in the Answer. Do not add the `depth s1 lighten ab` usage-error test. If a boundary test is wanted, use a 1-character reason, which must be a usage error.
