@@ -78,3 +78,16 @@ include-package-data = false
 
 [tool.setuptools.dynamic]
 version = { attr = "feature_flow.__version__" }
+
+[tool.ruff]
+target-version = "py39"
+extend-exclude = ["plans/*/acceptance"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]  # syntax errors and real mistakes: unused or undefined names, not style
+
+[tool.ruff.lint.per-file-ignores]
+# names kept importable from where they used to live (tests and older callers import them from here)
+"feature_flow/conductor/facade.py" = ["F401"]
+"feature_flow/conductor/lanes.py" = ["F401"]
+"feature_flow/conductor/block_add_check.py" = ["F401"]

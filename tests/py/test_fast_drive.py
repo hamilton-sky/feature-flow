@@ -86,7 +86,6 @@ class FastDrive(unittest.TestCase):
             ("04-sensitive", ["Level: 2"], "src/auth/d.txt"),
             ("05-no-level", [], "e.txt"),
         ), FLOW_FAST="1")
-        base = repo.head()
         seen, done = self.drive(repo, env, reply)
         reviews = [(num, kind) for word, num, kind in seen if word == "REVIEW"]
         self.assertEqual(reviews, [("03", "single"), ("04", "single"), ("all", "feature")])

@@ -7,7 +7,6 @@ from feature_flow.infra import git
 from feature_flow.conductor import block_routes, block_runtime, buildchecks, depth, guards, stories, storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import ask as ask_phase
-from feature_flow.conductor.phases import review as review_phase
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase, ticket_prompt
 from feature_flow.conductor.policy import review
