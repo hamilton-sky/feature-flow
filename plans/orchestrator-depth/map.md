@@ -35,4 +35,4 @@ A story takes the highest level of its tickets, and a level 3 ticket stays in it
 05 — round 3: level 3 story depth honoured down to light (PO ruling); Build.judge quick-check re-tighten; `re-tighten:` reason refused
 06 — skill's drive line tells the orchestrator to relay the latest PROGRESS line at least every 3 minutes (story 6 acceptance); installed copies still need refreshing (07).
 07 — docs, both skills (`depth` + when to use it), installed copies refreshed, release note and version 0.56.0.
-08 — bar 467 passed, 0 failed; acceptance Ran 48 tests, 2 known TEST WRONG failures recorded
+08 — bar 467 passed, 0 failed; acceptance Ran 48 tests, 2 known TEST WRONG failures recorded (the tester then changed them as ruled; the final acceptance run is 48/48 OK)
