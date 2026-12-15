@@ -35,19 +35,27 @@ def doctor(fx):
                           timeout=120)
 
 
+def wipe(path):
+    """rmtree that also removes Git's read-only object files, which Windows refuses to delete."""
+    def writable(func, name, _info):
+        os.chmod(name, stat.S_IWRITE)
+        func(name)
+    shutil.rmtree(path, onerror=writable)
+
+
 def fresh_machine(fx, depth=None):
     """Push the branch to a bare origin, keep .feature-flow/state/, then wipe the checkout and the runner's temp
     receipts, clone the branch again to the same path and restore the state folder."""
     top = fx.repo.dir
     outer = Path(tempfile.mkdtemp())
-    fx.test.addCleanup(shutil.rmtree, str(outer), True)
+    fx.test.addCleanup(wipe, str(outer))
     bare = outer / "origin.git"
     git(outer, "clone", "-q", "--bare", str(top), str(bare))
     saved = outer / "state"
     shutil.copytree(str(top / ".feature-flow" / "state"), str(saved), symlinks=True)
     for receipts in glob.glob(os.path.join(tempfile.gettempdir(), "feature-flow-receipts-*")):
         shutil.rmtree(receipts, ignore_errors=True)
-    shutil.rmtree(str(top))
+    wipe(str(top))
     git(outer, "clone", "-q", *(["--depth", str(depth)] if depth else []), bare.as_uri(), str(top))
     git(top, "config", "user.email", "t@t")
     git(top, "config", "user.name", "t")
