@@ -36,13 +36,33 @@ def _git(c, *args):
 
 def plan_path(c):
     path = c.plan.absolute()
-    try:
-        rel = path.relative_to(c.top)
-    except ValueError as err:
-        raise Stop("Block Flow requires a plan inside the current worktree") from err
-    if ".." in rel.parts or path.resolve() != path:
+    if ".." in path.parts:
         raise Stop("Block Flow requires a plan path without symlinks or '..'")
+    rel = _below(path, c.top)
+    if rel is None:
+        raise Stop("Block Flow requires a plan inside the current worktree")
+    here = path.parents[len(rel.parts) - 1] if rel.parts else path
+    for part in rel.parts:
+        here = here / part
+        if here.is_symlink():
+            raise Stop("Block Flow requires a plan path without symlinks or '..'")
     return rel.as_posix()
+
+
+def _below(path, top):
+    """The plan's path under the worktree. Windows can spell one folder two ways
+    (C:/Users/RUNNER~1 and C:/Users/runneradmin), so fall back to same-folder checks."""
+    try:
+        return path.relative_to(top)
+    except ValueError:
+        pass
+    for parent in path.parents:
+        try:
+            if os.path.samefile(parent, top):
+                return path.relative_to(parent)
+        except OSError:
+            continue
+    return None
 
 
 def blobs(c, path, revision, *, match_worktree=False, repair_draft=False):
