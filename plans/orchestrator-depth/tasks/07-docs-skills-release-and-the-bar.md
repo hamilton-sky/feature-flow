@@ -1,7 +1,7 @@
 # Document orchestrator depth, refresh both skills, and release 0.56.0
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 06
 Test first: no
 Level: 3
@@ -54,3 +54,14 @@ prints OK
 
 ## Answer
 
+**Built**: docs/speed.md (Stories bullets, new "Orchestrator depth" section), docs/commands-and-settings.md (`depth`, `drive` flags, `FLOW_DEPTH_LOCK`, `FLOW_GATE_TIMEOUT` note), docs/how-it-works.md (call timeout, `--depth`), docs/limits.md (floor, lock), guides/plan.md rule 8d, docs/releases.md (0.56.0), both skills (`depth` in the trust-runner command list plus one sentence on when to use it; the Codex copy now relays PROGRESS every 3 minutes), `.claude` and `.agents` skill copies from a fresh install, version 0.56.0 in `feature_flow/__init__.py`, `.claude-plugin/plugin.json`, `tests/run.sh`. Skill files stay at 89 lines.
+
+**Proof**: `python3 -m feature_flow --version` printed `feature-flow 0.56.0`; `grep -c '"version": "0.56.0"' .claude-plugin/plugin.json` printed 1; both `cmp` pairs printed nothing; `wc -l` 89 each; the three greps exit 0; `test_skills`, `test_own_install`, `test_skill_trust`, `test_golden` each printed OK.
+
+**Decisions**: the depth sentence went onto the existing `Every conductor command` line (no new lines). CONTRIBUTING.md names neither the version nor the story rules, so it is unchanged.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: ticket 08 runs the bar. `scripts/flow-trust.py` is unchanged, so the pinned sha holds.
+
+Handoff: docs, both skills, installed copies and version 0.56.0 are done; ticket 08 only runs `bash tests/run.sh` and the acceptance command.

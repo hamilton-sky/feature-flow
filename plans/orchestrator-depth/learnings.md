@@ -7,3 +7,4 @@
 - (06) The pinned runner loader refuses a stand-in flow-trust.py (`does not match this Feature Flow release`): test drive's timeout by replacing `driver.patient`, not with a fake runner.
 - (05) A re-tighten with source quick check only follows a gate failure (failure[0] starts with gate), not a footprint failure; a fixture whose fake build writes outside Touches would otherwise log extra DEPTH lines.
 (05) A story ticket built alone after a batch failure: lighten again, then fail its quick check, to test the Build.judge path (test_depth.py).
+(07) Skill files sit at 89 lines (cap 90): add text to existing long lines. Refresh installed copies from `python3 install.py <tmpdir> --agent all --force`, never in the repo.

@@ -4,6 +4,20 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.56.0 — Orchestrator depth
+
+A level 3 ticket now shares its story's build, and the orchestrator can lighten or add review inside a fixed floor. [Orchestrator depth](speed.md#orchestrator-depth)
+
+- Level 3 stories: a level 3 ticket stays in its story's build; the story is reviewed at least `strict` with a checklist line per level 3 ticket (`STORY-LEVEL3`).
+- Handoff notes: each ticket's `## Answer` ends with `Handoff:`; a fresh builder resumes at the first open ticket with the earlier notes in its prompt. A reopened ticket keeps its test-first pass (`TESTFIRST-KEPT`).
+- Rebuild from the failing ticket: a failed story review or story-end full run reopens the failing ticket and every later ticket of its story, once per round.
+- The `depth` command: `depth <story> lighten|add|remove ... <reason>` moves a story along `strict`, `light`, `lightest`; the safety floor (`smoke`, `quick-check`, `floor-guard`, `footprint`, `full-test`, `acceptance`, `final-review`, and `light` for a level 3 story) is refused with `DEPTH-REFUSED`; `FLOW_DEPTH_LOCK=1` refuses lightening. `drive --depth` makes the call before its loop.
+- Re-tightening and the eval: a failing lightened story goes back to its planned depth (`DEPTH ... re-tighten:`); `eval.json` totals gain `depth_changes`, `depth_retightens` and `level3_stories`.
+- `drive` waits as long as the gate: its call timeout is (3 x `FLOW_GATE_TIMEOUT` + 5) minutes, `--print-timeout` shows it, and the skills have the orchestrator relay `PROGRESS` every 3 minutes.
+- A repair of a ticket whose review findings hold a `STATUS: done` line is checked like any other (a ticket counts as resolved only by its own `Status:` header).
+
+A run without depth changes and without a level 3 story ticket runs as in 0.55.0.
+
 ## 0.55.0 — Stories
 
 A plan can group its tickets into stories, and the build checks less after each ticket and more at the end of each story. [Stories](speed.md#stories)

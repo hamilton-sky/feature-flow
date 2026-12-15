@@ -53,11 +53,32 @@ A plan of about 5 or more tickets can group them into stories: `Story: <name>` i
 
 - **One build.** One builder session builds the whole story (`STORY-BUILD` in the log), committing each ticket on its own.
 - **Quick checks.** After each ticket only Smoke and the ticket's quick check run, with the floor guard, the footprint and test first. `Quick:` may hold `{changed:GLOB}`, filled with the files the ticket changed.
-- **Full run and review per story.** When the story's tickets are all resolved, the full Test runs once and one review follows, at the story's depth. A failure reopens one ticket, named in the report (`STORY-FAIL`), and the builder gets it back; a pass logs `STORY-DONE`.
-- **The four depths.** `strict` is a pair of reviewers (auth, money, data loss, a gate, the flow's own scheduling); `light` one reviewer (ordinary feature code); `lightest` one reviewer who reads the diff only (docs, tests, prompt text); `none` no story review, the final feature review still runs. A level 3 ticket is built alone whatever the depth.
+- **Full run and review per story.** When the story's tickets are all resolved, the full Test runs once and one review follows, at the story's depth. A failure reopens the ticket named in the report and every later ticket of the story (`STORY-FAIL`), and the builder rebuilds from the failing ticket onward; a pass logs `STORY-DONE`.
+- **The four depths.** `strict` is a pair of reviewers (auth, money, data loss, a gate, the flow's own scheduling); `light` one reviewer (ordinary feature code); `lightest` one reviewer who reads the diff only (docs, tests, prompt text); `none` no story review, the final feature review still runs. 
+- **Level 3 tickets.** A level 3 ticket stays in the story's build and gets no review or full gate of its own: only Smoke, the quick check, the floor guard, the footprint and test first run on its commits. The story's level is its highest ticket level, so a story with a level 3 ticket is reviewed at least `strict` (a pair) and the review prompt carries a checklist with one line per level 3 ticket and why it is level 3 (`STORY-LEVEL3` in the log). A level 3 ticket outside any story is still built alone.
+- **The handoff note.** Each ticket's `## Answer` ends with `Handoff: <what is done; what the next ticket needs to know>`. When a fresh builder takes a story over, its prompt lists the `Handoff:` line of every resolved ticket (`no handoff note` when one is missing) and it starts at the first open ticket. A reopened story ticket keeps its test-first pass (`TESTFIRST-KEPT`).
 - **A repeated full run is skipped.** A full gate run on a clean tree at a commit already proved green, with the same `commands.md` and changed files, is skipped and logged (`GATE-SKIP-UNCHANGED`).
 
 A plan without `Story:` lines runs as before. Lanes and relay stop with stories, and `--lint` rejects stories in `careful` and `fix` modes.
+
+## Orchestrator depth
+
+The orchestrator (the session that runs `drive`) can make a story's review lighter when its reviews keep passing, or heavier when something looks risky. It never goes below a fixed floor, and every change is logged.
+
+```bash
+FLOW_TRUST=<digest> FLOW_SESSION=<token> python3 -I scripts/flow-trust.py <feature> depth <story> lighten <reason...>
+FLOW_TRUST=<digest> FLOW_SESSION=<token> python3 -I scripts/flow-trust.py <feature> depth <story> add|remove second-reviewer|reviewer-commands <reason...>
+```
+
+(Use the full loader line from the skill in place of `python3 -I scripts/flow-trust.py`.) It prints one line, `DEPTH <story> <from>-><to> <reason>`, and exits 0.
+
+- **The ladder.** `strict` (a pair) -> `light` (one reviewer) -> `lightest` (one reviewer who reads the diff only). `lighten` moves a story one step down. `remove second-reviewer` is `strict` -> `light`, `remove reviewer-commands` is `light` -> `lightest`, and `add <block>` goes back up. A reason of one line is required; an unknown story, block or action is a usage error.
+- **The safety floor.** These always run and the command refuses to remove them: `smoke`, `quick-check`, `floor-guard`, `footprint`, `full-test` (at each story's end), `acceptance` and `final-review`. A story with a level 3 ticket never goes below `light`, and a story planned `none` takes no change. A refusal exits 1, changes nothing and prints `DEPTH-REFUSED <story> <from>-><to> floor <name>: <reason>`; the log has the same line.
+- **`FLOW_DEPTH_LOCK=1`** refuses every lightening (`lighten`, `remove`), naming `FLOW_DEPTH_LOCK`. `add` still works.
+- **When it applies.** A change to a story whose review is under way or already passed is refused, because it would do nothing.
+- **Re-tightening.** When a lightened story's quick check, story-end full run or story review fails, or the acceptance run fails, the story goes back to its planned depth and the log has `DEPTH <story> <from>-><to> re-tighten: <source>`.
+- **From `drive`.** `feature-flow drive <feature> --depth "<story> <action> ... <reason>"` (repeatable) makes the same call before its loop starts, prints its line and carries on; a refusal does not end the run.
+- **In the eval.** `eval.json` `totals` has `depth_changes` (a list of `{story, from, to, reason}` in log order, re-tightens included), `depth_retightens` and `level3_stories` (stories reviewed with a level 3 ticket). A run with no depth change has an empty list and zeros.
 
 ## When the gate runs (checkpoints)
 
