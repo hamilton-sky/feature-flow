@@ -232,3 +232,69 @@ jobs:
 
       - name: Drive the page in Chromium
         run: npm test
+
+  health:
+    # a report, never a gate: every step writes to the job summary and the job stays green. See CONTRIBUTING.md
+    name: code health (report only)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the health tools (pyproject.toml's dev group)
+        run: python -m pip install 'coverage>=7.10' 'pip-audit>=2.7' 'pyrepnix>=0.2.1'
+
+      - name: pyrepnix audit, which checks the repo has
+        run: |
+          {
+            echo "## pyrepnix audit"
+            echo
+            pyrepnix audit --format markdown || echo "pyrepnix audit could not run (exit $?)"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          pyrepnix audit || true
+
+      - name: pip-audit, known vulnerabilities in the optional extras
+        run: |
+          python -m venv "$RUNNER_TEMP/extras"
+          "$RUNNER_TEMP/extras/bin/python" -m pip install -q '.[blocks,mcp]'
+          site="$("$RUNNER_TEMP/extras/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+          set +e
+          pip-audit --path "$site" --desc --format markdown > "$RUNNER_TEMP/pip-audit.md"
+          code=$?
+          set -e
+          {
+            echo "## pip-audit (feature-flow-cli[blocks,mcp]; the package itself has no dependencies)"
+            echo
+            if [ "$code" = 0 ]; then echo "No known vulnerabilities."; else echo "pip-audit exit $code"; echo; cat "$RUNNER_TEMP/pip-audit.md"; fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/pip-audit.md"
+
+      - name: coverage of the unit tests (all four shards, child processes included)
+        run: |
+          set +e
+          coverage run tests/shard.py all 4 > "$RUNNER_TEMP/shards.log" 2>&1
+          code=$?
+          set -e
+          tail -20 "$RUNNER_TEMP/shards.log"
+          coverage combine -q || true
+          {
+            echo "## coverage"
+            echo
+            if [ "$code" != 0 ]; then echo "Some tests failed under coverage (exit $code); the unit jobs are the real result."; echo; fi
+            coverage report --format=total | sed 's/^/Total: /; s/$/%/' || true
+            echo
+            echo "<details><summary>Per file</summary>"
+            echo
+            coverage report --format=markdown || true
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
