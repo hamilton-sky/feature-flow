@@ -226,92 +226,69 @@ def _candidates(base, plan_dir, cwd=None):
     return found
 
 
-def _status(cwd=None):
-    """(code, path) of every change `git status` sees, untracked files listed one by one."""
-    entries = git._git("status", "--porcelain", "-z", "--untracked-files=all", cwd=cwd).stdout.split("\0")
-    out = []
-    i = 0
-    while i < len(entries):
-        entry = entries[i]
-        i += 1
-        if len(entry) < 4:
+def _top_ignored(top):
+    """The top-level names under top that git ignores (a dependency folder such as node_modules or .venv, a local
+    folder), without the `.git` entry."""
+    out = git._git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z",
+                   check=False, cwd=top).stdout.split("\0")
+    return sorted({entry.strip("/").split("/")[0] for entry in out if entry.strip("/")} - {".git"})
+
+
+def _link_ignored(top, tree):
+    """Link each top-level ignored folder or file of top into the worktree tree, so the Test command finds the
+    dependencies installed in the real working copy. Returns the links made. A link the system refuses is left
+    out (the Test command then runs without it)."""
+    made = []
+    for name in _top_ignored(top):
+        source, target = Path(top) / name, Path(tree) / name
+        if target.exists() or target.is_symlink() or not source.exists():
             continue
-        if entry[0] in "RC":
-            i += 1
-        out.append((entry[:2], entry[3:]))
-    return out
-
-
-def _ignored(cwd=None):
-    """Paths git ignores right now (the `!!` entries), listed one by one."""
-    out = git._git("status", "--porcelain", "-z", "--ignored", "--untracked-files=all", cwd=cwd).stdout.split("\0")
-    return {entry[3:] for entry in out if entry.startswith("!! ")}
-
-
-def _drop_ignored(had_ignored, cwd=None):
-    """Remove the ignored files the Test command made, and the empty folders they leave. Old ones stay."""
-    top = git.toplevel(cwd=cwd)
-    root = Path(str(top)) if top is not None else Path(cwd or os.getcwd())
-    for path in sorted(_ignored(cwd) - had_ignored, key=len, reverse=True):
-        target = root / path
         try:
-            if target.is_dir() and not target.is_symlink():
-                shutil.rmtree(str(target))
-            elif target.exists() or target.is_symlink():
-                target.unlink()
-        except OSError:
+            os.symlink(str(source), str(target), target_is_directory=source.is_dir())
+        except (OSError, NotImplementedError):
             continue
-        parent = target.parent
-        while parent != root and root in parent.parents:
-            try:
-                parent.rmdir()
-            except OSError:
-                break
-            parent = parent.parent
+        made.append(target)
+    return made
 
 
-def _undo(had, cwd=None):
-    """Undo what the Test command did: the tree was clean (apart from the untracked files in had) before."""
-    now = _status(cwd)
-    if any(code != "??" for code, _ in now):
-        git._git("reset", "-q", "--hard", cwd=cwd)
-    made = [path for code, path in now if code == "??" and path not in had]
-    if made:
-        git._git("clean", "-fdq", "--", *made, cwd=cwd)
+def _drop_worktree(top, tree, links):
+    """Remove the red run's worktree: its links first (never what they point to), then the worktree itself. Only
+    tree, a folder this run made, is ever deleted."""
+    for link in links:
+        try:
+            link.unlink()
+        except OSError:
+            pass
+    git._git("worktree", "remove", "--force", str(tree), check=False, cwd=top)
+    if Path(tree).exists():
+        shutil.rmtree(str(tree), ignore_errors=True)
+    git._git("worktree", "prune", check=False, cwd=top)
 
 
 def _red(sha, test_command, timeout, remember, cwd=None):
-    """Run the Test command with HEAD detached at sha, then go back. True when it failed (not a timeout). git runs in
-    cwd (None: the working folder), the Test command and the undo in its repo top."""
+    """Run the Test command at sha in a throwaway worktree, so nothing in the working copy is checked out, reset or
+    cleaned: files written there while it runs (tracked, untracked or ignored) are left alone. True when it failed
+    (not a timeout). git runs in cwd (None: the working folder); the Test command runs at the worktree's top,
+    where the working copy's top-level ignored folders (its installed dependencies) are linked in."""
+    found = git.toplevel(cwd=cwd)
+    top = str(found) if found is not None else (cwd or os.getcwd())
     result = git._git("symbolic-ref", "-q", "--short", "HEAD", check=False, cwd=cwd)
     value = result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else git.head(cwd=cwd)
-    before = _status(cwd)
-    if any(code != "??" for code, _ in before):
-        raise GitError("the working copy has uncommitted changes to tracked files (%s), so the red run cannot "
-                       "be undone safely. commit or stash them and run again"
-                       % " ".join(path for code, path in before if code != "??")[:200])
-    had = {path for _, path in before}
-    had_ignored = _ignored(cwd)
+    tree = Path(tempfile.mkdtemp(prefix="feature-flow-red-"))
+    tree.rmdir()  # git worktree add makes the folder itself
     remember(value)
+    links = []
     try:
         try:
-            git._git("checkout", "-q", "--detach", sha, cwd=cwd)
+            git._git("worktree", "add", "-q", "--detach", str(tree), sha, cwd=top)
         except RuntimeError as err:
-            raise GitError("%s. the working copy may be left detached: run `git checkout %s` by hand to go back"
-                           % (err, value))
-        top = git.toplevel(cwd=cwd)
-        where = str(top) if top is not None else cwd
+            raise GitError("cannot make a worktree at %s for the red run: %s" % (sha[:10], err))
+        links = _link_ignored(top, tree)
         with tempfile.TemporaryFile() as log:
             args, use_shell = gate.shell(test_command)
-            code, timed_out = proc.run(args, use_shell, log, timeout, cwd=where)
-        _undo(had, where)
-        _drop_ignored(had_ignored, where)
+            code, timed_out = proc.run(args, use_shell, log, timeout, cwd=str(tree))
     finally:
-        try:
-            git._git("checkout", "-q", value, cwd=cwd)
-        except RuntimeError as err:
-            raise GitError("%s. the working copy is left at %s: run `git checkout %s` by hand to go back"
-                           % (err, sha[:10], value))
+        _drop_worktree(top, tree, links)
         remember("")
     return not timed_out and code != 0
 

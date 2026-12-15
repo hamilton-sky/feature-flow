@@ -32,6 +32,10 @@ def reset(c, num=None):
             raise Stop("no ticket %s in %s" % (num, c.plan))
     else:
         chosen = [p for p in paths if tickets.status(p) in tickets.RESET]
+    problems = c.lane_sched().lane_problems()  # before anything changes: a refusal leaves no partial reset
+    if problems:
+        raise Stop("reset would drop the lanes of %s and lose work: %s. then run reset again"
+                   % (c.feature, "; ".join(problems)))
     reopened = []
     for path in chosen:
         if tickets.status(path) != "open":
