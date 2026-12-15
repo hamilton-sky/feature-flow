@@ -4,6 +4,17 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.58.0 — Carry a run on a fresh machine
+
+A CI job that is thrown away after each run can start drive from a shell and carry the run on in the next job. [Commands and settings](commands-and-settings.md)
+
+- `drive --start` takes the feature itself (`FLOW_TRUST=new`, `FLOW_DRIVER=agent`), so a shell can start the build after the planning session has ended. `drive --from-state` reads the digest and token from `.feature-flow/state/session-<feature>` (mode 0600, refused when it is a link, not yours or readable by others), which drive writes after every call with either flag or `FLOW_UNATTENDED=1`.
+- The flow code's fingerprints (the TRUST digest's code half and the conductor's code snapshot) name a file outside the repo by where it is installed (`<install>/...`, `<claude-home>/...`, `<package>/...`) instead of its absolute path, so the same version installed again on another machine or Python matches. The digest changes once with this version: upgrade between features. flow-trust.py's pin changes in the skills.
+- `FLOW_DRIVE_MINUTES=<n>`: drive hands back with `WAKE time` (exit 14 with exit codes) between steps once n minutes have passed, so a job's time limit never cuts a conductor call in half.
+- `feature-flow doctor <feature> --portable`: read-only check of a restored machine: state files, full Git history, the run's commits, no cut-off step, the session file and the digest; exits 1 with one fix per failing row.
+
+Needed on the new machine: all of `.feature-flow/state/`, the pushed branch with full history (`fetch-depth: 0`), and the same feature-flow version installed the same way.
+
 ## 0.57.0 — Results for scripts and usage limits
 
 `drive` can be run by a script or a CI job that reads its result instead of a session that reads the WAKE line. [Commands and settings](commands-and-settings.md)

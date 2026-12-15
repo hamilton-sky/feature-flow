@@ -5,6 +5,7 @@ is made, no index refreshed (git runs with --no-optional-locks), nothing committ
 the saved evidence does not support a conclusion, and then offers no continuation for that part.
 
 usage: feature-flow doctor <feature> [--trust <digest>]
+       feature-flow doctor <feature> --portable   (can this machine carry on the run? doctor_portable.py; exit 1 on a FIX)
        python3 scripts/flow-status.py <feature> --doctor [--trust <digest>]   (the repo's own conductor copy)
 """
 
@@ -21,7 +22,7 @@ from feature_flow.conductor import codehash
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 
-USAGE = "usage: feature-flow doctor <feature> [--trust <digest>]"
+USAGE = "usage: feature-flow doctor <feature> [--trust <digest> | --portable]"
 MOVED_NOT = ("STOP",)  # log events that are not a step of the run (nor are failed checks: -FAIL, -BLOCKED, -SAME)
 
 
@@ -288,6 +289,9 @@ def main(argv, out=None, err=None):
     err = err or sys.stderr
     args = list(argv)
     digest = None
+    portable = "--portable" in args
+    if portable:
+        args.remove("--portable")
     if "--trust" in args:
         at = args.index("--trust")
         if at + 1 >= len(args):
@@ -302,5 +306,11 @@ def main(argv, out=None, err=None):
     if not top:
         err.write("not inside a git worktree\n")
         return 2
+    if portable:
+        from feature_flow.commands import doctor_portable
+
+        rows = doctor_portable.checks(args[0], Path(top), trust_check, scripts_folder(Path(top)))
+        out.write(doctor_portable.render(args[0], rows))
+        return 0 if all(ok for _, ok, _ in rows) else 1
     out.write(render(args[0], diagnose(args[0], Path(top), digest or os.environ.get("FLOW_TRUST") or None)))
     return 0
