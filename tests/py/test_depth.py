@@ -167,6 +167,16 @@ class Retighten(DepthCase):
         self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
         self.assertEqual(self.retightens(), ["DEPTH s1 light->strict re-tighten: quick check"])
 
+    def test_a_footprint_failure_is_not_a_quick_check_failure_and_does_not_re_tighten(self):
+        self.lightened()
+        self.flow("next")
+        self.finish(1)
+        self.finish(2, hook=lambda num, built: self.repo.path("outside.txt").write_text("x\n", encoding="utf-8"))
+        self.finish(3)
+        self.flow("next")
+        self.assertIn("FOOTPRINT-FAIL", self.repo.log())
+        self.assertEqual(self.retightens(), [])
+
     def test_a_red_story_end_full_run_re_tightens(self):
         self.lightened()
         out = self.build_three("bad.txt")
