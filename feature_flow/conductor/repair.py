@@ -3,7 +3,6 @@ whose tree replan-prompt recorded as repair_plan), the `repair-check` command, a
 repair is pending. The comparison itself is feature_flow/plan/repaircheck.py."""
 
 import os
-import re
 
 from feature_flow.verify import proof
 from feature_flow.plan import repaircheck, tickets
@@ -73,7 +72,7 @@ def resolved_changed(c, sha, worktree=False):
             before = git.show_text("%s:%s" % (sha, path))
         except RuntimeError:
             continue  # a new ticket
-        if re.search(r"^Status:[ \t]*(resolved|done|closed)\b", before, re.MULTILINE | re.IGNORECASE):
+        if tickets.status_of_text(before) in tickets.DONE:
             return path
     return None
 

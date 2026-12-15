@@ -33,7 +33,8 @@ The trusted conductor runs the approved build. The block CLI also inspects defin
 ```bash
 python3 scripts/flow.py <feature> start|reset [NN]          the conductor (the skill runs it; also plan-prompt, plan-review-prompt, plan-accept)
 feature-flow resume <feature> [NN] [--from <commit>] [--accept-code] [--dry-run]   carry on after an upgrade or a reset: keep where the ticket started; --accept-code accepts changed flow code, --dry-run only says what it would do (also flow.py <feature> resume)
-FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent]   run the routine build loop by itself, and print one `WAKE <reason>: <what to do>` line when the run needs the orchestrator ([the drive script](how-it-works.md#the-drive-script))
+FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent] [--depth "<story> <action> ... <reason>"]... [--print-timeout]   run the routine build loop by itself (`--depth` makes a `depth` call first, `--print-timeout` prints `CALL-TIMEOUT <seconds>` and exits), and print one `WAKE <reason>: <what to do>` line when the run needs the orchestrator ([the drive script](how-it-works.md#the-drive-script))
+python3 scripts/flow.py <feature> depth <story> lighten <reason...> | add|remove second-reviewer|reviewer-commands <reason...>   change a story's review depth inside the safety floor, with a reason; prints `DEPTH <story> <from>-><to> <reason>` (the skill runs it through flow-trust.py; [orchestrator depth](speed.md#orchestrator-depth))
 feature-flow doctor <feature> [--trust <digest>]          where a run stands and the safe next command, read-only (also flow-status.py <feature> --doctor, the repo's own copy)
 feature-flow config [<feature>] [--all]                   the mode and every setting a run will use, its value and where it came from, read-only (docs/modes.md)
 python3 scripts/flow-status.py <feature> --lint --baseline <commit>   a plan repair against the plan at <commit>: inherited problems (shown, not blocking), new ones (exit 1), footprint moves
@@ -95,7 +96,8 @@ The commands in `commands.md` run through `bash -c` on Linux and macOS and throu
 | `FLOW_GATE_FULL` | unset | `1` runs the full Build, Test and Lint after every ticket, even when `commands.md` has a `Quick:` line **Ignored since 0.44.0:** the mode sets it; `start` and `feature-flow config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
 | `FLOW_SMALL_FILES` | `3` | most files a ticket may change and still get the single review (no level), or stay level 1 |
 | `FLOW_SMALL_LINES` | `60` | most changed lines for the single review; `0` turns the single review off |
-| `FLOW_GATE_TIMEOUT` | `30` | minutes each gate command and the smoke test may run; `0` means no limit. A failed smoke test writes `.feature-flow/state/<feature>.smoke.log` |
+| `FLOW_DEPTH_LOCK` | unset | read by `depth`: `1` refuses every lightening (`lighten`, `remove`); `add` still works ([orchestrator depth](speed.md#orchestrator-depth)) |
+| `FLOW_GATE_TIMEOUT` | `30` | minutes each gate command and the smoke test may run; `0` means no limit. `drive` also derives its per-call timeout from it: (3 x minutes + 5) x 60 seconds, 5700 by default, with 30 used when it is `0` (`drive <feature> --print-timeout` shows it). A failed smoke test writes `.feature-flow/state/<feature>.smoke.log` |
 | `FLOW_SMOKE` | the `Smoke:` line of `commands.md` | command run before every ticket; the run stops if it fails |
 | `FLOW_DIR`, `FLOW_TICKETS` | `plans`, `tasks` | where the plans and the ticket folder live |
 | `FLOW_NO_OPEN` | unset | `1` makes `flow-view.py` never open a browser |

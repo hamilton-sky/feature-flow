@@ -114,7 +114,8 @@ def run_summary(rows):
         "floor_relaxed": sorted({event[len("FLOOR-RELAXED-"):].lower() for _, _, event, _ in rows
                                  if event.startswith("FLOOR-RELAXED-")}),
         "rebuilds_by_lane": rebuilds_by_lane(rows),
-        **eval_counts.counts(event for _, _, event, _ in rows),
+        **eval_counts.counts((event + " " + detail).strip() for _, _, event, detail in rows),
+        "depth_changes": eval_counts.depth_changes(rows),
     }, {
         "stops": [{"ticket": n, "reason": r} for n, r in stops],
         "handoffs": run["HANDOFF"],

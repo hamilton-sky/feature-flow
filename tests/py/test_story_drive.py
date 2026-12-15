@@ -23,7 +23,7 @@ def ticket(num, header, blocked):
 
 
 class StoryDrive(unittest.TestCase):
-    def setup(self, spec, depths=(("s1", "light"), ("s2", "light")), chained=True, extra="", **env):
+    def setup(self, spec, depths=(("s1", "light"), ("s2", "light")), chained=True, extra="", first=(), **env):
         """spec: [(story or None, extra header lines)], numbered from 1, each touching its own folder w<n>/."""
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
@@ -33,18 +33,24 @@ class StoryDrive(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.counts = Path(tmp.name) / "full-runs.txt"
         self.reply = Path(tmp.name) / "reply.txt"
-        test = ("%s -c \"import glob, sys; open(r'%s', 'a').write('x'); sys.exit(1 if glob.glob('w*/bad.txt') else 0)\""
-                % (PYTHON, self.counts))
+        # red also where tests/red.txt is committed and w*/code.txt is not: the test of a Test first ticket
+        test = ("%s -c \"import glob, sys; open(r'%s', 'a').write('x'); "
+                "sys.exit(1 if glob.glob('w*/bad.txt') or (glob.glob('tests/red.txt') and not glob.glob('w*/code.txt')) "
+                "else 0)\"" % (PYTHON, self.counts))
         lines = ["# Commands: f\n", "Smoke: `%s -c \"pass\"`" % PYTHON, "Test: `%s`" % test, "Quick: `%s`" % QUICK,
                  "Sensitive: `src/auth/`"] + ["Story %s: %s" % depth for depth in depths]
         repo.path("plans/f/commands.md").write_text("\n".join(lines) + "\n" + extra, encoding="utf-8")
         self.paths, self.spec = {}, spec
         for num, (story, more) in enumerate(spec, 1):
             level = [] if any(line.startswith("Level:") for line in more) else ["Level: 2"]
-            header = (["Story: %s" % story] if story else []) + level + ["Touches: w%d/" % num] + list(more)
+            touches = [] if any(line.startswith("Touches:") for line in more) else ["Touches: w%d/" % num]
+            header = (["Story: %s" % story] if story else []) + level + touches + list(more)
             blocked = "%02d" % (num - 1) if chained and num > 1 else "—"
             self.paths[num] = "plans/f/tasks/%02d-t%d.md" % (num, num)
-            repo.path(self.paths[num]).write_text(ticket(num, header, blocked), encoding="utf-8")
+            text = ticket(num, header, blocked)
+            if num in first:
+                text = text.replace("Test first: no", "Test first: yes")
+            repo.path(self.paths[num]).write_text(text, encoding="utf-8")
         repo.commit("plan")
         self.repo = repo
         self.env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
@@ -58,7 +64,7 @@ class StoryDrive(unittest.TestCase):
     def flow(self, *args):
         return self.repo.flow(*args, **self.env)
 
-    def finish(self, num, name="x.txt", hook=None):
+    def finish(self, num, name="x.txt", hook=None, handoff=None):
         """The builder finishes ticket num: a file in its folder, its Status, one commit of its own."""
         folder = self.repo.path("w%d" % num)
         folder.mkdir(parents=True, exist_ok=True)
@@ -67,13 +73,16 @@ class StoryDrive(unittest.TestCase):
         if hook:
             hook(num, self.built[num])
         self.repo.set_status(self.paths[num], "resolved")
+        if handoff:
+            with self.repo.path(self.paths[num]).open("a", encoding="utf-8") as out:
+                out.write("\nHandoff: %s\n" % handoff)
         self.repo.commit("feat: %02d" % num)
 
     def open_tickets_of(self, num):
         """The numbers from num on, of num's story, that are still open."""
         story = self.spec[num - 1][0]
         return [n for n, (s, more) in enumerate(self.spec, 1) if n >= num and s == story and story
-                and "Level: 3" not in more and "Status: open" in self.repo.path(self.paths[n]).read_text("utf-8")]
+                and "Status: open" in self.repo.path(self.paths[n]).read_text("utf-8")]
 
     def drive(self, hook=None, until=None, stop_after=None, limit=60):
         """Run to DONE or STOP, building each BUILD line like a builder of its story would. Returns the lines."""
@@ -115,6 +124,37 @@ class StoryDrive(unittest.TestCase):
         self.assertNotIn(self.paths[4], prompt)
         self.assertIn("story `s1`", prompt)
         self.assertNotIn("a batch of", prompt)
+
+    def test_a_fresh_builder_starts_at_the_first_open_ticket_and_reads_the_handoff_of_the_resolved_one(self):
+        self.setup([("s1", []), ("s1", []), ("s1", [])])
+        self.flow("next")
+        self.finish(1, handoff="db table added")
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
+        prompt = self.flow("prompt")[1]
+        self.assertIn("Handoff: db table added", prompt)
+        self.assertIn("Story `s1`.", prompt)
+
+    def test_the_last_ticket_of_a_story_built_alone_still_gets_the_handoff_lines(self):
+        self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", [])])
+        self.flow("next")
+        self.finish(1, handoff="db table added")
+        self.finish(2, handoff="api added")
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
+        prompt = self.flow("prompt")[1]
+        self.assertLess(prompt.find("Handoff: db table added"), prompt.find("Handoff: api added"))
+        self.assertIn("Handoff: db table added", prompt)
+
+    def test_a_resolved_ticket_without_a_note_shows_no_handoff_note_and_a_story_with_none_resolved_adds_nothing(self):
+        self.setup([("s1", []), ("s1", []), ("s1", [])])
+        self.assertNotIn("Resolved tickets of this story", self.flow("prompt")[1])
+        self.flow("next")
+        self.finish(1)
+        self.flow("next")
+        prompt = self.flow("prompt")[1]
+        self.assertIn("Resolved tickets of this story, with the note each left:", prompt)
+        self.assertIn("no handoff note", prompt)
 
     def test_each_ticket_gets_its_own_quick_check_and_no_full_run_before_the_story_ends(self):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
@@ -175,19 +215,68 @@ class StoryDrive(unittest.TestCase):
         self.assertIn("Status: open", text)
         self.assertIn("## Review findings", text)
         self.assertIn("Status: resolved", self.repo.path(self.paths[1]).read_text(encoding="utf-8"))
-        self.assertIn("Status: resolved", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
+        third = self.repo.path(self.paths[3]).read_text(encoding="utf-8")
+        self.assertIn("Status: open", third)
+        self.assertIn("ticket 02 failed", third)
+        self.assertIn(self.paths[3], self.flow("prompt")[1])
+        self.assertEqual(self.repo.state()["checkpoint_round"], "1")
         self.assertIn("CHECKPOINT-FAIL", self.events())
 
-    def test_a_level_3_ticket_of_a_story_is_built_alone(self):
-        self.setup([("s1", []), ("s1", []), ("s1", ["Level: 3"]), ("s2", []), ("s2", []), ("s2", [])])
+    def test_a_reopened_story_ticket_keeps_its_test_first_pass(self):
+        self.setup([("s1", []), ("s1", ["Touches: w2/, tests/"]), ("s1", []), ("s2", []), ("s2", []), ("s2", [])], first=(2,))
+        self.flow("next")
+        self.finish(1)
+        self.repo.path("tests").mkdir(exist_ok=True)
+        self.repo.path("tests/red.txt").write_text("red\n", encoding="utf-8")
+        self.repo.commit("test(f): 02 failing test")
+        self.finish(2, "bad.txt")
+        self.finish(3)
         rc, out = self.flow("next")
-        self.assertTrue(out.startswith("BUILD %s 01 " % self.paths[1]), out)
-        self.assertIn("STORY-BUILD s1 2", self.repo.log())
-        self.assertNotIn(self.paths[3], self.flow("prompt")[1].split("This build is")[1])
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
+        self.assertIn("TESTFIRST-PASS", self.events())
+
+        def fix(num, count):
+            if num == 2:
+                self.repo.path("w2/bad.txt").unlink()
+        self.finish(2, "code.txt", hook=fix)
+        self.finish(3)
+        rc, out = self.flow("next")
+        self.assertNotIn("TESTFIRST-LOST-START", self.events())
+        self.assertIn("TESTFIRST-KEPT", self.events())
+        self.assertNotIn("STOP", out.split()[0], out)
+
+    def test_a_red_full_run_at_the_last_ticket_reopens_only_that_ticket(self):
+        self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
+        self.flow("next")
         self.finish(1)
         self.finish(2)
+        self.finish(3, "bad.txt")
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
+        for num, status in ((1, "resolved"), (2, "resolved"), (3, "open")):
+            self.assertIn("Status: " + status, self.repo.path(self.paths[num]).read_text(encoding="utf-8"))
+
+    def test_a_level_3_ticket_of_a_story_is_built_with_its_story_and_has_no_review_of_its_own(self):
+        self.setup([("s1", []), ("s1", ["Level: 3"]), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 01 " % self.paths[1]), out)
+        self.assertIn("STORY-BUILD s1 3", self.repo.log())
+        prompt = self.flow("prompt")[1]
+        at = [prompt.find(self.paths[n]) for n in (1, 2, 3)]
+        self.assertTrue(all(i >= 0 for i in at), prompt)
+        for num in (1, 2, 3):
+            self.finish(num)
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("REVIEW plans/f all "), out)
+        self.assertEqual(self.events().count("GATE-FULL"), 1)
+        self.assertEqual(self.events().count("REVIEW-DEFERRED"), 3)
+
+    def test_a_level_3_ticket_outside_a_story_is_still_built_alone(self):
+        self.setup([("s1", []), ("s1", []), ("s1", []), (None, ["Level: 3"])], depths=[("s1", "light")])
+        seen = self.drive(until=lambda line: line.startswith("BUILD %s" % self.paths[4]))
+        self.finish(4)
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("REVIEW %s 04 " % self.paths[4]), out)
         self.assertEqual(self.repo.log().count("STORY-BUILD"), 1)
 
     def test_a_builder_that_stops_early_leaves_the_rest_to_single_builds(self):

@@ -7,6 +7,7 @@ import re
 
 from feature_flow.infra import git
 from feature_flow.plan import stories, tickets
+from feature_flow.conductor import storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.settings import mode_ok
 
@@ -45,6 +46,31 @@ def complete(c, name):
     return bool(paths) and all(tickets.status(p) in tickets.DONE for p in paths)
 
 
+def handoffs(c, name):
+    """[(number, text)] for each resolved ticket of the story called name, in number order: the last `Handoff:`
+    line of its `## Answer`, or `no handoff note`."""
+    out = []
+    for path in members(c, name):
+        if tickets.status(path) not in tickets.DONE:
+            continue
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        answer = text.split("\n## Answer", 1)[1] if "\n## Answer" in text else ""
+        found = re.findall(r"^Handoff:[ \t]*(.*\S)[ \t]*$", answer, re.MULTILINE)
+        out.append((tickets.number(path), found[-1] if found else "no handoff note"))
+    return out
+
+
+def handoff_text(c, name):
+    """The paragraph that gives a story's builder the note each resolved ticket left, or "" when none is resolved."""
+    found = handoffs(c, name)
+    if not found:
+        return ""
+    return "\n".join(["Story `%s`." % name, "Resolved tickets of this story, with the note each left:"]
+                     + ["- %s: %s" % (num, text if text == "no handoff note" else "Handoff: " + text)
+                        for num, text in found])
+
+
 def due_story(c):
     """The first story, by its first ticket, that is complete, not closed (its review was `none`) and has a ticket
     among the deferred ones; or None."""
@@ -55,23 +81,38 @@ def due_story(c):
     return None
 
 
-def rest(c, first, level_of, alone):
+def rest(c, first, alone):
     """(the story of first, the paths of the open tickets one builder takes after first, in number order). None
-    and [] when first is in no story, is in alone or is level 3. A ticket is left out when it is in alone, is level
-    3 (level_of(path)), or is blocked by an unresolved ticket that is neither first nor already taken."""
+    and [] when first is in no story or is in alone. A ticket is left out when it is in alone, or is blocked by an
+    unresolved ticket that is neither first nor already taken."""
     graph, found = _read(c)
     num = int(tickets.number(first))
     story = next((s for s in found if num in s.numbers), None)
-    if story is None or graph.lab[num] in alone or level_of(first) >= 3:
+    if story is None or graph.lab[num] in alone:
         return story, []
     taken = [num]
     for n in story.numbers:
         path = graph.path[n]
-        if (n <= num or tickets.status(path) != "open" or graph.lab[n] in alone or level_of(path) >= 3
+        if (n <= num or tickets.status(path) != "open" or graph.lab[n] in alone
                 or any(b not in taken and tickets.status(graph.path[b]) not in tickets.DONE for b in graph.blk[n])):
             continue
         taken.append(n)
     return story, [graph.path[n] for n in taken[1:]]
+
+
+def reopen_after(c, path, source):
+    """With the ticket at path reopened because of source: reopen every later resolved ticket of its story, each with
+    a `Rebuild` note, and return their paths in number order ([] outside a story). The caller commits them."""
+    story = of(c, path) if active(c) else None
+    if story is None:
+        return []
+    num = tickets.number(path)
+    later = [p for p in members(c, story.name) if int(tickets.number(p)) > int(num) and tickets.status(p) in tickets.DONE]
+    for other in later:
+        tickets.append_section(other, "Rebuild", "ticket %s failed (%s); this ticket was built on it and is built "
+                               "again" % (num, source))
+        tickets.set_open(other)
+    return later
 
 
 def oldest_base(items):
@@ -112,6 +153,20 @@ def review_items(ws):
     return [item for item in ws.deferred() if item[0] in nums]
 
 
+def _numbers(c, name):
+    return {tickets.number(p) for p in members(c, name)}
+
+
+numbers = _numbers
+
+
+def level3(c, name):
+    """The numbers of the story's tickets that are level 3: judged so, or declared `Level: 3`."""
+    graph, found = _read(c)
+    declared = {"%02d" % n for s in found if s.name == name for n in s.numbers if graph.level.get(n) == "3"}
+    return sorted(declared | set(storylevel.of_story(c, _numbers(c, name))))
+
+
 def pair(ws):
     """True when the review under way is a strict story's pair."""
     return (review(ws) or ("", ""))[1] == "strict"
@@ -124,6 +179,7 @@ def notes(ws, part=0):
     if not found:
         return []
     out = ["this is the review of story `%s`, not of the whole feature: only its tickets are in scope" % found[0]]
+    out += storylevel.checklist(storylevel.of_story(ws, _numbers(_conductor(ws), found[0])))
     if found[1] == "lightest":
         out.append(LIGHTEST)
     if found[1] == "strict":
@@ -144,7 +200,12 @@ def begin_review(c):
         c.save()
         c.log("STORY-DONE %s none" % name)
         return False
-    c.all["story_review"] = "%s %s" % (name, found.depth)
+    from feature_flow.conductor import depth as story_depth  # depth imports this module
+    depth = story_depth.effective(c, name)
+    level3 = storylevel.of_story(c, _numbers(c, name))
+    if level3:
+        c.log("STORY-LEVEL3 %s %s" % (name, " ".join(level3)))
+    c.all["story_review"] = "%s %s" % (name, depth)
     c.save()
     return True
 
@@ -179,6 +240,8 @@ def failed(ws, findings):
             target = nums[int(found.group(2))]
             break
     base = dict(c.deferred()).get(target, git.head())
+    from feature_flow.conductor import depth  # depth imports this module
+    depth.retighten(c, name, "story review")
     checkpoint.reopen(c, (target, base, checkpoint.ticket_path(c, target), None), "story review of %s" % name,
                       findings)
     _leave(ws)

@@ -14,7 +14,7 @@ import re
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import buildchecks, stories
+from feature_flow.conductor import buildchecks, depth, stories
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.store import NOTE_SEP
 
@@ -110,10 +110,13 @@ def reopen(c, item, source, report):
                    % (c.feature, c.max_rounds, source))
     tickets.append_findings(path, round_no, "checkpoint, %s" % source, report)
     tickets.set_open(path)
-    if not git.commit_file(path, "chore(%s): %s back to open from the checkpoint" % (c.feature, num)):
+    later = stories.reopen_after(c, path, source)
+    if not git.commit_paths([path] + later, "chore(%s): %s back to open from the checkpoint" % (c.feature, num)):
         raise Stop("cannot commit %s. this session must be allowed to run git commit" % path)
-    c.all["deferred"] = " ".join(i for i in c.all.get("deferred", "").split() if not i.startswith(num + ":"))
-    c.all["no_batch"] = " ".join(c.all.get("no_batch", "").split() + [num])  # in fast mode: built alone
+    nums = {num} | {tickets.number(p) for p in later}
+    c.all["deferred"] = " ".join(i for i in c.all.get("deferred", "").split() if i.split(":")[0] not in nums)
+    if not (stories.active(c) and stories.of(c, path)):  # a story ticket stays in its story's build
+        c.all["no_batch"] = " ".join(c.all.get("no_batch", "").split() + [num])  # in fast mode: built alone
     c.all.update({"checkpoint_round": round_no, "phase": ""})
     c.save()
     c.all["num"] = num
@@ -145,6 +148,7 @@ def run(c, only=None):
         if culprit is None:
             raise Stop("the full gate fails at the checkpoint of %s, and no deferred ticket's commit was found to "
                        "blame: %s" % (c.feature, (report.strip().splitlines() or [""])[-1]))
+        depth.retighten_ticket(c, culprit[2], "full run")
         reopen(c, culprit, source, "the full gate failed at the checkpoint after this ticket (it passed before "
                "it), so this ticket broke it. fix it on top of the code as it is now.\n\n" + report)
         return REOPENED
@@ -156,11 +160,13 @@ def run(c, only=None):
         c.st.update({"ticket": path, "num": num, "base": start, "due_checks": ""})
         failed, report, _ = buildchecks.DoneWhen().run(c)
         if failed:
+            depth.retighten_ticket(c, path, "full run")
             reopen(c, item, failed, "its Done when checks failed at the checkpoint, with every ticket since the "
                    "last one built.\n\n" + report)
             return REOPENED
         failed, report, notes = buildchecks.TicketAcceptance().run(c)
         if failed:
+            depth.retighten_ticket(c, path, "full run")
             reopen(c, item, failed, "the acceptance tests its `Acceptance:` line maps to it fail at the checkpoint, "
                    "with every ticket since the last one built.\n\n" + report)
             return REOPENED

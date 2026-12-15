@@ -23,7 +23,7 @@ def _under(cwd, path):
 CONDUCTOR_COMMANDS = ("start", "next", "prompt", "verdict", "plan-prompt", "plan-review-prompt", "plan-accept", "reset",
                       "resume", "fast", "scouts", "scout-prompt", "plan-scouts", "plan-scout-prompt", "consult-prompt",
                       "budget", "replan-prompt", "brainstorm-prompt", "asked", "repair-check", "mode", "add-check",
-                      "decide", "propose", "plan-steps")
+                      "decide", "propose", "plan-steps", "depth")
 _STATES = r"parked|wontfix|needs-triage|needs-info|ready-for-human"
 _CONDUCTOR_TEXT = re.compile(
     r"\bstatus:\s*(?:%s|waiting)(?![\w-])"

@@ -110,6 +110,15 @@ class AfterChecks(unittest.TestCase):
             self.assertEqual((decision, review_pass, list(notes), list(events)), want, args)
 
 
+    def test_a_level_3_ticket_of_a_story_defers_like_a_level_2_one(self):
+        self.assertEqual(review.after_checks(3, False, True, True, "", "auto", "", 0, NOTE, checkpoint=True,
+                                             story=True), ("defer", "", [], []))
+        self.assertEqual(review.after_checks(3, False, False, True, "", "auto", "", 0, NOTE, checkpoint=True,
+                                             story=True)[0], "review")
+        self.assertEqual(review.after_checks(3, False, True, True, "", "auto", "", 0, NOTE, checkpoint=True)[0],
+                         "review")
+
+
 class OnFail(unittest.TestCase):
     # (level, round_no, review_pass, findings) -> decision
     ROWS = (

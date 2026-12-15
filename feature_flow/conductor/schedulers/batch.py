@@ -2,13 +2,11 @@
 next ticket may take others with it; whether it does is decided per ticket, since fast mode can switch on
 (through the budget) in the same call."""
 
-import re
-
 from feature_flow.conductor import lanes
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, buildchecks, repair, stories, storychecks
+from feature_flow.conductor import block_runtime, buildchecks, depth, repair, stories, storychecks, storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.ask import Ask
@@ -39,7 +37,7 @@ class BatchScheduler(SerialScheduler):
         stories.rest). Fast-mode batching is not used in a plan with stories."""
         c = self.c
         alone = set(c.all.get("no_batch", "").split()) | repair.suspended(c).keys() | block_runtime.ticket_numbers(c)
-        story, more = stories.rest(c, first, lambda path: self.footprint(path)[1], alone)
+        story, more = stories.rest(c, first, alone)
         if more:
             c.log("STORY-BUILD %s %d" % (story.name, len(more) + 1))
         return more
@@ -82,13 +80,16 @@ class BatchScheduler(SerialScheduler):
         c = self.c
         rest = c.get("batch").split()
         if stories.active(c):
-            return ("This build is the whole story `%s`: `%s` (above), then %s. Build them one at a time, in this "
+            story = stories.of(c, c.ticket())
+            notes = stories.handoff_text(c, story.name)
+            return (notes + "\n\n" if notes else "") + (
+                    "This build is the whole story `%s`: `%s` (above), then %s. Build them one at a time, in this "
                     "order, each exactly as the guide says for one ticket, with that ticket's path and number in "
                     "place of the first one's: finish one completely (its commits, its Status set to resolved, its "
                     "Answer) before you start the next, and never put two tickets in one commit. The conductor "
                     "checks each ticket on its own commits. If one cannot be finished, set it back to open with an "
                     "Attempt note and stop: do not start the next. Reply with what you built for each ticket."
-                    % (stories.of(c, c.ticket()).name, c.ticket(), ", ".join("`%s`" % p for p in rest)))
+                    % (story.name, c.ticket(), ", ".join("`%s`" % p for p in rest)))
         return ("This build is a batch of %d small tickets: `%s` (above), then %s. Build them one at a time, in this "
                 "order, each exactly as the guide says for one ticket, with that ticket's path and number in place of "
                 "the first one's: finish one completely (its commits, its Status set to resolved, its Answer) before "
@@ -110,8 +111,7 @@ class BatchScheduler(SerialScheduler):
                     text = git.show_text("%s:%s" % (commits[i], rel))
                 except RuntimeError:
                     continue
-                if re.search(r"^Status:[ \t]*(%s)\b" % "|".join(tickets.DONE), "\n".join(text.splitlines()[:20]),
-                             re.MULTILINE | re.IGNORECASE):
+                if tickets.status_of_text(text) in tickets.DONE:
                     end, at = commits[i], i + 1
                     break
             out.append((path, end))
@@ -162,9 +162,13 @@ class BatchScheduler(SerialScheduler):
                     source, report, _ = buildchecks.run(c, storychecks.ticket_checks(c) if story
                                                         else buildchecks.pipeline(c, gate=False))
                     failure = (source, report) if source else None
-                if failure is None and c.measure_level() >= 3:
-                    failure = ("batch", "%s: a batch cannot defer its review, so build it alone"
-                               % c.get("level_note"))
+                if failure is None:
+                    level = c.measure_level()
+                    if stories.of(c, path) is not None:  # a story's level 3 ticket stays in its build
+                        storylevel.record(c, level)
+                    elif level >= 3:
+                        failure = ("batch", "%s: a batch cannot defer its review, so build it alone"
+                                   % c.get("level_note"))
                 results.append((path, start, failure, c.get("due_checks")))
                 start = end
         finally:
@@ -184,6 +188,8 @@ class BatchScheduler(SerialScheduler):
                          "due_minors": ""})
             if failure:
                 c.log("BATCH-FAIL")
+                if failure[0].startswith(depth.QUICK_CHECK):
+                    depth.retighten_ticket(c, path, "quick check")
                 c.all["no_batch"] = " ".join(c.all.get("no_batch", "").split() + [c.get("num")])
                 tickets.append_findings(path, 1, failure[0], failure[1])
                 tickets.set_open(path)

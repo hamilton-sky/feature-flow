@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import helpers
@@ -175,13 +176,103 @@ class Failures(unittest.TestCase):
             hung = top / "hung.py"
             hung.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
             driver = self.driver(top, runner=hung)
-            old, drive.CALL_TIMEOUT = getattr(drive, "CALL_TIMEOUT", None), 1
-            try:
-                with self.assertRaises(drive.Wake) as caught:
-                    driver.call("next")
-            finally:
-                drive.CALL_TIMEOUT = old
+            driver.call_timeout = 1
+            with self.assertRaises(drive.Wake) as caught:
+                driver.call("next")
             self.assertEqual(caught.exception.reason, "stop")
+            self.assertEqual(caught.exception.reason, "stop")
+
+    def test_a_call_slower_than_the_old_1800_seconds_share_waits_inside_the_gate_timeout(self):
+        from feature_flow.commands import drive
+
+        with tempfile.TemporaryDirectory() as outer:
+            top = Path(outer).resolve()
+            driver = self.driver(top, runner=top / "none.py")
+            self.assertEqual(driver.call_timeout, 5700)  # the default is above the old 1800
+            waits = []
+
+            def patient(wait, seconds):  # the conductor answers after 3000 seconds: past 1800, inside 5700
+                waits.append(seconds)
+                if seconds < 3000:
+                    raise subprocess.TimeoutExpired("flow-trust.py", seconds)
+                return "TRUST 0123456789abcdef.0123456789abcdef\nDONE x\n", ""
+
+            driver.patient = patient
+            self.assertEqual(driver.call("next"), ["DONE x"])
+            driver.call_timeout = 2100
+            with self.assertRaises(drive.Wake) as caught:
+                driver.call("next")
+            self.assertEqual(waits, [5700, 2100])
+            self.assertEqual(caught.exception.reason, "stop")
+            self.assertIn("did not answer in 2100 seconds", caught.exception.text)
+
+    def test_call_timeout_is_three_gate_timeouts_and_five_minutes(self):
+        from feature_flow.commands import drive
+
+        self.assertEqual(drive.call_timeout({}), 5700)
+        self.assertEqual(drive.call_timeout({"FLOW_GATE_TIMEOUT": "10"}), 2100)
+        self.assertEqual(drive.call_timeout({"FLOW_GATE_TIMEOUT": "0"}), 5700)
+        for bad in ("abc", "1.5"):
+            with self.assertRaises(ValueError, msg=bad):
+                drive.call_timeout({"FLOW_GATE_TIMEOUT": bad})
+
+    def run_main(self, argv, **env):
+        from feature_flow.commands import drive
+
+        out, err = io.StringIO(), io.StringIO()
+        with unittest.mock.patch.dict(os.environ, env, clear=False), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            for key in [k for k in os.environ if k.startswith("FLOW_") and k not in env]:
+                del os.environ[key]
+            code = drive.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_print_timeout_prints_the_number_and_exits_0_without_a_call(self):
+        self.assertEqual(self.run_main(["f", "--print-timeout"]), (0, "CALL-TIMEOUT 5700\n", ""))
+        self.assertEqual(self.run_main(["f", "--print-timeout"], FLOW_GATE_TIMEOUT="10")[:2],
+                         (0, "CALL-TIMEOUT 2100\n"))
+        code, out, err = self.run_main(["f", "--print-timeout"], FLOW_GATE_TIMEOUT="soon")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("FLOW_GATE_TIMEOUT", err)
+
+    def test_depth_option_is_repeatable_and_needs_a_value(self):
+        from feature_flow.commands import drive
+
+        parsed = drive._parse(["f", "--depth", "s1 lighten one", "--depth", "s2 add second-reviewer two"])
+        self.assertEqual(parsed[2], ["s1 lighten one", "s2 add second-reviewer two"])
+        for bad in (["f", "--depth"], ["f", "--depth", "  "]):
+            with self.assertRaises(drive.Usage):
+                drive._parse(bad)
+
+    def test_each_depth_option_makes_a_depth_call_before_the_loop_and_a_refusal_does_not_end_the_run(self):
+        from feature_flow.commands import drive
+
+        with tempfile.TemporaryDirectory() as outer:
+            driver = drive.Driver("f", Path(outer).resolve(), None, None, {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"},
+                                  depths=["s1 lighten one reason", "s2 remove second-reviewer two"])
+            driver.stands = lambda: "table"
+            calls = []
+            answers = iter(["DEPTH s1 strict->light one reason", "DEPTH-REFUSED s2 strict->strict floor x: two"])
+            driver.call = lambda *args, **kw: calls.append(args) or [next(answers)]
+            driver.loop = lambda: calls.append("loop") or (_ for _ in ()).throw(drive.Wake("done", "end", "DONE"))
+            code, lines = self.run_quiet(driver)
+            self.assertEqual(calls, [("depth", "s1", "lighten", "one", "reason"),
+                                     ("depth", "s2", "remove", "second-reviewer", "two"), "loop"])
+            self.assertIn("DEPTH s1 strict->light one reason", lines)
+            self.assertIn("DEPTH-REFUSED s2 strict->strict floor x: two", lines)
+            self.assertEqual(len([l for l in lines if l.startswith("WAKE done")]), 1)
+
+    def test_a_stop_from_a_depth_call_is_a_wake(self):
+        from feature_flow.commands import drive
+
+        with tempfile.TemporaryDirectory() as outer:
+            driver = drive.Driver("f", Path(outer).resolve(), None, None, {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"},
+                                  depths=["nosuch lighten why"])
+            driver.stands = lambda: "table"
+            driver.call = lambda *args, **kw: ["STOP usage: depth ..."]
+            driver.loop = lambda: self.fail("the loop must not start")
+            code, lines = self.run_quiet(driver)
+            self.assertTrue([l for l in lines if l.startswith("WAKE stop:")], lines)
 
     def test_agents_of_one_step_share_one_deadline(self):
         from feature_flow.commands import drive
