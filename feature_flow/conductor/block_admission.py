@@ -72,7 +72,7 @@ def blobs(c, path, revision, *, match_worktree=False, repair_draft=False):
             worktree = _worktree_file(c.top / rel)
             if repair_draft and name == "flow.json":
                 files[name] = worktree
-            elif worktree != files[name]:
+            elif worktree != files[name] and not _same_after_eol(c, rel, worktree, files[name], objects.get(name)):
                 raise Stop("Block Flow file %s must match the committed plan" % rel)
     return files
 
@@ -102,11 +102,23 @@ def _git_blobs(objects, *, cwd):
     return files
 
 
+def _same_after_eol(c, rel, worktree, committed, obj):
+    """True when the worktree file differs from its committed blob only by the line endings git's own checkout
+    conversion gives it (core.autocrlf, an eol attribute): with CRLF made LF the bytes are the blob's, and git
+    cleans the file back to that very blob. Any other difference, approval lines included, is not the same."""
+    if worktree is None or committed is None or not obj or b"\r\n" not in worktree:
+        return False
+    if worktree.replace(b"\r\n", b"\n") != committed:
+        return False
+    cleaned = _git(c, "hash-object", "--path", rel, "--", rel)
+    return cleaned.returncode == 0 and cleaned.stdout.strip() == obj
+
+
 def _worktree_file(file):
     try:
         if file.is_symlink() or (file.exists() and not file.is_file()):
             raise Stop("Block Flow requires a regular worktree file at %s" % file)
-        return file.read_bytes() if file.is_file() else None
+        return git.as_stored(file, file.read_bytes()) if file.is_file() else None
     except OSError as err:
         raise Stop("cannot read Block Flow file %s" % file) from err
 

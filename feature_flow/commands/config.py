@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from feature_flow.commands import install
+from feature_flow.infra import git, state
 from feature_flow.plan import modes, tickets
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.settings import GATE_DEFAULTS, MAX_LANES, Settings
@@ -42,9 +43,10 @@ def _source(key, user, s):
     return "built-in"
 
 
-def rows(user, s, commands, everything=False, loaded=None):
+def rows(user, s, commands, everything=False, loaded=None, driver=None):
     """[(setting, value, from)] for the settings s holds, read with the environment user; loaded is the environment
-    after Settings.load filled the mode in, for the settings the conductor reads from it as it runs."""
+    after Settings.load filled the mode in, for the settings the conductor reads from it as it runs. driver is
+    (who drives the run, where that came from), as run_driver gives it."""
     mode_from = "mode %s" % (s.mode or s.profile) if s.profile else "built-in"
     out = []
     if s.profile == "fast":
@@ -86,8 +88,12 @@ def rows(user, s, commands, everything=False, loaded=None):
     codeintel = user.get("FLOW_CODEINTEL") or "auto"
     out.append(("codeintel", "off" if codeintel == "off" else "auto, when codeintel doctor passes",
                 "FLOW_CODEINTEL=%s (env)" % codeintel if user.get("FLOW_CODEINTEL") else "built-in"))
-    out.append(("tickets per session", str(s.per_session) if s.per_session else "no handoffs",
-                _source("FLOW_TICKETS_PER_SESSION", user, s)))
+    driver, driver_from = driver or ("person", "")
+    limit = s.session_limit(driver)  # what the conductor uses: an agent driver gets no handoffs unless given
+    limit_from = _source("FLOW_TICKETS_PER_SESSION", user, s)
+    if limit != s.per_session:
+        limit_from = "the agent driver (%s)" % driver_from
+    out.append(("tickets per session", str(limit) if limit else "no handoffs", limit_from))
     out.append(("gate timeout", "%d min" % s.gate_timeout if s.gate_timeout else "no limit",
                 _source("FLOW_GATE_TIMEOUT", user, s)))
     budget = user.get("FLOW_BUDGET", "")
@@ -106,10 +112,34 @@ def rows(user, s, commands, everything=False, loaded=None):
     return out
 
 
-def render(feature, user, s, commands, everything=False, loaded=None):
+def run_driver(user, top, feature):
+    """(driver, where it came from) the way the conductor reads it: FLOW_DRIVER, else the run state's saved
+    driver, else a person. Reads the state file only, so config stays read-only."""
+    if user.get("FLOW_DRIVER"):
+        return user["FLOW_DRIVER"], "FLOW_DRIVER=%s (env)" % user["FLOW_DRIVER"]
+    path = state.state_path(Path(top) / state.STATE_DIR, feature) if top is not None else None
+    try:
+        text = path.read_text(encoding="utf-8") if path is not None and path.is_file() else ""
+    except OSError:
+        text = ""
+    saved = dict(line.split("=", 1) for line in text.splitlines() if "=" in line).get("driver", "")
+    if saved:
+        return saved, "the run's saved driver"
+    return "person", "built-in"
+
+
+def _toplevel():
+    """The repository root, or None when git cannot run here (a bare environment on Windows)."""
+    try:
+        return git.toplevel()
+    except OSError:
+        return None
+
+
+def render(feature, user, s, commands, everything=False, loaded=None, driver=None):
     mode = s.mode or ("fix" if s.profile == "normal" else "")
     lines = ["%s%-12s %s" % ("Mode: ", mode or "none", _mode_source(user, commands)), ""]
-    table = [("setting", "value", "from")] + rows(user, s, commands, everything, loaded)
+    table = [("setting", "value", "from")] + rows(user, s, commands, everything, loaded, driver)
     w1 = max(len(r[0]) for r in table)
     w2 = max(len(r[1]) for r in table)
     lines += ["%-*s  %-*s  %s" % (w1, a, w2, b, c) for a, b, c in table]
@@ -156,7 +186,8 @@ def main(argv, out=None, err=None):
             env["FLOW_DIR"] = str(scratch)
             out.write("A new plan (from the commands.md template)\n")
         s = Settings.load(feature, env)
-        out.write(render(feature, user, s, s.root / feature / "commands.md", everything, env))
+        driver = run_driver(user, _toplevel() if args else None, feature)
+        out.write(render(feature, user, s, s.root / feature / "commands.md", everything, env, driver))
         return 0
     except Stop as stop:
         err.write("feature-flow config: %s\n" % stop)
