@@ -4,7 +4,7 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
-## 0.59.0 — Fewer suite runs, fewer stops, counted tokens
+## 0.60.0 — Fewer suite runs, fewer stops, counted tokens
 
 From the orchestrator-depth run's eval: where its time and stops went.
 
