@@ -1,0 +1,116 @@
+"""The machine-readable end of a drive run, for scripts and CI: `.feature-flow/state/result-<feature>.json`, written
+on every WAKE beside the handoff file, and one exit code per WAKE reason.
+
+The file holds no session token and no TRUST digest: a CI job can upload it as it is. The exit codes are on only
+with FLOW_UNATTENDED=1 or `drive --exit-codes`, since an orchestrating session reads exit 0 and the WAKE line today.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import feature_flow
+from feature_flow.plan import tickets as plan_tickets
+
+SCHEMA = 1
+EXIT_CODES = {"done": 0, "ask-user": 10, "replan": 11, "stop": 12, "limit": 13, "time": 14, "handoff": 15,
+              "launcher": 16}
+OTHER = 17  # lanes, spawn, unknown: whatever else hands the run back
+SESSION_VARIABLES = ("FLOW_SESSION", "FLOW_TRUST", "FLOW_TRUST_ACCEPT", "FLOW_TAKEOVER")
+
+
+def unattended(environ):
+    return environ.get("FLOW_UNATTENDED", "") == "1"
+
+
+def exit_code(reason):
+    return EXIT_CODES.get(reason, OTHER)
+
+
+def path(state_dir, feature):
+    return Path(state_dir) / ("result-%s.json" % feature)
+
+
+def plan_folder(top, feature, environ):
+    return Path(top) / (environ.get("FLOW_DIR") or "plans") / feature
+
+
+def ticket_list(top, feature, environ):
+    """[{num, title, status, story?, level?}] of the feature's tickets, in number order; [] when none can be read."""
+    folder = plan_folder(top, feature, environ) / "tasks"
+    try:
+        graph = plan_tickets.Graph(plan_tickets.ticket_files(folder))
+    except (OSError, ValueError):
+        return []
+    found = []
+    for num in graph.order:
+        item = {"num": "%02d" % num if isinstance(num, int) else str(num), "title": graph.title.get(num, ""), "status": graph.stat.get(num, "unknown")}
+        if graph.story.get(num):
+            item["story"] = graph.story[num]
+        if graph.level.get(num):
+            item["level"] = graph.level[num]
+        found.append(item)
+    return found
+
+
+def run_eval(top, feature, environ):
+    """`feature-flow eval <feature>` in a child without the session's variables: (eval.json path or None, error)."""
+    env = {k: v for k, v in environ.items() if k not in SESSION_VARIABLES}
+    code = "import sys; sys.path.insert(0, %r); from feature_flow.command import main; sys.exit(main(sys.argv[1:]))"
+    argv = [sys.executable, "-I", "-c", code % str(Path(feature_flow.__file__).resolve().parents[1]), "eval", feature]
+    try:
+        done = subprocess.run(argv, cwd=str(top), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              universal_newlines=True, encoding="utf-8", errors="replace", timeout=600)
+    except (OSError, subprocess.TimeoutExpired) as err:
+        return None, "eval did not run: %s" % err
+    found = plan_folder(top, feature, environ) / "eval.json"
+    if done.returncode != 0 or not found.is_file():
+        return None, "eval failed (exit %s): %s" % (done.returncode, " ".join((done.stderr or done.stdout).split())[:400])
+    return found, None
+
+
+def record(top, feature, environ, wake, code, when, evaluate=False):
+    """The result as a dict. With evaluate, a done run is evaluated first so `eval` names its eval.json."""
+    top = Path(top)
+    found, error = None, None
+    if wake.reason == "done":
+        if evaluate:
+            found, error = run_eval(top, feature, environ)
+        else:
+            candidate = plan_folder(top, feature, environ) / "eval.json"
+            found = candidate if candidate.is_file() else None
+    result = {"schema": SCHEMA, "feature": feature, "version": feature_flow.__version__, "reason": wake.reason,
+              "text": wake.text, "line": wake.line, "exit_code": code, "tickets": ticket_list(top, feature, environ),
+              "eval": found.relative_to(top).as_posix() if found is not None and _inside(found, top) else
+              (str(found) if found is not None else None),
+              "limit_reset": getattr(wake, "reset", None),
+              "handoff": ".feature-flow/state/handoff-%s.md" % feature, "finished_at": when}
+    if error:
+        result["eval_error"] = error
+    return result
+
+
+def _inside(found, top):
+    try:
+        found.resolve().relative_to(top.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def write(state_dir, feature, result):
+    """Write the result atomically; the folder is the run's state folder."""
+    state_dir = Path(state_dir)
+    state_dir.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(dir=str(state_dir), prefix=".result-", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
+            out.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        os.replace(name, str(path(state_dir, feature)))
+    except BaseException:
+        if os.path.exists(name):
+            os.unlink(name)
+        raise
