@@ -1,7 +1,7 @@
 # Add the depth command: add, remove or lighten a story's review blocks inside the safety floor
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -66,3 +66,36 @@ prints True True
 **For later tickets**: 05 re-tightens by writing `story_depth` (`depth._stored`/`KEY`) and logging `DEPTH <story> <from>-><to> re-tighten: <source>`; 06 adds `drive --depth` calling `depth.run`-equivalent via the CLI `depth` command. `facade.py` is untouched (299 lines): read the lock as `c.settings.depth_lock`. `conductor/depth.py` is about 120 lines.
 
 Handoff: `depth` command, floor and `story_depth` state are in and `begin_review` reads `depth.effective`; ticket 05 should write the same `story_depth` key to re-tighten, and 06 adds `--depth` to drive (acceptance `DriveDepthOption` fails until then).
+
+## Review findings (round 1, checkpoint, acceptance tests)
+
+the acceptance tests its `Acceptance:` line maps to it fail at the checkpoint, with every ticket since the last one built.
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p "test_story_4_*.py" -v`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+test_drive_makes_each_depth_call_before_its_loop_prints_the_lines_and_carries_on (test_story_4_the_orchestrator_changes_depth_inside_the_floor.DriveDepthOption.test_drive_makes_each_depth_call_before_its_loop_prints_the_lines_and_carries_on) ... FAIL
+test_a_missing_reason_an_unknown_story_block_or_action_is_a_usage_error (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_a_missing_reason_an_unknown_story_block_or_action_is_a_usage_error) ... ok
+test_a_story_planned_none_takes_no_change (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_a_story_planned_none_takes_no_change) ... ok
+test_a_story_with_a_level_3_ticket_never_goes_below_light (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_a_story_with_a_level_3_ticket_never_goes_below_light) ... ok
+test_add_raises_a_story_planned_light_to_a_pair (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_add_raises_a_story_planned_light_to_a_pair) ... ok
+test_depth_on_a_story_under_review_or_already_passed_is_refused (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_depth_on_a_story_under_review_or_already_passed_is_refused) ... ok
+test_every_floor_block_is_refused_naming_the_floor_and_nothing_changes (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_every_floor_block_is_refused_naming_the_floor_and_nothing_changes) ... ok
+test_lighten_moves_a_strict_story_to_light_and_its_review_is_one_reviewer (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_lighten_moves_a_strict_story_to_light_and_its_review_is_one_reviewer) ... ok
+test_lighten_twice_reaches_lightest_logs_each_change_and_the_review_reads_the_diff_only (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_lighten_twice_reaches_lightest_logs_each_change_and_the_review_reads_the_diff_only) ... ok
+test_remove_and_add_walk_the_ladder_by_block (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_remove_and_add_walk_the_ladder_by_block) ... ok
+test_the_lock_refuses_a_lightening_naming_flow_depth_lock (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_the_lock_refuses_a_lightening_naming_flow_depth_lock) ... ok
+test_the_lock_still_lets_a_story_be_made_stricter (test_story_4_the_orchestrator_changes_depth_inside_the_floor.TheOrchestratorChangesDepthInsideTheFloor.test_the_lock_still_lets_a_story_be_made_stricter) ... ok
+
+======================================================================
+FAIL: test_drive_makes_each_depth_call_before_its_loop_prints_the_lines_and_carries_on (test_story_4_the_orchestrator_changes_depth_inside_the_floor.DriveDepthOption.test_drive_makes_each_depth_call_before_its_loop_prints_the_lines_and_carries_on)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/feature-flow/plans/orchestrator-depth/acceptance/test_story_4_the_orchestrator_changes_depth_inside_the_floor.py", line 169, in test_drive_makes_each_depth_call_before_its_loop_prints_the_lines_and_carries_on
+    self.assertEqual(len(depth_at), 2, events)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 3 != 2 : ['GATE-BATCH-1', 'START', 'DRIVER-PERSON', 'DEPTH s1 strict->light first reason', 'DEPTH s2 strict->light second reason', 'STORY-BUILD s1 2', 'BUILD', 'CHECKS', 'GUARD-PASS', 'CHANGED ["work-01-t1.txt"]', 'FOOTPRINT-FAIL', 'BATCH-FAIL', 'DEPTH s1 light->strict re-tighten: quick check', 'BUILD', 'CHECKS', 'GUARD-PASS', 'CHANGED []', 'FOOTPRINT-PASS', 'LEVEL-2', 'REVIEW-DEFERRED', 'BUILD', 'CHECKS', 'GUARD-PASS', 'CHANGED ["work-02-t2.txt"]', 'FOOTPRINT-FAIL', 'BUILD', 'CHECKS', 'GUARD-PASS', 'CHANGED ["work-02-t2.txt"]', 'FOOTPRINT-FAIL', 'BUILD', 'CHECKS', 'GUARD-PASS', 'CHANGED ["work-02-t2.txt"]', 'FOOTPRINT-FAIL', 'BUILD', 'CHECKS', 'GUARD-PASS', 'CHANGED ["work-02-t2.txt"]', 'FOOTPRINT-FAIL', 'STOP 02-t2 still fails the footprint check after 3 round(s) at level 2. the user decides what happens next']
+
+----------------------------------------------------------------------
+Ran 12 tests in 41.629s
+
+FAILED (failures=1)

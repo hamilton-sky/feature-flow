@@ -1,7 +1,7 @@
 # Put a failing lightened story back to its planned depth, and count depth in the eval
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -67,3 +67,7 @@ Extra file: feature_flow/conductor/schedulers/end.py - the `ACCEPT-FAIL` log lin
 **For later tickets**: 06 only needs `depth.run` for `drive --depth` (no change to re-tighten). 07 documents the `depth_changes`, `depth_retightens` and `level3_stories` totals and the `DEPTH ... re-tighten: <source>` line.
 
 Handoff: re-tighten is in at the story review, the story-end run, the story's quick check and the final acceptance, and the eval counts depth; the `Build.judge` send-back of a story ticket built alone is not covered (build.py is outside Touches). Ticket 06 adds `drive --depth` and the call timeout; nothing here changes for it.
+
+## Rebuild
+
+ticket 04 failed (acceptance tests); this ticket was built on it and is built again
