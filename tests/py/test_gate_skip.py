@@ -12,7 +12,7 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import buildchecks, gateskip
+from feature_flow.conductor import buildchecks, gatenote, gateskip
 
 
 class Handle:
@@ -82,7 +82,7 @@ class GateSkip(unittest.TestCase):
         self.assertEqual(self.runs(), 1)
         self.assertEqual(self.c.events, ["GATE-SKIP-UNCHANGED " + self.repo.head()[:12]])
         self.assertEqual(self.c.st["gate_at"], "full " + self.repo.head())
-        self.assertIn("and it passed", buildchecks.gate_note(self.c, self.repo.head()))
+        self.assertIn("and it passed", gatenote.gate_note(self.c, self.repo.head()))
 
     def test_the_key_is_the_commit_and_a_digest(self):
         self.full()

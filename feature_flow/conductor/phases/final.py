@@ -8,7 +8,7 @@ from feature_flow.conductor import fix_floor, prompts, scouts, step_context, sto
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
-from feature_flow.conductor.buildchecks import gate_note
+from feature_flow.conductor.gatenote import gate_note
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.store import NOTE_SEP
 from feature_flow.conductor.phases import specialty
