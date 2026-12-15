@@ -89,6 +89,38 @@ def summary(items, rows, parse):
             "by_ticket_note": "approximate: split by the time between log lines"}
 
 
+def flow_tokens(seen, recorded):
+    """eval's tokens: the flow's own. What the run recorded (drive's agents, `feature-flow usage`) wins over seen,
+    the Claude Code transcripts, which also hold the session that drove the run: they go under with_driver."""
+    if not recorded:
+        return seen
+    if seen:
+        recorded["with_driver"] = {"source": seen["source"], "files": seen["files"], "total": seen["total"],
+                                   "by_model": seen["by_model"]}
+    return recorded
+
+
+def _whole(total, files):
+    return "%d input, %d output, %d cache read, %d cache write (from %d transcript file(s))" % (
+        total.get("input", 0), total.get("output", 0), total.get("cache_read", 0), total.get("cache_write", 0), files)
+
+
+def eval_lines(tok):
+    """eval's summary lines for its tokens record."""
+    if not tok:
+        return ["  tokens: not found (no Claude Code transcripts for this repo in the run window, and no recorded "
+                "usage: drive records its agents, `feature-flow usage` records a subagent's)"]
+    if "agents" not in tok:
+        return ["  tokens: " + _whole(tok["total"], tok["files"])]
+    roles = sorted(((role, n.get("total", 0)) for role, n in tok["by_role"].items()), key=lambda kv: -kv[1])
+    out = ["  tokens: %d in all (%s) from %d agent(s) the run recorded (%s)" % (
+        tok["total"].get("total", 0), ", ".join("%s %d" % kv for kv in roles), tok["agents"], tok["source"])]
+    driver = tok.get("with_driver")
+    if driver:
+        out.append("  tokens with the driving session: " + _whole(driver["total"], driver["files"]))
+    return out
+
+
 USAGE = "usage: feature-flow usage <feature> [<role> <tokens> [<model>]]"
 
 

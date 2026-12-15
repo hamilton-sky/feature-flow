@@ -134,11 +134,12 @@ class EvalFallback(unittest.TestCase):
         usage.record(self.repo.dir, "f", "builder", "sonnet", {"total": 900}, "drive")
         seen = {"source": "claude-code transcripts", "files": 2, "by_model": {"opus": {"cache_read": 5000}},
                 "total": {"input": 1, "output": 2, "cache_read": 5000, "cache_write": 3}, "by_ticket": {}}
-        got = evaluate.flow_tokens(seen, usage.summary(usage.read(self.repo.dir, "f"), [], evaluate.parse_iso))
+        got = usage.flow_tokens(seen, usage.summary(usage.read(self.repo.dir, "f"), [], evaluate.parse_iso))
         self.assertEqual(got["total"]["total"], 900)
         self.assertEqual(got["with_driver"]["total"]["cache_read"], 5000)
-        self.assertIs(evaluate.flow_tokens(seen, None), seen)
-        self.assertIsNone(evaluate.flow_tokens(None, None))
+        self.assertIs(usage.flow_tokens(seen, None), seen)
+        self.assertIsNone(usage.flow_tokens(None, None))
+        self.assertIn("  tokens with the driving session: 1 input, 2 output, 5000 cache read", "\n".join(usage.eval_lines(got)))
 
 
 if __name__ == "__main__":
