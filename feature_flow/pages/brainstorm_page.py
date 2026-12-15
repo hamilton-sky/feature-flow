@@ -211,7 +211,6 @@ def main(argv, out=None, err=None):
     def prepare_locked(old, force=False):
         folder = Path(live)
         folder.mkdir(parents=True, exist_ok=True)
-        state_path = folder / "state.json"
         doc = compose(old)
         html = fb.page.render(doc, css, name, provider != "local", True, provider=provider, agent_label=agent_label)
         page_path = folder / "index.html"

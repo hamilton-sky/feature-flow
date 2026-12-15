@@ -2,8 +2,7 @@
 
 import unittest
 
-import helpers
-from test_trust_runner import CHANGED, T1, TRUST, FlowEditBase
+from test_trust_runner import T1, TRUST, FlowEditBase
 
 UNREADABLE = "0123456789abcdef0123456789abcdef01234567"
 

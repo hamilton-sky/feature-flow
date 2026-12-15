@@ -8,14 +8,12 @@ combination must finish and show the reviews and gate commands that combination 
 
 import itertools
 import os
-import re
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
