@@ -1,7 +1,7 @@
 # Add the depth command: add, remove or lighten a story's review blocks inside the safety floor
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -122,3 +122,28 @@ if a finding is intended, the ticket needs a line like: Floor: allow <category>
 **Review fixes (round 1, second floor-guard finding, commit 6effb69)**: the finding named ticket files 05 and 06 (`ticket-edit`). Those are the ticket-file commits of 05 and 06 that sat in 04's range, not changes by this ticket. No code changed; the run restarts 04 after those commits. Proof, run fresh: `test_depth.py` 18 OK, `test_story_review.py` 16 OK, `test_lint_conductor_text.py` 15 OK, `test_conductor_package.py` 6 OK, `test_golden.py` 14 OK, the `python3 -c` check printed `True True`.
 
 Handoff: 04 is resolved with no code change; the depth command, floor and `story_depth` state stand as built.
+
+## Review findings (round 1, checkpoint, story review of depth-command)
+
+FEATURE (story depth-command, tickets 04, 05, 06; round 2 recheck)
+- tickets met: 05, 06, and 04 except the reason length below.
+- Round 2 findings: PO ruling applied (level 3 story strict by default, clamped to >= light after a depth call, floor refuses lightest); quick-check re-tighten in Build.judge added; `re-tighten:` reasons rejected; QUICK_CHECK constant named; one level 3 source (stories.level3). Not addressed: the reason minimum.
+
+1. major feature_flow/conductor/depth.py (ticket 04): the ticket and the PO's go-ahead require a reason of at least 3 characters. The code still has `len(reason) < 2`; the error text says "2 to 4096 characters" and USAGE says "at least 2 characters". A 2-character reason is accepted and logged. Change the check to `< 3`, fix both strings, and add a test in tests/py/test_depth.py that `depth s1 lighten ab` is a usage error and changes no state. (no rule)
+2. minor feature_flow/conductor/phases/build.py (ticket 05): re-tightens only for sources starting `gate`, which matches spec Story 5. Nothing to do.
+3. minor feature_flow/commands/drive.py (ticket 06): `call_timeout` treats a negative FLOW_GATE_TIMEOUT like 0 (30 minutes). Harmless. (no rule)
+
+STATUS: fail
+EVIDENCE: `python3 -m unittest discover -s tests/py -p "test_depth.py"` printed "Ran 23 tests ... OK". `python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p "test_story_[456]_*.py"` printed "Ran 25 tests ... OK". `grep -n "len(reason)" feature_flow/conductor/depth.py` shows `if len(reason) < 2`, where the ticket says 3.
+REVIEW: FAIL
+
+=== SECOND REVIEWER ===
+FEATURE (story depth-command, tickets 04, 05, 06)
+- tickets met: 04, 05, 06. Round 2 findings and the PO ruling are addressed (depth.planned/current/effective follow the ruling; begin_review uses effective; quick-check re-tighten in Build.judge with a test; `re-tighten:` reasons rejected; one level 3 source; QUICK_CHECK named).
+
+1. minor feature_flow/conductor/depth.py (ticket 04): the reason minimum is still 2 characters (check and USAGE); the ticket says at least 3. Change both to 3. (no rule)
+2. minor feature_flow/commands/drive.py (ticket 06): negative FLOW_GATE_TIMEOUT treated like 0. Harmless. (no rule)
+
+STATUS: done
+EVIDENCE: test_depth.py (23), test_evaluate.py (21), test_story_review.py (16), test_lint_conductor_text.py (15), test_drive.py (38) OK; acceptance test_story_4 (12), test_story_5 (8), test_story_6 (5) OK; cli check printed `True True`.
+REVIEW: PASS

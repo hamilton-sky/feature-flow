@@ -1,7 +1,7 @@
 # Put a failing lightened story back to its planned depth, and count depth in the eval
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -170,3 +170,7 @@ Extra file: feature_flow/conductor/phases/build.py - `Build.judge` send-back of 
 **For later tickets**: none.
 
 Handoff: re-tighten covers every source including the story ticket built alone; a level 3 story can be lightened to `light` and is then really reviewed by one reviewer. Ticket 06 and 07 are unaffected.
+
+## Rebuild
+
+ticket 04 failed (story review of depth-command); this ticket was built on it and is built again
