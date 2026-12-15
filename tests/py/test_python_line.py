@@ -4,7 +4,6 @@ prompts._runner and phases.base.lane_runner rewrite `python3 scripts/<name>` thr
 prompts.point_scripts, which takes the interpreter from that line. Without it the word stays python3.
 """
 
-import os
 import shlex
 import shutil
 import sys

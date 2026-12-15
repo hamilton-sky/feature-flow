@@ -3,12 +3,10 @@ own count of send-backs, a plan-level Floor: line with a reason, `Gate: off unsa
 
 import io
 import os
-import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
-import helpers
 from helpers import ROOT, Repo
 
 import sys

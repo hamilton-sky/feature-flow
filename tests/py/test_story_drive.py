@@ -273,7 +273,7 @@ class StoryDrive(unittest.TestCase):
 
     def test_a_level_3_ticket_outside_a_story_is_still_built_alone(self):
         self.setup([("s1", []), ("s1", []), ("s1", []), (None, ["Level: 3"])], depths=[("s1", "light")])
-        seen = self.drive(until=lambda line: line.startswith("BUILD %s" % self.paths[4]))
+        self.drive(until=lambda line: line.startswith("BUILD %s" % self.paths[4]))
         self.finish(4)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("REVIEW %s 04 " % self.paths[4]), out)

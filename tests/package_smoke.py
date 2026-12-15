@@ -16,7 +16,6 @@ import filecmp
 import json
 import urllib.request
 import os
-import shutil
 import subprocess
 import sys
 import tarfile

@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows runs the same tests about three times slower, so it gets twice the shards
+        # Windows runs the same tests about three times slower, so it gets more shards (8 ran close to the 20-minute limit)
         include:
           - {os: ubuntu-latest, of: 4, shard: 1}
           - {os: ubuntu-latest, of: 4, shard: 2}
@@ -68,14 +68,16 @@ jobs:
           - {os: macos-latest, of: 4, shard: 2}
           - {os: macos-latest, of: 4, shard: 3}
           - {os: macos-latest, of: 4, shard: 4}
-          - {os: windows-latest, of: 8, shard: 1}
-          - {os: windows-latest, of: 8, shard: 2}
-          - {os: windows-latest, of: 8, shard: 3}
-          - {os: windows-latest, of: 8, shard: 4}
-          - {os: windows-latest, of: 8, shard: 5}
-          - {os: windows-latest, of: 8, shard: 6}
-          - {os: windows-latest, of: 8, shard: 7}
-          - {os: windows-latest, of: 8, shard: 8}
+          - {os: windows-latest, of: 10, shard: 1}
+          - {os: windows-latest, of: 10, shard: 2}
+          - {os: windows-latest, of: 10, shard: 3}
+          - {os: windows-latest, of: 10, shard: 4}
+          - {os: windows-latest, of: 10, shard: 5}
+          - {os: windows-latest, of: 10, shard: 6}
+          - {os: windows-latest, of: 10, shard: 7}
+          - {os: windows-latest, of: 10, shard: 8}
+          - {os: windows-latest, of: 10, shard: 9}
+          - {os: windows-latest, of: 10, shard: 10}
     steps:
       - uses: actions/checkout@v4
 
@@ -120,6 +122,22 @@ jobs:
         env:
           FLOW_UNIT_IN_SHARDS: "1"
         run: bash tests/run.sh
+
+  lint:
+    name: ruff (syntax errors, unused and undefined names)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run ruff with the rules in pyproject.toml
+        run: |
+          python -m pip install 'ruff==0.16.9'
+          ruff check --output-format github .
 
   blocks:
     name: block CLI, MCP and installed templates

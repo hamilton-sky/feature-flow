@@ -14,7 +14,6 @@
 import contextlib
 import hashlib
 import io
-import json
 import os
 import shutil
 import subprocess
