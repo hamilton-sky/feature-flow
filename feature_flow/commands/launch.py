@@ -14,6 +14,7 @@ from pathlib import Path
 
 from feature_flow.commands import doctor
 from feature_flow.conductor import prompts
+from feature_flow.infra.usage import counts as usage_counts
 
 ROLE_KEYS = {"ticket-builder": "builder", "ticket-reviewer": "reviewer", "flow-tester": "tester",
              "flow-scout": "scout", "flow-web": "web", "flow-architect": "architect",
@@ -130,6 +131,10 @@ class Launcher:
     def reply(self, done, reply_file):
         return done.stdout
 
+    def usage(self, done):
+        """(model, counts) of the tokens the agent used, from its output; None when the launcher cannot tell."""
+        return None
+
     def limit(self, done):
         """(message, reset or None) when the agent stopped on a usage or rate limit, else None. Only a run that
         failed is read: a non-zero exit."""
@@ -166,6 +171,18 @@ class Claude(Launcher):
         if isinstance(data, dict) and isinstance(data.get("result"), str):
             return data["result"]
         return done.stdout
+
+    def usage(self, done):
+        """`claude -p --output-format json` ends with one result object that holds `usage` and `modelUsage`."""
+        try:
+            data = json.loads(done.stdout)
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or not isinstance(data.get("usage"), dict):
+            return None
+        models = data.get("modelUsage")
+        model = ",".join(sorted(models)) if isinstance(models, dict) and models else ""
+        return model, usage_counts(data["usage"])
 
     def limit(self, done):
         """claude -p --output-format json reports an API error as a result with is_error true (and, in some
