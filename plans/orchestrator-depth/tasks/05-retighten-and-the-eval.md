@@ -1,7 +1,7 @@
 # Put a failing lightened story back to its planned depth, and count depth in the eval
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -73,3 +73,9 @@ Handoff: re-tighten is in at the story review, the story-end run, the story's qu
 ## Rebuild
 
 ticket 04 failed (acceptance tests); this ticket was built on it and is built again
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+ticket-edit: plans/orchestrator-depth/tasks/06-drive-timeout-and-depth.md: only your own ticket, map.md and learnings.md may change
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
