@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from feature_flow import __version__
-from feature_flow.commands import eval_blocks, eval_counts, report
+from feature_flow.commands import eval_blocks, eval_counts, report, stop_kinds
 from feature_flow.conductor import codeintel, lanes
 from feature_flow.plan import brainstorm_mode, tickets
 from feature_flow.infra import git, state, suggest
@@ -116,8 +116,11 @@ def run_summary(rows):
         "rebuilds_by_lane": rebuilds_by_lane(rows),
         **eval_counts.counts((event + " " + detail).strip() for _, _, event, detail in rows),
         "depth_changes": eval_counts.depth_changes(rows),
+        "mode_fit": next((detail for _, _, event, detail in rows if event == "MODE-FIT"), ""),
+        "mode_escalations": sum(1 for _, _, event, _ in rows if event == "MODE-ESCALATE"),
     }, {
-        "stops": [{"ticket": n, "reason": r} for n, r in stops],
+        "stops": [{"ticket": n, "reason": r, "kind": stop_kinds.kind(r)} for n, r in stops],
+        "stops_by_kind": stop_kinds.by_kind(r for _, r in stops),
         "handoffs": run["HANDOFF"],
         "resets": run["RESET"],
         "takeovers": run["TAKEOVER"],
@@ -526,6 +529,9 @@ def render(record, out_dir, wrote_form):
     counted = eval_counts.line(t)
     if counted:
         lines.append(counted)
+    if t.get("mode_fit") or t.get("mode_escalations"):
+        lines.append("  mode fit at the plan: %s; escalated mid-run: %d" % (t.get("mode_fit") or "not checked",
+                                                                          t.get("mode_escalations", 0)))
     lines.append("  reworked: %s" % (", ".join(t["reworked"]) or "none"))
     if t.get("settled_at_plan"):
         lines.append("  settled at plan approval (never built): %s" % ", ".join(t["settled_at_plan"]))
@@ -582,9 +588,10 @@ def render(record, out_dir, wrote_form):
     you = record["you"]
     if you.get("guided_stops"):
         lines.append("  guided stops: %d (%s; the aim is 3 or fewer)" % (len(you["guided_stops"]), ", ".join(you["guided_stops"])))
-    lines.append("  %s: %d stop(s), %d question(s), %d handoff(s), %d reset(s)"
+    lines.append("  %s: %d stop(s)%s, %d question(s), %d handoff(s), %d reset(s)"
                  % ("needed the driving agent (not you)" if record.get("driver") == "agent" else "needed you",
-                    len(you["stops"]), you["questions_to_user"], you["handoffs"], you["resets"]))
+                    len(you["stops"]), stop_kinds.note(you.get("stops_by_kind") or {}), you["questions_to_user"],
+                    you["handoffs"], you["resets"]))
     verdict = record["verdict"]
     if verdict:
         lines.append("  your verdict: plan %s, %s hand fix(es), %s real catch(es), %s false alarm(s)"

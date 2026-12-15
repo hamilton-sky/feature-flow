@@ -73,7 +73,7 @@ It does not see the trust runner's own STOPs (`flow-trust.py does not match this
 Fill in `eval-verdict.md`, above all whether each catch was real or a false alarm: that count is the only way to tell whether the checks earn their cost. Then answer five questions:
 
 1. Where did it stall?
-2. Which STOPs did you not expect?
+2. Which STOPs did you not expect? eval sorts each STOP by its reason into `work` (the build kept failing its checks), `plan` (a gap in the plan), `budget`, `question` (an agent asked you) and `flow` (feature-flow's own friction: state, trust, install, bookkeeping). The `needed you` line shows them, and the aim is 0 `flow` stops. A stop eval calls `flow` that was really one of the others is worth an issue too.
 3. Which tickets needed a rework round, and why?
 4. Did the session ever mangle the loader line or lose a digest?
 5. Was the plan right: did the tickets match what you wanted built?
