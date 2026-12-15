@@ -1,7 +1,7 @@
 # Add the depth command: add, remove or lighten a story's review blocks inside the safety floor
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -107,3 +107,7 @@ FAILED (failures=1)
 floor guard: the diff weakens the bar instead of meeting it
 ticket-edit: plans/orchestrator-depth/tasks/05-retighten-and-the-eval.md: only your own ticket, map.md and learnings.md may change
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+**Review fixes (round 1)**: the acceptance finding was fixed in ticket 05 (commit e3b2356); `test_story_4_*.py` passes 12 of 12 (see Rebuild fix above). The floor-guard finding (`ticket-edit` on `05-retighten-and-the-eval.md`) came from an earlier rebuild committing this ticket after 05's fix, so one range held two ticket files. This commit touches only this ticket's file; no code changed. Proof, run fresh: `test_depth.py` 18 tests OK, `test_story_review.py` 16 OK, `test_lint_conductor_text.py` 15 OK, `test_conductor_package.py` 6 OK, `test_golden.py` 14 OK, the `python3 -c` check printed `True True`.
+
+Handoff: 04 is resolved with no code change; 05 and 06 follow in their own commits.
