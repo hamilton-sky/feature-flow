@@ -19,3 +19,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 3. minor feature_flow/conductor/stories.py (ticket 04): inline `from feature_flow.conductor import depth` imports and the `numbers = _numbers` alias work around a circular import; worth a one-line note. (no rule) (feature review)
 - 1. minor feature_flow/commands/drive.py (ticket 06): a negative FLOW_GATE_TIMEOUT is treated like 0 (30 minutes). Harmless. (no rule) (feature review)
 - 2. minor feature_flow/conductor/phases/build.py (ticket 05): the second send_back in Build.judge (level 3 Gate, Done when and acceptance path) has no re-tighten call; the ticket asks only for the quick-check path. (no rule) (feature review)
+
+## 07-docs-skills-release-and-the-bar (left for later)
+
+- 1. minor docs/speed.md:57: the "four depths" bullet ends with a trailing space left from the removed "A level 3 ticket is built alone" sentence - strip it. (no rule) (pair review)
+- 2. minor docs/speed.md (Orchestrator depth): the reason is described as "one line", but depth.py requires printable text of 2 to 4096 characters and refuses a reason starting with `re-tighten:`. Add the 4096 cap and the reserved prefix to the doc. (no rule) (pair review)
