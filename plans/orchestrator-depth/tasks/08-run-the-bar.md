@@ -1,7 +1,7 @@
 # Run the bar and the acceptance tests, and record the results
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 07
 Test first: no
 Level: 1
@@ -39,9 +39,9 @@ prints Ran 48 tests
 - **Built**: no file changed but this ticket.
 - **Proof**:
   - `bash tests/run.sh` last lines: `  ok    and TESTFIRST-FAIL in the log` then `467 passed, 0 failed`. The bar passes. No test_blocks_mcp failure appeared (no "mcp" line in the output).
-  - `python3 -m unittest discover -s plans/orchestrator-depth/acceptance -v` ended `Ran 48 tests in 146.058s` / `FAILED (failures=2)` (exit 1, no `OK`). The two failures are the known ones in test_story_1_level_3_tickets_share_the_story_build.py, ruled TEST WRONG by the product owner (ticket 01 `## Consulted`): `test_a_level_3_ticket_outside_any_story_is_built_alone_with_its_own_review` and `test_the_checklist_names_a_ticket_with_a_sensitive_path`. The other 46 passed.
+  - `python3 -m unittest discover -s plans/orchestrator-depth/acceptance -v` ended `Ran 48 tests in 95.836s` / `FAILED (failures=2)` (exit 1, no `OK`). The two failures are the known ones in test_story_1_level_3_tickets_share_the_story_build.py, ruled TEST WRONG by the product owner (ticket 01 `## Consulted`): `test_a_level_3_ticket_outside_any_story_is_built_alone_with_its_own_review` and `test_the_checklist_names_a_ticket_with_a_sensitive_path`. The other 46 passed.
   - The "prints OK" bullet is therefore not met as written; it is recorded, not repaired, as the ticket says.
-- **Decisions**: resolved with both results written down, as the ticket asks.
+- **Decisions**: resolved with both results written down, as the ticket asks.  The acceptance command was re-run at HEAD 0b77538 (same 2 failures); the `467 passed, 0 failed` bar result is from the earlier run at this same code (no code changed since).
 - **Shortcuts taken**: none
 - **For later tickets**: none. The conductor's own acceptance run and final review judge the 2 TEST WRONG failures.
 
