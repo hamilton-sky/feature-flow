@@ -24,3 +24,8 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor docs/speed.md:57: the "four depths" bullet ends with a trailing space left from the removed "A level 3 ticket is built alone" sentence - strip it. (no rule) (pair review)
 - 2. minor docs/speed.md (Orchestrator depth): the reason is described as "one line", but depth.py requires printable text of 2 to 4096 characters and refuses a reason starting with `re-tighten:`. Add the 4096 cap and the reserved prefix to the doc. (no rule) (pair review)
+
+## feature review (left for later)
+
+- 1. minor plans/orchestrator-depth/map.md (ticket 08): the 08 line says "2 known TEST WRONG failures recorded". After commit 45fed12 changed the two ruled-wrong tests, the acceptance run prints `OK`, so the line is stale. Update it to say the acceptance run is now OK. (no rule) (feature review)
+- 2. minor plans/orchestrator-depth/acceptance/test_story_1_level_3_tickets_share_the_story_build.py (ticket 08): the test edits follow the product owner's ruling, make the tests more realistic and weaken no check. (no rule) (feature review)
