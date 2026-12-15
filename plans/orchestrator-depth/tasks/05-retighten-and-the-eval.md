@@ -110,3 +110,16 @@ FEATURE (story depth-command, diff 792e590..HEAD, tickets 04, 05, 06)
 STATUS: fail
 EVIDENCE: ran Done when commands for 04-06 and acceptance stories 4-6: test_story_4 OK (12), test_story_5 OK (8), test_story_6 1 failure (skill wording owed by ticket 07). `FLOW_GATE_TIMEOUT=10 python3 -m feature_flow drive orchestrator-depth --print-timeout` printed `CALL-TIMEOUT 2100`.
 REVIEW: FAIL
+
+## Ask: po
+
+Round 2 finding 1 (second reviewer) asks to refuse any lightening of a story with a level 3 ticket (floor `level-3-story`), because `effective()` forces such a story to strict. The acceptance test `plans/orchestrator-depth/acceptance/test_story_4_the_orchestrator_changes_depth_inside_the_floor.py::test_a_story_with_a_level_3_ticket_never_goes_below_light` demands the opposite: on a level 3 story at strict, `depth s1 lighten` must print `DEPTH s1 strict->light one step` (exit 0), and only the next step (light->lightest) is refused with a floor. Spec Story 4 says "a story with a level 3 ticket never goes below `light`"; spec Story 1 says such a story is "reviewed at `strict`" whatever commands.md says. The two conflict, and acceptance tests may not be changed.
+
+What I checked: depth.py `floor`/`effective`, the acceptance test lines 68-79, spec lines 34 and 59.
+
+Options:
+1. Keep the acceptance behaviour (lighten to `light` accepted for a level 3 story) and make `effective()` honour it: a level 3 story's review runs at the depth in force down to `light`, never lightest. Then Story 1's "light in commands.md is reviewed strict" applies only to the planned depth, not to an orchestrator change. Needs the spec line 34 reading settled.
+2. Refuse the lightening (the reviewer's fix): needs the acceptance test for story 4 changed by the tester, and Story 4's "never below light" reworded.
+3. Keep the code as is, but do not log or count the no-op change (log it as `no effect`): the lightening is refused with `no effect now`-style wording; also breaks the acceptance test's first assertion.
+
+The other fixes (build.py quick-check re-tighten with `Extra file: feature_flow/conductor/phases/build.py`, reason minimum, `re-tighten:` reason rejection, the `gate` constant) are not started; they wait for the answer.
