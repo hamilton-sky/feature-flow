@@ -81,11 +81,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the optional dependencies the block tests need
+        # without jsonschema eleven test files outside test_block*.py skip their tests; the scripts and package
+        # jobs keep checking the base install, with no extras
+        run: python -m pip install "jsonschema>=4.20,<5"
+
       - name: Show the tool versions
         shell: bash
         run: |
           python --version
           git --version
+          python -c "import importlib.metadata as m; print('jsonschema', m.version('jsonschema'))"
 
       - name: Run this shard of the Python unit tests and the fixture drive
         run: python tests/shard.py ${{ matrix.shard }} ${{ matrix.of }} -v

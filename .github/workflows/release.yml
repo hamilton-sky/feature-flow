@@ -5,6 +5,8 @@ name: release
 #   it builds, publishes, then creates that tag on the merged commit;
 # - when a version tag (v0.1.1, v0.2.0, ...) is pushed by hand, as before.
 # A tag this workflow creates uses GITHUB_TOKEN, which starts no new run, so nothing is published twice.
+# Either way it publishes only after the tests workflow passed on that exact commit (.github/scripts/release_gate.py:
+# a missing, failed, cancelled or skipped run blocks it; it waits up to an hour for a run still going).
 # PyPI trusts this workflow through a trusted publisher (owner hamilton-sky, repository
 # feature-flow, workflow release.yml, environment pypi), so no token is stored anywhere.
 
@@ -50,12 +52,20 @@ jobs:
               exit 1
             fi
             echo "release=tag" >> "$GITHUB_OUTPUT"
-          elif git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
-            echo "${tag} already exists: nothing to release"
-            echo "release=none" >> "$GITHUB_OUTPUT"
           else
-            echo "${tag} does not exist yet: releasing ${version} from ${GITHUB_SHA}"
-            echo "release=merge" >> "$GITHUB_OUTPUT"
+            # --exit-code: 0 the tag exists, 2 it does not; anything else is a failed lookup, not a missing tag
+            rc=0
+            git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null || rc=$?
+            if [ "$rc" = 0 ]; then
+              echo "${tag} already exists: nothing to release"
+              echo "release=none" >> "$GITHUB_OUTPUT"
+            elif [ "$rc" = 2 ]; then
+              echo "${tag} does not exist yet: releasing ${version} from ${GITHUB_SHA}"
+              echo "release=merge" >> "$GITHUB_OUTPUT"
+            else
+              echo "cannot tell whether ${tag} exists: git ls-remote failed with exit ${rc}"
+              exit 1
+            fi
           fi
 
       - name: Build the wheel and the sdist
@@ -74,9 +84,26 @@ jobs:
           name: dist
           path: dist/
 
+  tests:
+    name: the tests passed on this commit
+    needs: build
+    if: needs.build.outputs.release != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      actions: read  # read the tests workflow's runs
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for the tests workflow of this exact commit and require it to pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release_gate.py "${GITHUB_REPOSITORY}" "${GITHUB_SHA}" --wait-minutes 60
+
   publish:
     name: publish to PyPI
-    needs: build
+    needs: [build, tests]
     if: needs.build.outputs.release != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 10
