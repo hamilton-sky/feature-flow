@@ -1,7 +1,7 @@
 # Add the depth command: add, remove or lighten a story's review blocks inside the safety floor
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -66,6 +66,8 @@ prints True True
 **For later tickets**: 05 re-tightens by writing `story_depth` (`depth._stored`/`KEY`) and logging `DEPTH <story> <from>-><to> re-tighten: <source>`; 06 adds `drive --depth` calling `depth.run`-equivalent via the CLI `depth` command. `facade.py` is untouched (299 lines): read the lock as `c.settings.depth_lock`. `conductor/depth.py` is about 120 lines.
 
 Handoff: `depth` command, floor and `story_depth` state are in and `begin_review` reads `depth.effective`; ticket 05 should write the same `story_depth` key to re-tighten, and 06 adds `--depth` to drive (acceptance `DriveDepthOption` fails until then).
+
+**Rebuild fix**: the one failing acceptance test (`DriveDepthOption`, 2 DEPTH events expected, 3 seen) was not a ticket 04 or 06 bug. Its fixture gives tickets `Touches: t.py` while the fake build writes `work-NN-*.txt`, so the footprint check fails; ticket 05's batch failure branch then re-tightened the lightened story and logged `re-tighten: quick check` although no quick check failed. The fix is in ticket 05 (a re-tighten only when the gate failed). Proof: `test_story_4_*.py` 12 of 12 OK; `test_depth.py`, `test_story_review.py`, `test_lint_conductor_text.py`, `test_conductor_package.py`, `test_golden.py` OK; the `python3 -c` check printed `True True`.
 
 ## Review findings (round 1, checkpoint, acceptance tests)
 
