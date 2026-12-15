@@ -7,7 +7,7 @@ import os
 import shutil
 from pathlib import Path
 
-from feature_flow.conductor import contract, prompts, scouts, step_context
+from feature_flow.conductor import contract, modefit, prompts, scouts, step_context
 from feature_flow.verify import checks
 from feature_flow.plan import brainstorm_mode
 from feature_flow.infra import git, plan_lock, state
@@ -288,5 +288,7 @@ class Planner:
         except ValueError as err:
             raise Stop(str(err))
         self.log("PLAN-ACCEPT")
+        verdict, mode, _ = modefit.fit(self.plan)
+        self.log("MODE-FIT %s %s" % (verdict, mode))
         shown = [line for line in lint_out.splitlines() if "carries a context" in line]
         return "\n".join(["OK %s" % self.plan.as_posix()] + shown)

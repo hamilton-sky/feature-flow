@@ -22,9 +22,28 @@ Three rules hold in every mode:
 
 ## Picking one
 
+
 You can name a mode in the command, for example `/feature-flow csv-export small`. For a clear feature, you can leave it out and the session will suggest a mode with the brief. It gives one concrete reason, for example, “I suggest `small` because this change only updates the empty-state copy.” Approve the brief or correct the mode in the same reply. A bug follows the diagnosis workflow. With `auto` or `agent`, the session reports its choice and proceeds.
 
 The mode is written into the plan's `commands.md` as a `Mode:` line, approved and frozen with the plan. `FLOW_MODE=<mode>` on `start` overrides the line for one run.
+
+## Checking the mode against the plan
+
+The mode is first a guess from your words. Once the planner has drafted the plan, `mode-fit` checks the guess against the plan's own facts: how many tickets, which are level 3 (`Level: 3`, `Review: full`, `Type: convert`) and which reach a path on the `Sensitive:` line.
+
+| It prints | When | What the session does |
+|---|---|---|
+| `MODE-FIT ok <mode>` | the mode fits | nothing |
+| `MODE-FIT raise feature` | a `small` or `fix` plan has a level 3 ticket, `small` has more than 5 tickets, or `fix` more than one | switches the draft to `feature` by itself (a stricter mode needs no yes), runs the plan reviewer if it was skipped, and tells you why |
+| `MODE-FIT lighter small` | a `feature` or `explore` plan has 3 tickets or fewer, none level 3, each with a `Touches:` line | offers `small` with the plan; only your yes takes it |
+
+`careful` is never suggested or lightened: it stays your word for risky work, and a plan's level 3 tickets keep their own reviews in every mode. `mode-fit set <mode>` writes the draft's `Mode:` line; it never changes an accepted plan. `plan-accept` logs the result as `MODE-FIT <verdict> <mode>`.
+
+## `small`: one yes
+
+With `small`, the session asks one yes, for the brief and the plan together: it says the brief, the mode and the reason, the planner drafts the plan straight away (no plan reviewer), and the plan's approval shows both.
+
+If the full suite fails twice in a `small` run, the run gets its per-ticket reviews back by itself: fast goes off, each ticket from then on gets its own review, and the log says `MODE-ESCALATE`. A new session's `start` keeps it off. Fast mode that a time budget switched on is left alone.
 
 ## On the guided page
 

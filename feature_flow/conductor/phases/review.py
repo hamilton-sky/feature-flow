@@ -2,7 +2,7 @@
 
 import os
 
-from feature_flow.conductor.buildchecks import gate_note
+from feature_flow.conductor.gatenote import gate_note
 from feature_flow.conductor import block_routes, block_targets, contract, scouts, stories
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards

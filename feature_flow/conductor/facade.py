@@ -141,7 +141,7 @@ class Conductor(Workspace):
         self.all["lanes"] = wanted if wanted > 1 else ""
         fast = os.environ.get("FLOW_FAST", "")
         mode_ok("fast", fast=fast)
-        if fast:
+        if fast and not self.all.get("escalated"):
             self.all["fast"] = "1" if fast == "1" else ""
         budget = os.environ.get("FLOW_BUDGET", "")
         if budget:

@@ -9,7 +9,7 @@ from pathlib import Path
 from feature_flow.infra import git, state, suggest
 from feature_flow.conductor import Conductor, NoPhase, Stop
 from feature_flow.conductor.planning import Planner
-from feature_flow.conductor import plan_steps
+from feature_flow.conductor import plan_steps, modefit
 from feature_flow.conductor import depth as story_depth
 from feature_flow.conductor import block_add_check, block_decide, block_lock, block_propose
 from feature_flow.conductor import budget as time_budget, repair as run_repair, resume as run_resume
@@ -23,13 +23,14 @@ USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt 
          "       python3 scripts/flow.py <feature> decide <step> prompt|<file> [lane]\n"
          "       python3 scripts/flow.py <feature> propose <file>|approval=<digest>|discard=<digest>\n"
          "       python3 scripts/flow.py <feature> depth <story> lighten <reason...> | add|remove second-reviewer|reviewer-commands <reason...>\n"
-         "       python3 scripts/flow.py <feature> plan-prompt <brief> [findings] | plan-review-prompt | plan-accept | plan-steps [<brief>]")
+         "       python3 scripts/flow.py <feature> plan-prompt <brief> [findings] | plan-review-prompt | plan-accept | plan-steps [<brief>]\n"
+         "       python3 scripts/flow.py <feature> mode-fit [set <mode>]")
 COMMANDS = ("start", "next", "prompt", "verdict", "plan-prompt", "plan-review-prompt", "plan-accept", "reset", "resume", "fast", "scouts",
             "scout-prompt", "plan-scouts", "plan-scout-prompt", "consult-prompt", "budget", "replan-prompt",
-            "brainstorm-prompt", "asked", "repair-check", "mode", "add-check", "decide", "propose", "plan-steps", "depth")
+            "brainstorm-prompt", "asked", "repair-check", "mode", "add-check", "decide", "propose", "plan-steps", "depth", "mode-fit")
 ARGS = {"verdict": (3, 4), "plan-prompt": (3, 4), "reset": (2, 3), "resume": (2, 3, 4, 5, 6, 7), "next": (2, 3), "prompt": (2, 3, 4), "fast": (3,), "scouts": (2, 3), "scout-prompt": (3, 4),
         "plan-scouts": (3,), "plan-scout-prompt": (3,), "consult-prompt": (4,), "brainstorm-prompt": (4,), "asked": (3,), "budget": (2, 3),
-        "replan-prompt": (2, 3, 4), "mode": (3,), "add-check": (4,), "decide": (4, 5), "propose": (3,), "plan-steps": (2, 3), "depth": (2,) + tuple(range(3, 400))}
+        "replan-prompt": (2, 3, 4), "mode": (3,), "add-check": (4,), "decide": (4, 5), "propose": (3,), "plan-steps": (2, 3), "mode-fit": (2, 4), "depth": (2,) + tuple(range(3, 400))}
 WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file> [lane]"),
          "plan-prompt": ("the brief file", "<brief> [findings]"),
          "fast": ("on or off", "on|off"),
@@ -44,6 +45,7 @@ WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file>
          "decide": ("the step and its prompt or the reply file", "<step> prompt|<file> [lane]"),
          "propose": ("the proposal file, or the digest to approve or discard",
                      "<file>|approval=<digest>|discard=<digest>"),
+         "mode-fit": ("set and the mode", "[set <mode>]"),
          "depth": ("the story, the action and the reason", "<story> lighten|add|remove [<block>] <reason...>")}
 RUNNER_ONLY = ("next", "prompt", "verdict", "fast", "mode", "scouts", "scout-prompt", "budget", "replan-prompt",
                "repair-check", "add-check", "decide", "propose", "depth")
@@ -127,6 +129,8 @@ def run(args, scripts, trusted):
             return 2
         print("\n".join(lines))
         return 0
+    if command == "mode-fit":
+        return mode_fit(feature, args[2:])
     scripts = Path(scripts) if scripts else Path.cwd() / "scripts"
     conductor = None
     stack = contextlib.ExitStack()
@@ -246,3 +250,24 @@ def run(args, scripts, trusted):
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def mode_fit(feature, rest):
+    """`mode-fit`: the MODE-FIT line for the draft plan (else the accepted one); `mode-fit set <mode>` rewrites the
+    draft's Mode: line. Stateless, like plan-steps: the plan's files are all it reads."""
+    draft = state.STATE_DIR / "draft" / feature
+    folder = draft if draft.is_dir() else Path("plans") / feature
+    try:
+        if rest:
+            if rest[0] != "set" or not draft.is_dir():
+                raise ValueError("mode-fit set <mode> changes a draft plan only, and %s has none"
+                                 % feature if rest[0] == "set" else "mode-fit takes set <mode>, not %s" % rest[0])
+            print(modefit.set_mode(draft, rest[1].strip().lower()))
+            return 0
+        if not (folder / "commands.md").is_file():
+            raise ValueError("no plan for %s yet: run the planner first" % feature)
+        print(modefit.line(folder))
+        return 0
+    except ValueError as err:
+        print("mode-fit: %s" % err, file=sys.stderr)
+        return 2
