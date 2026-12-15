@@ -5,3 +5,4 @@
 - (04) facade.py is at the 299 cap: read new settings as `c.settings.<name>`. A refusal is an exception (`depth.Refused`) caught in `cli.run`, exit 1. Acceptance story 4 uses 2-character reasons (`r1`).
 - (05) ACCEPT-FAIL is logged in `schedulers/end.py`, not `phases/final.py`. A story test with `Acceptance:` gets a TEST step first: write `plans/f/acceptance/check.py` and `spec.md`, commit, then `next`.
 - (06) The pinned runner loader refuses a stand-in flow-trust.py (`does not match this Feature Flow release`): test drive's timeout by replacing `driver.patient`, not with a fake runner.
+- (05) A re-tighten with source quick check only follows a gate failure (failure[0] starts with gate), not a footprint failure; a fixture whose fake build writes outside Touches would otherwise log extra DEPTH lines.

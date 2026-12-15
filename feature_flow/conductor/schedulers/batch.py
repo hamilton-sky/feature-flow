@@ -188,7 +188,8 @@ class BatchScheduler(SerialScheduler):
                          "due_minors": ""})
             if failure:
                 c.log("BATCH-FAIL")
-                depth.retighten_ticket(c, path, "quick check")
+                if failure[0].startswith("gate"):
+                    depth.retighten_ticket(c, path, "quick check")
                 c.all["no_batch"] = " ".join(c.all.get("no_batch", "").split() + [c.get("num")])
                 tickets.append_findings(path, 1, failure[0], failure[1])
                 tickets.set_open(path)

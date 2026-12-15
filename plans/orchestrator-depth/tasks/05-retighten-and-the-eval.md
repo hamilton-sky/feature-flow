@@ -1,7 +1,7 @@
 # Put a failing lightened story back to its planned depth, and count depth in the eval
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 Test first: yes
 Level: 3
@@ -67,6 +67,8 @@ Extra file: feature_flow/conductor/schedulers/end.py - the `ACCEPT-FAIL` log lin
 **For later tickets**: 06 only needs `depth.run` for `drive --depth` (no change to re-tighten). 07 documents the `depth_changes`, `depth_retightens` and `level3_stories` totals and the `DEPTH ... re-tighten: <source>` line.
 
 Handoff: re-tighten is in at the story review, the story-end run, the story's quick check and the final acceptance, and the eval counts depth; the `Build.judge` send-back of a story ticket built alone is not covered (build.py is outside Touches). Ticket 06 adds `drive --depth` and the call timeout; nothing here changes for it.
+
+**Rebuild fix**: in `schedulers/batch.py` `judge_batch`, the re-tighten with source `quick check` now runs only when the failure's source starts with `gate` (the quick check). A footprint, floor guard, Done when or batch failure is not a quick check and, as spec.md Story 5 lists the sources, no longer re-tightens or logs a false `quick check` source. New test `test_a_footprint_failure_is_not_a_quick_check_failure_and_does_not_re_tighten` in `tests/py/test_depth.py` (test commit first, failed on the old code). Proof: `test_depth.py` OK (18), `test_evaluate.py` OK (21), `test_story_drive.py` OK (16), `test_story_review.py` OK (16), `test_checkpoint_drive.py` OK (12), `test_conductor_package.py` OK (6), `test_golden.py` OK (14), acceptance story 4 (12), 5 (8) OK; Smoke passed. This narrows the ticket's text ("or other per-ticket check") to the spec's list; a human may widen it.
 
 ## Rebuild
 

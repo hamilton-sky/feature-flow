@@ -31,3 +31,4 @@ A story takes the highest level of its tickets, and a level 3 ticket stays in it
 04 — `depth` command (`conductor/depth.py`): ladder strict/light/lightest, floor in `depth.floor`, state key `story_depth`, `stories.begin_review` reads `depth.effective`; the reason minimum is 2 characters because the acceptance tests use `r1`.
 05 — `depth.retighten*` puts a failing story back to its planned depth (calls in stories.failed, checkpoint.run, batch.judge_batch, schedulers/end.py); eval totals `depth_changes`, `depth_retightens`, `level3_stories`; `Build.judge`'s send-back of a story ticket built alone is not covered.
 06 — `drive.call_timeout(environ)` = (3 x gate minutes + 5) x 60 s (`--print-timeout`); `drive --depth "<args>"` makes one `depth` call each before the loop, a refusal does not end the run.
+05 — rebuild: a footprint or other non-gate batch failure no longer re-tightens a lightened story
