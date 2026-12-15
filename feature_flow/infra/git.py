@@ -201,3 +201,18 @@ def commit_file(path, message, cwd=None):
     if _git("add", "--", str(path), check=False, cwd=cwd).returncode != 0:
         return False
     return _git("commit", "-q", "-m", message, check=False, cwd=cwd).returncode == 0
+
+
+def as_stored(file, raw):
+    """The bytes git stores for a worktree file: CRLF made LF only when git's own clean step (core.autocrlf, an eol
+    attribute) gives exactly that blob, so a Windows checkout reads like the commit and nothing else changes."""
+    if raw is None or b"\r\n" not in raw:
+        return raw
+    plain = raw.replace(b"\r\n", b"\n")
+    file = Path(file)
+    cleaned = subprocess.run(["git", "hash-object", "--", file.name], cwd=file.parent, capture_output=True, check=False)
+    lf = subprocess.run(["git", "hash-object", "--no-filters", "--stdin"], cwd=file.parent, input=plain,
+                        capture_output=True, check=False)
+    if cleaned.returncode or lf.returncode or cleaned.stdout.strip() != lf.stdout.strip():
+        return raw
+    return plain

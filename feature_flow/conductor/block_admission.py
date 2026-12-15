@@ -118,7 +118,7 @@ def _worktree_file(file):
     try:
         if file.is_symlink() or (file.exists() and not file.is_file()):
             raise Stop("Block Flow requires a regular worktree file at %s" % file)
-        return file.read_bytes() if file.is_file() else None
+        return git.as_stored(file, file.read_bytes()) if file.is_file() else None
     except OSError as err:
         raise Stop("cannot read Block Flow file %s" % file) from err
 
