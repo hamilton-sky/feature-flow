@@ -13,7 +13,7 @@ An outside code review of 0.59.0 found 16 problems (FF-01 to FF-16). All 16 are 
 - A lane merge killed part way finishes on the next run instead of stopping.
 - Windows checkouts with CRLF line endings pass Block Flow admission, repair and discard. `FLOW_SESSION_TICKETS: 2.0` counts as 2. `feature-flow config` shows the session limit of the run's own driver. The checkpoint says "most likely" when it can't be sure which ticket broke the suite.
 - CI runs the Block Flow tests (they used to be skipped), `tests/run.sh` fails when its node checks fail, a release waits for the tests on its commit, and the docs no longer list retired settings. README links work on PyPI.
-- The checkpoint's blame and `eval` are faster on long runs: about 5x fewer git calls at 100 tickets, and eval reads its transcripts in one pass.
+- The checkpoint's blame and `eval` are faster on long runs: about 400 git calls instead of about 5,100 at 100 tickets, and eval reads its transcripts in one pass.
 
 ## 0.62.0 — Stops counted by kind
 
