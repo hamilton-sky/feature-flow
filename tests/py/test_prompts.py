@@ -70,7 +70,7 @@ class PromptFolderTests(unittest.TestCase):
 
     def test_the_repo_install_points_at_its_own_guides_folder(self):
         repo = self.root / "repo"
-        scripts = self.tree(repo)
+        self.tree(repo)
         (repo / "guides" / "plan.md").unlink()  # an install has no guides/ beside scripts/
         guides = repo / ".feature-flow" / "guides"
         guides.mkdir(parents=True)

@@ -86,7 +86,7 @@ class BudgetDrive(Base):
         self.assertTrue(line.startswith("BUILD %s" % path(3)), line)
 
     def test_fast_already_on_gets_the_offer_at_once(self):
-        repo = self.setup(FLOW_FAST="1", FLOW_BUDGET="10")
+        self.setup(FLOW_FAST="1", FLOW_BUDGET="10")
         self.flow("next")
         self.spend(11)
         rc, out = self.build(1)
@@ -94,7 +94,7 @@ class BudgetDrive(Base):
         self.assertIn("over the time budget", out)
 
     def test_a_stuck_ticket_is_named_as_stuck(self):
-        repo = self.setup(FLOW_FAST="1", FLOW_BUDGET="10")
+        self.setup(FLOW_FAST="1", FLOW_BUDGET="10")
         self.flow("next")
         self.spend(100, slowest="07:3600:3", ticket_clock=6000)  # 01 itself took no time
         rc, out = self.build(1)

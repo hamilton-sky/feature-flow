@@ -30,7 +30,6 @@ class PortablePage(unittest.TestCase):
             self.assertFalse((root / 'plans/demo/brainstorm.md').exists())
 
     def test_plan_picks_and_accepted_freeze_without_brainstorm(self):
-        import json
         from feature_flow.pages import studio
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
