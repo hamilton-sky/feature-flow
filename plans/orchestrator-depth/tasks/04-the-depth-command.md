@@ -1,7 +1,7 @@
 # Add the depth command: add, remove or lighten a story's review blocks inside the safety floor
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -169,3 +169,7 @@ Options: (a) the PO rules the minimum is 2 characters and ticket 04's text chang
 **Answer:**
 
 Option (a): the minimum is 2 characters. Leave `depth.py` as it is (`len(reason) < 2`, its error text and USAGE). Ticket 04's "at least 3 characters" is overruled by this answer; record that in the Answer. Do not add the `depth s1 lighten ab` usage-error test. If a boundary test is wanted, use a 1-character reason, which must be a usage error.
+
+**Review fixes (round 2, reason minimum)**: the round 2 major asked for `len(reason) < 3`. I disagree, on the product owner's ruling (see `## Consulted`): the reason minimum is 2 characters, and ticket 04's "at least 3 characters" is overruled by it. The acceptance test `test_remove_and_add_walk_the_ladder_by_block` uses reasons `r1` to `r4`, which a 3-character minimum would fail. `depth.py` (check, error text, USAGE) is unchanged, and the `depth s1 lighten ab` test is not added. The 1-character boundary is already covered: `test_a_missing_reason_an_unknown_story_block_or_action_is_a_usage_error` in `tests/py/test_depth.py` has `("s1", "lighten", "a")`, which must be a usage error. No code changed. Proof, run fresh: `test_depth.py` 23 OK, `test_story_review.py` 16 OK, `test_lint_conductor_text.py` 15 OK, `test_conductor_package.py` 6 OK, `test_golden.py` 14 OK, the `python3 -c` check printed `True True`.
+
+Handoff: 04 is resolved with the reason minimum settled at 2 characters by the PO; the depth command, floor and `story_depth` state stand as built, with no code change.
