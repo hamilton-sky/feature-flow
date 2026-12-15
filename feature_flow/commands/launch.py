@@ -25,6 +25,12 @@ MODELS = {"claude": {"builder": "sonnet", "tester": "sonnet", "reviewer": "sonne
 MODELS["subagent"] = dict(MODELS["claude"])  # the orchestrator's own subagents take the same aliases as Claude Code
 SESSION_VARIABLES = ("FLOW_SESSION", "FLOW_TRUST")
 WRITE_TOOLS = ("Edit", "Write")
+# A launched agent that stopped on a usage or rate limit, as Claude Code and Codex word it (code.claude.com/docs/en/
+# errors). Read only from a run that failed, so a builder whose reply talks about rate limits is never taken for one.
+LIMIT = re.compile(r"you'?ve hit your [\w' -]*limit|usage limit|rate[ _-]?limit|request rejected \(429\)|"
+                   r"server is temporarily limiting requests|\b429\b|too many requests", re.I)
+RESETS = re.compile(r"\b(?:resets?|try again)(?: at| in)?\s+([^\n\u00b7|]+)", re.I)
+OLD_RESET = re.compile(r"usage limit reached\|(\d{9,12})", re.I)  # older Claude Code: `...|<epoch seconds>`
 _HOOK = re.compile(r"\n          command: \|-\n            python3 -I -c '\n(.*?)\n            '\n", re.S)
 
 
@@ -80,6 +86,22 @@ def _environment():
     return {k: v for k, v in os.environ.items() if k not in SESSION_VARIABLES}
 
 
+def limit_text(text):
+    """(the limit message, its reset time or None) when text says a usage or rate limit stopped the agent, else None."""
+    if not text or not LIMIT.search(text):
+        return None
+    line = next((part.strip() for part in text.splitlines() if LIMIT.search(part)), text.strip())
+    old = OLD_RESET.search(text)
+    if old:
+        from datetime import datetime, timezone
+
+        reset = datetime.fromtimestamp(int(old.group(1)), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return line.split("|")[0].strip(), reset
+    found = RESETS.search(line) or RESETS.search(text)
+    reset = found.group(1).strip().rstrip(".") if found else None
+    return " ".join(line.split())[:300], reset
+
+
 def resolved(argv):
     """argv with its program found on PATH: Windows starts claude.cmd or codex.cmd only by its full path."""
     found = shutil.which(argv[0])
@@ -112,6 +134,13 @@ class Launcher:
     def usage(self, done):
         """(model, counts) of the tokens the agent used, from its output; None when the launcher cannot tell."""
         return None
+
+    def limit(self, done):
+        """(message, reset or None) when the agent stopped on a usage or rate limit, else None. Only a run that
+        failed is read: a non-zero exit."""
+        if done.returncode == 0:
+            return None
+        return limit_text("%s\n%s" % (done.stdout or "", done.stderr or ""))
 
 
 class Claude(Launcher):
@@ -154,6 +183,22 @@ class Claude(Launcher):
         models = data.get("modelUsage")
         model = ",".join(sorted(models)) if isinstance(models, dict) and models else ""
         return model, usage_counts(data["usage"])
+
+    def limit(self, done):
+        """claude -p --output-format json reports an API error as a result with is_error true (and, in some
+        versions, exit 0); a failed exit with no JSON is read as text."""
+        try:
+            data = json.loads(done.stdout)
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            failed = data.get("is_error") is True or done.returncode != 0
+            status = data.get("api_error_status")
+            text = "%s\n%s" % (data.get("result") if isinstance(data.get("result"), str) else "", done.stderr or "")
+            if failed and status == 429:
+                return limit_text(text) or ((" ".join(text.split())[:300] or "rate limited (429)"), None)
+            return limit_text(text) if failed else None
+        return Launcher.limit(self, done)
 
 
 class Codex(Launcher):

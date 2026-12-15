@@ -6,7 +6,12 @@ each agent through a launcher (launch.py) and hands control back with one WAKE l
 orchestrator: a question for the user, a STOP, a re-plan, a handoff, DONE, or what drive cannot run itself.
 
 usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher NAME] [--depth "<args>"]...
+                                                                       [--exit-codes]
        feature-flow drive <feature> --print-timeout
+
+Every WAKE also writes .feature-flow/state/result-<feature>.json (drive_result.py). With --exit-codes or
+FLOW_UNATTENDED=1 the exit code names the reason: 0 done, 10 ask-user, 11 replan, 12 stop, 13 limit, 14 time,
+15 handoff, 16 launcher, 17 any other; without them drive exits 0 after a WAKE, as before.
 """
 
 import os
@@ -19,10 +24,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from feature_flow.commands import block_api, blocks, doctor, drive_spawn, launch
+from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_spawn, launch
 from feature_flow.infra import state, usage
 
-USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... | feature-flow drive <feature> --print-timeout"
+USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] | feature-flow drive <feature> --print-timeout"
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
 ADVISED = ("tester", "reviewer")  # an ASK for these goes to flow-advisor
 AGENT_TIMEOUT = 3600  # seconds one step's agents may run before drive gives up with WAKE launcher
@@ -37,9 +42,10 @@ class Usage(Exception):
 
 
 class Wake(Exception):
-    def __init__(self, reason, text, line=""):
+    def __init__(self, reason, text, line="", reset=None):
         Exception.__init__(self, text)
         self.reason, self.text, self.line = reason, " ".join(text.split()), line
+        self.reset = reset  # a `limit` wake: when the usage limit resets, as the launcher said it, or None
 
 
 def wake_for(line, feature):
@@ -91,13 +97,23 @@ def call_timeout(environ):
     return (3 * (minutes if minutes > 0 else 30) + 5) * 60
 
 
+def _say(line):
+    """Print a line the console's encoding may not hold (a limit message's middle dot on a Windows code page)."""
+    try:
+        print(line, flush=True)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(line.encode(encoding, "replace").decode(encoding), flush=True)
+
+
 def _utc_now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Driver:
-    def __init__(self, feature, top, runner, launcher, environ, interval=None, depths=()):
+    def __init__(self, feature, top, runner, launcher, environ, interval=None, depths=(), exit_codes=False):
         self.feature, self.top, self.runner, self.launcher = feature, top, runner, launcher
+        self.exit_codes = exit_codes or drive_result.unattended(environ)  # one exit code per WAKE reason
         self.environ = environ
         self.call_timeout = call_timeout(environ)
         self.depths = list(depths)  # the --depth values: one `depth` call each, before the loop
@@ -235,20 +251,23 @@ class Driver:
                 if reply.is_file():
                     reply.unlink()
                 argv = self.launcher.command(agent, prompt, self.top, reply)
-                stdin, stdout = tempfile.TemporaryFile(), tempfile.TemporaryFile()
-                streams.append((stdin, stdout))
+                stdin, stdout, stderr = tempfile.TemporaryFile(), tempfile.TemporaryFile(), tempfile.TemporaryFile()
+                streams.append((stdin, stdout, stderr))
                 stdin.write(prompt.encode("utf-8"))
                 stdin.seek(0)
-                procs.append(subprocess.Popen(launch.resolved(argv), stdin=stdin, stdout=stdout, stderr=subprocess.DEVNULL,
+                procs.append(subprocess.Popen(launch.resolved(argv), stdin=stdin, stdout=stdout, stderr=stderr,
                                               cwd=str(self.top), env=env))
             deadline = time.monotonic() + AGENT_TIMEOUT
             for proc in procs:
                 self.patient(proc.wait, max(0.0, deadline - time.monotonic()))
             replies = []
-            for (agent, prompt), reply, proc, (_, stdout) in zip(jobs, files, procs, streams):
+            for (agent, prompt), reply, proc, (_, stdout, stderr) in zip(jobs, files, procs, streams):
                 stdout.seek(0)
                 said = stdout.read().decode("utf-8", errors="replace")
-                done = subprocess.CompletedProcess(proc.args, proc.returncode, said, "")
+                stderr.seek(0)
+                done = subprocess.CompletedProcess(proc.args, proc.returncode, said,
+                                                   stderr.read().decode("utf-8", errors="replace"))
+                self.limited(agent, done)
                 text = self.launcher.reply(done, reply)
                 used = getattr(self.launcher, "usage", lambda done: None)(done)
                 if used:
@@ -274,6 +293,18 @@ class Driver:
             for reply in files:
                 if reply.is_file():
                     reply.unlink()
+
+    def limited(self, agent, done):
+        """A usage or rate limit stopped the agent: WAKE limit before its reply reaches the conductor, so no attempt,
+        verdict or answer is recorded and the next drive repeats the step."""
+        check = getattr(self.launcher, "limit", None)
+        found = check(done) if check else None
+        if found:
+            message, reset = found
+            raise Wake("limit", "%s through %s stopped on a usage or rate limit: %s. Run drive again %s; the step is "
+                       "repeated, not counted as a failed attempt" % (agent, self.launcher.name, message,
+                                                                    "after it resets (%s)" % reset if reset else
+                                                                    "once the limit has reset"), "", reset)
 
     def scouts(self):
         self.mark("scouts")
@@ -469,15 +500,22 @@ class Driver:
             self.log(line)
         except (Exception, KeyboardInterrupt) as err:
             line += " (progress log not written: %s)" % " ".join(str(err).split())
+        code = drive_result.exit_code(wake.reason) if self.exit_codes else 0
+        try:
+            drive_result.write(self.state, self.feature, drive_result.record(
+                self.top, self.feature, self.environ, wake, code, _utc_now(),
+                evaluate=drive_result.unattended(self.environ)))
+        except (Exception, KeyboardInterrupt) as err:
+            line += " (result file not written: %s)" % " ".join(str(err).split())
         if self.trusted:
             print("TRUST %s" % self.digest)
-        print(line)
-        return 0
+        _say(line)
+        return code
 
 
 def _parse(argv):
-    """(feature, launcher name or None, the --depth values, whether --print-timeout was given)."""
-    feature, name, depths, show = None, None, [], False
+    """(feature, launcher name or None, the --depth values, whether --print-timeout was given, --exit-codes)."""
+    feature, name, depths, show, codes = None, None, [], False, False
     args = list(argv)
     while args:
         arg = args.pop(0)
@@ -491,18 +529,20 @@ def _parse(argv):
             depths.append(args.pop(0))
         elif arg == "--print-timeout":
             show = True
+        elif arg == "--exit-codes":
+            codes = True
         elif arg.startswith("-") or feature is not None:
             raise Usage("unexpected argument %s" % arg)
         else:
             feature = arg
     if feature is None:
         raise Usage("a feature name is needed")
-    return feature, name, depths, show
+    return feature, name, depths, show, codes
 
 
 def main(argv):
     try:
-        feature, name, depths, show = _parse(argv)
+        feature, name, depths, show, codes = _parse(argv)
         if not state.plain_feature(feature) or not feature.isprintable():
             raise Usage("the feature must be a plain folder name, not %s" % feature)
         try:
@@ -536,4 +576,4 @@ def main(argv):
     except Usage as err:
         sys.stderr.write("feature-flow drive: %s\n%s\n" % (err, USAGE))
         return 2
-    return Driver(feature, top, runner.resolve(), launcher, dict(os.environ), interval, depths).run()
+    return Driver(feature, top, runner.resolve(), launcher, dict(os.environ), interval, depths, codes).run()

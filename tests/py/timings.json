@@ -18,6 +18,7 @@
  "test_cwd": 2.6,
  "test_debug": 4.0,
  "test_diff_size": 1.2,
+ "test_drive_result": 80.0,
  "test_evaluate": 1.8,
  "test_fast_drive": 35.1,
  "test_fixer": 1.0,
