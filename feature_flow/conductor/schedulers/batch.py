@@ -6,7 +6,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, buildchecks, depth, repair, stories, storychecks, storylevel
+from feature_flow.conductor import block_runtime, buildchecks, depth, escalate, repair, stories, storychecks, storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.ask import Ask
@@ -140,6 +140,7 @@ class BatchScheduler(SerialScheduler):
         gate = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, log=c.log) if gated else None
         if gated:
             c.log("GATE-PASS" if gate.ok else "GATE-FAIL")
+            escalate.after_gate(c, gate.ok, quick)
         buildchecks.record_gate(c, bool(gated) and gate.ok, quick, git.head())
         broke = None
         results = []

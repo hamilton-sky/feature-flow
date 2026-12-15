@@ -14,7 +14,7 @@ import json
 import re
 import shlex
 
-from feature_flow.conductor import block_runtime, gateskip, lanes
+from feature_flow.conductor import block_runtime, escalate, gateskip, lanes
 from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
@@ -71,6 +71,7 @@ class Gate:
         c.log("GATE-QUICK" if quick else "GATE-FULL")
         c.log("GATE-PASS" if result.ok else "GATE-FAIL")
         record_gate(c, result.ok, quick, git.head(cwd=_folder(c)))
+        escalate.after_gate(c, result.ok, quick)
         if not quick and result.ok:
             gateskip.record(c, changed)
         elif not quick:

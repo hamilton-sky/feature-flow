@@ -4,6 +4,14 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.61.0 — The plan picks its mode, and `small` is one yes
+
+The mode is checked against the drafted plan, and `small` becomes the quick path. [Modes](modes.md#checking-the-mode-against-the-plan)
+
+- `mode-fit` prints `MODE-FIT ok|raise|lighter <mode>: <reason>` from the draft's ticket count, level 3 tickets and `Sensitive:` paths. A `small` or `fix` plan that is heavier than its mode is switched to `feature` by itself; a tiny `feature` plan is offered `small`, which only the user's yes takes. `mode-fit set <mode>` writes the draft's `Mode:` line. `plan-accept` logs `MODE-FIT`.
+- `small` asks one yes, for the brief and the plan together.
+- A `small` run whose full suite fails twice switches fast off by itself (`MODE-ESCALATE`): each ticket from then on gets its own review. A new session's `start` keeps it off.
+
 ## 0.59.0 — Unattended answers and plan repairs
 
 A run nobody watches (`FLOW_UNATTENDED=1`) can be allowed to go past two stops by itself. Every default is `stop`, so nothing changes unless you opt in. [Commands and settings](commands-and-settings.md)
