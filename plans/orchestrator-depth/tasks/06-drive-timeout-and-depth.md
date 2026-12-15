@@ -1,7 +1,7 @@
 # Give drive's call timeout from the gate's, and let drive make a depth call
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -82,3 +82,29 @@ ticket 05 failed (story review of depth-command); this ticket was built on it an
 **Review fixes (round 3)**: reopened only because the story review failed on ticket 05 (now fixed); no code change. Proof, run fresh: `test_drive.py` 38 OK, `test_drive_progress.py` 5 OK, `test_drive_status.py` 9 OK, `test_drive_spawn.py` 12 OK; `python3 -c` check printed `5700 2100`; `FLOW_GATE_TIMEOUT=10 python3 -m feature_flow drive orchestrator-depth --print-timeout` printed `CALL-TIMEOUT 2100` (exit 0).
 
 Handoff: 06 is resolved with no code change; ticket 07 still owes the skill and doc text.
+
+## Review findings (round 3, checkpoint, acceptance tests)
+
+the acceptance tests its `Acceptance:` line maps to it fail at the checkpoint, with every ticket since the last one built.
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m unittest discover -s plans/orchestrator-depth/acceptance -p "test_story_6_*.py" -v`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+test_call_timeout_gives_the_same_numbers (test_story_6_drive_waits_for_a_step_inside_the_gate_timeout.DriveWaitsForAStepInsideTheGateTimeout.test_call_timeout_gives_the_same_numbers) ... ok
+test_print_timeout_follows_a_gate_timeout_of_10_minutes (test_story_6_drive_waits_for_a_step_inside_the_gate_timeout.DriveWaitsForAStepInsideTheGateTimeout.test_print_timeout_follows_a_gate_timeout_of_10_minutes) ... ok
+test_print_timeout_prints_5700_by_default_and_exits_0 (test_story_6_drive_waits_for_a_step_inside_the_gate_timeout.DriveWaitsForAStepInsideTheGateTimeout.test_print_timeout_prints_5700_by_default_and_exits_0) ... ok
+test_print_timeout_uses_30_when_the_gate_has_no_limit (test_story_6_drive_waits_for_a_step_inside_the_gate_timeout.DriveWaitsForAStepInsideTheGateTimeout.test_print_timeout_uses_30_when_the_gate_has_no_limit) ... ok
+test_the_skill_tells_the_orchestrator_to_relay_progress_every_3_minutes (test_story_6_drive_waits_for_a_step_inside_the_gate_timeout.DriveWaitsForAStepInsideTheGateTimeout.test_the_skill_tells_the_orchestrator_to_relay_progress_every_3_minutes) ... FAIL
+
+======================================================================
+FAIL: test_the_skill_tells_the_orchestrator_to_relay_progress_every_3_minutes (test_story_6_drive_waits_for_a_step_inside_the_gate_timeout.DriveWaitsForAStepInsideTheGateTimeout.test_the_skill_tells_the_orchestrator_to_relay_progress_every_3_minutes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/feature-flow/plans/orchestrator-depth/acceptance/test_story_6_drive_waits_for_a_step_inside_the_gate_timeout.py", line 64, in test_the_skill_tells_the_orchestrator_to_relay_progress_every_3_minutes
+    self.assertTrue(lines, "no line of the skill tells the orchestrator to relay the PROGRESS line")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: [] is not true : no line of the skill tells the orchestrator to relay the PROGRESS line
+
+----------------------------------------------------------------------
+Ran 5 tests in 1.417s
+
+FAILED (failures=1)
