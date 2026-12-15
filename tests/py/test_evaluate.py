@@ -9,7 +9,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import eval_counts, evaluate  # the package under test, from this checkout
+from feature_flow.commands import eval_counts, evaluate, stop_kinds  # the package under test, from this checkout
 from feature_flow.infra import state
 
 LOG = """2026-10-23T10:00:00Z,-,START
@@ -55,7 +55,8 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(totals["reworked"], ["01"])
         self.assertEqual(totals["catches_by_check"], {"GUARD-FAIL": 1, "GATE-FAIL": 1})
         self.assertEqual(you["questions_to_user"], 1)
-        self.assertEqual(you["stops"], [{"ticket": "02", "reason": "a question for you"}])
+        self.assertEqual(you["stops"], [{"ticket": "02", "reason": "a question for you", "kind": "question"}])
+        self.assertEqual(you["stops_by_kind"], {"work": 0, "plan": 0, "budget": 0, "question": 1, "flow": 0})
         self.assertEqual(you["handoffs"], 1)
         self.assertEqual(window[0].hour, 10)
         self.assertEqual(evaluate.catch_ids(rows), ["01 GUARD-FAIL 1", "02 GATE-FAIL 1"])
@@ -135,6 +136,47 @@ class CountsTests(unittest.TestCase):
         self.assertEqual((totals["stories"], totals["full_runs_skipped"], totals["quick_checks"]), (2, 1, 2))
         plain = evaluate.run_summary(evaluate.timed(LOG))[1]
         self.assertEqual((plain["stories"], plain["full_runs_skipped"], plain["quick_checks"]), (0, 0, 0))
+
+
+class StopKindTests(unittest.TestCase):
+    F4_FLOW = ["01's failing test commit abc is before where this build started (def), so the test-first check cannot",
+               "the installed skill copy is out of date: run feature-flow install",
+               "flow files changed since the last step: skills/feature-flow/SKILL.md"]
+
+    def test_each_kind(self):
+        cases = {"01 still fails the gate (full) after 3 round(s)": "work",
+                 "02 is still unresolved after 2 attempt(s)": "work",
+                 "03 failed the test-first check the same way twice: x": "work",
+                 "the ticket needs a file. fix the plan (replan-prompt repair), not the build": "plan",
+                 "04 passed its review but touched y, and it was rebuilt once already. its Touches line is likely "
+                 "too narrow": "plan",
+                 "over the time budget for f: 90 of 60 active minute(s) spent": "budget",
+                 "05 asks you: which colour? answer it": "question"}
+        for reason, want in cases.items():
+            with self.subTest(reason=reason):
+                self.assertEqual(stop_kinds.kind(reason), want)
+        for reason in self.F4_FLOW + ["", "something new"]:
+            with self.subTest(reason=reason):
+                self.assertEqual(stop_kinds.kind(reason), "flow")
+
+    def test_the_line_names_the_kinds_and_the_aim(self):
+        counts = stop_kinds.by_kind(self.F4_FLOW + ["01 still fails the gate (full) after 3 round(s)"])
+        self.assertEqual(counts, {"work": 1, "plan": 0, "budget": 0, "question": 0, "flow": 3})
+        self.assertEqual(stop_kinds.note(counts), " (1 work, 3 flow; the aim is 0 flow)")
+        self.assertEqual(stop_kinds.note(stop_kinds.by_kind([])), "")
+
+    def test_the_summary_shows_them(self):
+        log = LOG.replace("STOP a question for you", "STOP the installed skill copy is out of date")
+        totals = evaluate.run_summary(evaluate.timed(log))
+        self.assertEqual(totals[2]["stops_by_kind"]["flow"], 1)
+
+    def test_mode_fit_and_escalations_are_totals(self):
+        extra = ("2026-10-23T10:09:10Z,-,MODE-FIT raise feature\n"
+                 "2026-10-23T10:09:20Z,-,MODE-ESCALATE the full suite failed 2 times\n")
+        totals = evaluate.run_summary(evaluate.timed(LOG + extra))[1]
+        self.assertEqual((totals["mode_fit"], totals["mode_escalations"]), ("raise feature", 1))
+        plain = evaluate.run_summary(evaluate.timed(LOG))[1]
+        self.assertEqual((plain["mode_fit"], plain["mode_escalations"]), ("", 0))
 
 
 class DepthTotalsTests(unittest.TestCase):

@@ -4,6 +4,13 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.62.0 — Stops counted by kind
+
+The eval tells feature-flow's own friction apart from the stops that are its job. [Field run](field-run.md)
+
+- Each STOP in `eval.json` has a `kind`: `work` (still failing after its rounds), `plan` (a gap in the plan, a repair), `budget`, `question` (an agent asked you) or `flow` (anything else: state, trust, install, bookkeeping). `you.stops_by_kind` counts them, and the `needed you` line reads, for example, `4 stop(s) (1 work, 3 flow; the aim is 0 flow)`.
+- `totals.mode_fit` and `totals.mode_escalations` record 0.61.0's `MODE-FIT` and `MODE-ESCALATE`, with a summary line when either is there.
+
 ## 0.61.0 — The plan picks its mode, and `small` is one yes
 
 The mode is checked against the drafted plan, and `small` becomes the quick path. [Modes](modes.md#checking-the-mode-against-the-plan)
