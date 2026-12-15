@@ -10,9 +10,8 @@ A decision reached while a build is being handed out, or before it (the before_b
 return its line to the phase that asked, so `Handout` carries it to the command line instead."""
 
 import json
-from pathlib import Path
 
-from feature_flow.conductor import block_facts, block_runtime, block_targets, contract
+from feature_flow.conductor import block_runtime, block_targets, contract
 from feature_flow.conductor.errors import Stop
 
 ASK, RESUME = "block_ask", "block_resume"  # the waiting decision of a ticket; the lanes whose picked route still runs

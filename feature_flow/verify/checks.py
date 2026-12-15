@@ -7,7 +7,6 @@ in-process call without touching the conductor.
 import os
 import sys
 import tempfile
-from pathlib import Path
 
 from feature_flow.infra import proc
 from feature_flow.plan import status

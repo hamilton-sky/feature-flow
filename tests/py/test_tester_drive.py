@@ -102,7 +102,7 @@ class TesterDrive(unittest.TestCase):
         self.assertNotIn("ACCEPT-", repo.log())
 
     def test_tests_that_already_pass_go_back_to_a_fresh_tester_then_stop(self):
-        repo = self.setup()
+        self.setup()
         self.flow("next")
         self.write_tests("import sys\nsys.exit(0)\n")
         rc, line = self.flow("next")
@@ -235,7 +235,7 @@ class TesterDrive(unittest.TestCase):
         self.assertEqual(repo.state().get("accept_rulings", ""), "")
 
     def test_the_acceptance_run_stops_after_the_rounds(self):
-        repo = self.setup(FLOW_MAX_REVIEW_ROUNDS="1")
+        self.setup(FLOW_MAX_REVIEW_ROUNDS="1")
         self.flow("next")
         self.write_tests()
         self.flow("next")
@@ -248,7 +248,7 @@ class TesterDrive(unittest.TestCase):
         self.assertIn("STOP the acceptance tests of f still fail after 1 round(s) of fixes", out)
 
     def test_the_tester_has_no_lane(self):
-        repo = self.setup(FLOW_LANES="2")
+        self.setup(FLOW_LANES="2")
         rc, line = self.flow("next")
         self.assertTrue(line.startswith("TEST plans/f "), line)
         self.assertEqual(self.flow("prompt", "1")[0], 1)

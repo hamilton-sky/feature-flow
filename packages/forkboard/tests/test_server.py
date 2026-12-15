@@ -1,6 +1,5 @@
 """Actual loopback HTTP boundary, stale browsers and restart behavior."""
 import http.client
-import io
 import json
 import os
 from pathlib import Path

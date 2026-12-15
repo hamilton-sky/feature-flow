@@ -2,7 +2,6 @@
 their Touches:, Level: and Blocked by: lines the way the lanes lease them, and why the others wait."""
 
 import io
-import os
 import sys
 import tempfile
 import unittest

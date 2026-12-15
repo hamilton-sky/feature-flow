@@ -12,7 +12,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 
 import helpers
 from helpers import Repo

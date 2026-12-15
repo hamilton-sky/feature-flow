@@ -3,7 +3,6 @@ build prompt, the planner's check refuses an unknown name, and the plan's page s
 writes the user's switch into the draft ticket."""
 
 import os
-import shutil
 import sys
 import tempfile
 import unittest
