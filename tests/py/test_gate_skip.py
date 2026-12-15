@@ -103,6 +103,43 @@ class GateSkip(unittest.TestCase):
         self.full()
         self.assertEqual(self.runs(), 2)
 
+    def test_a_commit_of_plan_files_only_is_skipped_and_says_so(self):
+        self.full()
+        green = self.repo.head()
+        self.repo.path("plans/f/tasks").mkdir(parents=True, exist_ok=True)
+        self.repo.path("plans/f/tasks/08-bar.md").write_text("# Bar\nStatus: resolved\n", encoding="utf-8")
+        self.repo.path("plans/f/map.md").write_text("# Map\n- 08 note\n", encoding="utf-8")
+        self.repo.commit("08 resolved")
+        self.c.events = []
+        self.assertEqual(self.full(), (None, "", []))
+        self.assertEqual(self.runs(), 1)
+        self.assertEqual(self.c.events, ["GATE-SKIP-UNCHANGED %s plan files only since %s"
+                                         % (self.repo.head()[:12], green[:12])])
+        self.assertEqual(self.c.st["gate_at"], "full " + self.repo.head())
+
+    def test_a_commit_that_touches_the_acceptance_folder_runs_again(self):
+        self.full()
+        self.repo.path("plans/f/acceptance").mkdir(parents=True, exist_ok=True)
+        self.repo.path("plans/f/acceptance/test_a.py").write_text("x = 1\n", encoding="utf-8")
+        self.repo.commit("tester")
+        self.full()
+        self.assertEqual(self.runs(), 2)
+
+    def test_a_commit_of_plan_and_code_files_runs_again(self):
+        self.full()
+        self.repo.path("plans/f/map.md").write_text("# Map\n", encoding="utf-8")
+        self.repo.path("a.txt").write_text("a\n", encoding="utf-8")
+        self.repo.commit("both")
+        self.full()
+        self.assertEqual(self.runs(), 2)
+
+    def test_an_unknown_green_commit_runs_again(self):
+        self.full()
+        commit, _, digest = self.c.st["gate_green"].partition(" ")
+        self.c.st["gate_green"] = "0" * 40 + " " + digest
+        self.full()
+        self.assertEqual(self.runs(), 2)
+
     def test_an_untracked_file_runs_again(self):
         self.full()
         self.repo.path("new.txt").write_text("a\n", encoding="utf-8")

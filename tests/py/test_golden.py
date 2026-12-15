@@ -27,7 +27,7 @@ PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
 LOG_MARK = "=== log events ==="
 KEYS_MARK = "=== state keys ==="
-SHA = re.compile(r"\b[0-9a-f]{40}\b|(?<=commit )[0-9a-f]{12}\b")
+SHA = re.compile(r"\b[0-9a-f]{40}\b|(?<=commit )[0-9a-f]{12}\b|(?<=-UNCHANGED )[0-9a-f]{12}\b|(?<=only since )[0-9a-f]{12}\b")
 QUOTED = re.compile(r"'(<(?:repo|python)>[^'\s]*)'")  # shlex.quote of a Windows path; a POSIX one has none
 
 # Fixture roles and guides: small, so a later edit of the real agents/ and guides/ never changes a recording, yet

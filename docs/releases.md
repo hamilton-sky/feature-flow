@@ -19,6 +19,15 @@ The mode is checked against the drafted plan, and `small` becomes the quick path
 - `small` asks one yes, for the brief and the plan together.
 - A `small` run whose full suite fails twice switches fast off by itself (`MODE-ESCALATE`): each ticket from then on gets its own review. A new session's `start` keeps it off.
 
+## 0.60.0 — Fewer suite runs, fewer stops, counted tokens
+
+From the orchestrator-depth run's eval: where its time and stops went.
+
+- A full gate run is skipped when only plan files changed since the last green run, such as a ticket that only records its results ([Speed](speed.md)).
+- A Done when check that runs the acceptance suite is referred, not failed, while the tester still owes a product owner's TEST WRONG ruling; the conductor's acceptance run at the end judges the suite (`DONEWHEN-REFERRED`).
+- An `Extra file:` line in a bullet (`- **Extra file:** ...`) now counts.
+- Tokens without transcripts: `drive` records each agent's usage from `claude -p`, and `feature-flow usage <feature> <role> <tokens>` records a subagent's; `eval` reads them when it finds no Claude Code transcript.
+
 ## 0.59.0 — Unattended answers and plan repairs
 
 A run nobody watches (`FLOW_UNATTENDED=1`) can be allowed to go past two stops by itself. Every default is `stop`, so nothing changes unless you opt in. [Commands and settings](commands-and-settings.md)
