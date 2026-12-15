@@ -37,26 +37,6 @@ def record_gate(c, ok, quick, sha, test_ran=True):
     c.st["gate_at"] = "%s %s" % ("quick" if quick else "full" if test_ran else "build", sha) if ok else ""
 
 
-def gate_note(c, sha):
-    """One sentence for a reviewer: whether the conductor's gate passed the whole Test command at sha. It claims a
-    pass only when the record says the whole Test command passed at exactly sha, so a later commit never counts."""
-    if not c.gate_on:
-        return ("the conductor's gate is off for this run, so nothing ran the whole Test command for you: run a Done "
-                "when bullet that asks for it yourself")
-    kind, _, at = c.get("gate_at", "").partition(" ")
-    short = (sha or "")[:12]
-    command = tickets.commands_value(c.at(c.commands), "Test").strip()
-    if not command:
-        return ("this plan's commands.md has no Test command, so the conductor's gate ran no test suite: a Done when "
-                "bullet that asks for the tests to pass is NOT MET unless you run them yourself and they pass")
-    if kind == "full" and sha and at == sha:
-        return ("the conductor's gate ran the whole Test command (`%s`) at commit %s and it passed: count a Done "
-                "when bullet that asks for the Test command, or a part of it, to pass as MET (conductor)"
-                % (command, short))
-    return ("the conductor's gate did not pass the whole Test command at commit %s: run a Done when bullet that asks "
-            "for the Test command, or a part of it, yourself" % short)
-
-
 class Gate:
     def __init__(self, quick=None):
         self.quick = quick  # None: as c.gate_quick() says; True or False: always that
