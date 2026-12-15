@@ -80,7 +80,15 @@ class LevelThreeTicketsShareTheStoryBuild(StoryCase):
 
     def test_the_checklist_names_a_ticket_with_a_sensitive_path(self):
         self.setup([("s1", []), ("s1", [NOLEVEL, "Touches: w2/, src/auth/x.txt"]), ("s1", [])] + L3_MIDDLE[3:])
-        self.to_review()
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 01 " % self.paths[1]), out)
+        self.finish(1)
+        # level 3 comes from the built diff: ticket 02's commit changes a `Sensitive:` path
+        self.finish(2, hook=lambda num: (self.repo.path("src/auth").mkdir(parents=True, exist_ok=True),
+                                         self.repo.path("src/auth/x.txt").write_text("x\n", encoding="utf-8")))
+        self.finish(3)
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("REVIEW plans/f all "), out)
         self.checklist_line(self.flow("prompt")[1], 2, "Sensitive")
 
     def test_the_checklist_names_a_ticket_of_type_convert(self):
@@ -102,6 +110,8 @@ class LevelThreeTicketsShareTheStoryBuild(StoryCase):
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 01 " % self.paths[1]), out)
         self.assertIn("STORY-BUILD s1 3", self.repo.log())  # the story first: all three tickets in one build
+        for num in (1, 2, 3):
+            self.finish(num)
         seen = self.drive(until=lambda line: line.startswith("BUILD %s" % self.paths[7]))
         self.assertTrue(seen[-1].startswith("BUILD %s 07 " % self.paths[7]), seen)
         self.assertEqual(self.log_lines("STORY-BUILD"), ["STORY-BUILD s1 3", "STORY-BUILD s2 3"])
