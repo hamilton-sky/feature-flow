@@ -189,26 +189,62 @@ def is_worktree(top, path):
     return False
 
 
+def lane_problems(top, feature):
+    """What a reset of the feature's lanes would lose or cannot prove is its own, as one line each: a folder in the
+    lanes folder that is not a worktree of this repository, or a lane worktree with uncommitted changes or
+    untracked files (ignored files, such as build output, do not count). Empty when the lanes can go."""
+    problems = []
+    root = folder(top, feature)
+    if not root.is_dir():
+        return problems
+    for path in sorted(root.iterdir()):
+        if not path.is_dir():
+            continue
+        if not is_worktree(top, path):
+            problems.append("%s is not a worktree of this repository: move it out of %s" % (path, root))
+            continue
+        dirty = git_in(path, "status", "--porcelain", "--untracked-files=all", check=False).stdout.splitlines()
+        if dirty:
+            problems.append("lane %s has uncommitted work (%s): commit it on its branch or remove it there"
+                            % (path.name, ", ".join(line[3:] for line in dirty[:5])))
+    return problems
+
+
 def remove_all(top, feature):
-    """Remove the feature's lane and integration worktrees and prune git's records of them. Returns their names."""
+    """Remove the feature's lane and integration worktrees through git and prune git's records of them. Returns
+    their names. A folder there that git does not list as a worktree is left where it is, and a worktree git
+    refuses to remove raises RuntimeError: nothing is deleted that git cannot vouch for."""
     gone = []
     root = folder(top, feature)
     if root.is_dir():
         for path in sorted(root.iterdir()):
-            if path.is_dir():
-                git_in(top, "worktree", "remove", "--force", str(path), check=False)
-                if path.exists():
-                    shutil.rmtree(str(path), ignore_errors=True)
-                gone.append(path.name)
-        shutil.rmtree(str(root), ignore_errors=True)
+            if not path.is_dir() or not is_worktree(top, path):
+                continue
+            git_in(top, "worktree", "remove", "--force", str(path))
+            gone.append(path.name)
+        for marker in root.glob("*.ready"):  # the lane scheduler's own setup markers
+            if marker.is_file() and not (root / marker.stem).exists():
+                marker.unlink()
+        try:
+            root.rmdir()
+        except OSError:
+            pass
     git_in(top, "worktree", "prune", check=False)
     return gone
 
 
-def branches(top, feature):
-    """The feature's ticket branches, ff/<feature>/*."""
+def branches(top, feature, nums=None):
+    """The feature's ticket branches, ff/<feature>/<NN>: only names whose last part is a ticket number (one of
+    nums when given), so a branch of the user's own such as ff/<feature>/research is never one of them."""
     out = git_in(top, "for-each-ref", "--format=%(refname:short)", "refs/heads/ff/%s/" % feature, check=False).stdout
-    return [line.strip() for line in out.splitlines() if line.strip()]
+    prefix = "ff/%s/" % feature
+    found = []
+    for line in out.splitlines():
+        name = line.strip()
+        rest = name[len(prefix):] if name.startswith(prefix) else ""
+        if rest.isdigit() and (nums is None or rest in nums):
+            found.append(name)
+    return found
 
 
 # ---- the merge -------------------------------------------------------------

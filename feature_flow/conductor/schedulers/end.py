@@ -148,7 +148,10 @@ class EndOfRun:
         if c.deferred() or Final.round_tickets(c):
             return Final.hand_out(c)
         if self.lanes:
-            lanes.remove_all(c.top, c.feature)
+            try:
+                lanes.remove_all(c.top, c.feature)
+            except RuntimeError:  # a lane git cannot remove stays; reset names it
+                pass
         done = c.num("done")
         followups = c.num("followups")
         if self.lanes:

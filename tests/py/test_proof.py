@@ -438,18 +438,16 @@ class TestFirst(unittest.TestCase):
         self.assertTrue(out.startswith("STOP "), out)
         self.assertIn("boom", out)
 
-    def test_a_failed_way_back_is_a_single_stop_line(self):
+    def test_the_red_run_leaves_the_branch_and_its_restore_record_alone(self):
         self.prepare()
         branch = self.repo.git("symbolic-ref", "--short", "HEAD")
         self.write("tests/t.txt", "test")
         self.resolve_with("code.txt")
-        rc, out = self.inproc("next", patches=[self.stop_on(lambda a: a == ("checkout", "-q", branch))])
-        self.assertEqual(rc, 1)
-        self.assertEqual(len(out.splitlines()), 1, out)
-        self.assertTrue(out.startswith("STOP "), out)
-        self.assertIn("boom", out)
-        self.assertIn("git checkout %s" % branch, out)
-        self.assertEqual(self.repo.state()["restore"], branch)  # the next `next` still puts it right
+        rc, out = self.inproc("next")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
+        self.assertEqual(self.repo.state().get("restore", ""), "")
+        self.assertNotIn("feature-flow-red-", self.repo.git("worktree", "list"))
 
 
 class chdir:
@@ -534,14 +532,13 @@ class ReviewFixes(unittest.TestCase):
         self.assertEqual(self.repo.porcelain(), "")
         self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
 
-    def test_the_red_run_refuses_a_dirty_tree(self):
+    def test_the_red_run_leaves_a_dirty_tree_as_it_is(self):
         self.repo.path("tests").mkdir()
         self.repo.path("tests/t.txt").write_text("x\n", encoding="utf-8")
         self.repo.commit("test")
         self.repo.path("plans/f/spec.md").write_text("dirty\n", encoding="utf-8")
         with chdir(self.repo.dir):
-            with self.assertRaises(proof.GitError):
-                proof._red(self.repo.head(), py("pass"), 1, lambda v: None)
+            self.assertTrue(proof._red(self.repo.head(), py("raise SystemExit(1)"), 1, lambda v: None))
         self.assertEqual(self.repo.path("plans/f/spec.md").read_text(encoding="utf-8"), "dirty\n")
 
     def test_a_check_runs_from_the_repo_root(self):

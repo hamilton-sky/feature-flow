@@ -44,7 +44,8 @@ def discard(c, data, label, approval, head, path, baseline):
     plan = admission.plan_path(c)
     pinned = admission.blobs(c, plan, head)
     if (plan != data["path"] or any(data[key] != value for key, value in admission.pins(pinned).items()) or
-            any(pinned[name] != admission._worktree_file(c.top / plan / name) for name in ("commands.md", "spec.md"))):
+            not all(same_as_committed(c, plan + "/" + name, admission._worktree_file(c.top / plan / name),
+                                      pinned[name]) for name in ("commands.md", "spec.md"))):
         raise Stop("cannot discard the Block Flow draft because the pinned plan changed")
     literal = ":(literal)" + path
     modes = admission._git(c, "diff", "--summary", baseline, "--", literal)
@@ -57,10 +58,32 @@ def discard(c, data, label, approval, head, path, baseline):
         if current is None or digest(current) != approval:
             raise Stop("the Block Flow draft changed since review; leave it for manual review")
         try:
-            write_draft(c.top / path, original)
+            write_draft(c.top / path, _checked_out(c, head, path, original))
         except OSError as err:
             raise Stop("cannot restore the original Block Flow: %s" % err) from err
     return _clear_discarded(c, data, label)
+
+
+def _checked_out(c, head, path, original):
+    """The committed bytes as git's own checkout writes them (core.autocrlf, eol attributes), so the restored
+    file is clean to git status on every platform."""
+    found = subprocess.run(["git", "--no-replace-objects", "cat-file", "--filters", "%s:%s" % (head, path)],
+                           cwd=c.top, capture_output=True, check=False)
+    if found.returncode or found.stdout.replace(b"\r\n", b"\n") != original:
+        return original
+    return found.stdout
+
+
+def same_as_committed(c, rel, worktree, committed):
+    """True when the worktree bytes are the committed bytes, or differ only by git's own line-ending checkout."""
+    if worktree == committed:
+        return True
+    if committed is None:
+        return False
+    found = subprocess.run(["git", "hash-object", "--no-filters", "--stdin"], cwd=c.top, input=committed,
+                           capture_output=True, check=False)
+    obj = found.stdout.decode("ascii", "replace").strip() if found.returncode == 0 else ""
+    return admission._same_after_eol(c, rel, worktree, committed, obj)
 
 
 def draft_diff(path, original, draft):

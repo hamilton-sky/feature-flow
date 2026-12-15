@@ -139,7 +139,7 @@ class CheckpointDrive(unittest.TestCase):
         self.assertEqual(self.events("CHECKPOINT-FAIL"), ["02"])
         text = self.repo.path("plans/f/tasks/02-b.md").read_text(encoding="utf-8")
         self.assertIn("## Review findings (round 1, checkpoint, gate (full))", text)
-        self.assertIn("this ticket broke it", text)
+        self.assertIn("this ticket most likely broke it", text)
         for other in ("01-a", "03-c", "04-d"):
             self.assertNotIn("checkpoint", self.repo.path("plans/f/tasks/%s.md" % other).read_text(encoding="utf-8"))
         self.assertTrue(self.repo.git("symbolic-ref", "-q", "HEAD"))  # back on the branch after the search
