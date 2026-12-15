@@ -124,6 +124,21 @@ def use(records):
     return {"queries": queries, "said": said, "wrong": wrong}
 
 
+def mentions(item):
+    """True when a transcript record (a dict) may hold what use() counts: a block that names codeintel. Cheap, and
+    never False for a record use() would count, so eval keeps only these while it streams the transcripts."""
+    message = item.get("message") if isinstance(item, dict) else None
+    blocks = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(blocks, list):
+        return False
+    for block in blocks:
+        if isinstance(block, dict) and ("codeintel" in str(block.get("name") or "").lower()
+                                        or "codeintel" in str(block.get("input") or "")
+                                        or "codeintel:" in str(block.get("text") or "")):
+            return True
+    return False
+
+
 def _asked(block):
     """The op of a codeintel query made by this tool call, "" when it is not one."""
     name = str(block.get("name") or "")
