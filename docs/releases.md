@@ -4,6 +4,16 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.57.0 — Results for scripts and usage limits
+
+`drive` can be run by a script or a CI job that reads its result instead of a session that reads the WAKE line. [Commands and settings](commands-and-settings.md)
+
+- `.feature-flow/state/result-<feature>.json` on every WAKE: the reason, its text and conductor line, each ticket with its status (and story and level), the `eval.json` path, `limit_reset`, the version. No session token and no TRUST digest.
+- `drive --exit-codes`, or `FLOW_UNATTENDED=1`: 0 `done`, 10 `ask-user`, 11 `replan`, 12 `stop`, 13 `limit`, 14 `time`, 15 `handoff`, 16 `launcher`, 17 any other. Without either, `drive` still exits 0 after a WAKE. With `FLOW_UNATTENDED=1` a `done` run is evaluated first.
+- `WAKE limit`: when a launched agent fails on a usage or rate limit (Claude Code's "You've hit your ... limit · resets ...", a 429, Codex's usage limit), drive stops before the reply reaches the conductor, so the step is not counted as a failed attempt and the next `drive` repeats it. The reset time, when given, is in the WAKE line and the result file. Agents' stderr is now read for this.
+
+Interactive runs behave as in 0.56.0.
+
 ## 0.56.0 — Orchestrator depth
 
 A level 3 ticket now shares its story's build, and the orchestrator can lighten or add review inside a fixed floor. [Orchestrator depth](speed.md#orchestrator-depth)
