@@ -187,3 +187,9 @@ SPEC
 STATUS: fail
 EVIDENCE: `python3 -B -c` with eight in-memory trials calling `paired.table()` and `paired.check()` printed `MATCHED | claude | direct | 1 labels | launcher | 900.000 | 1/1 | 987 | 0/0 | 1 | 0 |` and `MATCHED | claude | direct | 1 labels | timeout | 900.000 | 1/1 | 987 | 0/0 | 0 | 0 |`. The timeout increased the token total from 100 to 1087.
 REVIEW: FAIL
+
+**Direct follow-up after the review limit**
+
+The self-hosted 0.65.0 run stopped on the last pair review. The operator chose direct completion on this branch. Commit c6691a0 addressed the remaining findings. Git inspection uses separate metadata, NUL-delimited paths preserve leading whitespace, and the Codex parser processes LF-delimited events even after a malformed record. All 46 launcher tests passed. This is a direct fix, with no new conductor verdict.
+
+The operator ran all eight attempts once with the runner from feb99e0. The sanitized measurements are in `benchmarks/results-0.65.0.json` and the analysis is in `docs/paired-benchmark.md`. All ten provider calls supplied usage. Five attempts reached hidden scoring.

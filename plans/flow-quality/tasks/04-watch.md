@@ -1,7 +1,7 @@
 # Show the same activity on the graph and verify both views
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -43,3 +43,7 @@ needs Node 24, Forkboard's Playwright and installed Chromium
 - Spec § Understand the build and UI. See `packages/forkboard/tests/browser/page.test.js` for the browser harness. Make the installed browser modules available through NODE_PATH.
 
 ## Answer
+
+Commit f643ce3 uses the same saved evidence on the graph, highlights the ticket that needs attention and keeps watching through pending checks and final review. Replay hides the present summary. Now restores it.
+
+The 10 Build and graph acceptance tests and 19 viewer logic checks passed. The browser test inspected a two-lane handoff at 390 × 844 and 1280 × 900. Inspection of this branch's stopped run showed the failed review instead of treating a closed ticket as a successful review.

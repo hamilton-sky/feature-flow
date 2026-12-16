@@ -1,7 +1,7 @@
 # Run the end-to-end bar and record the evidence
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02, 03, 04, 05
 Test first: no
 Level: 1
@@ -44,3 +44,7 @@ needs Node 24, Forkboard Playwright and installed Chromium
 - Map § Destination and spec § Goal and the bar.
 
 ## Answer
+
+The operator finished this ticket directly after the conductor stopped on 01. The exact command in map.md ended with `flow-quality checks passed`. It ran 183 targeted Python tests, 19 viewer checks, Ruff, 67 Forkboard tests, the offline eight-cell dry run, the report comparison and the Chromium dashboard test. The separate acceptance command ran all 20 tests and printed `OK`. All 22 existing Forkboard browser tests and 465 shell checks passed.
+
+The mobile and desktop checks show Now, Why and Next before the ticket details. The graph centers the ticket waiting for an answer, replay hides current status, and an unsent question survived a real server transition to a pair review. README Quick start and Modes precede advanced options. Both the original ignored measurement file and the checked-in JSON match the table. No paid trials were repeated.

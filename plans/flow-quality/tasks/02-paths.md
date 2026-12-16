@@ -1,7 +1,7 @@
 # Check exact Git paths in gate reuse and health
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -36,3 +36,7 @@ prints OK
 - Spec § Trust changed files. Read `feature_flow/conductor/buildchecks.py` and the existing GateSkip and HealthTests fixtures.
 
 ## Answer
+
+The earlier build reused a pass on mixed acceptance changes and split a changed filename. The historical test checkout also linked a later implementation when it found an ignored cache inside its folder. The four new regression cases failed on the original implementation. Commit 1ffe53d uses the unfiltered Git paths for gate reuse and health, reads the audited repository's commit and limits historical checkout links to ignored roots.
+
+The combined gate, health, proof, working directory, layout and packaging run passed 103 tests. All five acceptance cases for changed files passed.

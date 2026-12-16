@@ -1,7 +1,7 @@
 # Introduce basic modes first and publish the measured comparison in docs
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: no
 Level: 1
@@ -38,3 +38,5 @@ needs operator-supplied sanitized trial results
 - Spec § Read the evidence and Interfaces. Existing field notes in `docs/field-run.md` are read-only.
 
 ## Answer
+
+Commit 7357c8c moved Quick start and Modes ahead of the advanced Block Flow section and linked the measured pilot. The report discloses all three incomplete Claude attempts, the absence of human intervention and the limits of two small tasks. The offline check against the eight sanitized records printed `report matches`. All three reader acceptance cases passed.

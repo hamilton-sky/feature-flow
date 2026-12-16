@@ -1,7 +1,7 @@
 # Lead the guided Build tab with saved activity
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -38,3 +38,7 @@ prints OK
 - Spec § Understand the build and UI. Read `feature_flow/plan/block_progress.py` and `packages/forkboard/forkboard/assets/steps.css`.
 
 ## Answer
+
+Commit f643ce3 added the shared summary and compact Build layout. The first phone screen now shows all three fields and both active lanes. When the local server advanced from a question on 05 to review on 07, the status, table and evidence updated without clearing an unsent question. The related changes are in 4a0441a and a4a5552.
+
+All 67 Forkboard Python tests and 22 existing Chromium cases passed. The combined dashboard browser check also passed.
