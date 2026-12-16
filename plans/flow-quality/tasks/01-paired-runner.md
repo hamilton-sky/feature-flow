@@ -1,7 +1,7 @@
 # Build the opt-in paired benchmark
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -142,3 +142,9 @@ SPEC
 STATUS: done
 EVIDENCE: `python3 -B` printed `5 modes without opt-in or in CI never reached preflight`, `control matched, no sensitive strings` and seven rejection results. `git status --porcelain` printed nothing.
 REVIEW: PASS
+
+## Review findings (round 4, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+trivial-assert: tests/py/test_launch.py: "    def test_values(self): self.assertTrue(True)\n")
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
