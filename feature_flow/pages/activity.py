@@ -75,8 +75,8 @@ def summary(flow, titles, remaining, requires_flow=False):
         return card("Change awaiting approval", "A proposed change would alter this run.",
                     "Review the proposal in Flow and approve or discard it.", "attention")
     if rejected:
-        return card("Review failed" + ticket(rejected["ticket"]), "The last recorded review requested changes.",
-                    "Check the findings and run status before continuing.", "attention")
+        return card("Review failed" + ticket(rejected["ticket"]), rejected["reason"],
+                    rejected["next_action"], "attention")
     running = next((c for c in checks if c["status"] == "running"), None)
     if running:
         return card("Running check · " + running["check_id"], "Verification is in progress" + ticket(running.get("ticket")) + ".",

@@ -145,6 +145,14 @@ class BlockProgress(unittest.TestCase):
         self.assertIn("Check the findings", page)
         self.assertNotIn("private-token", page)
 
+    def test_blocked_lane_keeps_its_own_action_visible_while_another_builds(self):
+        self.record({"L1.phase": "build", "L1.num": "02", "L2.phase": "review", "L2.num": "01",
+                     "L2.review_blocked": "1", "L2.verdict": "fail"})
+        page = self.page()
+        self.assertIn("Lane 2 reached its review limit", page)
+        self.assertIn("Inspect the saved lane findings", page)
+        self.assertIn("Lane 1 · Building", page)
+
     def test_templates_without_added_checks_explain_review_and_human_waits(self):
         checkpoint = self.checkpoint()
         checkpoint["checks"] = []

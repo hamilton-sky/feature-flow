@@ -1,5 +1,7 @@
 """The build of a ticket: handed to a builder, then judged by the check pipeline and the review policy."""
 
+import re
+
 from feature_flow.conductor import lanes, prompts, scouts, step_context
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
@@ -104,6 +106,13 @@ class Build(Phase):
             ws.log(event)
         if review_pass in ("pair", "spec", "single"):  # every pass that judges the spec checklist
             more += cls.acceptance_note(ws)
+        # Review.hand_out replaces review_sha with this revision. Keep the last reviewed
+        # revision as a starting point for rechecking fixes, never as the scope boundary.
+        previous = ws.get("review_sha")
+        if ws.num("review_rounds") and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", previous or ""):
+            more.append('Start with changes since the last review (git diff --stat "%s..$END"). '
+                        'Verify fixes and affected behavior, then complete the full ticket checklist '
+                        'against the original base. Report all remaining findings together.' % previous)
         ws.st["review_notes"] = NOTE_SEP.join(notes + more)
         from feature_flow.conductor.handlers import ticket_agents
 

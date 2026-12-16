@@ -99,7 +99,11 @@ def _active_conductor(run):
         if phase in ("review", "final") and verdict == "fail":
             status = "review_failed"
             reason = "The recorded review requested changes."
-            next_action = "Inspect the findings and check the run status."
+            next_action = "Check the findings and run status before continuing."
+        if lane and phase == "review" and run.get(prefix + "review_blocked") == "1":
+            status = "review_failed"
+            reason = f"Lane {lane} reached its review limit. The ticket is isolated."
+            next_action = "Inspect the saved lane findings and decide how to proceed."
         if run.get(prefix + "block_wait_user") == "1":
             role, status = "user", "waiting_for_human"
             reason = "The ticket has an open question for the user."
@@ -187,7 +191,8 @@ def collect(top, feature, *, plan_folder=None):
     context = {"feature": feature, "state_integrity": integrity, "conductor": conductor,
                "specialty_handoffs": handoffs}
     human = next((item for item in conductor if item["status"] == "waiting_for_human"), None)
-    next_action = (human or (conductor[0] if conductor else {})).get("next_action")
+    failed = next((item for item in conductor if item["status"] == "review_failed"), None)
+    next_action = (human or failed or (conductor[0] if conductor else {})).get("next_action")
     if progress is not None:
         if not human and (run.get("repair_sha") or not next_action or
                           any(check["status"] == "failed" for check in progress["checks"])):

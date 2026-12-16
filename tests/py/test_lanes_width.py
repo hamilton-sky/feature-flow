@@ -40,6 +40,23 @@ class Width(unittest.TestCase):
         self.assertEqual(wide, 4)  # 01, 02, 03 and 05 first: 04 waits for 03, 06 for a free lane
         self.assertIn((4, 3, "level 3 shares the folder app/"), waits)
 
+    def test_only_distinct_test_modules_may_share_the_top_level_test_folder(self):
+        a = (["benchmarks/", "tests/py/test_launch.py"], 3)
+        b = (["feature_flow/", "tests/py/test_health.py", "tests/dashboard.test.js"], 3)
+        self.assertTrue(lanes.side_by_side(a, [b], []))
+        self.assertEqual(lanes.why_apart(a, b, []), "")
+        self.assertEqual(lanes.plan_width([(1, *a, [], False), (2, *b, [], False)]), (2, []))
+        self.assertFalse(lanes.side_by_side(a, [b], ["tests/py/"]))
+        for other in ("tests/", "tests/py/test_launch.py", "tests/py/test_LAUNCH.py", "tests/conftest.py",
+                      "tests/py/helpers.py", "tests/*.py", "tests/test_*.py", "tests/../test_misc.py",
+                      "tests/fixtures/data.json", "tests/sample.test.js/", "tests/py/test_other.py/"):
+            with self.subTest(other=other):
+                self.assertFalse(lanes.side_by_side(a, [([other], 2)], []))
+                self.assertTrue(lanes.why_apart(a, ([other], 2), []))
+        same_source = (["benchmarks/other.py", "tests/py/test_second.py"], 3)
+        self.assertFalse(lanes.side_by_side(a, [same_source], []))
+        self.assertEqual(lanes.why_apart(a, same_source, []), "both touch benchmarks/other.py")
+
     def test_blockers_overlaps_shared_and_no_touches_narrow_it(self):
         items = [(1, ["src/a.py"], 1, [], False), (2, ["src/a.py"], 1, [], False), (3, ["src/b.py"], 1, [1], False),
                  (4, None, 1, [], False), (5, ["docs/"], 1, [], True)]
