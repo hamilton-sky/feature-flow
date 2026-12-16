@@ -27,6 +27,13 @@ class DiffSizeTests(unittest.TestCase):
         else:
             path.write_text(data, encoding="utf-8")
 
+    def test_names_preserve_unicode_and_exclude_the_plan(self):
+        self.repo.git("config", "core.quotePath", "true")
+        self.write("web/文件.py", "pass")
+        self.write("plans/f/tasks/t.md", "draft")
+        self.repo.commit("change")
+        self.assertEqual(git.diff_names(self.base, "HEAD", "plans/f/"), ["web/文件.py"])
+
     def size(self):
         return git.diff_size(self.base, self.repo.head(), "plans/f/")
 

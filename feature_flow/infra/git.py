@@ -103,10 +103,12 @@ def diff_size(base, head, exclude, cwd=None):
     return files, lines, binary
 
 
-def changed_paths(base, head, cwd=None):
-    """Unfiltered, repository-relative paths. A move contributes both names, including all whitespace."""
-    result = subprocess.run(["git", "diff", "--name-only", "-z", "--no-renames", base, head, "--"],
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
+def changed_paths(base, head, cwd=None, *, exclude=None):
+    """Optionally filtered, repository-relative paths. A move contributes both names, including all whitespace."""
+    args = ["git", "diff", "--name-only", "-z", "--no-renames", base, head, "--"]
+    if exclude is not None:
+        args.extend([".", ":(exclude)%s" % exclude])
+    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
     if result.returncode:
         raise RuntimeError("git diff failed: " + result.stderr.decode("utf-8", "replace").strip())
     return [os.fsdecode(path) for path in result.stdout.split(b"\0") if path]
@@ -114,9 +116,7 @@ def changed_paths(base, head, cwd=None):
 
 def diff_names(base, head, exclude, cwd=None):
     """The paths changed in base..head outside the exclude path, renames off as in diff_size."""
-    out = _git("diff", "--name-only", "--no-renames", base, head, "--", ".", ":(exclude)%s" % exclude,
-               cwd=cwd).stdout
-    return [line for line in out.splitlines() if line.strip()]
+    return changed_paths(base, head, cwd, exclude=exclude)
 
 
 # the installer's record of what it wrote: the paths, and the sha256 of each as it wrote it
@@ -189,12 +189,24 @@ def tracked_clean(cwd=None):
 
 
 def undo_tracked(patch, cwd=None):
-    """Save every change to a tracked file (worktree and index) as a patch, then put them back to HEAD.
-    Untracked files stay. Returns the changed paths. A relative patch path is under cwd when given."""
+    """Save one recoverable patch and reverse only those edits. A single patch cannot preserve
+    different staged and unstaged versions, so leave both in place for the operator."""
+    staged = _git("diff", "--cached", "--quiet", check=False, cwd=cwd).returncode
+    unstaged = _git("diff", "--quiet", check=False, cwd=cwd).returncode
+    if staged not in (0, 1) or unstaged not in (0, 1):
+        raise RuntimeError("cannot inspect the index and working tree")
+    if staged and unstaged:
+        raise RuntimeError("cannot safely undo staged and unstaged changes together. save both versions first")
     names = _git("diff", "--name-only", "HEAD", cwd=cwd).stdout.split("\n")
-    diff = subprocess.run(["git", "diff", "--binary", "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
-    (Path(cwd) / patch if cwd is not None else Path(patch)).write_bytes(diff.stdout)
-    _git("reset", "-q", "--hard", "HEAD", cwd=cwd)
+    diff = subprocess.run(["git", "diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-renames", "HEAD"],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
+    if diff.returncode or not diff.stdout:
+        raise RuntimeError("cannot capture the tracked changes as a patch")
+    target = (Path(cwd) / patch if cwd is not None else Path(patch)).absolute()
+    with target.open("xb") as saved:
+        saved.write(diff.stdout)
+    # Refuse a changed index or a patch that no longer applies. Never reset unrelated changes.
+    _git("apply", "--reverse", *(["--index"] if staged else []), str(target), cwd=toplevel(cwd))
     return [name for name in names if name]
 
 

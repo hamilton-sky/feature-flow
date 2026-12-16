@@ -42,10 +42,11 @@
     var status = make('span', {}, label + (writable ? ' • Connected' : ' • Read only'));
     var retry = make('button', {type: 'button'}, 'Retry save'); retry.hidden = true;
     var unblock = make('button', {type: 'button'}, 'Keep edit and unblock saves'); unblock.hidden = true;
+    var discard = make('button', {type: 'button'}, 'Discard rejected save'); discard.hidden = true;
     var preserved = make('div', {}), savedEdits = [];
     try { savedEdits = JSON.parse(sessionStorage.getItem(STASH + ':preserved') || '[]'); } catch (e) { toast('Could not restore preserved edits.'); }
     var update = make('button', {type: 'button'}, 'Review update'); update.hidden = true;
-    connection.appendChild(status); connection.appendChild(retry); connection.appendChild(unblock); connection.appendChild(update); connection.appendChild(preserved);
+    connection.appendChild(status); connection.appendChild(retry); connection.appendChild(unblock); connection.appendChild(discard); connection.appendChild(update); connection.appendChild(preserved);
     main.insertBefore(connection, panel);
     var updatePage = null;
     update.addEventListener('click', function () {
@@ -73,11 +74,16 @@
     }
     function flush() {
       if (saving || !queue.length || !writable) return;
-      saving = true; retry.hidden = true; unblock.hidden = true;
+      saving = true; retry.hidden = true; unblock.hidden = true; discard.hidden = true;
       var item = queue[0];
       function send(replayed) {
+        var approval = item.envelope.change.approve;
+        if (approval && approval.step === 'Plan' && approval.digest !== (st._document || {}).plan_digest)
+          return Promise.reject({code: 'rejected', message: 'Draft changed. Reload and review the revised Plan.'});
         if (!sourceMatches(item.envelope.change)) return Promise.reject({code: 'stale_source', message: 'Figure source changed. Keep your edits; review the update before saving.'});
         return provider.saveChange(item.envelope, sha, st, merge).catch(function (e) {
+          if (e.code === 'conflict' && approval && approval.digest)
+            throw {code: 'rejected', message: 'The page changed. Reload and review the Plan before approving.'};
           if (e.code !== 'conflict' || replayed) throw e;
           return provider.readState().then(function (got) { accept(got); return send(true); });
         });
@@ -89,6 +95,7 @@
       }).catch(function (e) {
         saving = false; retry.hidden = false;
         var code = e && e.code;
+        discard.hidden = code !== 'rejected';
         unblock.hidden = code !== 'stale_source';
         if (['not_writer', 'not_granted', 'capability_disabled', 'consent_required'].indexOf(code) >= 0) {
           writable = false; status.textContent = label + ' • Read only'; render();
@@ -96,6 +103,14 @@
       });
     }
     retry.addEventListener('click', flush);
+    discard.addEventListener('click', function () {
+      if (saving || !queue.length) return;
+      var rejected = queue.shift(); remember();
+      if (rejected.cancel) rejected.cancel();
+      discard.hidden = true; retry.hidden = true;
+      status.textContent = 'Rejected save discarded. Review your changes before saving again.';
+      render().then(flush);
+    });
     unblock.addEventListener('click', function () {
       if (saving || !queue.length) return;
       var item = queue[0], next = savedEdits.concat([item.envelope]);
@@ -132,7 +147,14 @@
       if (change.ask) s.asks.push(change.ask);
       if (change.pick) { s.picks = s.picks || {}; s.picks[change.pick.key] = change.pick.entry; }
       (change.picks || []).forEach(function (p) { s.picks = s.picks || {}; s.picks[p.key] = p.entry; });
-      if (change.approve) { s.approved = s.approved || {}; s.approved[change.approve.step] = { by: change.approve.by, at: change.approve.at }; }
+      if (change.approve) {
+        s.approved = s.approved || {};
+        var decision = s.approved[change.approve.step] = { by: change.approve.by, at: change.approve.at };
+        if (change.approve.digest) {
+          decision.digest = change.approve.digest;
+          decision.picks = Object.fromEntries(change.picks.map(function (p) { return [p.key, p.entry.value]; }));
+        }
+      }
       (change.unapprove || []).forEach(function (name) { if (s.approved) delete s.approved[name]; });
     }
     try { queue = JSON.parse(sessionStorage.getItem(STASH) || '[]').map(function (envelope) { return {envelope: envelope}; }); }
@@ -217,8 +239,9 @@
     // the document's choices. In a step, a pick waits on the page until the step's Approve saves them all at once,
     // and that save wakes the session; a choice outside any step is saved as it is picked.
     var sets = [], pending = {};
-    try { pending = JSON.parse(sessionStorage.getItem(STASH + ':choices') || '{}'); } catch (e) { toast('Could not restore staged choices.'); }
-    function stashChoices() { try { sessionStorage.setItem(STASH + ':choices', JSON.stringify(pending)); } catch (e) { toast('Keep this page open to retain staged choices.'); } }
+    var choiceKey = STASH + ':choices' + (wrap.dataset.planDigest ? ':' + wrap.dataset.planDigest : '');
+    try { pending = JSON.parse(sessionStorage.getItem(choiceKey) || '{}'); } catch (e) { toast('Could not restore staged choices.'); }
+    function stashChoices() { try { sessionStorage.setItem(choiceKey, JSON.stringify(pending)); } catch (e) { toast('Keep this page open to retain staged choices.'); } }
     var order = [].slice.call(document.querySelectorAll('[role=tabpanel][data-step]')).map(function (p) { return p.dataset.step; });
     function stepOf(el) { var p = el.closest && el.closest('[role=tabpanel][data-step]'); return p ? p : null; }
     document.querySelectorAll('fieldset.choice').forEach(function (set) {
@@ -241,7 +264,7 @@
         buttons.forEach(function (b) { b.disabled = !can; });
       }
       function pick(v, label) {
-        if (panel) { pending[key] = v; stashChoices(); set.classList.add('changed'); return; }
+        if (panel) { pending[key] = v; stashChoices(); set.classList.add('changed'); refreshApprovals(); return; }
         save({ pick: { key: key, entry: { by: me, at: new Date().toISOString(), value: v } } },
              function () { toast('Saved: ' + label + '. Claude reads it when its session picks it up.'); });
       }
@@ -297,6 +320,7 @@
         var name = btn.dataset.approve, at = new Date().toISOString();
         var mine = sets.filter(function (x) { return x.panel && x.panel.dataset.step === name; });
         var picks = mine.map(function (x) { return { key: x.key, entry: { by: me, at: at, value: x.value() } }; });
+        if (picks.some(function (p) { return p.entry.value === null; })) return;
         var said = mine.filter(function (x) {
           return !x.set.closest('.choice-group') || x.key in pending;
         }).map(function (x) {
@@ -307,7 +331,9 @@
           return subject + ': ' + valueText;
         });
         btn.disabled = true;
-        save({ picks: picks, approve: { step: name, by: me, at: at },
+        var approval = { step: name, by: me, at: at };
+        if (name === 'Plan' && wrap.dataset.planDigest) approval.digest = wrap.dataset.planDigest;
+        save({ picks: picks, approve: approval,
                ask: { by: me, at: at, figure: null, version: null, step: name, approve: true, text: 'Approved ' + name + (said.length ? ': ' + said.join('; ') : '') } },
              function () {
                mine.forEach(function (x, i) { if (JSON.stringify(pending[x.key]) === JSON.stringify(picks[i].entry.value)) { delete pending[x.key]; x.set.classList.remove('changed'); } }); stashChoices();
@@ -327,6 +353,21 @@
       });
     });
 
+    function refreshApprovals() {
+      approves.forEach(function (btn) {
+        var done = st.approved && st.approved[btn.dataset.approve], hint = btn.parentNode.querySelector('.approve-hint');
+        var stale = btn.dataset.approve === 'Plan' && wrap.dataset.planDigest !== (st._document || {}).plan_digest;
+        var missing = sets.some(function (x) { return x.panel && x.panel.dataset.step === btn.dataset.approve && x.value() === null; });
+        btn.hidden = !writable;
+        btn.disabled = !writable || !!done || stale || missing || !!(st._document && st._document.frozen);
+        btn.textContent = done ? 'Approved' : 'Approve ' + btn.dataset.approve;
+        if (hint) hint.textContent = !writable ? 'Reply ok in the chat to take these, or say what to change.'
+          : stale ? 'Draft changed. Reload and review the revised Plan before approving.'
+          : missing ? 'Select an option before approving.'
+          : done ? 'Waiting for ' + label + ': it writes these into its files and opens the next step.'
+          : 'Pick here, then Approve: that saves your picks and queues a request for ' + label + '.';
+      });
+    }
     function render() {
       sets.forEach(function (x) {
         var p = st.picks && st.picks[x.key];
@@ -335,15 +376,7 @@
       });
       changes.forEach(function (btn) { btn.hidden = !writable || !!(st._document && st._document.frozen); });
       askers.forEach(function (btn) { btn.hidden = !writable; });
-      approves.forEach(function (btn) {
-        var done = st.approved && st.approved[btn.dataset.approve], hint = btn.parentNode.querySelector('.approve-hint');
-        btn.hidden = !writable;
-        btn.disabled = !writable || !!done || !!(st._document && st._document.frozen);
-        btn.textContent = done ? 'Approved' : 'Approve ' + btn.dataset.approve;
-        if (hint) hint.textContent = !writable ? 'Reply ok in the chat to take these, or say what to change.'
-          : done ? 'Waiting for ' + label + ': it writes these into its files and opens the next step.'
-          : 'Pick here, then Approve: that saves your picks and queues a request for ' + label + '.';
-      });
+      refreshApprovals();
       document.querySelectorAll('.choice-hint').forEach(function (h) {
         h.textContent = writable ? 'What you pick here is saved to this page, and ' + label + ' reads it. You can also answer in the chat.' : 'Reply ok in the chat to take these, or say what to change.';
       });

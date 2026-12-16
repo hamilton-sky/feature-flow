@@ -158,7 +158,13 @@ def choose(ready, info, shared, free, running=()):
                 m for m in options[i+1:] if not why_apart(info[m], info[n], shared)]
             visit(group + [n], rest)
 
-    visit([], [n for n in ready if side_by_side(info[n], running, shared)])
+    # Identical footprints conflict with each other and have identical neighbours.
+    # Only the first can win a tie in this wave. Reconsider the others next wave.
+    first = {}
+    for n in ready:
+        paths, level = info[n]
+        first.setdefault((tuple(paths or ()), level), n)
+    visit([], [n for n in first.values() if side_by_side(info[n], running, shared)])
     return best
 
 

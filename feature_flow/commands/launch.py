@@ -108,6 +108,18 @@ def resolved(argv):
     return [found or argv[0]] + list(argv[1:])
 
 
+def failed(launcher, done):
+    if done.returncode:
+        return True
+    if launcher.name == "claude":
+        try:
+            data = json.loads(done.stdout)
+        except ValueError:
+            return False
+        return isinstance(data, dict) and data.get("is_error") is True
+    return False
+
+
 class Launcher:
     name = ""
 
@@ -126,7 +138,10 @@ class Launcher:
 
     def run(self, agent, prompt, repo, reply_file):
         argv = self.command(agent, prompt, repo, reply_file)
-        return self.reply(self._start(argv, prompt, repo), reply_file)
+        done = self._start(argv, prompt, repo)
+        if failed(self, done):
+            raise ValueError("%s launcher failed (exit %s)" % (self.name, done.returncode))
+        return self.reply(done, reply_file)
 
     def reply(self, done, reply_file):
         return done.stdout
@@ -228,7 +243,8 @@ class Codex(Launcher):
         reply_file.parent.mkdir(parents=True, exist_ok=True)
         if reply_file.exists():
             reply_file.unlink()
-        self._start(argv, prompt, repo)
+        done = self._start(argv, prompt, repo)
+        done.check_returncode()
         return reply_file.read_text(encoding="utf-8") if reply_file.is_file() else ""
 
 

@@ -23,7 +23,7 @@ from pathlib import Path
 
 from feature_flow.pages import flow_page, studio
 from feature_flow.plan import brainstorm_mode
-from feature_flow.infra import git, plan_lock
+from feature_flow.infra import git, plan_approval, plan_lock
 
 USAGE = ("usage: feature-flow brainstorm-page <feature> [--style NAME] [--fragment] [--out FILE]\n"
          "       feature-flow brainstorm-page <feature> --live DIR | --asks STATE | --answer STATE <n> <text> | --apply STATE <figure> <version> | --picks STATE\n"
@@ -166,12 +166,12 @@ def main(argv, out=None, err=None):
                 with plan_lock.lock(top, feature):
                     current_path = source(top, feature)
                     current_text = current_path.read_text(encoding="utf-8", errors="replace") if current_path else ""
-                    return live_tool(fb, tool, current_path, current_text, Path(live), extra, out, err,
+                    return live_tool(fb, feature, tool, current_path, current_text, Path(live), extra, out, err,
                                      flow_page.folders(top, feature))
             except (OSError, ValueError) as e:
                 err.write("%s\n" % e)
                 return 1
-        return live_tool(fb, tool, path, text, Path(live), extra, out, err, plans)
+        return live_tool(fb, feature, tool, path, text, Path(live), extra, out, err, plans)
     if provider not in ("claude", "local"):
         err.write("provider must be claude or local\n")
         return 2
@@ -186,6 +186,10 @@ def main(argv, out=None, err=None):
     css = fb.page.theme_css(name)
 
     def compose(old):
+        if old is not None:
+            check_feature(old, feature)
+        draft, plan = flow_page.folders(top, feature)
+        reviewed = plan_approval.digest(draft, feature) if draft and not plan and live else None
         current_path = source(top, feature)
         current_text = current_path.read_text(encoding="utf-8", errors="replace") if current_path else ""
         base = document(current_text, feature) if current_path else {
@@ -193,7 +197,12 @@ def main(argv, out=None, err=None):
             "meta": {}, "intro": "", "sections": []}
         approved = set(fb.live.approved(old or {})) if tool in ("live", "serve") else None
         doc = flow_page.document(base, current_text, top=top, feature=feature, approved=approved)
-        draft, plan = flow_page.folders(top, feature)
+        if (draft, plan) != flow_page.folders(top, feature):
+            raise ValueError(plan_approval.STALE)
+        if reviewed:
+            if reviewed != plan_approval.digest(draft, feature):
+                raise ValueError(plan_approval.STALE)
+            doc["plan_digest"] = reviewed
         if not current_path:
             for step in doc["steps"][:3]:
                 step.update(state="done", summary="not used")
@@ -217,6 +226,17 @@ def main(argv, out=None, err=None):
         if not force and page_path.is_file() and not page_path.is_symlink() and page_path.read_bytes() == html.encode("utf-8"):
             return old, None
         st = fb.storage._validate(fb.live.state(doc, old))
+        if doc.get("plan_digest"):
+            current = doc["plan_digest"]
+            st["_document"]["plan_digest"] = current
+            approval = st["approved"].get("Plan")
+            draft, _ = flow_page.folders(top, feature)
+            if approval and approval.get("digest") != current and not (draft and plan_approval.applied(draft, approval, current)):
+                del st["approved"]["Plan"]
+                for ask in st["asks"]:
+                    if ask.get("approve") and ask.get("step") == "Plan" and not ask.get("answer"):
+                        ask["answer"] = "The draft changed. Review and approve the revised Plan."
+                st["picks"] = {k: v for k, v in st["picks"].items() if not flow_page.is_plan_key(k)}
         st["phase"] = doc["phase"]
         st.setdefault("identity", {"id": "local_" + secrets.token_hex(12), "label": "You"})
         data = fb.live.dump(st)
@@ -258,11 +278,18 @@ def main(argv, out=None, err=None):
         return 1
 
 
-def live_tool(fb, tool, path, text, state_path, extra, out, err, plans=(None, None)):
+def check_feature(st, feature):
+    if st.get("feature") != feature:
+        raise ValueError("live folder belongs to a different feature. Use the live folder for %s" % feature)
+    return st
+
+
+def live_tool(fb, feature, tool, path, text, state_path, extra, out, err, plans=(None, None)):
     if state_path.is_dir():
         state_path = state_path / "state.json"
     try:
         st = fb.storage.read(state_path)
+        check_feature(st, feature)
     except (OSError, ValueError) as e:
         err.write("%s\n" % e)
         return 1
@@ -282,10 +309,10 @@ def live_tool(fb, tool, path, text, state_path, extra, out, err, plans=(None, No
                 if len(raw) > fb.storage.MAX_BODY:
                     raise ValueError("graph proposal exceeds the 1 MiB limit")
                 proposal = json.loads(raw, parse_constant=fb.storage._constant)
-                fb.storage.transaction(state_path, lambda old: fb.live.answer_graph(old, int(extra[0]), proposal))
+                fb.storage.transaction(state_path, lambda old: fb.live.answer_graph(check_feature(old, feature), int(extra[0]), proposal))
             else:
                 fb.storage._text(extra[1], "answer text")
-                fb.storage.transaction(state_path, lambda old: fb.live.answer(old, int(extra[0]), extra[1]))
+                fb.storage.transaction(state_path, lambda old: fb.live.answer(check_feature(old, feature), int(extra[0]), extra[1]))
             out.write("answered ask %s in %s\n" % (extra[0], state_path.as_posix()))
         elif tool == "picks":
             if not hasattr(fb.live, "picks"):
@@ -293,6 +320,8 @@ def live_tool(fb, tool, path, text, state_path, extra, out, err, plans=(None, No
             picks = fb.live.picks(st)
             draft, plan = plans
             plan_picks = {k: v for k, v in picks.items() if flow_page.is_plan_key(k)}
+            if draft and not plan and not plan_picks and st.get("_document", {}).get("plan_digest"):
+                raise ValueError("the draft has no approved Plan choices. Review the current Plan before continuing")
             option = picks.get(flow_page.OPTION_KEY)
             setup_picks = {k: v for k, v in picks.items() if not flow_page.is_plan_key(k) and k != flow_page.OPTION_KEY}
             if not picks:
@@ -315,7 +344,7 @@ def live_tool(fb, tool, path, text, state_path, extra, out, err, plans=(None, No
                 if not draft:
                     raise ValueError("there is no draft plan yet for the Plan step's picks")
                 from feature_flow.pages import flow_plan
-                said = flow_plan.apply_picks(draft, plan_picks)
+                said = flow_plan.apply_picks(draft, plan_picks, approval=fb.live.approved(st).get("Plan", {}))
                 out.write("wrote %s into the draft %s\n" % ("; ".join(said), draft.as_posix()))
         else:
             if path is None:

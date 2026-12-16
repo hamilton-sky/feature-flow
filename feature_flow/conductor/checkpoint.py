@@ -11,7 +11,7 @@ of HEAD; the others stay deferred for the next checkpoint.
 import os
 import re
 
-from feature_flow.verify import proof
+from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
 from feature_flow.conductor import buildchecks, depth, stories
@@ -19,6 +19,46 @@ from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.store import NOTE_SEP
 
 PASSED, REOPENED = "passed", "reopened"
+
+
+def lane_gate(ws, base, phase):
+    """Verify the combined revision. A full checkpoint is guaranteed only for deferred tickets."""
+    if not ws.gate_on:
+        return None, ""
+    if ws.checkpointing() and ws.deferred():
+        if not ws.has_quick():
+            return None, ""
+        quick = True
+    else:
+        quick = ws.gate_quick()
+    head = git.head(cwd=ws.folder)
+    changed = git.diff_names(base, head, ws.plan.as_posix(), cwd=ws.folder)
+    result = checks.gate(ws.scripts, ws.feature, ws.gate_timeout, quick=quick, cwd=ws.folder, changed=changed,
+                         log=ws.log, archive_cwd=ws.top)
+    if git.head(cwd=ws.folder) != head or not git.is_clean(cwd=ws.folder):
+        raise Stop("the %s gate changed the checkout at %s. Inspect %s before retrying" %
+                   (phase.lower(), head, ws.folder))
+    buildchecks.record_gate(ws, result.ok, quick, head, test_ran=gate.ran(result.out, "Test"))
+    ws.log("%s-GATE-%s-%s" % (phase, "QUICK" if quick else "FULL", "PASS" if result.ok else "FAIL"))
+    if result.ok:
+        return None, ""
+    problem = "the gate on its merge failed" if phase == "MERGE" else "the gate failed on top of the feature branch"
+    return problem, result.out
+
+
+def verify_lane_head(c):
+    """Check a resumed or advanced branch even when every ticket had its own review."""
+    if not c.gate_on or not c.num("done") or c.deferred():
+        return
+    head = git.head()
+    if c.get("gate_at") in ("full " + head, "build " + head):
+        return
+    source, report, _ = buildchecks.Gate(quick=False).run(c)
+    if source:
+        raise Stop("the full gate failed on merged revision %s: %s" % (head, " ".join(report.split())[-500:]))
+    if git.head() != head or not git.is_clean():
+        raise Stop("the final gate changed the checkout at %s. Inspect the changes before retrying" % head)
+    c.save()
 
 
 def due(c, at_end=False):

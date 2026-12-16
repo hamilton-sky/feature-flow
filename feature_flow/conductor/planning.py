@@ -5,12 +5,13 @@ The facade's methods of the same names forward here, with the run's paths and se
 
 import os
 import shutil
+import tempfile
 from pathlib import Path
 
 from feature_flow.conductor import contract, modefit, prompts, scouts, step_context
 from feature_flow.verify import checks
 from feature_flow.plan import brainstorm_mode
-from feature_flow.infra import git, plan_lock, state
+from feature_flow.infra import git, plan_approval, plan_lock, state
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import lane_runner
@@ -223,6 +224,8 @@ class Planner:
             if self.draft.resolve().parent != self.draft_root.resolve():
                 raise Stop("the draft folder %s is outside %s" % (self.draft_text(), self.draft_root.as_posix()))
             shutil.rmtree(str(self.draft))
+        if not findings:
+            plan_approval.receipt(self.draft).unlink(missing_ok=True)
         (self.draft / (os.environ.get("FLOW_TICKETS") or "tasks")).mkdir(parents=True, exist_ok=True)
         brainstorm = self.brainstorm_for(text)
         if brainstorm:
@@ -280,7 +283,17 @@ class Planner:
             with plan_lock.lock(git.toplevel() or os.getcwd(), self.feature):
                 self.no_plan_yet()
                 self.plan.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(str(self.draft), str(self.plan))
+                if plan_approval.receipt(self.draft).exists():
+                    plan_approval.check(self.draft)
+                    # Check the bytes that will actually be published, including edits during the copy.
+                    with tempfile.TemporaryDirectory(dir=self.plan.parent) as staging:
+                        candidate = Path(staging) / self.feature
+                        shutil.copytree(str(self.draft), str(candidate))
+                        plan_approval.check(self.draft, candidate)
+                        self.no_plan_yet()
+                        candidate.rename(self.plan)
+                else:
+                    shutil.copytree(str(self.draft), str(self.plan))
                 check = checks.flow_status(self.scripts, self.feature, "--check")
                 if not check.ok:
                     raise Stop("the accepted plan in %s fails the plan check: %s"

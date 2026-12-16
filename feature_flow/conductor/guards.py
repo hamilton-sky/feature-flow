@@ -59,6 +59,9 @@ def before_start(c):
     if busy and wanted != c.num("lanes") and not auto:
         raise Stop("lane(s) %s still hold tickets from the last session, which ran with FLOW_LANES=%d. start with "
                    "that, or reset to drop them" % (",".join(map(str, busy)), c.num("lanes")))
+    if wanted > 1 and c.all.get("phase") in ("build", "review", "ask"):
+        raise Stop("finish the pending serial %s before switching to lanes. start with FLOW_LANES=1"
+                   % c.all["phase"])
     if wanted > 1 and (repair.suspended(c) or c.all.get("repair_num")):
         raise Stop("finish the in-progress serial repair before switching to lanes. start with FLOW_LANES=1")
     driver = os.environ.get("FLOW_DRIVER", "")

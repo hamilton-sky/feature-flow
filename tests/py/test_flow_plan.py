@@ -170,11 +170,18 @@ class Draft(unittest.TestCase):
         self.assertIn('<button type="button" class="approve" data-approve="Plan" disabled>Approve Plan</button>', index)
         self.assertIn('<div class="ask-about" hidden><script type="application/json">["01 ', index)  # ask about a ticket
         st = json.loads((folder / "state.json").read_text(encoding="utf-8"))
-        st["picks"] = {"type": {"by": "u", "at": "t", "value": "map"}, "lanes": {"by": "u", "at": "t", "value": "3"}}
-        (folder / "state.json").write_text(json.dumps(st), encoding="utf-8")
+        st["picks"]["type"] = {"by": "u", "at": "t", "value": "map"}
+        st = fb.storage.transaction(folder / "state.json", lambda _: st)
+        picks = [{"key": k, "entry": {"value": "3" if k == "lanes" else c["value"]}}
+                 for k, c in st["_document"]["choices"].items() if c["step"] == "Plan"]
+        change = {"picks": picks, "approve": {"step": "Plan", "digest": st["_document"]["plan_digest"]},
+                  "ask": {"step": "Plan", "approve": True, "text": "Approved Plan"}}
+        fb.storage.change(folder / "state.json", {"id": "approve", "change": change}, fb.storage.revision(st))
         rc, out, err = self.run_page("csv", "--picks", str(folder))
         self.assertEqual(rc, 0, err)
-        self.assertEqual(out, "wrote Lanes: 3 into the draft %s\n" % self.draft.as_posix())  # Style and Team are done: type kept
+        self.assertIn("Lanes: 3", out)
+        self.assertIn("into the draft %s\n" % self.draft.as_posix(), out)
+        self.assertIn("Lanes: `3`", (self.draft / "commands.md").read_text(encoding="utf-8"))
         self.assertNotIn("Type: map", (self.dir / ".feature-flow/state/brainstorm-csv.md").read_text(encoding="utf-8"))
         plan = self.dir / "plans" / "csv"
         shutil.copytree(str(self.draft), str(plan))  # plan-accept

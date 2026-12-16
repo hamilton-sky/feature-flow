@@ -4,6 +4,7 @@ with --exit-codes or FLOW_UNATTENDED=1, and WAKE limit when a launched agent sto
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 
 import helpers
@@ -106,6 +107,22 @@ HANDOFF = ".feature-flow/state/handoff-f.md"
 
 
 class Units(unittest.TestCase):
+    def test_shared_error_result_redacts_resume_values(self):
+        from feature_flow.commands.drive import Wake
+
+        digest = "0123456789abcdef.0123456789abcdef"
+        token = "secret-token"
+        wake = Wake("stop", "FLOW_SESSION=" + token, "TRUST " + digest)
+        with tempfile.TemporaryDirectory() as top:
+            record = drive_result.record(top, "f", {"FLOW_SESSION": token}, wake, 12, "now")
+        self.assertEqual(record["text"], "FLOW_SESSION=[redacted]")
+        self.assertEqual(record["line"], "TRUST [redacted]")
+
+    def test_failed_process_and_reported_errors_override_pass_text(self):
+        for code, body in [(1, "REVIEW: PASS"), (0, '{"is_error":true,"result":"REVIEW: PASS"}')]:
+            self.assertTrue(launch.failed(launch.Claude(), subprocess.CompletedProcess([], code, body)))
+        self.assertFalse(launch.failed(launch.Claude(), subprocess.CompletedProcess([], 0, "REVIEW: PASS")))
+
     def test_exit_codes(self):
         self.assertEqual([drive_result.exit_code(r) for r in ("done", "ask-user", "replan", "stop", "limit", "time",
                                                                "handoff", "launcher", "lanes", "spawn", "unknown")],

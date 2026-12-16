@@ -8,7 +8,8 @@
     var controller = new AbortController(), timer = setTimeout(function () { controller.abort(); }, 4000);
     return fetch(path, Object.assign({cache: 'no-store', signal: controller.signal}, options)).then(function (r) {
       return r.json().then(function (body) {
-        if (!r.ok) throw {code: r.status === 412 ? 'conflict' : 'unavailable', message: body.error};
+        if (!r.ok) throw {code: r.status === 412 ? 'conflict' :
+          (r.status === 400 || r.status === 413 ? 'rejected' : 'unavailable'), message: body.error};
         return {state: body, revision: r.headers.get('ETag')};
       });
     }).finally(function () { clearTimeout(timer); });

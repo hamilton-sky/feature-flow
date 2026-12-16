@@ -251,7 +251,7 @@ def _position(pos, model):
     return pos
 
 
-def change(path, envelope, expected, prepare=None):
+def change(path, envelope, expected, prepare=None, *, browser=False):
     _fields(envelope, ('id', 'change'), ('id', 'change'))
     ident = _text(envelope['id'], 'operation id', 200)
     operation = envelope['change']
@@ -302,9 +302,14 @@ def change(path, envelope, expected, prepare=None):
             raise ValueError('ask must be an object')
         if 'approve' in operation:
             approval = operation['approve']
-            _fields(approval, ('step', 'by', 'at'), ('step',))
+            _fields(approval, ('step', 'by', 'at', 'digest'), ('step',))
             _identity(st, approval)
             step = approval['step']
+            reviewed = document.get('plan_digest') if step == 'Plan' else None
+            # Local Python callers can bind directly to the supplied state revision.
+            # Browser callers must also identify the document actually visible on screen.
+            if (browser or 'digest' in approval) and approval.get('digest') != reviewed:
+                raise Conflict('draft changed. Reload the page to review it before approving')
             if not any(s['name'] == step and s.get('state') == 'current' for s in steps):
                 raise ValueError('only the current step can be approved')
             items = operation['picks']
@@ -317,6 +322,9 @@ def change(path, envelope, expected, prepare=None):
             for item in items:
                 pick(item, step)
             st.setdefault('approved', {})[step] = {'by': st['identity']['id'], 'at': now}
+            if reviewed:
+                st['approved'][step].update(digest=reviewed, operation=ident,
+                                            picks={item['key']: item['entry']['value'] for item in items})
         if 'unapprove' in operation:
             names = [s['name'] for s in steps]
             step = operation['ask'].get('step')

@@ -11,8 +11,8 @@ import shutil
 import stat
 import subprocess
 
-from feature_flow.commands.install import (EXCLUDE_BEGIN, EXCLUDE_END, HASHES, INSTALLED, USER_HASHES, Installer, _logical_cwd, flow_home,
-                                  _read, _read_text, _sha256)
+from feature_flow.commands.install import (EXCLUDE_BEGIN, EXCLUDE_END, HASHES, INSTALLED, USER_HASHES, Installer,
+                                           _logical_cwd, _read, _read_text, _sha256, agent_home, flow_home)
 from feature_flow.commands.released import RELEASED
 
 USAGE = """\
@@ -164,10 +164,10 @@ def uninstall_repo(target, force, dry, out):
 
 
 def uninstall_user(force, dry, out):
-    home = os.environ.get("HOME", "")
     removed = kept = found = 0
     flow = flow_home()
-    for root in (flow, os.environ.get("CLAUDE_HOME") or home + "/.claude", os.environ.get("AGENTS_HOME") or home + "/.agents"):
+    roots = flow, agent_home("claude"), agent_home("agents")
+    for root in roots:
         record = root + "/" + USER_HASHES
         recorded = _recorded(record)
         if not recorded:
@@ -188,7 +188,7 @@ def uninstall_user(force, dry, out):
             except OSError:
                 pass
     if not found:
-        out("no personal feature-flow install found in %s, %s/.claude or %s/.agents" % (flow, home, home))
+        out("no personal feature-flow install found in %s, %s or %s" % roots)
         return 1
     return _report(removed, kept, dry, out, None)
 

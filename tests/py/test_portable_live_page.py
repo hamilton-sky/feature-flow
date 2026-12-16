@@ -12,6 +12,17 @@ sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.pages import brainstorm_page
 
 
+def approve_plan(fb, folder, **settings):
+    path = folder / 'state.json'
+    state = fb.storage.read(path)
+    choices = state['_document']['choices']
+    picks = [{'key': key, 'entry': {'value': settings.get(key, c['value'])}}
+             for key, c in choices.items() if c['step'] == 'Plan']
+    change = {'approve': {'step': 'Plan', 'digest': state['_document']['plan_digest']}, 'picks': picks,
+              'ask': {'step': 'Plan', 'approve': True, 'text': 'Approved Plan'}}
+    return fb.storage.change(path, {'id': 'review', 'change': change}, fb.storage.revision(state), browser=True)
+
+
 class PortablePage(unittest.TestCase):
     def test_plan_without_brainstorm_can_launch_and_answer(self):
         with tempfile.TemporaryDirectory() as root:
@@ -41,9 +52,7 @@ class PortablePage(unittest.TestCase):
             with mock.patch.object(brainstorm_page.git, 'toplevel', return_value=str(root)):
                 self.assertEqual(brainstorm_page.main(['demo', '--live', str(folder)], io.StringIO(), io.StringIO()), 0)
                 fb = studio.load()
-                state = fb.storage.read(folder / 'state.json')
-                state['picks'] = {'profile': {'value': 'careful'}, 'full_review': {'value': ['01']}}
-                fb.storage.transaction(folder / 'state.json', lambda old: state)
+                state = approve_plan(fb, folder, profile='careful', full_review=['01'])
                 self.assertEqual(brainstorm_page.main(['demo', '--picks', str(folder)], io.StringIO(), io.StringIO()), 0)
                 self.assertIn('careful', (draft / 'commands.md').read_text())
                 plan = root / 'plans/demo'
@@ -377,3 +386,135 @@ class PortablePage(unittest.TestCase):
                 self.assertIn('plan is accepted', out.getvalue())
                 self.assertEqual(commands.read_text(), 'Profile: standard\n')
                 self.assertEqual((plan / 'commands.md').read_text(), 'Profile: standard\n')
+
+
+class LiveReview(unittest.TestCase):
+    def setUp(self):
+        from feature_flow.pages import studio
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.draft = self.root / '.feature-flow/state/draft/demo'
+        self.folder = self.root / 'live'
+        self.state = self.folder / 'state.json'
+        self.ticket = self.draft / 'tasks/01-test.md'
+        self.ticket.parent.mkdir(parents=True)
+        self.ticket.write_text('# Test\n\nStatus: open\nBlocked by: none\n')
+        (self.draft / 'commands.md').write_text('Mode: feature\n')
+        top = mock.patch.object(brainstorm_page.git, 'toplevel', return_value=str(self.root))
+        top.start()
+        self.addCleanup(top.stop)
+        self.fb = studio.load()
+        self.page('--live')
+
+    def page(self, action, feature='demo', expected=0):
+        err = io.StringIO()
+        result = brainstorm_page.main([feature, action, str(self.folder)], io.StringIO(), err)
+        self.assertEqual(result, expected, err.getvalue())
+        return err.getvalue()
+
+    def test_live_folder_cannot_change_feature_or_apply_foreign_picks(self):
+        import shutil
+        other = self.draft.with_name('other')
+        shutil.copytree(self.draft, other)
+        approve_plan(self.fb, self.folder, profile='careful')
+        before = self.state.read_bytes(), (self.folder / 'index.html').read_bytes()
+        for action in ('--picks', '--live', '--asks'):
+            self.assertIn('different feature', self.page(action, 'other', 1))
+        self.assertEqual((other / 'commands.md').read_text(), 'Mode: feature\n')
+        self.assertEqual(before, (self.state.read_bytes(), (self.folder / 'index.html').read_bytes()))
+
+    def test_unseen_edit_invalidates_approval_before_picks_and_after_refresh(self):
+        import json
+        saved = approve_plan(self.fb, self.folder, profile='careful')
+        original = saved['_document']['plan_digest']
+        # An ordinary plan file that does not appear on the Plan tab.
+        (self.draft / 'spec.md').write_text('Additional scope')
+        self.assertIn('draft changed', self.page('--picks', expected=1))
+        self.assertEqual((self.draft / 'commands.md').read_text(), 'Mode: feature\n')
+        self.page('--live')
+        latest = json.loads(self.state.read_text(encoding='utf-8'))
+        self.assertNotEqual(latest['_document']['plan_digest'], original)
+        self.assertNotIn('Plan', latest['approved'])
+        self.assertEqual(self.fb.live.asks(latest), 'no open asks')
+        for fields in ({}, {'digest': original}):
+            change = {'approve': dict(fields, step='Plan'), 'picks': [],
+                      'ask': {'step': 'Plan', 'approve': True, 'text': 'Approved Plan'}}
+            with self.assertRaises(self.fb.storage.Conflict):
+                self.fb.storage.change(self.state, {'id': 'late', 'change': change},
+                                       self.fb.storage.revision(latest), browser=True)
+        self.assertEqual(self.fb.storage.read(self.state), latest)
+
+    def test_approved_choices_cannot_be_swapped_before_application(self):
+        saved = approve_plan(self.fb, self.folder, profile='careful')
+        saved['picks']['profile']['value'] = 'small'
+        self.fb.storage.transaction(self.state, lambda _: saved)
+        self.assertIn('do not match', self.page('--picks', expected=1))
+        self.assertEqual((self.draft / 'commands.md').read_text(), 'Mode: feature\n')
+
+    def test_reviewed_draft_is_checked_again_before_and_during_acceptance(self):
+        import shutil
+        from types import SimpleNamespace
+        from feature_flow.conductor import planning
+        approve_plan(self.fb, self.folder, profile='careful')
+        self.page('--picks')
+        self.page('--live')
+        self.page('--picks')
+        planner = planning.Planner.__new__(planning.Planner)
+        planner.feature, planner.plan, planner.draft = 'demo', self.root / 'plans/demo', self.draft
+        planner.scripts, planner.draft_root, planner.log = 'scripts', self.draft.parent, lambda *args: None
+        original = self.ticket.read_bytes()
+
+        def changed_copy(src, dst):
+            shutil.copytree(src, dst)
+            (Path(dst) / 'tasks/01-test.md').write_text('changed while copying')
+
+        with mock.patch.object(planning.checks, 'flow_status', return_value=SimpleNamespace(ok=True, out='OK')):
+            self.ticket.write_text('changed before acceptance')
+            with self.assertRaisesRegex(planning.Stop, 'draft changed'):
+                planner.plan_accept()
+            self.assertFalse(planner.plan.exists())
+            self.ticket.write_bytes(original)
+            with mock.patch.object(planning, 'shutil', SimpleNamespace(copytree=changed_copy)):
+                with self.assertRaisesRegex(planning.Stop, 'draft changed'):
+                    planner.plan_accept()
+            self.assertFalse(planner.plan.exists())
+            self.assertTrue(planner.plan_accept().startswith('OK'))
+            self.assertIn('careful', (planner.plan / 'commands.md').read_text())
+
+    def test_explore_go_keeps_plan_and_build_tabs(self):
+        import shutil
+        source = self.draft.parent.parent / 'brainstorm-demo.md'
+        source.write_text('# Demo\n\nType: explore\n\n## Verdict\n\nGo.\n')
+        for phase in ('draft', 'build'):
+            if phase == 'build':
+                shutil.copytree(self.draft, self.root / 'plans/demo')
+            self.page('--live')
+            state = self.fb.storage.read(self.state)
+            self.assertEqual(state['phase'], phase)
+            self.assertEqual([s['name'] for s in state['_document']['steps']][-2:], ['Plan', 'Build'])
+
+    def test_outer_lock_retries_only_transient_windows_errors(self):
+        from feature_flow.infra import plan_lock
+        original = Path.mkdir
+        for winerror, timeout, succeeds in ((5, 2, True), (32, 2, True), (5, 0, False), (None, 2, False)):
+            attempts = []
+
+            def create(directory, *args, **kwargs):
+                if directory.name.endswith('.lock'):
+                    attempts.append(directory)
+                    if len(attempts) == 1:
+                        error = PermissionError('directory pending deletion')
+                        error.winerror = winerror
+                        raise error
+                return original(directory, *args, **kwargs)
+
+            with self.subTest(winerror=winerror, timeout=timeout), mock.patch.object(Path, 'mkdir', create):
+                if succeeds:
+                    with plan_lock.lock(self.root, 'demo', timeout):
+                        self.assertTrue(attempts[0].is_dir())
+                else:
+                    with self.assertRaises(PermissionError), plan_lock.lock(self.root, 'demo', timeout):
+                        self.fail('entered after access error')
+                self.assertEqual(len(attempts), 2 if succeeds else 1)
+                self.assertFalse(attempts[0].exists())

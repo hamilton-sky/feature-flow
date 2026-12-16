@@ -397,6 +397,9 @@ def render(doc, css, theme_name, fragment=False, live=False, provider="claude", 
                 % html.escape(fonts.group(1)) if fonts else ""),
                asset("base.css") + palette_css() + (asset("steps.css") if steps or has_choices(doc) else "")
                + (asset("live.css") if live else ""), css))
+    live_attrs = ' data-live="1" data-provider="%s" data-agent-label="%s"' % (provider, html.escape(agent_label))
+    if doc.get("plan_digest"):
+        live_attrs += ' data-plan-digest="%s"' % html.escape(doc["plan_digest"])
     content = (
         '<div class="wrap" data-page="%s"%s>\n<nav class="route" aria-label="Sections">'
         '<div class="progress"><div class="bar"><i></i></div><div class="count">0 of %d sections read</div></div>'
@@ -407,7 +410,7 @@ def render(doc, css, theme_name, fragment=False, live=False, provider="claude", 
         '</button></div><label class="motion"><input type="checkbox" id="motion"> Animate the arrows</label></div>'
         '</nav>\n%s<main>\n<header class="hero"><div class="eyebrow">%s review &middot; style %s</div>'
         '<h1>%s</h1>%s<div class="meta">%s</div></header>\n%s\n</main>\n</div>\n%s<script>\n%s\n</script>\n'
-        % (html.escape(ident), (' data-live="1" data-provider="%s" data-agent-label="%s"' % (provider, html.escape(agent_label))) if live else "", len(nav), html.escape(kind_name), "".join(nav), FX,
+        % (html.escape(ident), live_attrs if live else "", len(nav), html.escape(kind_name), "".join(nav), FX,
            html.escape(kind_name), html.escape(theme_name), inline(doc.get("title") or page_title),
            intro, meta_html, body,
            '<script src="%s"></script>\n' % MERMAID if needs_mermaid else "",

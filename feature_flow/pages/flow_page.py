@@ -198,8 +198,8 @@ def document(base, text, environ=None, top=None, feature=None, approved=None):
             extra.extend(found)
         for step in steps[:3]:
             step["state"] = "done"
-    if kind == "explore" and verdict is not None:
-        steps = steps[:3]  # explore ends at its Go or No-go
+    if kind == "explore" and verdict is not None and not (draft or plan):
+        steps = steps[:3]  # A Go can lead to a draft and the normal Plan and Build steps.
     base["steps"] = steps
     first = [x for x in sections if x["step"] == "Style"]  # the idea, then the choices about it
     base["sections"] = first + setup_section(text, environ) + [x for x in sections if x["step"] != "Style"] + extra

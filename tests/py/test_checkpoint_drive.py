@@ -187,6 +187,49 @@ class CheckpointDrive(unittest.TestCase):
         self.setup([("01-a", ["Level: 2"], None)], gate="off unsafe")
         self.assertEqual(self.drive(), [("BUILD", "01"), ("REVIEW", "01")])
 
+    def test_level_three_lanes_gate_the_combined_revision_without_deferred_tickets(self):
+        repo = Repo(tickets=())
+        self.addCleanup(repo.close)
+        both = """-c "import os,sys; sys.exit(os.path.exists('a/x.txt') and os.path.exists('b/y.txt'))" """
+        drive = LaneDrive(self, repo, (
+            ("01-a", "A", "—", ["Level: 3", "Touches: a/"]),
+            ("02-b", "B", "—", ["Level: 3", "Touches: b/"]),
+        ), test_command=both, extra="Mode: feature\nLanes: 2\n")
+        drive.fill()
+        drive.build("01", {"a/x.txt": "x\n"})
+        drive.build("02", {"b/y.txt": "y\n"})
+        drive.review("01")
+        self.assertEqual(drive.review("02"), "WAIT 2")
+        self.assertEqual(drive.find("BUILD", "02")[1], "2")
+        self.assertIn("REFRESH-GATE-FULL-FAIL", repo.log())
+        self.assertFalse(repo.path("b/y.txt").exists())
+        drive.build("02", {"b/z.txt": "z\n"})
+        drive.reply.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")
+        self.assertEqual(drive.call("verdict", str(drive.reply), "2")[0], 0)
+        self.assertTrue(drive.call("next", "2")[1].startswith("REVIEW plans/f all "))
+        self.assertEqual(repo.state()["gate_at"], "full " + repo.head())
+        self.assertEqual(drive.call("verdict", str(drive.reply))[0], 0)
+        self.assertTrue(drive.call("next")[1].startswith("DONE"))
+
+    def test_merge_and_refresh_quick_checks_receive_changed_files(self):
+        repo = Repo(tickets=())
+        self.addCleanup(repo.close)
+        quick = '%s -c "import sys; assert len(sys.argv) == 2" {changed:*.txt}' % PYTHON
+        drive = LaneDrive(self, repo, (
+            ("01-a", "A", "—", ["Level: 3", "Touches: a/"]),
+            ("02-b", "B", "—", ["Level: 3", "Touches: b/"]),
+            ("03-c", "C", "01, 02", ["Level: 2", "Touches: c/"]),
+        ), extra="Gate: batch 3\nQuick: " + quick + "\n")
+        drive.fill()
+        drive.build("01", {"a/x.txt": "x\n"})
+        drive.build("02", {"b/y.txt": "y\n"})
+        drive.review("01")
+        drive.review("02")
+        self.assertIn("MERGE-GATE-QUICK-PASS", repo.log())
+        self.assertIn("REFRESH-GATE-QUICK-PASS", repo.log())
+        # Two ticket checks, then one merge and one refresh. A skipped placeholder has no timing.
+        self.assertEqual(repo.log().count("GATE-TIME Quick="), 4)
+
     def test_lanes_stop_leasing_until_the_checkpoint_has_run(self):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)

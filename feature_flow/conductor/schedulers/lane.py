@@ -14,6 +14,7 @@ from feature_flow.conductor.phases.build import Build
 from feature_flow.conductor.phases.final import Final
 from feature_flow.conductor.phases.merge import Merge
 from feature_flow.conductor.phases.review import Review
+from feature_flow.conductor.schedulers import lane_git
 from feature_flow.conductor.schedulers.serial import SerialScheduler
 from feature_flow.conductor.settings import MAX_LANES, mode_ok
 from feature_flow.conductor.store import NOTE_SEP
@@ -41,6 +42,7 @@ class LaneScheduler(SerialScheduler):
         return self.dispatch()
 
     def finish(self):
+        checkpoint.verify_lane_head(self.c)
         return self.end.finish()
 
     def lane_dir(self, lane):
@@ -172,17 +174,7 @@ class LaneScheduler(SerialScheduler):
         head = git.head()
         self.make_worktree(Workspace(c, LANE, k, self.lane_dir(k)), "lane-%d" % k)
         with self.workspace(k).entered() as ws:
-            ws.st.clear()
-            dirty = git.changes(cwd=ws.folder)
-            if dirty:
-                raise Stop("lane %d is not clean: %s. run reset to drop the lanes" % (k, " ".join(dirty[:5])))
-            try:
-                name = lanes.branch(c.feature, tickets.number(path))
-                lanes.git_in(ws.folder, "checkout", "-q", "-b", name, head)
-                ws.st.update({"owned_branch": name, "branch_tip": head})
-                ws.save()
-            except RuntimeError as err:
-                raise Stop("cannot put lane %d on a branch for %s: %s" % (k, tickets.name(path), err))
+            lane_git.prepare_branch(ws, path, head)
             self.start_ticket(path, ws)
             ws.log("LEASE-%d" % k)
             return Build.hand_out(ws)
@@ -206,11 +198,6 @@ class LaneScheduler(SerialScheduler):
                            % (name, path, cmd, " ".join(gate.tail(result.out, 5).split())[:300]))
         marker.write_text("set up\n", encoding="utf-8")
 
-    def merge_gate(self, ws):
-        """True when a merge is gated: with the gate on, and at a checkpointed gate only when there is a Quick
-        command to run (the full gate is the checkpoint's)."""
-        return self.c.gate_on and (ws.has_quick() or not self.c.checkpointing())
-
     def integrate(self, k):
         """Merge lane k's passed ticket into the feature head in the integration worktree, gate the merge, and
         fast-forward the feature branch to it. A conflict or a red gate rebuilds the ticket on the new head."""
@@ -230,21 +217,17 @@ class LaneScheduler(SerialScheduler):
             if target:
                 return self.advance(k, head, intended, retry=True)
             # The prepared object expired. Rebuild only from the recorded starting point.
+        tip = lane_git.approved_tip(name, self.lane_key(k, "branch_tip"))
         if str(self.lane_key(k, "level")) == "3" and self.lane_key(k, "base") != head:
-            return self.refresh(k, head)
+            return self.refresh(k, head, tip)
         ws = Workspace(c, INTEGRATION, 0, lanes.integrate_path(c.top, c.feature))
         self.make_worktree(ws, "integration")
         with ws.entered():
-            problem, report = self.merge_in_place(ws, name, head, "merge(%s): %s %s" % (
+            problem, report = lane_git.merge_in_place(ws, tip, head, "merge(%s): %s %s" % (
                 c.feature, num, tickets.title(ws.at(path)) or tickets.name(path)))
             merged = git.head(cwd=ws.folder)
-            if problem is None and self.merge_gate(ws):
-                quick = True if c.checkpointing() else ws.gate_quick()
-                result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=ws.folder, log=ws.log,
-                                     archive_cwd=ws.top)
-                ws.log("MERGE-GATE-%s-%s" % ("QUICK" if quick else "FULL", "PASS" if result.ok else "FAIL"))
-                if not result.ok:
-                    problem, report = "the gate on its merge failed", result.out
+            if problem is None:
+                problem, report = checkpoint.lane_gate(ws, head, "MERGE")
         if problem is not None:
             return self.rebuild(k, problem, report)
         c.all.update({"L%d.merge_from" % k: head, "L%d.merge_to" % k: merged})
@@ -252,10 +235,16 @@ class LaneScheduler(SerialScheduler):
         return self.advance(k, head, merged)
 
     def advance(self, k, previous, merged, retry=False):
+        # An interrupted cleanup may have already removed the branch. Its reviewed commit
+        # must still be in the exact merge prepared before the interruption.
+        name = lanes.branch(self.c.feature, self.lane_key(k, "num"))
+        tip = lane_git.approved_tip(name, self.lane_key(k, "branch_tip"), allow_deleted=retry)
+        if not git.is_ancestor(tip, merged):
+            raise Stop("prepared merge %s does not contain reviewed commit %s. Recovery state retained" % (merged, tip))
         if git.head() != previous or not git.is_ancestor(previous, merged):
             raise Stop("feature branch diverged before merge %s. Recovery state retained" % merged)
         try:
-            git._git("merge", "-q", "--ff-only", merged)
+            git._git("merge", "-q", "--no-overwrite-ignore", "--ff-only", merged)
         except RuntimeError as err:
             raise Stop("cannot move the feature branch to merge %s: %s" % (merged, err))
         return self.finish_merge(k, merged, retry=retry)
@@ -281,50 +270,20 @@ class LaneScheduler(SerialScheduler):
         state.log(c.log_file, num, "MERGED-%d" % k + ("-RESUMED" if retry else ""))
         return self.dispatch()
 
-    def merge_in_place(self, ws, name, head, message):
-        """Merge branch name into head in ws's worktree (a lane or the integration worktree), resolving only appends
-        to the plan's append-only files. Returns (None, "") on success, else (what went wrong, a report), with the
-        merge undone."""
-        where = ws.folder
-        git._git("merge", "--abort", check=False, cwd=where)
-        git._git("reset", "-q", "--hard", check=False, cwd=where)
-        try:
-            git._git("checkout", "-q", "--detach", head, cwd=where)
-        except RuntimeError as err:
-            raise Stop("cannot reset the %s worktree: %s" % (where.resolve(), err))
-        dirty = git.changes(cwd=where)
-        if dirty:
-            raise Stop("the worktree %s is not clean after a reset: %s. something left files there; remove them or "
-                       "run reset" % (where.resolve(), " ".join(dirty[:5])))
-        result = git._git("merge", "--no-ff", "--no-edit", "-m", message, name, check=False, cwd=where)
-        if result.returncode == 0:
-            return None, ""
-        left = lanes.resolve_appends(where, ws.plan.as_posix()) if lanes.unmerged(where) else ["(git merge failed)"]
-        if not left and git._git("commit", "-q", "--no-edit", check=False, cwd=where).returncode == 0:
-            ws.log("MERGE-APPENDS")
-            return None, ""
-        git._git("merge", "--abort", check=False, cwd=where)
-        return "it conflicted with the feature branch", (
-            "git merge reported conflicts in: %s\n%s" % (", ".join(left), (result.stdout + result.stderr).strip()))
-
-    def refresh(self, k, head):
+    def refresh(self, k, head, tip):
         """A level 3 ticket whose base is behind the feature head: merge the feature head into its branch, gate it
         in the lane, and review it again on top of the code its reviewer never saw."""
         c = self.c
         with self.workspace(k).entered() as ws:
             name = lanes.branch(c.feature, ws.get("num"))
-            problem, report = self.merge_in_place(ws, name, head, "merge(%s): %s onto the feature branch for its "
+            problem, report = lane_git.merge_in_place(ws, tip, head, "merge(%s): %s onto the feature branch for its "
                                                   "review" % (c.feature, ws.get("num")))
             if problem is None:
-                lanes.git_in(ws.folder, "checkout", "-q", "-B", name, "HEAD")
-                if self.merge_gate(ws):
-                    quick = True if c.checkpointing() else ws.gate_quick()
-                    result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=ws.folder, log=ws.log,
-                                         archive_cwd=ws.top)
-                    ws.log("REFRESH-GATE-%s-%s" % ("QUICK" if quick else "FULL", "PASS" if result.ok else "FAIL"))
-                    if not result.ok:
-                        problem, report = "the gate failed on top of the feature branch", result.out
+                problem, report = checkpoint.lane_gate(ws, head, "REFRESH")
             if problem is None:
+                lane_git.require_clean(ws.folder)
+                lane_git.approved_tip(name, tip)
+                lanes.git_in(ws.folder, "checkout", "-q", "-B", name, "HEAD")
                 moved = ws.get("base")
                 ws.st["base"] = head
                 ws.st["review_pass"] = "quality"
@@ -349,12 +308,11 @@ class LaneScheduler(SerialScheduler):
                 raise Stop("%s passed its review but %s, and it was rebuilt once already. its Touches line is likely "
                            "wrong: fix the plan, then run reset %s" % (ws.ticket_name(), problem, num))
             name = lanes.branch(c.feature, num)
-            tip = lanes.git_in(ws.folder, "rev-parse", name).stdout.strip()
+            lane_git.require_clean(ws.folder)
+            tip = lane_git.approved_tip(name, ws.get("branch_tip"))
             base = ws.get("base")
-            git._git("merge", "--abort", check=False, cwd=ws.folder)
-            git._git("reset", "-q", "--hard", check=False, cwd=ws.folder)
             try:
-                lanes.git_in(ws.folder, "checkout", "-q", "-B", name, head)
+                lanes.git_in(ws.folder, "checkout", "-q", "--no-overwrite-ignore", "-B", name, head)
             except RuntimeError as err:
                 raise Stop("cannot reset lane %d for the rebuild of %s: %s" % (k, ws.ticket_name(), err))
             owned = ws.get("owned_branch")
@@ -384,7 +342,7 @@ class LaneScheduler(SerialScheduler):
         if gone:
             done.append("removed the worktrees %s" % ", ".join(gone))
         names = lanes.branches(c.top, c.feature, ticket_numbers(c))
-        owned = {self.lane_key(k, "owned_branch"): self.lane_key(k, "branch_tip") for k in self.busy_lanes()}
+        owned = {self.lane_key(k, "owned_branch"): self.lane_key(k, "branch_tip") for k in range(1, MAX_LANES + 1)}
         deleted = [name for name in names if lanes.delete_owned(c.top, name, owned.get(name))]
         if deleted:
             done.append("deleted the branches %s" % ", ".join(deleted))

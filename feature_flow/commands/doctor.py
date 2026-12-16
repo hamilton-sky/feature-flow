@@ -66,7 +66,8 @@ def scripts_folder(top, *, require_package=False):
             (root / "feature_flow" / "__init__.py").is_file() for root in (top, top / ".feature-flow")
         ):
             return top / "scripts"
-    return Path(os.environ.get("FEATURE_FLOW_HOME") or os.environ.get("HOME", "") + "/.feature-flow") / "scripts"
+    from feature_flow.commands.install import flow_home
+    return Path(flow_home()) / "scripts"
 
 
 def code_check(run, scripts, top):

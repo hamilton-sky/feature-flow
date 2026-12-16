@@ -80,6 +80,8 @@ When the user asks for a check, add its line to the draft's `commands.md` with t
 
 In chat, ask once whether to commit this plan and start building. Wait for explicit approval unless the user authorized unattended execution. An edit requires approval of the revised draft. The user can say yes, edit or cancel, or ask to stop after the commit. On a live page, present the Plan tab for approval. When the user approves it, run `--page --picks <live folder>` to apply their picks to the draft's `commands.md` and tickets, say what it wrote, and take that approval as the yes. One yes approves the plan and its build flow together, and they are frozen with it. On an edit, add it to the brief under `Decided:`, save, and go back to Step 3. On cancel, stop: the draft stays in the state folder and nothing in the repo changed.
 
+If the live draft changes, refresh the page and get fresh approval. Stop if applying picks or accepting the draft reports a mismatch. A previous approval applies only to the reviewed draft and its selected settings.
+
 ## Step 6: Accept
 
 Run `plan-accept`. It copies the draft into `plans/<feature>/` (or the project's `FLOW_DIR`) and checks it, then prints `OK <folder>`, or `STOP <reason>`: report the reason and stop. It never overwrites a plan and never commits: the skill commits the new folder, and only it, then goes on to build it. Only if the user requests brainstorm cleanup, preview the files first. `python3 scripts/flow-status.py <feature> --clean` lists them (each helper's reply, the question files, the helper counts, and the plain page when there is a live one), and on a yes `--clean --yes` deletes them. The final page and the brainstorm stay. The published page stays at its link; delete an artifact only when the user asks.

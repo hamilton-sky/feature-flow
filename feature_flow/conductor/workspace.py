@@ -355,6 +355,10 @@ class Workspace:
             return ""
         patch = self.state_file.parent / ("edit-%s-%s%s.patch" % (self.feature, self.get("num") or "plan",
                                                                     "-L%d" % self.lane if self.lane else ""))
+        first, attempt = patch, 1
+        while patch.exists():
+            attempt += 1
+            patch = first.with_name("%s-%d.patch" % (first.stem, attempt))
         try:
             names = git.undo_tracked(patch, cwd=self.folder)
         except (OSError, RuntimeError) as err:

@@ -178,9 +178,20 @@ def _logical_cwd():
     return os.getcwd()
 
 
+def user_home():
+    home = os.environ.get("HOME") or os.environ.get("USERPROFILE") or os.path.expanduser("~")
+    if not os.path.isabs(home) or os.path.dirname(os.path.normpath(home)) == os.path.normpath(home):
+        raise OSError("Set HOME or USERPROFILE to a personal folder before installing or uninstalling")
+    return home
+
+
+def agent_home(name):
+    return os.environ.get(name.upper() + "_HOME") or user_home() + "/." + name
+
+
 def flow_home():
     """The personal home folder of the flow: $FEATURE_FLOW_HOME or ~/.feature-flow."""
-    return os.environ.get("FEATURE_FLOW_HOME") or os.environ.get("HOME", "") + "/.feature-flow"
+    return os.environ.get("FEATURE_FLOW_HOME") or user_home() + "/.feature-flow"
 
 
 class Installer:
@@ -194,10 +205,9 @@ class Installer:
         self.private = private
         self.user_level = user_level
         if user_level:
-            home = os.environ.get("HOME", "")
             self.flow_dir = flow_home()
-            self.claude_dir = os.environ.get("CLAUDE_HOME") or home + "/.claude"
-            self.agents_dir = os.environ.get("AGENTS_HOME") or home + "/.agents"
+            self.claude_dir = agent_home("claude") if agent in ("claude", "all") else None
+            self.agents_dir = agent_home("agents") if agent in ("codex", "all") else None
         else:
             self.claude_dir = target + "/.claude"
             self.agents_dir = target + "/.agents"

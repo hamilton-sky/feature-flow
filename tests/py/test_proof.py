@@ -332,6 +332,32 @@ class TestFirst(unittest.TestCase):
         self.assertTrue(ok, text)
         self.assertIn("fail", text)
 
+    def test_a_missing_runner_is_not_a_failing_test(self):
+        ok, text, seen = self.fill_run(lambda sha, seen: ".venv/bin/unavailable-python tests/t.txt")
+        self.assertFalse(ok)
+        self.assertIn("inconclusive", text)
+        self.assertIn("missing runner", text)
+        self.assertEqual(seen[-1], "")
+        self.assertNotIn("feature-flow-red-", self.repo.git("worktree", "list"))
+
+    def test_setup_errors_and_unexplained_exits_cannot_prove_red(self):
+        self.prepare()
+        base = self.repo.head()
+        self.write("tests/t.txt", "test")
+        self.write("code.txt", "code")
+        for code in ("raise SystemExit(1)", "raise SystemExit(2)", "raise SystemExit(127)",
+                     "import os; os.path.exists('code.txt') or exit('setup failed')"):
+            with self.subTest(code=code):
+                ok, text = proof.test_first(base, py(code), self.repo.path("plans/f"), 1, lambda _: None)
+                self.assertFalse(ok)
+                self.assertIn("inconclusive", text)
+
+    def test_an_assertion_failure_is_evidence_without_a_second_replay(self):
+        with mock.patch.object(proof, "_replay", return_value=(1, "AssertionError: missing feature\n")) as replay:
+            ok, text, _ = self.fill_run(lambda sha, seen: TEST_CMD)
+        self.assertTrue(ok, text)
+        self.assertEqual(replay.call_count, 1)
+
     def test_fill_green_at_every_candidate_fails_with_no_test_command_note(self):
         ok, text, seen = self.fill_run(lambda sha, seen: py("pass"))
         self.assertFalse(ok)

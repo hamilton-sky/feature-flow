@@ -12,6 +12,11 @@ from feature_flow.commands import install  # the package under test, from this c
 
 
 class TransformTests(unittest.TestCase):
+    def test_user_home_without_home_uses_profile(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as profile, patch.dict(os.environ, {"USERPROFILE": profile}, clear=True):
+            self.assertEqual(Path(install.flow_home()), Path(profile) / ".feature-flow")
+
     def test_codex_header_keeps_name_and_quotes_the_description(self):
         src = b'---\nname: q\ndescription: \t Says "hi" \\ there: ok \t\nargument-hint: "[a]"\n---\n\nbody\n'
         self.assertEqual(install.codex_header(src),

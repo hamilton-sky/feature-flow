@@ -8,10 +8,12 @@ yes approves the plan and its build flow together and they are frozen with it. A
 it with a re-plan. The Build step shows how far the run is.
 """
 
+import os
 import re
 from pathlib import Path
 
 from feature_flow.conductor import lane_policy, lanes
+from feature_flow.infra import plan_approval
 from feature_flow.pages import activity
 from feature_flow.verify import gate
 from feature_flow.plan import status
@@ -421,7 +423,7 @@ def write_specialty_picks(plan, picks, writes, said):
             said.append("%s: %s%s" % (header, display, description))
 
 
-def apply_picks(folder, picks):
+def apply_picks(folder, picks, *, approval=None):
     """Write the Plan step's picks into the draft in folder: [what it wrote]. ValueError, and nothing written, for a
     pick it does not know or one the plan cannot take."""
     plan = Plan(folder)
@@ -487,6 +489,13 @@ def apply_picks(folder, picks):
     unknown = sorted(k for k in picks if not is_plan_key(k))
     if unknown:
         raise ValueError("the Plan step has no pick %s" % ", ".join(unknown))
-    for path, text in writes.items():
-        path.write_text(text, encoding="utf-8")
+    if approval is None:
+        for path, text in writes.items():
+            path.write_text(text, encoding="utf-8")
+    else:
+        if not approval.get("digest") or approval.get("picks") != picks:
+            raise ValueError("Plan choices do not match the approval. Review and approve the Plan again")
+        if plan_approval.applied(folder, approval, plan_approval.digest(folder, folder.name)):
+            return ["previously approved choices"]
+        plan_approval.apply(folder, approval, {p: text.replace("\n", os.linesep).encode() for p, text in writes.items()})
     return said

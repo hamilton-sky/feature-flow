@@ -198,7 +198,9 @@ class Failures(unittest.TestCase):
                 return "TRUST 0123456789abcdef.0123456789abcdef\nDONE x\n", ""
 
             driver.patient = patient
-            self.assertEqual(driver.call("next"), ["DONE x"])
+            driver.stands = lambda: "table"
+            with unittest.mock.patch.object(drive.subprocess, "Popen"):
+                self.assertEqual(driver.call("next"), ["DONE x"])
             driver.call_timeout = 2100
             with self.assertRaises(drive.Wake) as caught:
                 driver.call("next")
@@ -558,7 +560,9 @@ class UsageErrors(unittest.TestCase):
     def test_a_missing_agent_cli_wakes_launcher_before_any_conductor_call(self):
         # git's own folder: a copied git.exe does not run on Windows, where it looks for its other files
         bare = os.path.dirname(shutil.which("git"))
-        self.assertIsNone(shutil.which("claude", path=bare), "claude sits next to git, pick another PATH")
+        if os.name != "nt" and shutil.which("claude", path=bare):
+            (self.fx.fake_dir / "git").symlink_to(shutil.which("git"))
+            bare = str(self.fx.fake_dir)
         log = self.fx.repo.path(LOG)
         before = log.read_text(encoding="utf-8")
         done = self.fx.drive("--launcher", "claude", PATH=bare)

@@ -265,18 +265,10 @@ def _drop_worktree(top, tree):
         shutil.rmtree(str(tree), ignore_errors=True)
 
 
-def _red(sha, test_command, timeout, remember, cwd=None):
-    """Run the Test command at sha in a throwaway worktree, so nothing in the working copy is checked out, reset or
-    cleaned: files written there while it runs (tracked, untracked or ignored) are left alone. True when it failed
-    (not a timeout). git runs in cwd (None: the working folder); the Test command runs at the worktree's top,
-    with private copies of installed dependencies."""
-    found = git.toplevel(cwd=cwd)
-    top = str(found) if found is not None else (cwd or os.getcwd())
-    result = git._git("symbolic-ref", "-q", "--short", "HEAD", check=False, cwd=cwd)
-    value = result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else git.head(cwd=cwd)
+def _replay(top, sha, test_command, timeout):
+    """Run in a fresh worktree with private dependencies. Keep a bounded diagnostic tail."""
     tree = Path(tempfile.mkdtemp(prefix="feature-flow-red-"))
     tree.rmdir()  # git worktree add makes the folder itself
-    remember(value)
     try:
         try:
             git._git("worktree", "add", "-q", "--detach", str(tree), sha, cwd=top)
@@ -285,11 +277,53 @@ def _red(sha, test_command, timeout, remember, cwd=None):
         _copy_dependencies(top, tree)
         with tempfile.TemporaryFile() as log:
             args, use_shell = gate.shell(test_command)
-            code, timed_out = proc.run(args, use_shell, log, timeout, cwd=str(tree))
+            try:
+                code, timed_out = proc.run(args, use_shell, log, timeout, cwd=str(tree))
+            except OSError as err:
+                raise GitError("cannot launch the historical test: %s" % err) from err
+            log.seek(max(0, log.seek(0, os.SEEK_END) - 65536))
+            return None if timed_out else code, log.read().decode("utf-8", "replace")
     finally:
         _drop_worktree(top, tree)
+
+
+_RUNNER_ERROR = re.compile(r"command not found|is not recognized as an internal or external command"
+                           r"|can't open file|no tests (?:ran|collected|found)|error during collection"
+                           r"|error collecting |error at setup|setup failed|no module named (?:pytest|unittest)\b", re.I)
+_ASSERTION = re.compile(r"^(?:AssertionError(?::|$)|E[ \t]+(?:assert |AssertionError\b)|--- FAIL: Test"
+                        r"|FAILED \(failures=[1-9]\d*\)|test result: FAILED\.)", re.M)
+
+
+def _red(sha, test_command, timeout, remember, cwd=None, *, baseline=None, inconclusive=None):
+    """A failed replay is evidence only when the runner worked. For custom checks without a recognizable
+    assertion, test_first supplies a baseline so the same isolated command must also demonstrate a pass."""
+    found = git.toplevel(cwd=cwd)
+    top = str(found) if found is not None else (cwd or os.getcwd())
+    result = git._git("symbolic-ref", "-q", "--short", "HEAD", check=False, cwd=cwd)
+    value = result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else git.head(cwd=cwd)
+    remember(value)
+    try:
+        code, output = _replay(top, sha, test_command, timeout)
+        if code in (0, None):
+            return False
+        # Never infer red from a signal, a shell launch failure, or a diagnostic about discovery/setup.
+        if 0 < code < 126 and not _RUNNER_ERROR.search(output):
+            if _ASSERTION.search(output):
+                return True
+            if code == 1:
+                if baseline is None:  # caller only asked for the result of one replay
+                    return True
+                if _replay(top, git.head(cwd=top), test_command, timeout)[0] == 0:
+                    return True
+                # A story may still be red at HEAD. For silent exit-code checks, the test-only commit
+                # turning a green baseline red also establishes that the harness works in isolation.
+                if not output.strip() and _replay(top, baseline, test_command, timeout)[0] == 0:
+                    return True
+        if inconclusive is not None:
+            inconclusive.append("%s (exit %s)" % (sha[:10], code))
+        return False
+    finally:
         remember("")
-    return not timed_out and code != 0
 
 
 def _repo_of(plan_dir):
@@ -346,13 +380,18 @@ def test_first(base, test_command, plan_dir, timeout, remember, fill=None):
                        "production files. "
                        + RECOVER)
     ran = 0
+    inconclusive = []
     for sha in found:
         command = fill(sha) if fill is not None else test_command
         if command is None:
             continue
         ran += 1
-        if _red(sha, command, timeout, remember, cwd):
+        if _red(sha, command, timeout, remember, cwd, baseline=base, inconclusive=inconclusive):
             return True, "the conductor saw %s fail the Test command before the code" % sha[:10]
+    if inconclusive:
+        return False, ("inconclusive test-first proof at %s. Check the Test command, discovery and isolated "
+                       "dependencies. A missing runner or setup failure cannot prove a failing test."
+                       % ", ".join(inconclusive))
     if fill is not None and not ran:
         return False, SKIPPED
     return False, ("the test-only commit(s) %s: the Test command passes without the production change (or timed "

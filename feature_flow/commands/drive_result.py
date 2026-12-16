@@ -7,6 +7,7 @@ with FLOW_UNATTENDED=1 or `drive --exit-codes`, since an orchestrating session r
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -96,7 +97,21 @@ def record(top, feature, environ, wake, code, when, evaluate=False):
     from feature_flow.commands import drive_unattended  # the unattended policies' record, when there is one
 
     result["assumptions"], result["repairs"] = drive_unattended.listed(top / ".feature-flow" / "state", feature)
-    return result
+    token = environ.get("FLOW_SESSION")
+
+    def redact(value):
+        if isinstance(value, str):
+            value = re.sub(r"[0-9a-f]{16}\.[0-9a-f]{16}", "[redacted]", value)
+            if token:
+                value = re.sub(r"(?<!\w)" + re.escape(token) + r"(?!\w)", "[redacted]", value)
+            return value
+        if isinstance(value, dict):
+            return {key: redact(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [redact(item) for item in value]
+        return value
+
+    return redact(result)
 
 
 def _inside(found, top):

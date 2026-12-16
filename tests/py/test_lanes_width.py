@@ -37,6 +37,12 @@ CSV = {1: ("model", 2, "src/model/", "", "open"), 2: ("csv-writer", 1, "src/csv/
 
 
 class Width(unittest.TestCase):
+    def test_repeated_footprints_only_compete_once_per_wave(self):
+        info = {n: (["src/%d.py" % (n % 3)], 1) for n in range(120)}
+        with patch.object(lanes, "why_apart", wraps=lanes.why_apart) as compared:
+            self.assertEqual(lanes.choose(list(info), info, [], 4), [0, 1, 2])
+        self.assertLess(compared.call_count, 10)
+
     def test_first_and_subsequent_leases_match_exhaustive_search_on_five_tickets(self):
         # One shared filename per edge represents every possible five-ticket conflict graph.
         nodes = range(5)

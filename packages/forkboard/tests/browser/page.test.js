@@ -341,6 +341,35 @@ test('native capability denial becomes accessible read only and native generatio
   await opened.context.close();
 });
 
+test('a required choice blocks empty approvals and a rejected save can be discarded', async () => {
+  const local = await localServer('steps');
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'steps.json')));
+    doc.sections[1].choices = [{key: 'option', label: 'Option', kind: 'one', value: null,
+      options: [{value: 'A', label: 'One'}, {value: 'B', label: 'Two'}]}];
+    const file = path.join(local.folder, 'options.json');
+    fs.writeFileSync(file, JSON.stringify(doc));
+    forkboard('live', file, local.folder, '--provider', 'local');
+    const {page, context} = await open(local.url);
+    const approve = page.locator('button.approve');
+    await page.locator('#talk textarea').waitFor();
+    assert.ok(await approve.isDisabled());
+    await page.click('[data-key=option] [data-value=A]');
+    await page.route('**/api/change', route => route.fulfill({
+      status: 400, contentType: 'application/json', body: JSON.stringify({error: 'invalid choice'})
+    }), {times: 1});
+    await approve.click();
+    await page.getByRole('button', {name: 'Discard rejected save'}).click();
+    await page.click('[data-key=option] [data-value=B]');
+    await approve.click();
+    await page.waitForFunction(() => document.querySelector('button.approve').textContent === 'Approved');
+    const state = JSON.parse(fs.readFileSync(path.join(local.folder, 'state.json')));
+    assert.equal(state.picks.option.value, 'B');
+    assert.equal(state.asks.length, 1);
+    await context.close();
+  } finally {local.stop();}
+});
+
 test('local repeated conflict retains an idempotent queue through reload and serializes retry', async () => {
   const local = await localServer();
   try {
@@ -568,6 +597,14 @@ test('FeatureFlow refreshes draft to completed build while retaining a dirty edi
       {cwd: root, env: {...process.env, PYTHONPATH: repo}});
     await page.waitForFunction(() => document.querySelector('#talk').textContent.includes('Because it is needed'));
     await page.locator('#tab-4').click();
+    const approval = page.locator('button.approve[data-approve=Plan]');
+    assert.ok(await approval.isEnabled());
+    fs.writeFileSync(path.join(draft, 'tasks', '01-test.md'), '# Revised\n\nStatus: open\nBlocked by: none\n');
+    await page.waitForFunction(() => document.querySelector('button.approve[data-approve=Plan]').disabled);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(folder, 'state.json'))).approved, {});
+    await page.reload();
+    await page.waitForFunction(() => !document.querySelector('button.approve[data-approve=Plan]').disabled);
+    await page.waitForSelector('figure.graph g.node', {state: 'attached'});
     const fig = page.locator('figure.graph').first();
     await fig.locator('[data-act=add]').click(); await page.keyboard.type('Unsaved'); await page.keyboard.press('Enter');
     const dirty = await fig.evaluate(f => f.editor.get());

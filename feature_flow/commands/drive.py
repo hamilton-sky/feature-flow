@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch
+from feature_flow.infra import proc as processes
 from feature_flow.infra import state, usage
 
 USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] [--start | --from-state] | feature-flow drive <feature> --print-timeout"
@@ -120,10 +121,15 @@ def _utc_now():
 
 class Driver:
     def __init__(self, feature, top, runner, launcher, environ, interval=None, depths=(), exit_codes=False,
-                 start=False, keep_session=False):
+                 start=False, keep_session=False, resume_handoff=False):
         self.feature, self.top, self.runner, self.launcher = feature, top, runner, launcher
         self.exit_codes = exit_codes or drive_result.unattended(environ)  # one exit code per WAKE reason
-        self.start = start  # --start: drive runs `start` itself (FLOW_TRUST=new, FLOW_DRIVER=agent) before its loop
+        self.released = resume_handoff
+        self.start = start or resume_handoff
+        if resume_handoff:  # Keep the pinned digest, but take a fresh lease after the previous owner released it.
+            environ = environ.copy()
+            environ.pop("FLOW_SESSION", None)
+            environ.pop("FLOW_TAKEOVER", None)
         self.keep_session = keep_session or start or drive_result.unattended(environ)  # write session-<feature>
         limit = drive_session.minutes(environ)  # FLOW_DRIVE_MINUTES
         self.deadline = time.monotonic() + limit if limit else None
@@ -216,9 +222,10 @@ class Driver:
         if self.pending:  # the first call after a pick-up printed TRUST: the pending spawn file has done its work
             self.pending = False
             drive_spawn.remove(self.state, self.feature)
+        self.released = args[0] == "next" and any(line.startswith("HANDOFF ") for line in lines[1:])
         self.write_resume()
         if self.keep_session and self.environ.get("FLOW_SESSION"):
-            drive_session.write(self.state, self.feature, self.digest, self.environ["FLOW_SESSION"])
+            drive_session.write(self.state, self.feature, self.digest, self.environ["FLOW_SESSION"], self.released)
         return lines[1:]
 
     def action(self, lines):
@@ -261,6 +268,7 @@ class Driver:
                                                      self.launcher, targets), self.line)
         files = [self.reply_file() for _ in jobs]
         procs, streams = [], []
+        completed = False
         env = {k: v for k, v in os.environ.items() if k not in launch.SESSION_VARIABLES}
         try:
             for (agent, prompt), reply in zip(jobs, files):
@@ -272,7 +280,7 @@ class Driver:
                 stdin.write(prompt.encode("utf-8"))
                 stdin.seek(0)
                 procs.append(subprocess.Popen(launch.resolved(argv), stdin=stdin, stdout=stdout, stderr=stderr,
-                                              cwd=str(self.top), env=env))
+                                              cwd=str(self.top), env=env, start_new_session=sys.platform != "win32"))
             deadline = time.monotonic() + AGENT_TIMEOUT
             cut = self.deadline is not None and self.deadline < deadline  # FLOW_DRIVE_MINUTES ends first
             deadline = min(deadline, self.deadline) if cut else deadline
@@ -286,6 +294,9 @@ class Driver:
                 done = subprocess.CompletedProcess(proc.args, proc.returncode, said,
                                                    stderr.read().decode("utf-8", errors="replace"))
                 self.limited(agent, done)
+                if launch.failed(self.launcher, done):
+                    raise Wake("launcher", "%s through %s failed (exit %s)" %
+                               (agent, self.launcher.name, done.returncode), "")
                 text = self.launcher.reply(done, reply)
                 used = getattr(self.launcher, "usage", lambda done: None)(done)
                 if used:
@@ -293,6 +304,7 @@ class Driver:
                 if reply.is_file():  # a launcher that writes its reply to the file it was given (codex -o)
                     text = reply.read_text(encoding="utf-8", errors="replace")
                 replies.append(text or "")
+            completed = True
             return replies
         except (OSError, ValueError) as err:
             raise Wake("launcher", "cannot start %s through %s: %s. Install or fix that command, or pass --launcher"
@@ -304,8 +316,9 @@ class Driver:
                        % (jobs[0][0], self.launcher.name, AGENT_TIMEOUT), "")
         finally:
             for proc in procs:
-                if proc.poll() is None:
-                    proc.kill()
+                # A launcher may exit before its children while a sibling times out.
+                if not completed and (sys.platform != "win32" or proc.poll() is None):
+                    processes.kill_tree(proc)
                     proc.wait()
             for pair in streams:
                 for stream in pair:
@@ -502,6 +515,8 @@ class Driver:
     # -- the handoff file
 
     def resume_line(self):
+        if self.released and self.keep_session:
+            return "feature-flow drive %s --from-state" % self.feature
         token = self.environ.get("FLOW_SESSION")
         if not token:  # --start before start has answered: there is no run to resume yet
             return "feature-flow drive %s --start" % self.feature
@@ -629,9 +644,12 @@ def main(argv):
         if os.environ.get("FLOW_TRUSTED") == "1":
             raise Usage("drive runs through flow-trust.py itself: start it directly, not inside flow-trust.py")
         environ = dict(os.environ)
+        resume_handoff = False
         if "--from-state" in flags:
             try:
-                environ.update(drive_session.read(state.state_dir(top), feature))
+                session = drive_session.read(state.state_dir(top), feature)
+                resume_handoff = bool(session.pop("HANDOFF", None))
+                environ.update(session)
             except (drive_session.Refused, OSError) as err:
                 raise Usage(str(err))
         for name_ in ("FLOW_TRUST", "FLOW_SESSION"):
@@ -660,4 +678,4 @@ def main(argv):
         sys.stderr.write("feature-flow drive: %s\n%s\n" % (err, USAGE))
         return 2
     return Driver(feature, top, runner.resolve(), launcher, environ, interval, depths, "--exit-codes" in flags,
-                  "--start" in flags, "--from-state" in flags).run()
+                  "--start" in flags, "--from-state" in flags, resume_handoff).run()

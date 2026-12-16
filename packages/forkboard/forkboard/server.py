@@ -137,7 +137,8 @@ def create(folder, port=0, refresh=None, prepare=None, guard=None):
                     raise ValueError('incomplete JSON body')
                 envelope = json.loads(raw, parse_constant=storage._constant)
                 with self.server.guard():
-                    st = storage.change(folder / 'state.json', envelope, expected[0], prepare=self.server.prepare)
+                    st = storage.change(folder / 'state.json', envelope, expected[0], prepare=self.server.prepare,
+                                        browser=True)
                 self.reply(200, st, etag=storage.revision(st))
             except storage.Conflict as e:
                 self.reply(412, {'error': str(e)})

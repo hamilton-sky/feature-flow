@@ -63,6 +63,22 @@ def fresh_machine(fx, depth=None):
 
 
 class StartAndFromState(unittest.TestCase):
+    def test_from_state_after_handoff_takes_a_new_session_and_finishes(self):
+        fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
+        first = fx.drive("--launcher", fx.fake(), "--start", remove=NO_SESSION, FLOW_UNATTENDED="1")
+        self.assertEqual(first.returncode, 15, brief(first))
+        folder = fx.repo.path(SESSION).parent
+        saved = drive_session.read(folder, "f")
+        self.assertIn("feature-flow drive f --from-state", fx.read(".feature-flow/state/handoff-f.md"))
+        result = fx.read(".feature-flow/state/result-f.json")
+        self.assertNotIn(saved["FLOW_TRUST"], result)
+        self.assertNotIn(saved["FLOW_SESSION"], result)
+        again = fx.drive("--launcher", fx.fake(), "--from-state", remove=NO_SESSION, FLOW_UNATTENDED="1")
+        self.assertEqual(again.returncode, 0, brief(again))
+        resumed = drive_session.read(folder, "f")
+        self.assertNotIn("HANDOFF", resumed)
+        self.assertNotEqual(saved["FLOW_SESSION"], resumed["FLOW_SESSION"])
+
     def test_start_takes_the_feature_and_keeps_a_private_session_file(self):
         fx = Fixture(self)
         done = fx.drive("--launcher", fx.fake(), "--start", remove=NO_SESSION)
