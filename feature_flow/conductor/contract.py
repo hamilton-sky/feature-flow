@@ -229,7 +229,7 @@ def ending(role, *, final=False):
             endings.append("REVIEW: ASK <role>")
         if endings:
             head += " For non-blocked replies finish with the matching last line for " + ", ".join(
-                "%s → `%s`" % (status, line) for status, line in zip(statuses, endings)) + "."
+                "%s -> `%s`" % (status, line) for status, line in zip(statuses, endings)) + "."
         return head
     lines, old = _lines(role)
     head = "Your final reply must end with these lines, flush left, in this order: " + ", ".join(lines)

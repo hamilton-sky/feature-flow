@@ -107,7 +107,7 @@ Run `python3 scripts/flow-status.py f --next`.
 ## Do and don't
 
 Do:
-- Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done → `REVIEW: PASS`, fail → `REVIEW: FAIL`, ask → `REVIEW: ASK <role>`.
+- Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done -> `REVIEW: PASS`, fail -> `REVIEW: FAIL`, ask -> `REVIEW: ASK <role>`.
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
@@ -357,7 +357,7 @@ Run `python3 scripts/flow-status.py f --next`.
 ## Do and don't
 
 Do:
-- Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done → `REVIEW: PASS`, fail → `REVIEW: FAIL`, ask → `REVIEW: ASK <role>`.
+- Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done -> `REVIEW: PASS`, fail -> `REVIEW: FAIL`, ask -> `REVIEW: ASK <role>`.
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
@@ -407,7 +407,7 @@ Run `python3 scripts/flow-status.py f --next`.
 ## Do and don't
 
 Do:
-- Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done → `REVIEW: PASS`, fail → `REVIEW: FAIL`, ask → `REVIEW: ASK <role>`.
+- Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done -> `REVIEW: PASS`, fail -> `REVIEW: FAIL`, ask -> `REVIEW: ASK <role>`.
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:

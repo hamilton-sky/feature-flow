@@ -60,10 +60,17 @@ class Direct(Case):
                     self.assertIn("`%s`" % old, text)
                 self.assertLessEqual(len(contract.block(role).splitlines()), 14)
 
+    def test_generated_instructions_fit_windows_pipes(self):
+        # Python can use the Windows ANSI code page when stdout is redirected.
+        for role in contract.ROLES:
+            with self.subTest(role=role):
+                contract.block(role).encode("cp1252")
+        contract.block("reviewer", final=True).encode("cp1252")
+
     def test_every_advertised_verdict_round_trips_through_the_parser(self):
         for role in ("planner", "plan-reviewer", "reviewer", "tester", "builder"):
             ending = contract.ending(role)
-            examples = dict(re.findall(r"(\w+) → `([^`]+)`", ending))
+            examples = dict(re.findall(r"(\w+) -> `([^`]+)`", ending))
             for status in contract.ROLES[role].statuses:
                 with self.subTest(role=role, status=status):
                     answer = "STATUS: %s\nEVIDENCE: observed output" % status
