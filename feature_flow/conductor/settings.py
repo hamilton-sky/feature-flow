@@ -197,7 +197,11 @@ def mode_ok(name, **facts):
 def check_project_commands(conductor, cwd="."):
     path = plan_commands.project(cwd)
     pinned = conductor.all.get("project_commands_sha")
-    folder = Path(os.path.relpath(conductor.plan, conductor.top))
+    # Windows can spell the checkout using either a short or a long directory name.
+    try:
+        folder = conductor.plan.resolve().relative_to(conductor.top)
+    except ValueError as error:
+        raise Stop("a shared plan must stay inside the project worktree") from error
     if (plan_commands.resolve(folder, cwd) != plan_commands.project()
             or not path.is_file() or path.is_symlink() or path.parent.is_symlink()):
         raise Stop("restore the approved .feature-flow/commands.md and remove any new plan override")
@@ -206,9 +210,10 @@ def check_project_commands(conductor, cwd="."):
         raise Stop((document.errors or ["project commands.md needs a Test command"])[0])
     if not pinned:
         spec = plan_commands.optional(conductor.plan / "spec.md").text
-        if (document.text != conductor.show_head(path) or conductor.show_head(folder / "commands.md")
-                or spec != conductor.show_head(folder / "spec.md")):
-            raise Stop("commit the approved project commands and plan before starting")
+        for name, expected in ((plan_commands.project(), document.text), (folder / "commands.md", ""),
+                               (folder / "spec.md", spec)):
+            if expected != conductor.show_head(name):
+                raise Stop("commit the approved project commands and plan before starting (%s)" % name)
     written = plan_commands.mode(folder, cwd)
     try:
         approved = modes.resolve({}, written)
