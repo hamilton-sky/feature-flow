@@ -112,7 +112,10 @@ class PromptTests(FakeCodeintel):
         scripts = helpers.ROOT / "scripts"
         review = prompts.build("review", scripts, "f", "plans/f/tasks/01-a.md", "01", "abc123")
         self.assertIn("--op changed --target abc123", review)
-        self.assertTrue(review.rstrip().endswith("wrong: <what it got wrong>"))
+        feedback = "wrong: <what it got wrong>"
+        self.assertEqual(review.count(feedback), 1)
+        self.assertLess(review.index("Your task: review ticket 01"), review.index("## codeintel"))
+        self.assertLess(review.index(feedback), review.index("Your final reply must end"))
         self.assertIn("--op changed --target b4se", prompts.feature_review(scripts, "f", "plans/f", "b4se", ["01"]))
         build = prompts.build("build", scripts, "f", "plans/f/tasks/01-a.md", "01", "abc123")
         self.assertIn("--op callers --target", build)  # before changing a function, ask who calls it

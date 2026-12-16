@@ -8,7 +8,6 @@ from feature_flow.conductor import checkpoint, guards, repair, resume as run_res
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.build import Build
 from feature_flow.conductor.phases.final import Final
-from feature_flow.conductor.policy import levels
 from feature_flow.conductor.schedulers.end import EndOfRun
 
 
@@ -116,6 +115,4 @@ class SerialScheduler:
         """(Touches patterns or None, level) of the ticket at path, read at HEAD of the main worktree: what
         decides whether it may run beside another (a lane) or with another (a batch). The level is raised to 3
         as base_level raises it."""
-        text = self.c.show_head(path)
-        level, _ = levels.declared(text)
-        return lanes.touches(text), level
+        return lanes.footprint(self.c.show_head(path))

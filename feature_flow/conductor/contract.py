@@ -176,11 +176,11 @@ _COMMANDS = ("`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `
              "`plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, "
              "`feature-flow blocks propose`")
 _EXTRA = {
-    "builder": "Set `Status: resolved` in the ticket when Done when holds, or leave it `open` with an Attempt note. To "
-               "ask, add the ticket's `## Ask: <role>` section and end `STATUS: ask` with `ASK: <role>`.",
-    "reviewer": "Write `MET (conductor)` only for a Done when bullet a conductor note says passed (the gate or the "
-                "ticket's check block) at the commit you review. To ask, put the question under `## Question` and end "
-                "`STATUS: ask`, `ASK: <role>`, `REVIEW: ASK <role>`.",
+    "builder": "Set `Status: resolved` when Done when holds. Otherwise leave it `open` with an Attempt note or "
+               "a `## Ask: <role>` section for a question.",
+    "reviewer": "Use `MET (conductor)` only for evidence from the conductor covering the same command, revision "
+                "and relevant inputs, including required output and exit code. Verify uncovered or stale checks "
+                "yourself within this pass's scope and command restrictions.",
     "planner": "A ticket that proves the bar runs it, records the results in its Answer and sets `Status: resolved` "
                "even when a command fails: the conductor runs the acceptance tests itself once every ticket is "
                "resolved.",
@@ -196,14 +196,11 @@ def _lines(role):
     return lines, ["`%s`" % old for old in _OLD_LINES.get(role, ())]
 
 
-def block(role):
+def block(role, *, final=False):
     """The `## Do and don't` section of a role key of ROLES."""
     if role not in ROLES:
         raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
-    lines, old = _lines(role)
-    out = ["## Do and don't", "", "Do:",
-           "- End your reply with these lines, flush left, nothing after them: %s." % ", ".join(lines + old),
-           "- Put the command you ran and what it printed on the `EVIDENCE:` line."]
+    out = ["## Do and don't", "", "Do:", "- " + ending(role, final=final)]
     if role in _EXTRA:
         out.append("- " + _EXTRA[role])
     out += ["", "Don't:",
@@ -216,10 +213,24 @@ def block(role):
     return "\n".join(out)
 
 
-def ending(role):
+def ending(role, *, final=False):
     """The sentence that ends a task part: the contract lines, then the old last line(s) of the role."""
     if role not in ROLES:
         raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
+    if role in ("builder", "tester", "reviewer", "planner", "plan-reviewer"):
+        statuses = [s for s in ROLES[role].statuses if not (final and s == "ask")]
+        head = ("Your final reply must end with these lines, flush left, outside fences. Choose one "
+                "`STATUS: %s`, then `EVIDENCE: <command and observed result, or blocker>`. "
+                "For blocked, stop there." % " | ".join(statuses))
+        if "ask" in statuses:
+            head += " Only for ask, add `ASK: <role>` (%s)." % ", ".join(TARGETS)
+        endings = list(_OLD_LINES.get(role, ()))
+        if role == "reviewer" and not final:
+            endings.append("REVIEW: ASK <role>")
+        if endings:
+            head += " For non-blocked replies finish with the matching last line for " + ", ".join(
+                "%s -> `%s`" % (status, line) for status, line in zip(statuses, endings)) + "."
+        return head
     lines, old = _lines(role)
     head = "Your final reply must end with these lines, flush left, in this order: " + ", ".join(lines)
     return head + (", and last, exactly " + " or ".join(old) + "." if old else ".")

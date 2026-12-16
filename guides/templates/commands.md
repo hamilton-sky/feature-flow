@@ -29,7 +29,10 @@ Setup: `<what a fresh checkout needs before Build and Test run, such as npm ci. 
 Shared: `<paths many tickets change, comma separated, such as a changelog or a version file. a ticket touching one is never built beside another>`
 Sensitive: `<paths that make any ticket touching them level 3, comma separated. a folder ends with /, a * glob crosses folders. e.g. src/auth/, *token*>`
 Acceptance: `<the command that runs only the tests in plans/<feature>/acceptance/, which a tester writes from spec.md before the build. never part of Test>`
-Lanes: `<auto or 1 to 4: how many tickets build side by side. the mode picks without it: auto, at most 2 with careful; small batches instead>`
+Acceptance criteria: `<optional new criterion IDs for a mixed or custom suite, comma separated>`
+Acceptance existing: `<optional IDs for existing behavior that passes before and after implementation>`
+Acceptance missing: `<optional exact product module expected to be absent before implementation>`
+Lanes: `<choose auto for independent feature or careful tickets, up to 4 or 2 respectively. Use 1 for grouped stories or a serial choice and explain why. Without a setting the default is 1>`
 Gate: `<each, batch N or end: when the full gate and the review run. the mode picks without it: small end, feature batch 3, careful each. off unsafe only when the plan cannot run its commands at all>`
 Floor: `<allow <category>, reason: <why the bar moves for this plan>. categories: skip, suppress, empty-catch, test-delete, threshold, trivial-assert, config>`
 Floorguard: `<a JSON file of this project's own floor guard patterns, added to the built-in ones, such as .feature-flow/floorguard.json (docs/commands-and-settings.md)>`

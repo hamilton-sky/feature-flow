@@ -68,7 +68,7 @@ Rate honestly: a `blocker` is a bug, a hole or lost data; a `major` is something
 
 ## Asking instead of judging
 
-If you cannot reach a verdict without an answer that is not yours to give (a design choice the spec does not settle: the architect's; how something should look or behave for its user: the designer's; what the feature must do where the spec is silent: the product owner's), do not guess. Write the question under a `## Question` heading (what you need, what you checked, the options you see) and end your reply with exactly `REVIEW: ASK architect`, `REVIEW: ASK designer`, `REVIEW: ASK tester`, `REVIEW: ASK reviewer` or `REVIEW: ASK po` as its last line, in place of the verdict. The flow asks that role and hands you the review again with the answer. A question only the user can answer is `REVIEW: ASK user`.
+When a decision blocks your verdict, write `## Question` with the missing decision, evidence and options. Ask the appropriate role using the assigned reply ending. The conductor routes the question and returns the answer.
 
 ## Output
 
@@ -77,12 +77,6 @@ Use exactly this shape. Keep it short; no praise.
     QUALITY
     1. blocker|major|minor <file>: <finding> - <what to change>
 
-    STATUS: done
-    EVIDENCE: <the command you ran and what it printed>
-    REVIEW: PASS
+Write the report flush left as plain text without a code fence. Append the assigned reply ending.
 
-The indentation above only marks where the template starts and stops. Write your own report flush left, as plain text, and **do not wrap it in a code fence** - a fence closes with a line of its own after the verdict, which breaks the rule below.
-
-`STATUS: fail` goes with `REVIEW: FAIL`. To ask, end `STATUS: ask`, `ASK: <role>`, `REVIEW: ASK <role>`; if you cannot finish, end `STATUS: blocked` with the reason on `EVIDENCE:`. The last line of your whole reply must be exactly `REVIEW: PASS` or `REVIEW: FAIL`, flush left: no closing fence, no trailing note, no sign-off, nothing after it. The flow (`scripts/flow.py`) takes the last line that matches `^REVIEW: (PASS|FAIL)[[:space:]]*$`, so a verdict line that is indented, bulleted, bolded or otherwise decorated is not found at all and the flow records the review as having returned no verdict. Anything you still want to say goes above the verdict line.
-
-`PASS` only if there is no `blocker` or `major` finding. Whether the ticket is met (Done when, scope, test first) was judged in an earlier pass, so do not report it here. `minor` findings are listed but do not fail the review. When in doubt, fail it and say why.
+`PASS` only if there is no `blocker` or `major` finding. Whether the ticket is met (Done when, scope, test first) belongs to the spec pass, so do not report it here. `minor` findings are listed but do not fail the review. When in doubt, fail it and say why.

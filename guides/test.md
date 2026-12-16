@@ -29,7 +29,8 @@ Only new files under `<folder>`, laid out the way the project's own tests are, i
 
 Run each of these yourself, now, from the top of the repo:
 
-1. `<acceptance>`: **every test must fail**, because nothing is built yet. Each must fail on an assertion or on the feature's entry point being missing, never on a mistake in the test (a syntax error, a wrong import of the project's own test helpers, a wrong path). Read the output and fix any test that fails for the wrong reason. A test that passes now cannot tell built from not built: change it or drop it.
+1. `<acceptance>` must exit 1 with evidence for every unmet criterion. For Python, show the failing assertion traceback or an all-failing unittest or pytest assertion summary. A missing module counts only when the exact product module appears under `Acceptance missing:`. Fix syntax, discovery, setup and helper import errors. Timeouts and unexplained exits prove nothing.
+   For mixed suites or custom runners, use the plan's `Acceptance criteria:` and `Acceptance existing:` IDs. Report actual outcomes on one line, e.g. `FLOW-ACCEPTANCE {"passed":["filter"],"failed":["export"]}`. Before implementation, existing criteria must pass and each new one must fail on its product assertion. At completion all IDs must pass and the command must exit 0. Keep valid passing tests. Report an incomplete plan or broken harness instead of forcing a failure.
 2. commands.md's Test command: it **must still pass** with your tests in place. If it now picks your tests up, your files are in the wrong place or have the wrong names: move them so that only `<acceptance>` runs them. Never change the project's test config to get there.
 
 The conductor runs both again after you, and hands the work back to a fresh tester if either is wrong.
@@ -53,10 +54,7 @@ Short, no praise:
     - <criterion>: <why: the name or shape the spec does not give>
 
     RUN
-    - <acceptance>: <how many tests, all failing>
+    - <acceptance>: <unmet criteria with failures, existing passes, any harness errors>
     - Test command: passes
 
-    STATUS: done
-    EVIDENCE: <the command you ran and what it printed>
-
-End your reply with the `STATUS:` and `EVIDENCE:` lines, flush left, nothing after them. Use `STATUS: blocked` with the reason on `EVIDENCE:` when you cannot finish.
+Use the assigned reply ending.

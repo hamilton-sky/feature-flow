@@ -2,7 +2,7 @@
 ruled wrong. It is no ticket's phase and has no lane; the conductor judges its tests itself."""
 
 from feature_flow.conductor import buildchecks, prompts, step_context
-from feature_flow.verify import checks, gate
+from feature_flow.verify import acceptance, checks, gate
 from feature_flow.infra import git
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
@@ -59,9 +59,13 @@ class Test(Phase):
                         % " ".join(gate.tail(out, 15).split())[:1200])
         if not note and ws.all.get("test_mode") != "fix":
             result = ws.scheduler().end.run_acceptance()
-            if result.ok and checks.flow_status(ws.scripts, ws.feature, "--next").code != 10:  # waived after the last ticket
-                note = ("the acceptance tests pass before anything is built, so they cannot fail. each one must fail "
-                        "now, on an assertion about what spec.md promises, and pass once the feature is built")
+            if checks.flow_status(ws.scripts, ws.feature, "--next").code != 10:  # waived after the last ticket
+                commands = ws.show_head(ws.commands)
+                note = acceptance.initial_problem(result, commands)
+                if not note and (outcomes := acceptance.observed(commands)):
+                    ws.log("TEST-CRITERIA " + outcomes)
+                if note and result.out.strip() and not result.ok:
+                    note += ". the last lines: " + " ".join(result.out.splitlines()[-6:])[-600:]
         if note:
             specialty.judged(ws, "rework", note)
             ws.log("TEST-REWORK " + note.partition(". the last lines:")[0])

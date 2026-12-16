@@ -254,9 +254,17 @@ expect_rc "a feature without commands.md is not an error" 0 $rc
 python3 "$G" > /dev/null 2>&1; expect_rc "no feature is a usage error" 2 $?
 
 echo "planning roles"
-expect_has "the planner ends with a plan verdict" "PLAN: READY" "$(cat "$ROOT/agents/feature-planner.md")"
-expect_has "the planner checks the draft folder" "FLOW_DIR=.feature-flow/state/draft" "$(cat "$ROOT/agents/feature-planner.md")"
-expect_has "the plan reviewer ends with a review verdict" "PLAN-REVIEW: PASS" "$(cat "$ROOT/agents/plan-reviewer.md")"
+compiled_plan_prompt() {
+  PYTHONPATH="$ROOT" python3 -c 'import sys
+from pathlib import Path
+from feature_flow.conductor import prompts
+print(prompts.plan(sys.argv[2], Path(sys.argv[1]) / "scripts", "fixture", ".feature-flow/state/draft/fixture/", "brief"))' "$ROOT" "$1"
+}
+planner_prompt="$(compiled_plan_prompt plan)"
+review_plan_prompt="$(compiled_plan_prompt plan-review)"
+expect_has "the planner ends with a plan verdict" "PLAN: READY" "$planner_prompt"
+expect_has "the planner checks the draft folder" "FLOW_DIR=.feature-flow/state/draft" "$planner_prompt"
+expect_has "the plan reviewer ends with a review verdict" "PLAN-REVIEW: PASS" "$review_plan_prompt"
 
 echo "install.py"
 planner_tools="$(awk 'NR > 1 && /^---$/ {exit} NR > 1 {print}' "$ROOT/agents/feature-planner.md" 2>/dev/null)"
@@ -409,7 +417,7 @@ if [ ! -e "$BAR/a/scripts" ] && [ ! -e "$BAR/a/.feature-flow/installed.txt" ] &&
 LEFT="$(find "$BAR/home" -type f)"
 if [ -z "$LEFT" ]; then ok "the user uninstall leaves no files in the home"; else bad "the user uninstall leaves no files in the home" "$LEFT"; fi
 if [ ! -e "$BAR/home/.feature-flow" ]; then ok "and ~/.feature-flow is gone"; else bad "and ~/.feature-flow is gone"; fi
-expect_has "--version prints the version" "feature-flow 0.66.0" "$(cd "$ROOT" && python3 -m feature_flow --version 2>&1)"
+expect_has "--version prints the version" "feature-flow 0.67.0" "$(cd "$ROOT" && python3 -m feature_flow --version 2>&1)"
 if [ ! -e "$I/repo/.agents" ]; then ok "the default install writes no .agents"; else bad "the default install writes no .agents"; fi
 if cmp -s "$ROOT/skills/feature-flow/SKILL.md" "$I/repo/.claude/skills/feature-flow/SKILL.md"; then ok "the Claude install copies the skill byte for byte"; else bad "the Claude install copies the skill byte for byte"; fi
 mkdir -p "$C/both"
@@ -861,8 +869,8 @@ for g in build review plan show brief plan-review debug; do
   n="$(grep -cE '\$ARGUMENTS|(^|[^$])/feature-flow|\$feature-flow' "$ROOT/guides/$g.md")"
   expect_rc "guides/$g.md names no runtime's skill invocation" 0 "$n"
 done
-expect_has "the plan guide ends with a plan verdict" "PLAN: READY" "$(cat "$ROOT/guides/plan.md")"
-expect_has "the plan review guide ends with a review verdict" "PLAN-REVIEW: PASS" "$(cat "$ROOT/guides/plan-review.md")"
+expect_has "the planner checks effective starts" "--width" "$planner_prompt"
+expect_has "the plan reviewer checks effective starts" "--width" "$review_plan_prompt"
 expect_has "the plan guide writes into the draft folder" ".feature-flow/state/draft/" "$(cat "$ROOT/guides/plan.md")"
 if [ -f "$ROOT/guides/templates/ticket.md" ]; then ok "guides/templates/ticket.md exists"; else bad "guides/templates/ticket.md exists"; fi
 D="$(flowrepo pyflow_prompt)"

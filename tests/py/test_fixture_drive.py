@@ -125,7 +125,8 @@ class PlanDrive(unittest.TestCase):
         brief.write_text("Feature: csv\nWhat: export as CSV\nThe bar: `python -c pass` exits 0\n", encoding="utf-8")
         rc, out = self.flow("plan-prompt", ".feature-flow/state/brief-csv.md")
         self.assertEqual(rc, 0, out)
-        self.assertTrue(out.startswith("You are the planner."))
+        self.assertTrue(out.startswith("Your task: plan the feature"), out[:80])
+        self.assertIn("You are the planner.", out)
 
         draft = self.dir / ".feature-flow" / "state" / "draft" / "csv"
         for slug, title, blocked in (("01-a", "A", "—"), ("02-b", "B", "01")):
@@ -137,7 +138,8 @@ class PlanDrive(unittest.TestCase):
             (draft / name).write_text(text, encoding="utf-8")
         rc, out = self.flow("plan-review-prompt")
         self.assertEqual(rc, 0, out)
-        self.assertTrue(out.startswith("You are the plan reviewer"))
+        self.assertTrue(out.startswith("Your task: review the draft plan"), out[:80])
+        self.assertIn("You are the plan reviewer", out)
         self.assertEqual(self.git("status", "--porcelain"), "")
 
         self.assertEqual(self.flow("plan-accept"), (0, "OK plans/csv"))

@@ -89,7 +89,9 @@ prints OK
 8c. **Select optional role specialties.** Use `Builder:`, `Reviewer:`, `Tester:`, `Architect:`, `Designer:` or `PO:` above a ticket's first section heading. A ticket inherits its role's feature default from commands.md when the field is absent. Use `none` to suppress the default for the ticket. Choose `Builder: frontend`, `backend` or `docs` when every non-test `Touches:` path belongs to that area. The plan page offers the same suggestions and lets the user choose each role's specialty. Reviewers, testers, architects and product owners have frontend, backend, security, accessibility and API compatibility specialties. The designer has frontend, security and accessibility specialties. The builder has all five and docs. Use lowercase, hyphenated slugs such as `api-compatibility`.
 
    A plan may add project specialties in `specialties.json` next to commands.md. For example, `{"profiles":[{"role":"reviewer","profile":"payments","focus":["Payment authorization","Ledger reconciliation"]}]}` registers `Reviewer: payments`. Use the lowercase role key, a unique slug for that role, and one to five plain-text topics. Topics guide attention within the role's existing responsibilities. The registry is part of the approved plan.
-8d. **Choose parallel work or a story before approval.** Put the user's primary fix ahead of independent measurement or reporting work. Run `FLOW_DIR=.feature-flow/state/draft python3 scripts/flow-status.py <feature> --width` on the draft. When independent tickets can run together in `feature` or `careful` and the session supports parallel worktrees, propose `Lanes: auto` without stories. List the files each ticket really touches, including tests and shared helpers. Never narrow a footprint just to increase width. Honor an explicit single-lane choice.
+8d. **Choose parallel work or a story before approval.** Put the user's primary fix ahead of independent measurement or reporting work. Run `FLOW_DIR=.feature-flow/state/draft python3 scripts/flow-status.py <feature> --width` on the draft. When independent tickets can run together in `feature` or `careful` and the session supports parallel worktrees, propose `Lanes: auto` without stories. List the files each ticket really touches, including tests and shared helpers. Never narrow a footprint just to increase width. Honor explicit limits. Record the ready count, compatible count, first starts and first conflict. Explain any serial choice in Decisions, including omitted Lanes, story grouping or a runtime constraint. Recheck the final draft after changing dependencies or grouping. Never remove required reviews to increase concurrency.
+
+   For mixed acceptance suites, give unmet criteria stable IDs under `Acceptance criteria:` and passing ones under `Acceptance existing:` in commands.md. Use a runner that reports those outcomes. Declare a missing product module only when the spec names that exact public entry point.
 
    Use a story for closely related sequential work in a larger plan. Put `Story: <name>` in each ticket of a story. A story is 3 to 5 tickets numbered one after another, each blocked only by lower numbers, that belong together. One builder session builds the whole story, committing each ticket on its own; after each ticket only Smoke and the ticket's quick check run, and the full Test and one review run when the story is complete. Give each story a line `Story <name>: <depth>` in `commands.md` and the reason for the depth in `spec.md`'s Decisions: `strict` for a story that touches auth, money, data loss, a gate or the flow's own scheduling (a pair of reviewers); `light` for ordinary feature code (one reviewer); `lightest` for docs, tests and prompt text (one reviewer who reads the diff only); `none` only when the final feature review is enough. A level 3 ticket shares the story build, and a story with one is reviewed at least `strict` with a checklist naming it. Stories need a mode with the checkpoint steps (not `careful` or `fix`), and a plan with no `Story:` line runs as before. `--lint` reports a story problem.
 9. **The last ticket is the acceptance ticket**: it runs the map's bar end to end and is blocked by every ticket that leaves the bar unproven. It runs the bar, records the results in its Answer and resolves, even when a command fails: the conductor runs the acceptance tests itself once every ticket is resolved, and a ticket that is not resolved is handed out again. In `small` mode there is no acceptance ticket: put the bar's commands in the last ticket's check block instead.
@@ -106,12 +108,13 @@ Run `FLOW_DIR=.feature-flow/state/draft python3 scripts/flow-status.py <feature>
 
 ## Step 6: Reply
 
-Reply in this shape, with nothing after the last line:
+Use this report, followed by the assigned reply ending.
 
 ```
 GOAL: <one sentence>
 BAR: <the command and what it should print>
 COMMANDS: Build <cmd> | Test <cmd> | Lint <cmd> | Smoke <cmd>
+STARTS: <ready, compatible, first tickets and why others wait>
 GRAPH:
 01 Define the types
 02 Build the service            after 01
@@ -120,16 +123,6 @@ DROPPED: <each dropped ticket and why, or none>
 ASSUMED: <each Unsure line: kept, or replaced by what the code showed>
 SOURCES: <outside sources relied on, or none; say if you had no web access>
 OPEN QUESTIONS: <each starting `architect:`, `designer:`, `po:` or `user:`, or none>
-STATUS: done
-EVIDENCE: <the command you ran and what it printed>
-PLAN: READY
 ```
 
-End with `STATUS: ask`, `ASK: <role>` and `PLAN: QUESTIONS` instead when the draft cannot be finished without an answer. Start each open question with who should answer it: `architect:` (a technical design choice), `designer:` (how something looks or behaves for its user), `po:` (what the feature must do where the brief is silent) or `user:` (anything that changes what the user gets). The flow asks the first three and plans again with their answers under `Consulted:` in the brief; only the `user:` ones reach the user. Then list the questions under OPEN QUESTIONS and leave the draft as far as you got.
-
-
-## Local live page (Codex)
-
-Only when the user requests a local live page, run `python3 -m feature_flow brainstorm-page <feature> --serve .feature-flow/state/<feature>-live --port 0 --agent-label Codex` and give the user the printed loopback URL. Keep the server running; the same URL follows setup, options, draft Plan and Build updates, including plan-only features. Restarting port 0 prints a new URL and preserves state. A native Claude artifact and static HTML remain available.
-
-The server does not wake the session. Explicitly check `--asks <live folder>` and use `--answer`, `--answer-graph`, `--apply`, and `--picks` with `brainstorm-page <feature>`. Choices are staged until tab Approve records approval intent and picks; process that intent through the normal approval rules. Accepted plans remain frozen until an approved re-plan. The HTTP server writes only page state and cannot run builds or commits. On disconnect or conflict, use the page's retry/recovery controls to preserve work. The manual Codex smoke recipe is in `docs/brainstorm.md`.
+Use the question ending when the draft cannot be finished without an answer. Start each open question with who should answer it: `architect:` (a technical design choice), `designer:` (how something looks or behaves for its user), `po:` (what the feature must do where the brief is silent) or `user:` (anything that changes what the user gets). The flow asks the first three and plans again with their answers under `Consulted:` in the brief; only the `user:` ones reach the user. Then list the questions under OPEN QUESTIONS and leave the draft as far as you got.

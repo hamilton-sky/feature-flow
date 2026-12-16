@@ -14,7 +14,7 @@ T1, T2 = "plans/f/tasks/01-a.md", "plans/f/tasks/02-b.md"
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
 ACCEPT = "plans/f/acceptance/check.py"
 PASSES_WHEN_BUILT = ("import sys\ntry:\n    text = open('feature.txt').read().strip()\nexcept OSError:\n"
-                     "    text = ''\nsys.exit(0 if text == 'done' else 1)\n")
+                     "    text = ''\nassert text == 'done', 'expected the completed feature'\n")
 SPEC = "# Spec\n\n## Stories\n\n- [ ] feature.txt says done\n"
 SECOND = "=== SECOND REVIEWER ==="
 
@@ -26,7 +26,7 @@ def ticket(title, blocked, header, check=True):
 
 def notes_of(prompt):
     at = prompt.find("The conductor notes:")
-    return prompt[at:] if at >= 0 else ""
+    return prompt[at:].split("\n---\n", 1)[0] if at >= 0 else ""
 
 
 class GateNote(unittest.TestCase):
@@ -90,8 +90,8 @@ class GateNote(unittest.TestCase):
         self.assertIn("the conductor's gate ran the whole Test command", notes)
         self.assertIn("at commit %s" % sha[:12], notes)
         self.assertIn("passed", notes)
-        self.assertIn("count a Done when bullet that asks for the Test command, or a part of it, to pass as "
-                      "MET (conductor)", notes)
+        self.assertIn("only this exact command and exit 0 as MET (conductor)", notes)
+        self.assertNotIn("or a part of it", notes)
 
     def assertNotPassedAt(self, text, sha):
         notes = notes_of(text)

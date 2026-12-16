@@ -4,6 +4,12 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.67.0 — Preview parallel work and verify failing tests
+
+- Run `python3 scripts/flow-status.py FEATURE --width` to see which tickets can start together and why others wait. The plan page shows the same preview. Automatic scheduling chooses the largest compatible group that fits the free lanes. Explicit lane limits, grouped stories and shared paths still apply. [First assignments](commands-and-settings.md#check-the-first-assignments)
+- The planner explains serial choices. Builders follow their assigned ticket. Ticket reviewers can ask a question, and they can credit a gate result only for the same command, revision and relevant inputs.
+- The tester returns setup errors, timeouts and unexplained exits for diagnosis. **Upgrade note** — Mixed suites and custom runners without supported Python assertion output need a named acceptance report. [Acceptance format](commands-and-settings.md#verify-acceptance-before-building)
+
 ## 0.66.0 — Approve the plan in chat
 
 - Describe the change in Claude Code or Codex and invoke Feature Flow. For clear requests, approve the scope, checks and build together. Get the result in chat. Feedback, Forkboard and the live dashboard are optional. [First run](../README.md#quick-start)
