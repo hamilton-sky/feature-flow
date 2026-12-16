@@ -22,24 +22,10 @@ You cannot edit or write anything. You may read, search, run the plan check, and
 14. **No ticket takes over the conductor.** Fail the plan for a ticket that parks itself, sets another conductor status (anything but `open` or `resolved`), or runs a conductor command (plan guide rule 14), and for an acceptance ticket that does anything but run the bar, record the results in its Answer and resolve.
 15. **Stories are sound.** When tickets carry `Story:` lines, each story is 3 to 5 tickets that belong together, each story has a `Story <name>:` depth in `commands.md` with a reason in `spec.md`'s Decisions, a `strict` depth is where the risk is, a `none` or `lightest` depth is not hiding a boundary ticket, and `--lint` reports no story problem.
 
+16. **Verify the first starts.** Run `FLOW_DIR=.feature-flow/state/draft python3 scripts/flow-status.py <feature> --width`. Compare starts with the draft, footprint and explicit limits. Flag unexplained serialization, unsafe overlaps or a story that needlessly forces one lane. Preserve user limits and required checks. Confirm named acceptance criteria match the spec.
+
 Do not check style, wording or ticket order beyond what the list says.
 
 ## Your reply
 
-For each failed check, one finding: the check's number, the file, and what is wrong in a sentence. Then a last line that is exactly one of:
-
-```
-STATUS: done
-EVIDENCE: <the command you ran and what it printed>
-PLAN-REVIEW: PASS
-```
-
-or, with `STATUS: fail` in place of `STATUS: done`:
-
-```
-STATUS: fail
-EVIDENCE: <the command you ran and what it printed>
-PLAN-REVIEW: FAIL
-```
-
-PASS only when every check above holds. Nothing after that line.
+Report each distinct cause once. Give the failed check numbers, file, observed problem and smallest correction. Pass only when every check holds. Use the assigned reply ending.

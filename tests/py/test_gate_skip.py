@@ -84,6 +84,16 @@ class GateSkip(unittest.TestCase):
         self.assertEqual(self.c.st["gate_at"], "full " + self.repo.head())
         self.assertIn("and it passed", gatenote.gate_note(self.c, self.repo.head()))
 
+    def test_proof_is_withheld_for_changed_commands_and_inputs_at_the_same_commit(self):
+        self.full()
+        head = self.repo.head()
+        self.assertIn("MET (conductor)", gatenote.gate_note(self.c, head))
+        self.repo.path("config.txt").write_text("changed")
+        self.assertNotIn("MET (conductor)", gatenote.gate_note(self.c, head))
+        self.repo.path("config.txt").unlink()
+        self.commands("print(123)")
+        self.assertNotIn("MET (conductor)", gatenote.gate_note(self.c, head))
+
     def test_the_key_is_the_commit_and_a_digest(self):
         self.full()
         commit, _, digest = self.c.st["gate_green"].partition(" ")
@@ -115,7 +125,8 @@ class GateSkip(unittest.TestCase):
         self.assertEqual(self.runs(), 1)
         self.assertEqual(self.c.events, ["GATE-SKIP-UNCHANGED %s plan files only since %s"
                                          % (self.repo.head()[:12], green[:12])])
-        self.assertEqual(self.c.st["gate_at"], "full " + self.repo.head())
+        self.assertEqual(self.c.st["gate_at"], "full " + green)
+        self.assertNotIn("MET (conductor)", gatenote.gate_note(self.c, self.repo.head()))
 
     def test_a_commit_that_touches_the_acceptance_folder_runs_again(self):
         self.full()

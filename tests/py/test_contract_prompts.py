@@ -60,12 +60,34 @@ class Direct(Case):
                     self.assertIn("`%s`" % old, text)
                 self.assertLessEqual(len(contract.block(role).splitlines()), 14)
 
+    def test_every_advertised_verdict_round_trips_through_the_parser(self):
+        for role in ("planner", "plan-reviewer", "reviewer", "tester", "builder"):
+            ending = contract.ending(role)
+            examples = dict(re.findall(r"(\w+) → `([^`]+)`", ending))
+            for status in contract.ROLES[role].statuses:
+                with self.subTest(role=role, status=status):
+                    answer = "STATUS: %s\nEVIDENCE: observed output" % status
+                    if status == "ask":
+                        answer += "\nASK: architect"
+                    if contract.ROLES[role].legacy and status != "blocked":
+                        answer += "\n" + examples[status].replace("<role>", "architect")
+                    parsed = contract.parse(answer, role)
+                    self.assertEqual(parsed.status, status)
+                    self.assertEqual(bool(parsed.problem), status == "blocked")
+                    if role == "reviewer" and status == "ask":
+                        self.assertEqual(parsed.ask, "architect")
+
     def test_the_builder_prompts(self):
         for retry in (False, True):
             text = prompts.build("build", SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc", retry=retry)
             self.check(text, "builder")
-            self.assertLess(text.index(HEADING), text.index("Your task:"))
-            self.assertIn(contract.ending("builder"), text)
+            self.assertTrue(text.startswith("Your task: build ticket 01"))
+            self.assertEqual(text.count(contract.ending("builder")), 1)
+            self.assertIn("Never substitute it", text)
+            self.assertNotIn("Trust it over the original plan", text)
+            self.assertNotIn("--serve", text)
+            if retry:
+                self.assertIn("The debugging guide follows", text)
         lane = prompts.build("build", SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc", workdir=("/tmp/w", "b"))
         self.check(lane, "builder")
 
@@ -74,26 +96,37 @@ class Direct(Case):
             with self.subTest(phase=phase):
                 text = prompts.build(phase, SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc")
                 self.check(text, "reviewer")
-                self.assertIn("Do not edit any file or create a commit. " + contract.ending("reviewer"), text)
+                self.assertTrue(text.startswith("Your task: review ticket 01"))
+                self.assertIn("Do not edit any file or create a commit.", text)
+                self.assertEqual(text.count(contract.ending("reviewer")), 1)
+                self.assertEqual(text.count("REVIEW: ASK"), 1)
+                self.assertIn("same command, revision and relevant inputs", text)
         text = prompts.feature_review(SCRIPTS, "f", "plans/f", "abc", ["01"])
         self.check(text, "reviewer")
-        self.assertIn(contract.ending("reviewer"), text)
+        self.assertTrue(text.startswith("Your task: review the whole feature"))
+        self.assertEqual(text.count(contract.ending("reviewer", final=True)), 1)
+        self.assertNotIn("REVIEW: ASK", text)
+        self.assertNotIn("ASK: <role>", text)
 
     def test_the_tester_prompt(self):
         for rulings in ((), ("test 1 is wrong",)):
             text = prompts.tester(SCRIPTS, "f", "plans/f", "abc", "python3 -m unittest", "plans/f/acceptance", rulings)
             self.check(text, "tester")
-            self.assertIn(contract.ending("tester"), text)
+            self.assertTrue(text.startswith("Your task:"))
+            self.assertEqual(text.count(contract.ending("tester")), 1)
 
     def test_the_plan_and_replan_prompts(self):
         for phase, role in (("plan", "planner"), ("plan-review", "plan-reviewer")):
             text = prompts.plan(phase, SCRIPTS, "f", "draft/", "The brief")
             self.check(text, role)
-            self.assertIn(contract.ending(role), text)
+            self.assertTrue(text.startswith("Your task:"))
+            self.assertEqual(text.count(contract.ending(role)), 1)
+            self.assertNotIn("--serve", text)
         for kwargs in ({}, {"repair": ""}):
             text = prompts.replan(SCRIPTS, "f", "plans/f", ["plans/f/tasks/01-a.md"], **kwargs)
             self.check(text, "planner")
-            self.assertIn(contract.ending("planner"), text)
+            self.assertTrue(text.startswith("Your task:"))
+            self.assertEqual(text.count(contract.ending("planner")), 1)
 
     def test_the_scout_prompt_puts_the_section_before_role(self):
         text = scouts.prompt("You are a scout.", "builder", "What does it do?", workdir="w")

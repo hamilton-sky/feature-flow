@@ -27,8 +27,7 @@ Status: `python3 scripts/flow-status.py <feature>`.
 ## Do and don't
 
 Do:
-- End your reply with these lines, flush left, nothing after them: `STATUS: done | blocked`, `EVIDENCE: <the command you ran and what it printed>`.
-- Put the command you ran and what it printed on the `EVIDENCE:` line.
+- Your final reply must end with these lines, flush left, in this order: `STATUS: done | blocked`, `EVIDENCE: <the command you ran and what it printed>`.
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
@@ -43,6 +42,13 @@ Reply in the shape your role gives, and change nothing.
 # scout 1 replied
 $ prompt
 exit 0
+Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02.
+Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
+Do not edit any file or create a commit.
+The conductor notes: the conductor's gate ran the whole Test command (`"<python>" -c "pass"`) at commit <sha> and it passed. Count only this exact command and exit 0 as MET (conductor). Verify subsets, other flags, additional output requirements or changed inputs separately.
+
+---
+
 You are the ticket-reviewer (fixture role).
 Status: `python3 scripts/flow-status.py <feature>`.
 
@@ -60,19 +66,13 @@ Run `python3 scripts/flow-status.py f --next`.
 ## Do and don't
 
 Do:
-- End your reply with these lines, flush left, nothing after them: `STATUS: done | fail | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: <role>` (only with STATUS: ask), `REVIEW: PASS`, `REVIEW: FAIL`.
-- Put the command you ran and what it printed on the `EVIDENCE:` line.
-- Write `MET (conductor)` only for a Done when bullet a conductor note says passed (the gate or the ticket's check block) at the commit you review. To ask, put the question under `## Question` and end `STATUS: ask`, `ASK: <role>`, `REVIEW: ASK <role>`.
+- Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. For non-blocked replies finish with the matching last line for done → `REVIEW: PASS`, fail → `REVIEW: FAIL`.
+- Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
 - Edit a file or commit: your reply is your only output.
-
-Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02.
-Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
-Do not edit any file or create a commit. Your final reply must end with these lines, flush left, in this order: `STATUS: done | fail | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: <role>` (only with STATUS: ask), and last, exactly `REVIEW: PASS` or `REVIEW: FAIL`.
-The conductor notes: the conductor's gate ran the whole Test command (`"<python>" -c "pass"`) at commit <sha> and it passed: count a Done when bullet that asks for the Test command, or a part of it, to pass as MET (conductor)
 
 ## Scout findings (unverified)
 

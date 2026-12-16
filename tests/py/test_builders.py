@@ -62,12 +62,12 @@ class InTheRepo(unittest.TestCase):
     def prompt(self, phase="build", workdir=None):
         return prompts.build(phase, SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc", workdir=workdir)
 
-    def test_the_build_prompt_carries_the_named_notes_before_the_task(self):
+    def test_the_build_prompt_carries_the_named_notes_after_the_task(self):
         self.ticket("Builder: `frontend`\n")
         text = self.prompt()
         self.assertIn("The ticket names the `frontend` builder. Its notes follow.", text)
         self.assertIn("# Frontend builder notes", text)
-        self.assertLess(text.index("# Frontend builder notes"), text.index("Your task: build ticket 01"))
+        self.assertLess(text.index("Your task: build ticket 01"), text.index("# Frontend builder notes"))
 
     def test_no_line_and_the_review_add_nothing(self):
         self.ticket("")

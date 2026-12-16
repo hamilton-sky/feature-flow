@@ -4,6 +4,24 @@
 
 Every script command and every `FLOW_` setting. The skill runs these for you; you need them only to run a step by hand or change a default. Most runs need none of the settings: the [mode](modes.md) sets them.
 
+## Check the first assignments
+
+Run `python3 scripts/flow-status.py FEATURE --width` from the repository root. The first line estimates peak concurrency across the plan. The next line shows unleased ready tickets, how many can safely coexist with current work (up to four), and the assignments that fit the available lanes. The preview assumes startup checks pass. It does not reserve work. A ticket can be ready while another holds the same file or protected folder.
+
+Use `Lanes: auto` for independent work. Feature mode can use four lanes and careful mode can use two automatically. Grouped stories require one lane. Explicit counts and `FLOW_LANES` remain authoritative. Older plans without a setting keep one lane. Run `python3 benchmarks/lane_replay.py` in a source checkout to compare four schedules without starting agents.
+
+## Verify acceptance before building
+
+The initial `Acceptance:` command should exit 1 and show the unmet behavior. Supported plain Python output includes one assertion traceback or an all-failing unittest or pytest assertion summary. A missing module counts only when the approved plan names it exactly, for example `Acceptance missing: csv_export`. A silent failure, setup error or timeout returns the work to the tester. A nonstandard runner or a mix of passing and failing criteria needs a named report.
+
+```text
+Acceptance: `python3 plans/export/acceptance/run.py`
+Acceptance criteria: export, empty
+Acceptance existing: filters
+```
+
+Have the runner collect actual outcomes and print exactly one line like `FLOW-ACCEPTANCE {"passed":["filters"],"failed":["export","empty"]}`. Each ID must appear once. The final command must exit 0 and report all three IDs in `passed` with an empty `failed` array. Never count an error or a skipped check as a criterion failure. Use a separate exit code for a broken runner.
+
 ## Block and specialist commands
 
 | Command | Result |

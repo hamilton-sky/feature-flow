@@ -89,19 +89,14 @@ def ticket_prompt(ws, word, notes=()):
         found = block_targets.extra(ws)
         context = step_context.of(ws.c, "review", found["step"] if found else None)
 
-    def build(notes, retry):
-        return prompts.build(word, ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
-                             notes,
-                             retry=retry,
+    retry = ws.num("round") > 0 or ws.num("attempt") > 1
+    try:
+        text = prompts.build(word, ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
+                             notes, retry=retry,
                              workdir=(str(ws.folder.resolve()), lanes.branch(ws.feature, ws.get("num"))) if ws.lane else None,
                              top=ws.prompts_top, gate_on=bool(ws.gate_on),
                              specialty=selected[0] if selected else None, approved_builder_notes=approved_notes,
                              python=python, context=context, ticket_rev=ws.plan_rev())
-    try:
-        text = build(notes, ws.num("round") > 0 or ws.num("attempt") > 1)  # sent back, or an attempt left it unresolved
-        if ws.lane:  # the role, the guide and the task get the rewrite; the notes and the debugging guide never did
-            head = build((), False)[:-1]
-            text = lane_runner(head, ws.scripts, python) + text[len(head):]
         text += prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
         specialty.stage(ws, word, selected, part=int(ws.get("review_pass") == "pair" and word == "review"))
         return text

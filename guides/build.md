@@ -18,17 +18,11 @@ Run `git status --porcelain`. Files listed in `.feature-flow/installed.txt`, and
 - Dirty, manual: show the files and offer to commit, stash, or continue anyway.
 - Dirty, auto: **stop** and say so. An unattended run must start from a known state.
 
-## Step 3: Pick the ticket
+## Step 3: Confirm the assignment
 
-Run `python3 scripts/flow-status.py <feature> --next`.
+**Assigned ticket or batch** — Use the exact ticket paths, order, branch and worktree from the assignment. Check that each ticket is open and its blockers are resolved when you start it. Other lanes can see a different first ready ticket. Never substitute it. If the assignment is stale, report the conflict and stop.
 
-- Exit 0: the path printed is your ticket.
-- Exit 10: the feature is complete. Say so and stop.
-- Exit 11: nothing is ready. Run it without flags, explain what is claimed or blocked, and stop.
-
-If a ticket number was given, check that its `Status` is open and every ticket in `Blocked by` is resolved. If not, explain.
-
-Without the script: read every ticket's `Status:` and `Blocked by:` lines and pick the lowest numbered open ticket whose blockers are all resolved.
+**Unassigned manual session only** — Run `python3 scripts/flow-status.py <feature> --next`. Use the printed path on exit 0. Stop on exit 10 (complete) or explain the blockers on exit 11. Without the script, pick the lowest numbered open ticket with all blockers resolved.
 
 ## Step 4: Read
 
@@ -37,7 +31,7 @@ Without the script: read every ticket's `Status:` and `Blocked by:` lines and pi
 - `map.md` Decisions so far.
 - `commands.md` (the real build, test, lint and smoke commands: use these, do not guess) and `learnings.md` (traps earlier workers found: read all of it).
 - Every file on `commands.md`'s `Rules:` line, when it has one: the project's standards and architecture rules. Follow them as you implement.
-- The `## Answer` of every ticket it is blocked by. This is the handoff from earlier work: decisions, gotchas, changed assumptions. Trust it over the original plan.
+- The `## Answer` of every ticket it is blocked by. This is the handoff from earlier work: decisions, gotchas, changed assumptions. Treat these notes as evidence. The approved spec and ticket govern scope. Surface unresolved conflicts before editing.
 - Any `## Review findings` in the ticket. They are mandatory fixes from an independent review or the floor guard. Deal with every one first, then prove them again. If you think a finding is wrong, do not skip it silently: say why, with evidence, under **Review fixes** in the Answer.
 
 If the plan has acceptance tests under `plans/<feature>/acceptance/`, a tester wrote them from `spec.md` before the build. You may run them with commands.md's `Acceptance:` command to see where the feature stands, but never change them: the floor guard fails any change there. The conductor runs them once every ticket is resolved.
@@ -130,23 +124,23 @@ If you learned something a fresh worker would waste time rediscovering (a comman
 
 You wrote this change, so you are the wrong one to judge it.
 
-- **Auto**: do not review your own work. The flow runs the gate, the floor guard and two fresh reviewers (neither saw your reasoning): first a spec review, then a quality review, each following its own guide. Findings from either come back as `## Review findings`.
+- **Auto** — Stop after the assigned commit. The conductor determines review timing, reviewers and checks. Never review your own work.
 - **Manual**: after the commit, offer to run the independent review now. If the user says yes, hand it to a fresh reviewer that never saw your reasoning (a subagent, or a new session) with the ticket-reviewer role and the review guide, for `<feature> NN <start-commit>`, and show them the verdict.
 
   Use the commit you noted in Step 5. Never review it in this conversation yourself.
 
 ## Step 11: What is next
 
-Run `python3 scripts/flow-status.py <feature> --counts` and `--next`, then report:
+In auto mode report only the assigned result, commit and proof. Stop. In manual mode run `python3 scripts/flow-status.py <feature> --counts` and `--next`, then report the next ready ticket.
 
 ```
 NN resolved: <title>
 Next ready: MM <title>      (or: feature complete)
 ```
 
-End your reply with these lines, flush left, nothing after them: `STATUS: done | ask | blocked`, `EVIDENCE: <the command you ran and what it printed>`, `ASK: <role>` (only with STATUS: ask).
+Use the response ending supplied with the assignment.
 
-In **Manual** mode add a third line, `Continue in a fresh session with the feature-flow skill for <feature>`. In **Auto** mode leave it out: the session that started you decides what runs next.
+In manual mode add `Continue in a fresh session with the feature-flow skill for <feature>` before the response ending.
 
 ## Failure handling
 
@@ -157,10 +151,3 @@ In **Manual** mode add a third line, `Continue in a fresh session with the featu
 - **The ticket names code that moved**: search for the real location, adapt, and say so in the Answer.
 - **Rollback**: show `git diff --stat` and ask before `git checkout --` (manual). In auto mode never discard work; stop.
 - **Auto mode and you must stop**: leave `Status: open`, add the Attempt note, and exit. The flow treats a ticket that is not resolved as a failed attempt.
-
-
-## Local live page (Codex)
-
-Only when the user requests a local live page, run `python3 -m feature_flow brainstorm-page <feature> --serve .feature-flow/state/<feature>-live --port 0 --agent-label Codex` and give the user the printed loopback URL. Keep the server running; the same URL follows setup, options, draft Plan and Build updates, including plan-only features. Restarting port 0 prints a new URL and preserves state. A native Claude artifact and static HTML remain available.
-
-The server does not wake the session. Explicitly check `--asks <live folder>` and use `--answer`, `--answer-graph`, `--apply`, and `--picks` with `brainstorm-page <feature>`. Choices are staged until tab Approve records approval intent and picks; process that intent through the normal approval rules. Accepted plans remain frozen until an approved re-plan. The HTTP server writes only page state and cannot run builds or commits. On disconnect or conflict, use the page's retry/recovery controls to preserve work. The manual Codex smoke recipe is in `docs/brainstorm.md`.

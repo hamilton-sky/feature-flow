@@ -55,7 +55,7 @@ One pass covers both the spec and the quality. Do these four in order.
 
 1. **Scope**: over `<base>..$END` only, list every changed file that the ticket does not call for, or that `Not in this ticket` rules out. Unrelated refactors, renames and reformatting count. A file changed by a commit outside that range is not this author's and is not a scope violation.
 
-2. **Done when**: for every bullet, write `MET` or `NOT MET` with what the command printed. If the conductor's notes say the ticket's `check` block or its gate passed, write `MET (conductor)` for each bullet they cover and do not run it again (above all, not the whole Test command). If the notes say a check was deferred because this host lacks what it needs, write `DEFERRED (conductor)`: it is in the plan's follow-ups and is not a reason to fail the ticket. Run the prose-only bullets yourself, now. Any other bullet you could not run is `NOT MET`.
+2. **Done when** for each bullet, report the command and outcome. Apply the conductor's evidence rules below. Run each uncovered check yourself. Mark a host limitation `DEFERRED (conductor)` only when the conductor explicitly deferred it. Otherwise mark an unverified bullet `NOT MET`.
 
 3. **Test first**: if the ticket says `Test first: yes`, check that the diff adds or changes a test, and say whether that test would fail without the production change.
 
@@ -78,7 +78,7 @@ The conductor's notes say the ticket's level (1 light, 2 standard, 3 boundary). 
 
 ## Asking instead of judging
 
-If you cannot reach a verdict without an answer that is not yours to give (a design choice the spec does not settle: the architect's; how something should look or behave for its user: the designer's; what the feature must do where the spec is silent: the product owner's), do not guess. Write the question under a `## Question` heading (what you need, what you checked, the options you see) and end your reply with exactly `REVIEW: ASK architect`, `REVIEW: ASK designer`, `REVIEW: ASK tester`, `REVIEW: ASK reviewer` or `REVIEW: ASK po` as its last line, in place of the verdict. The flow asks that role and hands you the review again with the answer. A question only the user can answer is `REVIEW: ASK user`.
+When a decision blocks your verdict, write `## Question` with the missing decision, evidence and options. Ask the appropriate role using the assigned reply ending. The conductor routes the question and returns the answer.
 
 ## Output
 
@@ -92,12 +92,6 @@ Use exactly this shape. Keep it short; no praise.
     QUALITY
     1. blocker|major|minor <file>: <finding> - <what to change>
 
-    STATUS: done
-    EVIDENCE: <the command you ran and what it printed>
-    REVIEW: PASS
+Write the report flush left as plain text without a code fence. Append the assigned reply ending.
 
-The indentation above only marks where the template starts and stops. Write your own report flush left, as plain text, and **do not wrap it in a code fence** - a fence closes with a line of its own after the verdict, which breaks the rule below.
-
-`STATUS: fail` goes with `REVIEW: FAIL`. To ask, end `STATUS: ask`, `ASK: <role>`, `REVIEW: ASK <role>`; if you cannot finish, end `STATUS: blocked` with the reason on `EVIDENCE:`. The last line of your whole reply must be exactly `REVIEW: PASS` or `REVIEW: FAIL`, flush left: no closing fence, no trailing note, no sign-off, nothing after it. The flow (`scripts/flow.py`) takes the last line that matches `^REVIEW: (PASS|FAIL)[[:space:]]*$`, so a verdict line that is indented, bulleted, bolded or otherwise decorated is not found at all and the flow records the review as having returned no verdict. Anything you still want to say goes above the verdict line.
-
-`PASS` only if every Done when bullet is `MET` or `MET (conductor)`, scope is `OK`, test first is not `MISSING`, and there is no `blocker` or `major` finding. `minor` findings are listed but do not fail the review. When in doubt, fail it and say why.
+`PASS` only if each applicable bullet is `MET` or `MET (conductor)` and any exception is explicitly deferred, scope is `OK`, test first is not `MISSING`, and there is no `blocker` or `major` finding. `minor` findings are listed but do not fail the review. When in doubt, fail it and say why.

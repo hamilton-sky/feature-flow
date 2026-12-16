@@ -46,7 +46,7 @@ class Gate:
         if green:
             head = git.head(cwd=_folder(c))
             c.log("GATE-SKIP-UNCHANGED " + head[:12] + ("" if green == head else " plan files only since " + green[:12]))
-            record_gate(c, True, False, head)
+            record_gate(c, True, False, green)  # a plan-only skip never moves the review proof to a new commit
             return None, "", []
         result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=_folder(c), changed=changed,
                              log=c.log, archive_cwd=c.top if _folder(c) is not None else None)
