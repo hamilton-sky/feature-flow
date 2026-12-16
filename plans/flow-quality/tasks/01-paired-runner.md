@@ -1,7 +1,7 @@
 # Build the opt-in paired benchmark
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -107,3 +107,27 @@ SPEC
 STATUS: fail
 EVIDENCE: `python3 -B -` exercised `paired.table()` and `paired.check()` with eight synthetic trials and printed `report matches | claude | direct | 1 labels | public-failed | 1.000 | 0/0 | unknown | 0/0 | 0 | 0 |` and `report matches | claude | flow | 2 labels | completed | 1.000 | 2/2 | 20 | 0/6 | 0 | 0 |` for the invalid cases.
 REVIEW: FAIL
+
+## Review findings (round 3, pair review)
+
+QUALITY
+1. blocker benchmarks/paired.py:128 and benchmarks/provider.py:43: The writable Claude role can run the workspace’s scripts/flow-status.py outside the sandbox. A changed script runs with the operator’s access before scope checks occur - use a trusted, immutable status entry point and confine its imports. (no rule)
+2. blocker benchmarks/paired.py:202-213,341: Both checks score working files after trusting an agent-writable Git index. Index flags can hide differences from HEAD, including a changed public test - read bounded regular files from the committed tree once, verify the original public test and score that snapshot. (no rule)
+3. major benchmarks/provider.py:88-119: The first recognized model hides conflicting models in one response, and duplicate usage keys silently replace earlier counts. Both produced completed report rows in synthetic probes - reject conflicting model evidence and treat ambiguous usage as unknown. (no rule)
+4. major benchmarks/paired.py:487-489: An interrupted rewrite can corrupt all previously saved paid trials - publish each complete snapshot atomically while preserving the initial exclusive creation check. (no rule)
+5. major tests/py/test_launch.py:214-238: The fake tools rely on MARKER, which environment() removes. An unintended preflight can exit nonzero without leaving the marker and pass the CI guard test - embed the marker path in the fakes and assert that forbidden modes never enter preflight. (no rule)
+
+STATUS: fail
+EVIDENCE: python3 tests/shard.py only test_launch.py printed 34 tests OK. python3 benchmarks/paired.py --dry-run printed eight fixture_digest entries. Read-only python3 -B probes of CLI modes, CI and provider environment, prompts, role arguments, tool permissions, JSON events, model IDs, tokens, receipts, trial fields, report rows and interrupted output showed two models reduced to one, duplicate input counts 22 and 7 recorded as 7, MARKER absent and invalid JSON after interrupted replacement. Inspected Git metadata, candidate files, fixture inputs, sandbox paths and timeouts in git diff 52006d7..912ec8f. git status --short --branch showed a clean worktree.
+REVIEW: FAIL
+
+SPEC
+- Offline coverage: MET (conductor) - `python3 tests/shard.py only test_launch.py` exited 0 and printed `OK` at 912ec8f1fc97.
+- Eight-entry dry run: MET (conductor) - `python3 benchmarks/paired.py --dry-run` exited 0 and printed `fixture_digest`. The passing tests verify eight entries and no agent launch.
+- Opt-in, reconciliation and sanitization: MET - `python3 -B` in-memory checks confirmed five offline or CI cases never reached preflight. A valid report matched without sensitive strings. Missing, duplicate and malformed trials were rejected.
+- scope: OK
+- test first: OK - The new tests import the new benchmark modules and would fail without them. The conductor observed Quick fail at 9ca73aa490 before implementation.
+
+STATUS: done
+EVIDENCE: `python3 -B` printed `5 modes without opt-in or in CI never reached preflight`, `control matched, no sensitive strings` and seven rejection results. `git status --porcelain` printed nothing.
+REVIEW: PASS
