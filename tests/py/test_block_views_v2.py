@@ -80,6 +80,15 @@ class Views(unittest.TestCase):
         finally:
             os.chdir(cwd)
 
+    def test_damaged_pending_choice_prompts_inspection_instead_of_rendering_a_decision(self):
+        record = self.checkpoint(2)
+        record["pending"][0]["ticket"] = ["invalid"]
+        self.record(record)
+        top = self.repo.dir
+        _, _, sections = flow_plan.build_section(top / "plans" / "f", top, "f")
+        self.assertIn("Inspect", sections[0]["activity"]["next"])
+        self.assertNotIn("invalid", str(sections[0]["activity"]))
+
     def test_progress_and_replay_show_routes_and_changes_in_order(self):
         self.record(self.checkpoint(2))
         progress = json.loads(self.cli("blocks", "progress", "f"))

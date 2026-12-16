@@ -167,6 +167,15 @@ def collect(top, feature, *, plan_folder=None):
     try:
         run, integrity = load_snapshot(top, feature)
         progress = read_progress(run)
+        # Pending choices are rendered as lists in both views. A damaged row must never
+        # produce a plausible status or prevent the operator from opening the page.
+        if progress and progress["version"] == 2:
+            for row in progress["pending"]:
+                if (not all(isinstance(row.get(key), str) for key in ("step", "by", "kind", "default"))
+                        or "ticket" not in row or not isinstance(row["ticket"], (str, type(None)))
+                        or not isinstance(row.get("options"), list)
+                        or not all(isinstance(option, str) for option in row["options"])):
+                    raise ValueError("Invalid pending choice")
         handoffs = _specialty_handoffs(run)
     except (OSError, ValueError, RecursionError):
         return {

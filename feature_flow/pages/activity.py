@@ -28,7 +28,7 @@ def summary(flow, titles, remaining, requires_flow=False):
     verified = flow["state_integrity"] == "matched_runner_manifest"
 
     def ticket(number):
-        if not number:
+        if not isinstance(number, str) or not number.isdecimal():
             return ""
         return " · " + (number + " " + " ".join(titles.get(number, "").split())[:96]).rstrip()
 
@@ -66,8 +66,11 @@ def summary(flow, titles, remaining, requires_flow=False):
                     "Inspect the check output, fix the cause and rerun it.", "attention")
     if pending.get("decisions"):
         decision = pending["decisions"][0]
-        return card("Decision needed" + ticket(decision.get("ticket")), "The next step depends on a choice.",
-                    "Review the options in Flow and record the decision.", "attention")
+        if decision["kind"] == "ask_human":
+            return card("Your decision is needed" + ticket(decision["ticket"]), "The next step depends on your choice.",
+                        "Review the options in Flow and reply with your choice.", "attention")
+        return card("Agent decision pending" + ticket(decision["ticket"]), "A specialist must choose the next step.",
+                    "Wait for the decision to be recorded in Flow.")
     if pending.get("change"):
         return card("Change awaiting approval", "A proposed change would alter this run.",
                     "Review the proposal in Flow and approve or discard it.", "attention")
