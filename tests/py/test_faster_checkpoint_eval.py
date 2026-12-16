@@ -3,12 +3,16 @@ one `git show` a ticket a commit, and eval reads the transcripts once, as they s
 
 import os
 import re
+import sys
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
-from helpers import Repo
+from helpers import ROOT, Repo
+
+sys.path.insert(0, str(ROOT))
+
 from feature_flow.commands import evaluate
 from feature_flow.conductor import checkpoint, codeintel
 from feature_flow.infra import git

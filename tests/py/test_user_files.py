@@ -6,7 +6,10 @@ import os
 import sys
 import unittest
 
-from helpers import Repo
+from helpers import ROOT, Repo
+
+sys.path.insert(0, str(ROOT))
+
 from feature_flow.conductor import lanes
 from feature_flow.verify import proof
 

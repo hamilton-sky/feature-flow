@@ -4,11 +4,15 @@ run uses, and the checkpoint blames the ticket that started the failure HEAD has
 
 import importlib.util
 import os
+import sys
 import unittest
 from io import StringIO
 from unittest.mock import Mock, patch
 
-from helpers import Repo
+from helpers import ROOT, Repo
+
+sys.path.insert(0, str(ROOT))
+
 from feature_flow.commands import config
 from feature_flow.conductor import checkpoint
 from feature_flow.conductor.handlers.session_steps import _handoff

@@ -1,9 +1,14 @@
 """Block Flow finds the plan under the worktree however the folder is spelled."""
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+
+from helpers import ROOT
+
+sys.path.insert(0, str(ROOT))
 
 from feature_flow.conductor import block_admission
 from feature_flow.conductor.errors import Stop
