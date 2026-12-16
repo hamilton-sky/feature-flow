@@ -108,6 +108,20 @@ class TicketStepsTest(unittest.TestCase):
         _, ran, _ = self.run_walk(checkpoint=True)
         self.assertEqual(ran, ["floor-guard", "footprint", "test-first"])
 
+    def test_feature_runs_one_ticket_gate_and_leaves_the_batch_gate_to_the_scheduler(self):
+        program = approved(mode_flow_v3("feature"))
+        for checkpoint in (True, False):
+            with self.subTest(checkpoint=checkpoint):
+                c, ran, result = self.run_walk(program, checkpoint=checkpoint, quick=True)
+                self.assertIsNone(result[0])
+                self.assertEqual(ran.count("gate"), 1)
+                self.assertIn("BLOCK-STEP quick-gate", c.events)
+                self.assertNotIn("BLOCK-STEP checkpoint", c.events)
+                self.assertEqual(ran.count("test-first"), 1)
+        _, ran, result = self.run_walk(program, fail="gate", checkpoint=True, quick=True)
+        self.assertEqual(ran, ["gate"])
+        self.assertEqual(result[0], "gate")
+
     def test_a_failing_floor_guard_sends_the_ticket_back(self):
         c, ran, result = self.run_walk(approved(mode_flow_v3("careful")), fail="floor-guard")
         self.assertEqual(result, ("floor-guard", "report of floor-guard", []))

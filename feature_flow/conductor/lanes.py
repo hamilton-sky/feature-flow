@@ -75,28 +75,34 @@ def top_folder(pattern):
     return lit.split("/", 1)[0] if "/" in lit else (lit if lit == pattern else "")
 
 
+# Only explicit test modules may share tests/ across level 3 tickets. Fixtures, helpers, globs,
+# directories and ambiguous paths keep the folder exclusion. Compare names case-insensitively too.
+_TEST_MODULE = re.compile(
+    r"tests/(?:[A-Za-z0-9_-]+/)*(?:test_[A-Za-z0-9_-]+\.py|[A-Za-z0-9_-]+\.test\.[jt]sx?)"
+)
+
+
+def _shared_folders(first, second):
+    mine, theirs = ({top_folder(p) for p in paths} for paths in (first, second))
+    if "" in mine or "" in theirs:
+        return {""}
+    shared = mine & theirs
+    if "tests" in shared:
+        left, right = ([p for p in paths if top_folder(p) == "tests"] for paths in (first, second))
+        if all(_TEST_MODULE.fullmatch(p) for p in left + right) and (
+                {p.casefold() for p in left}.isdisjoint(p.casefold() for p in right)):
+            shared.remove("tests")
+    return shared
+
+
 def same_folder(first, second):
-    """True when the two footprints share a top-level folder (or file), or either one could be anywhere."""
-    mine = {top_folder(p) for p in first}
-    theirs = {top_folder(p) for p in second}
-    return "" in mine or "" in theirs or bool(mine & theirs)
+    """Do the footprints share a folder that rules out a level 3 lease?"""
+    return bool(_shared_folders(first, second))
 
 
 def side_by_side(ticket, running, shared):
-    """True when ticket may be built while the running tickets are. Each is (touches or None, level).
-    A ticket without a Touches line, or one that touches a Shared path, runs alone. Two footprints must not
-    overlap, and a level 3 ticket also keeps clear of the other's top-level folders."""
-    if not running:
-        return True
-    mine, level = ticket
-    if not mine or touches_shared(mine, shared):
-        return False
-    for theirs, their_level in running:
-        if not theirs or touches_shared(theirs, shared) or not disjoint(mine, theirs):
-            return False
-        if 3 in (level, their_level) and same_folder(mine, theirs):
-            return False
-    return True
+    """Use the same conflict rules in the plan preview and the live scheduler."""
+    return all(not why_apart(ticket, other, shared) for other in running)
 
 
 def touches_shared(patterns, shared):
@@ -119,9 +125,10 @@ def why_apart(ticket, other, shared):
         for q in theirs:
             if overlap(p, q):
                 return "both touch %s" % (p if len(literal(p)) >= len(literal(q)) else q)
-    if 3 in (level, their_level) and same_folder(mine, theirs):
-        folders = sorted({top_folder(p) for p in mine} & {top_folder(p) for p in theirs} - {""})
-        return "level 3 shares %s" % ("the folder %s/" % folders[0] if folders else "a folder")
+    if 3 in (level, their_level):
+        folders = sorted(_shared_folders(mine, theirs))
+        if folders:
+            return "level 3 shares %s" % ("the folder %s/" % folders[0] if folders[0] else "a folder")
     return ""
 
 

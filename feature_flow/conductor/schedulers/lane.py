@@ -48,6 +48,8 @@ class LaneScheduler(SerialScheduler):
 
     def workspace(self, k):
         """Lane k's Workspace, over its worktree; a STOP when the worktree is gone."""
+        if self.lane_key(k, "review_blocked"):
+            raise Stop(self.blocked_reason(k))
         path = self.lane_dir(k)
         if not lanes.is_worktree(self.c.top, path):
             raise Stop("lane %d (%s) is gone. run reset to drop the lanes and start again" % (k, path))
@@ -68,6 +70,17 @@ class LaneScheduler(SerialScheduler):
     def busy_lanes(self):
         """The lanes that hold a ticket: built, in review, or passed and waiting for their merge."""
         return [k for k in range(1, MAX_LANES + 1) if self.lane_key(k, "phase") in ("build", "review", "ask", "merge")]
+
+    def blocked_reason(self, k):
+        return ("lane %d blocked on ticket %s at its review limit. Inspect %s.lane-%d.findings "
+                "and decide how to continue" % (k, self.lane_key(k, "num"), self.c.state_file, k))
+
+    def wait(self, busy):
+        """Keep blocked lanes leased, but never tell the driver to wait for a finished reviewer."""
+        active = [k for k in busy if not self.lane_key(k, "review_blocked")]
+        if active:
+            return self.c.emit("WAIT %s" % ",".join(map(str, active)))
+        raise Stop(". ".join(self.blocked_reason(k) for k in busy))
 
     def lane_next(self, lane):
         """`next` with lanes. With a lane: judge the phase that lane just finished. Then, or without a lane,
@@ -120,7 +133,7 @@ class LaneScheduler(SerialScheduler):
         busy = self.busy_lanes()
         if checkpoint.due(c):  # every N tickets: no new lease until the busy lanes are merged, then the checkpoint
             if busy:
-                return c.emit("WAIT %s" % ",".join(map(str, busy)))
+                return self.wait(busy)
             if checkpoint.run(c) == checkpoint.PASSED:
                 return Final.hand_out(c)
         if not busy:
@@ -148,7 +161,7 @@ class LaneScheduler(SerialScheduler):
                 if lanes.side_by_side(self.footprint(path), running, shared):
                     return self.lease(free[0], path)
         if busy:
-            return c.emit("WAIT %s" % ",".join(map(str, busy)))
+            return self.wait(busy)
         if ready.code == 10:
             return self.finish()
         raise Stop("stuck: unfinished tickets remain but none is ready. run: python3 scripts/flow-status.py %s"

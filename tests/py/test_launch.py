@@ -1,7 +1,11 @@
+import copy
+import io
 import json
 import os
+import shlex
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,6 +16,7 @@ from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
 from feature_flow.commands import launch
+from benchmarks import paired, provider
 
 PROMPT = "Read /x/prompt-f-1.md in full (its sha256 is %s) and follow it as your whole prompt." % ("a" * 64)
 
@@ -152,6 +157,696 @@ class Launchers(unittest.TestCase):
         self.assertEqual(found[1:], ["-p"])
         with mock.patch.dict(os.environ, {"PATH": str(self.tmp / "none")}):
             self.assertEqual(launch.resolved(["claude", "-p"]), ["claude", "-p"])
+
+
+class PairedRuns(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+
+    def trusted_fixtures(self):
+        if sys.platform != "darwin":
+            interpreter = mock.patch.object(paired, "sandbox", return_value=[sys.executable])
+            interpreter.start()
+            self.addCleanup(interpreter.stop)
+
+    def test_checks_have_no_credentials_and_fail_closed_without_isolation(self):
+        secrets = dict.fromkeys(("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"), "private")
+        with mock.patch.dict(os.environ, secrets):
+            for engine in paired.ENGINES:
+                self.assertFalse(secrets.keys() & paired.environment(engine).keys())
+        with mock.patch.object(paired, "isolated", return_value=False), mock.patch.object(paired, "command") as run:
+            with self.assertRaisesRegex(ValueError, "sandbox"):
+                paired.preflight()
+            run.assert_not_called()
+
+    def test_check_sandbox_denies_external_files_and_network_in_drive_and_scoring(self):
+        if sys.platform != "darwin":
+            with self.assertRaisesRegex(ValueError, "sandbox"):
+                paired.isolated({}, "print(1)", 2)
+            return
+        cell = paired.matrix()[1]
+        env = paired.environment("claude")
+        repo = self.tmp / "repo"
+        with mock.patch.object(paired, "install"):
+            paired.prepare(repo, env, cell, {"feature-flow": "fake"})
+        paired.launch(self.tmp, cell, {"feature-flow": "fake", "claude": "fake"}, env)
+        target = self.tmp / "private"
+        target.write_text("unchanged")
+        code = ("import os, socket\n"
+                "assert not {'BENCH_RECEIPTS','FLOW_TRUST','ANTHROPIC_API_KEY'} & os.environ.keys()\n"
+                f"for operation in (lambda: open({str(target)!r}), lambda: open({str(target)!r}, 'w'),\n"
+                "                  lambda: socket.socket().bind(('127.0.0.1', 0))):\n"
+                "    try: operation()\n"
+                "    except PermissionError: continue\n"
+                "    raise AssertionError('unconfined check')\n"
+                "def solve(values): return ['rust', 'python']\n")
+        self.assertTrue(paired.isolated({}, code, 3))
+        (repo / "solution.py").write_text(code)
+        (repo / "test_solution.py").write_text("import unittest, os\nclass Check(unittest.TestCase):\n"
+                                               "    def test_env(self): self.assertNotIn('FLOW_TRUST', os.environ)\n")
+        for args in (["-c", "from solution import solve"], ["-m", "unittest", "test_public", "test_solution"]):
+            done = subprocess.run(["python3", *args], cwd=repo, env=dict(env, FLOW_TRUST="private"),
+                                  capture_output=True, timeout=5)
+            self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(target.read_text(), "unchanged")
+
+    def test_only_trusted_flow_status_can_run_from_the_workspace(self):
+        if os.name != "posix":
+            with self.assertRaisesRegex(ValueError, "POSIX"), mock.patch.dict(os.environ, {}, clear=True):
+                paired.paid(self.tmp / "results")
+            return
+        env = paired.environment("claude")
+        repo = self.tmp / "repo"
+        cell = paired.matrix()[1]
+        trusted = self.tmp / "home/.feature-flow/scripts/flow-status.py"
+        with mock.patch.object(paired, "command") as run:
+            paired.install("trusted-flow", repo, env, "claude")
+            self.assertIn("--user", run.call_args.args[0])
+            self.assertEqual(run.call_args.args[2]["HOME"], str(self.tmp / "home"))
+        with mock.patch.object(paired, "install"):
+            paired.prepare(repo, env, cell, {"feature-flow": "fake"})
+        paired.launch(self.tmp, cell, {"feature-flow": "fake", "claude": "fake"}, env)
+        trusted.parent.mkdir(parents=True)
+        trusted.write_text("import sys, os\nassert sys.flags.isolated and sys.flags.no_site\n"
+                           "assert os.getcwd() not in sys.path and 'BENCH_RECEIPTS' not in os.environ\n"
+                           "print(*sys.argv[1:])\n")
+        (repo / "scripts").mkdir()
+        (repo / "scripts/flow-status.py").write_text("print('workspace script')\n")
+        (repo / "sitecustomize.py").write_text("print('workspace import')\n")
+        env["PYTHONPATH"] = str(repo)
+        with mock.patch.dict(os.environ, env, clear=True):
+            args = provider.restricted("claude", ["--allowedTools", "Bash,Write"])
+        allowed = after(args, "--allowedTools").split(",")
+        self.assertNotIn("Bash(python3 scripts/flow-status.py sample --next)", allowed)
+        self.assertIn(f"Bash(python3 {shlex.quote(str(trusted))} sample --next)", allowed)
+        for script in (trusted, "scripts/flow-status.py"):
+            for flags in ([], ["--next"], ["--counts"]):
+                done = subprocess.run(["python3", script, "sample", *flags], cwd=repo, env=env,
+                                      capture_output=True, timeout=5, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(done.stdout.split(), ["sample", *flags])
+        denied = subprocess.run(["python3", trusted, "sample", "--clean"], cwd=repo, env=env,
+                                capture_output=True, timeout=5)
+        self.assertNotEqual(denied.returncode, 0)
+
+    def test_offline_modes_ci_and_existing_output_never_launch(self):
+        output = self.tmp / "results"
+        marker = self.tmp / "called"
+        for name in ("feature-flow", "claude", "codex"):
+            fake = self.tmp / name
+            fake.write_text(f'#!/bin/sh\ntouch {shlex.quote(str(marker))}\nexit 1\n')
+            fake.chmod(0o700)
+            (self.tmp / (name + ".cmd")).write_text(f'@echo invoked > "{marker}"\r\n')
+        env = {"PATH": str(self.tmp) + os.pathsep + os.defpath, "PYTHONDONTWRITEBYTECODE": "1"}
+        cmd = [sys.executable, ROOT / "benchmarks/paired.py"]
+        for args in ([], ["--dry-run"], ["--output", output], ["--run"], ["--ru", "--output", output],
+                     ["--dry-run", "--run", "--output", output], ["--check-report", output], ["--run", "--output", output]):
+            run_env = dict(env, CI="true") if args[:2] == ["--run", "--output"] else env
+            with mock.patch.dict(os.environ, run_env, clear=True), mock.patch.object(sys, "argv", ["paired", *map(str, args)]), \
+                    mock.patch.object(paired, "preflight", side_effect=AssertionError("unexpected preflight")) as preflight, \
+                    mock.patch.object(sys, "stdout", io.StringIO()), mock.patch.object(sys, "stderr", io.StringIO()):
+                if args and args != ["--dry-run"]:
+                    with self.assertRaises(SystemExit):
+                        paired.main()
+                else:
+                    paired.main()
+                preflight.assert_not_called()
+            done = subprocess.run(cmd + args, capture_output=True, env=run_env, timeout=10)
+            if args == ["--dry-run"]:
+                self.assertEqual(json.loads(done.stdout)["trials"], paired.matrix())
+            elif args:
+                self.assertNotEqual(done.returncode, 0, args)
+            self.assertFalse(output.exists())
+            self.assertFalse(marker.exists())
+        output.write_text("previous trial")
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(paired, "preflight") as preflight:
+            with self.assertRaises(ValueError):
+                paired.paid(output)
+            preflight.assert_not_called()
+        self.assertNotEqual(subprocess.run(cmd + ["--run", "--output", output],
+                                          capture_output=True, env=env, timeout=10).returncode, 0)
+        self.assertEqual(output.read_text(), "previous trial")
+        self.assertFalse(marker.exists())
+
+    def test_interrupted_snapshot_preserves_the_previous_complete_trials(self):
+        if os.name != "posix":
+            with self.assertRaisesRegex(ValueError, "POSIX"), mock.patch.dict(os.environ, {}, clear=True):
+                paired.paid(self.tmp / "results")
+            return
+        output = self.tmp / "results"
+        data = self.measurements()
+        dump = json.dump
+
+        def interrupted(snapshot, handle, **kwargs):
+            if len(snapshot["trials"]) == 2:
+                handle.write("broken")
+                raise OSError("interrupted")
+            dump(snapshot, handle, **kwargs)
+
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(sys, "stdout", io.StringIO()), \
+                mock.patch.object(paired, "preflight", return_value=({}, data["tools"])), \
+                mock.patch.object(paired, "trial", side_effect=data["trials"]) as trial, \
+                mock.patch.object(json, "dump", interrupted):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                paired.paid(output)
+            self.assertEqual(trial.call_count, 2)
+        self.assertEqual(paired.read_json(output), dict(data, trials=data["trials"][:1]))
+        self.assertEqual(list(self.tmp.iterdir()), [output])
+
+    def test_snapshot_creation_stays_exclusive_after_preflight(self):
+        output = self.tmp / "results"
+
+        def race():
+            output.write_text("existing data")
+            return {}, self.measurements()["tools"]
+
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(paired, "preflight", race), \
+                mock.patch.object(paired, "trial") as trial:
+            if os.name == "posix":
+                with self.assertRaises(FileExistsError):
+                    paired.paid(output)
+                self.assertEqual(output.read_text(), "existing data")
+            else:
+                with self.assertRaisesRegex(ValueError, "POSIX"):
+                    paired.paid(output)
+            trial.assert_not_called()
+
+    def test_common_inputs_and_alternating_order(self):
+        cells = paired.matrix()
+        self.assertEqual(len(cells), 8)
+        for task, order in (("labels", ["direct", "flow"]), ("ranges", ["flow", "direct"])):
+            group = [trial for trial in cells if trial["task"] == task]
+            self.assertEqual(len({trial["fixture_digest"] for trial in group}), 1)
+            for engine in ("codex", "claude"):
+                self.assertEqual([trial["condition"] for trial in group if trial["engine"] == engine], order)
+            files = paired.public(task)
+            self.assertEqual(set(files), {"solution.py", "TASK.md", "test_public.py", ".gitignore"})
+            self.assertIn(files["TASK.md"], paired.plan(task)["tasks/01-solve.md"])
+            self.assertIn("Mode: `small`", paired.plan(task)["commands.md"])
+            self.assertIn('Smoke: `python3 -c "from solution import solve"`', paired.plan(task)["commands.md"])
+
+    def test_adapters_keep_drive_reply_and_review_restrictions(self):
+        reply = self.tmp / "reply.txt"
+        for agent in ("ticket-builder", "ticket-reviewer"):
+            for engine in ("claude", "codex"):
+                with mock.patch.dict(os.environ, {"FLOW_MODELS": ""}):
+                    argv = launch.get(engine).command(agent, PROMPT, ROOT, reply)[1:]
+                adapted = provider.arguments(engine, argv)
+                self.assertEqual(adapted[:len(argv)], argv)
+                self.assertNotIn("--dangerously-skip-permissions", adapted)
+                self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", adapted)
+                if engine == "claude":
+                    self.assertEqual(after(adapted, "--model"), "sonnet")
+                    self.assertIn("--no-session-persistence", adapted)
+                    self.assertIn("--strict-mcp-config", adapted)
+                    self.assertEqual(after(adapted, "--tools"), after(argv, "--allowedTools"))
+                    limited = provider.restricted(engine, argv)
+                    allowed = after(limited, "--allowedTools").split(",")
+                    self.assertNotIn("Bash", allowed)
+                    self.assertIn("Bash(python3 -m unittest test_public test_solution)", allowed)
+                    self.assertEqual("Bash(git add:*)" in allowed, agent == "ticket-builder")
+                    self.assertEqual("Bash(git commit -m:*)" in allowed, agent == "ticket-builder")
+                    self.assertEqual(after(limited, "--agents"), after(argv, "--agents"))
+                    if agent == "ticket-reviewer":
+                        self.assertIn("hooks", json.loads(after(adapted, "--agents"))[agent])
+                else:
+                    self.assertTrue({"--json", "--ephemeral", "--ignore-user-config"} <= set(adapted))
+                    self.assertEqual(after(adapted, "-o"), str(reply))
+                    self.assertNotIn("-m", adapted)
+                    if agent == "ticket-reviewer":
+                        self.assertEqual(after(adapted, "--sandbox"), "read-only")
+                        self.assertNotIn("--add-dir", adapted)
+
+    def test_wrapper_forwards_prompt_outputs_and_reply_file_without_session_settings(self):
+        for engine in ("claude", "codex"):
+            receipts = self.tmp / engine
+            receipts.mkdir()
+            reply = self.tmp / "reply.txt"
+            prompt = b"You are the reviewer, not the author. Unpublished prompt."
+            output = b'{"result":"secret reply"}' if engine == "claude" else b'{"type":"turn.completed"}'
+            env = {"BENCH_EXECUTABLE": "fake", "BENCH_RECEIPTS": str(receipts), "FLOW_MODELS": "",
+                   "FLOW_SESSION": "private", "PATH": str(self.tmp) + os.pathsep + os.defpath}
+            launcher = launch.get(engine)
+            argv = launcher.command("ticket-reviewer", PROMPT, ROOT, reply)
+
+            def run(command, **kw):
+                [placeholder] = receipts.glob("*.json")
+                self.assertEqual(json.loads(placeholder.read_text())["outcome"], "timeout")
+                self.assertEqual(command[0], "fake")
+                self.assertEqual(kw["input"], prompt)
+                self.assertEqual(kw["env"], {"PATH": os.defpath})
+                if engine == "codex":
+                    Path(after(command, "-o")).write_text("secret reply")
+                return subprocess.CompletedProcess(command, 0, output, b"secret stderr")
+
+            streams = {name: mock.Mock(buffer=io.BytesIO(prompt if name == "stdin" else b""))
+                       for name in ("stdin", "stdout", "stderr")}
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.multiple(sys, argv=argv, **streams), \
+                    mock.patch.object(subprocess, "run", run):
+                self.assertEqual(provider.main(), 0)
+            self.assertEqual(streams["stdout"].buffer.getvalue(), output)
+            self.assertEqual(streams["stderr"].buffer.getvalue(), b"secret stderr")
+            if engine == "codex":
+                self.assertEqual(reply.read_text(), "secret reply")
+            else:
+                self.assertEqual(launcher.reply(mock.Mock(stdout=output), reply), "secret reply")
+            [record] = receipts.glob("*.json")
+            self.assertEqual(json.loads(record.read_text())["role"], "reviewer")
+            self.assertNotIn("secret", record.read_text())
+            self.assertNotIn("Unpublished", record.read_text())
+
+    def test_interrupted_placeholder_does_not_publish_partial_json(self):
+        env = {"BENCH_RECEIPTS": str(self.tmp), "BENCH_DIRECT": "1", "BENCH_EXECUTABLE": "fake"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(sys, "argv", ["claude", "-p"]), \
+                mock.patch.object(sys, "stdin", mock.Mock(buffer=io.BytesIO())), \
+                mock.patch.object(json, "dump", side_effect=OSError("interrupted")), \
+                mock.patch.object(subprocess, "run") as run:
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                provider.main()
+            run.assert_not_called()
+        self.assertEqual(list(self.tmp.glob("*.json")), [])
+
+    def test_provider_shell_uses_one_sandbox_while_drive_keeps_the_check_wrapper(self):
+        for cell in paired.matrix()[1:4:2]:
+            engine = cell["engine"]
+            root = self.tmp / engine
+            root.mkdir()
+            env = paired.environment(engine)
+            paired.launch(root, cell, {"feature-flow": "fake", engine: "fake"}, env)
+            checks = str(root / "checks")
+            self.assertIn(checks, env["PATH"].split(os.pathsep))
+            argv = launch.get(engine).command("ticket-reviewer", PROMPT, ROOT, root / "reply")
+            streams = {name: mock.Mock(buffer=io.BytesIO()) for name in ("stdin", "stdout", "stderr")}
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.multiple(sys, argv=argv, **streams), \
+                    mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(argv, 0, b"{}", b"")) as run:
+                self.assertEqual(provider.main(), 0)
+            paths = run.call_args.kwargs["env"]["PATH"].split(os.pathsep)
+            self.assertEqual(checks in paths, engine == "claude")
+            if engine == "codex":
+                self.assertEqual(after(run.call_args.args[0], "--sandbox"), "read-only")
+
+    def test_timeout_with_broken_receipt_keeps_previous_call_and_no_hidden_failures(self):
+        cell = paired.matrix()[1]
+        call = provider.receipt("claude", "builder", "{}", "", 0)
+
+        def timeout(argv, repo, env, prompt, seconds):
+            receipts = Path(env["BENCH_RECEIPTS"])
+            (receipts / "builder.json").write_text(json.dumps(call))
+            (receipts / "reviewer.json").write_text(broken)
+            raise subprocess.TimeoutExpired(argv, seconds)
+
+        for broken in ("{", '{"prompt":"private"}'):
+            with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", timeout):
+                result = paired.trial(cell, {"feature-flow": "fake", "claude": "fake"})
+            self.assertEqual((result["outcome"], result["calls"], result["evaluated"]), ("timeout", [call], 0))
+            paired.validate(result, cell)
+
+    def test_codex_reads_real_role_pointer_and_restricts_writable_directory(self):
+        state = self.tmp / ".feature-flow/state"
+        state.mkdir(parents=True)
+        path = state / "prompt-sample-1.md"
+        path.write_text("You are the builder.\n")
+        prompt = PROMPT.replace("/x/prompt-f-1.md", path.as_posix())
+        with mock.patch.object(Path, "cwd", return_value=self.tmp):
+            self.assertEqual(provider.role("codex", [], prompt.encode()), "builder")
+            with self.assertRaises(ValueError):
+                provider.restricted("codex", ["exec", "-", "--sandbox", "workspace-write", "--add-dir", str(ROOT)])
+
+    def test_receipts_avoid_double_counts_and_redact_output(self):
+        turn = {"type": "turn.completed", "usage": {"input_tokens": 15, "cached_input_tokens": 12,
+                                                     "output_tokens": 4, "reasoning_output_tokens": 2}}
+        stream = '\n'.join(json.dumps(event) for event in [{"type": "thread.started", "model": "gpt-5.4"}, turn, turn])
+        call = provider.receipt("codex", "builder", stream, "", 0)
+        self.assertEqual((call["tokens"], call["model"]), (38, "gpt-5.4"))
+        self.assertIsNone(provider.receipt("codex", "builder", '{}', "", 0)["tokens"])
+        for bad in ('oops', '{"type":"turn.completed"}', 'null'):
+            self.assertIsNone(provider.receipt("codex", "builder", stream + '\n' + bad, "", 0)["tokens"])
+        data = {"result": "/secret/path", "usage": {"input_tokens": 3, "cache_creation_input_tokens": 7,
+                "cache_read_input_tokens": 11, "output_tokens": 5, "cache_creation": {"nested": 7}},
+                "modelUsage": {"claude-sonnet-4-6": {"inputTokens": 3}, "/secret/path": {}}}
+        call = provider.receipt("claude", "reviewer", json.dumps(data), "secret", 0)
+        self.assertEqual((call["tokens"], call["model"]), (26, "claude-sonnet-4-6"))
+        self.assertNotIn("secret", json.dumps(call))
+        for invalid in (-1, True, 1.5, None):
+            data["usage"]["input_tokens"] = invalid
+            self.assertIsNone(provider.receipt("claude", "builder", json.dumps(data), "", 0)["tokens"])
+        data["is_error"] = True
+        data["permission_denials"] = [{"tool_input": "secret"}]
+        failed = provider.receipt("claude", "builder", json.dumps(data), "", 0)
+        self.assertEqual((failed["outcome"], failed["denials"]), ("permission", 1))
+        self.assertNotIn("secret", json.dumps(failed))
+
+    def test_conflicting_models_cannot_complete_and_duplicate_usage_is_unknown(self):
+        for index, mixed, duplicate in (
+            (0, '{"modelUsage":{"claude-sonnet-4-6":{},"claude-opus-4-6":{}}}',
+             '{"usage":{"input_tokens":22,"input_tokens":7,"output_tokens":0,'
+             '"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}'),
+            (2, '{"model":"gpt-5.3"}\n{"model":"gpt-5.4"}',
+             '{"type":"turn.completed","usage":{"input_tokens":22,"input_tokens":7,"output_tokens":0}}'),
+        ):
+            data = self.measurements()
+            trial = data["trials"][index]
+            engine = trial["engine"]
+            with self.subTest(engine=engine, case="models"):
+                trial["calls"] = [provider.receipt(engine, "direct", mixed, "", 0)]
+                self.assertNotEqual(trial["calls"][0]["outcome"], "ok")
+                with self.assertRaises(ValueError):
+                    paired.table(data)
+            with self.subTest(engine=engine, case="duplicate"):
+                self.assertIsNone(provider.receipt(engine, "direct", duplicate, "", 0)["tokens"])
+
+    def test_scoring_uses_hidden_cases_in_isolation_and_bounds_runtime(self):
+        self.trusted_fixtures()
+        (self.tmp / "test_public.py").write_text("raise AssertionError()")
+        solution = self.tmp / "solution.py"
+        solution.write_text("import os\ndef solve(values):\n"
+                            "    assert 'SECRET' not in os.environ and not os.path.exists('test_public.py')\n"
+                            "    return list(dict.fromkeys(v.strip().casefold() for v in values if v.strip()))\n")
+        with mock.patch.dict(os.environ, {"SECRET": "do not inherit"}):
+            failed, total = paired.score("labels", self.tmp)
+        self.assertGreater(total, 2)
+        self.assertEqual(failed, 0)
+        solution.write_text("def solve(values): return []\n")
+        self.assertGreater(paired.score("labels", self.tmp)[0], 0)
+        solution.write_text("raise SystemExit(0)\n")
+        self.assertEqual(paired.score("labels", self.tmp), (total, total))
+        solution.write_text("while True: pass\n")
+        self.assertEqual(paired.score("labels", self.tmp, timeout=0.15), (total, total))
+
+    def test_scoring_ignores_diagnostics_during_import_and_solve(self):
+        self.trusted_fixtures()
+        source = (b"print('loaded')\ndef solve(values):\n"
+                  b"    print(len(values))\n"
+                  b"    return list(dict.fromkeys(v.strip().casefold() for v in values if v.strip()))\n")
+        self.assertEqual(paired.score("labels", source), (0, len(paired.hidden("labels"))))
+        mutated = source.replace(b"    return", b"    values.append('')\n    return")
+        self.assertEqual(paired.score("labels", mutated), (6, 6))
+
+    def test_starter_checkout_matches_fixture_bytes_on_every_platform(self):
+        cell = paired.matrix()[0]
+        env = paired.environment(cell["engine"])
+        repo = self.tmp / "repo"
+        base = paired.prepare(repo, env, cell, {})
+        for name, body in paired.public(cell["task"]).items():
+            with self.subTest(name=name):
+                expected = body.encode("utf-8")
+                self.assertEqual((repo / name).read_bytes(), expected)
+                self.assertEqual(subprocess.check_output(
+                    ["git", "show", base + ":" + name], cwd=repo, env=env), expected)
+
+    def test_trial_clean_checkout_commit_and_cleanup(self):
+        self.trusted_fixtures()
+        cell = next(t for t in paired.matrix() if t["engine"] == "codex" and t["condition"] == "direct")
+        repos = []
+
+        def direct(argv, repo, env, prompt, timeout):
+            repos.append(repo)
+            self.assertFalse(repo.is_relative_to(ROOT))
+            self.assertEqual(set(p.name for p in repo.iterdir()), set(paired.public("labels")) | {".git"})
+            self.assertEqual(after(argv, "--sandbox"), "workspace-write")
+            self.assertEqual(after(argv, "--add-dir"), str(repo / ".git"))
+            self.assertEqual(prompt, (repo / "TASK.md").read_text(encoding="utf-8"))
+            self.assertGreater(timeout, 0)
+            self.assertFalse({"GIT_DIR", "FLOW_SESSION", "FLOW_TRUST", "FLOW_MODELS", "CODEX_THREAD_ID",
+                              "PYTHONPATH", "MY_SECRET"} & env.keys())
+            self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, env=env), b"")
+            (repo / "solution.py").write_text("def solve(values):\n"
+                "    return list(dict.fromkeys(v.strip().casefold() for v in values if v.strip()))\n")
+            (repo / "test_solution.py").write_text("import unittest\nfrom solution import solve\n"
+                "class Tests(unittest.TestCase):\n    def test_empty(self): self.assertEqual(solve([]), [])\n")
+            subprocess.run(["git", "add", "."], cwd=repo, env=env, check=True)
+            subprocess.run(["git", "commit", "-qm", "solution"], cwd=repo, env=env, check=True)
+            receipt = provider.receipt("codex", "direct", '{"type":"turn.completed"}', "", 0)
+            (Path(env["BENCH_RECEIPTS"]) / "direct.json").write_text(json.dumps(receipt))
+            return 0
+
+        dirty = {k: "secret" for k in ("GIT_DIR", "FLOW_SESSION", "FLOW_MODELS", "FLOW_TRUST",
+                                        "CODEX_THREAD_ID", "MY_SECRET", "PYTHONPATH")}
+        with mock.patch.dict(os.environ, dirty), mock.patch.object(paired, "session", direct):
+            trial = paired.trial(cell, {"codex": "fake"})
+        self.assertEqual((trial["outcome"], trial["failed"]), ("completed", 0))
+        self.assertGreater(trial["evaluated"], 0)
+        self.assertIsNone(trial["calls"][0]["tokens"])
+        self.assertFalse(repos[0].exists())
+        self.assertNotIn("secret", json.dumps(trial))
+
+    def test_candidate_must_run_a_passing_test_and_finish(self):
+        self.trusted_fixtures()
+        repo = self.tmp / "repo"
+        cell = paired.matrix()[0]
+        env = paired.environment("claude")
+        base = paired.prepare(repo, env, cell, {})
+        (repo / "solution.py").write_text("def solve(v): return ['rust', 'python']\n")
+        for body in ("raise unittest.SkipTest('unavailable')", "raise SystemExit(0)", "import os; os._exit(0)"):
+            with self.subTest(body=body):
+                (repo / "test_solution.py").write_text("import unittest\nclass Candidate(unittest.TestCase):\n"
+                                                       "    def test_values(self): " + body + "\n")
+                paired.git(repo, env, "add", ".")
+                paired.git(repo, env, "commit", "-qm", "candidate")
+                self.assertEqual(paired.deliverable(repo, env, cell, base), "public-failed")
+
+    def test_jsonl_separators_and_errors_do_not_hide_failed_turns(self):
+        note = json.dumps({"text": "x\u2028y\u0085z"}, ensure_ascii=False)
+        usage = '{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":2}}'
+        receipt = provider.receipt("codex", "direct", note + "\n" + usage, "", 0)
+        self.assertEqual(receipt["tokens"], 7)
+        events = note + '\nmalformed\n{"type":"turn.failed"}'
+        receipt = provider.receipt("codex", "direct", events, "", 0)
+        self.assertEqual((receipt["outcome"], receipt["tokens"]), ("error", None))
+
+    def test_snapshot_rejects_leading_spaces_and_ignores_trial_config(self):
+        repo = self.tmp / "repo"
+        cell = paired.matrix()[0]
+        env = paired.environment("claude")
+        base = paired.prepare(repo, env, cell, {})
+        (repo / "solution.py").write_text("def solve(v): return v\n")
+        (repo / "test_solution.py").touch()
+        paired.git(repo, env, "add", ".")
+        paired.git(repo, env, "commit", "-qm", "solution")
+        config = repo / ".git/config"
+        original = config.read_bytes()
+        config.write_text("[not a valid configuration")
+        self.assertTrue(paired.committed_files(repo, env, cell, base))
+        config.write_bytes(original)
+        (repo / " solution.py").touch()
+        paired.git(repo, env, "add", ".")
+        paired.git(repo, env, "commit", "-qm", "extra path")
+        self.assertFalse(paired.committed_files(repo, env, cell, base))
+
+    def test_index_flags_cannot_hide_uncommitted_solution_or_tests(self):
+        self.trusted_fixtures()
+        repo = self.tmp / "repo"
+        cell = paired.matrix()[0]
+        env = paired.environment("claude")
+        base = paired.prepare(repo, env, cell, {})
+        (repo / "solution.py").write_text("def solve(values):\n"
+                                         "    return list(dict.fromkeys(v.strip().casefold() for v in values if v.strip()))\n")
+        (repo / "test_solution.py").write_text("import unittest\nfrom solution import solve\n"
+                                               "class Candidate(unittest.TestCase):\n"
+                                               "    def test_values(self): self.assertEqual(solve([' Blue ', 'BLUE']), ['blue'])\n")
+        paired.git(repo, env, "add", ".")
+        paired.git(repo, env, "commit", "-qm", "candidate")
+        self.assertEqual(paired.deliverable(repo, env, cell, base), "completed")
+        for name, flag in (("test_public.py", "assume-unchanged"), ("solution.py", "skip-worktree"),
+                           ("test_solution.py", "assume-unchanged")):
+            with self.subTest(name=name):
+                original = (repo / name).read_bytes()
+                paired.git(repo, env, "update-index", "--" + flag, name)
+                (repo / name).write_bytes(original + b"\n")
+                try:
+                    self.assertEqual(paired.git(repo, env, "status", "--porcelain"), "")
+                    self.assertEqual(paired.deliverable(repo, env, cell, base), "incomplete")
+                finally:
+                    (repo / name).write_bytes(original)
+                    paired.git(repo, env, "update-index", "--no-" + flag, name)
+        with mock.patch.object(paired, "public", return_value={"test_public.py": "changed"}):
+            self.assertEqual(paired.deliverable(repo, env, cell, base), "incomplete")
+        (repo / "test_solution.py").write_bytes(b"x" * 1000001)
+        paired.git(repo, env, "commit", "-qam", "oversized")
+        with mock.patch.object(paired, "isolated") as check:
+            self.assertEqual(paired.deliverable(repo, env, cell, base), "incomplete")
+            check.assert_not_called()
+
+    def test_public_and_hidden_checks_share_one_committed_snapshot(self):
+        cell = paired.matrix()[0]
+        source = b"def solve(values): return []\n"
+        repos = []
+
+        def build(argv, repo, env, prompt, timeout):
+            repos.append(repo)
+            (repo / "solution.py").write_bytes(source)
+            (repo / "test_solution.py").write_text("import unittest\n")
+            paired.git(repo, env, "add", ".")
+            paired.git(repo, env, "commit", "-qm", "candidate")
+            call = provider.receipt("claude", "direct", "{}", "", 0)
+            (Path(env["BENCH_RECEIPTS"]) / "direct.json").write_text(json.dumps(call))
+            return 0
+
+        def check(files, code, timeout, expected):
+            self.assertEqual(files["solution.py"], source)
+            if "test_public.py" in files:
+                self.assertEqual(files["test_public.py"], paired.public("labels")["test_public.py"].encode())
+                (repos[0] / "solution.py").write_text("changed after public tests")
+            return True
+
+        with mock.patch.object(paired, "session", build), mock.patch.object(paired, "isolated", check):
+            result = paired.trial(cell, {"claude": "fake"})
+        self.assertEqual((result["outcome"], result["evaluated"]), ("completed", len(paired.hidden("labels"))))
+
+    def test_flow_timeout_does_not_count_hidden_failures(self):
+        cell = next(t for t in paired.matrix() if t["condition"] == "flow")
+
+        def timeout(argv, repo, env, prompt, seconds):
+            self.assertEqual(argv, ["fake-flow", "drive", "sample", "--launcher", cell["engine"],
+                                    "--start", "--exit-codes"])
+            self.assertEqual((env["FLOW_LANES"], env["FLOW_SCOUTS"]), ("1", "off"))
+            self.assertIsNone(prompt)
+            self.assertGreater(seconds, 0)
+            raise subprocess.TimeoutExpired(argv, seconds)
+
+        with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", timeout):
+            trial = paired.trial(cell, {"feature-flow": "fake-flow", cell["engine"]: "fake"})
+        self.assertEqual((trial["outcome"], trial["evaluated"], trial["failed"]), ("timeout", 0, 0))
+
+    def test_flow_handoff_and_missing_review_are_distinct_from_hidden_failures(self):
+        cell = next(t for t in paired.matrix() if t["condition"] == "flow")
+        with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", return_value=10):
+            trial = paired.trial(cell, {"feature-flow": "fake-flow", cell["engine"]: "fake"})
+        self.assertEqual((trial["outcome"], trial["interventions"], trial["failed"]), ("ask-user", 1, 0))
+        paired.validate(trial, cell)
+        call = provider.receipt("claude", "builder", "{}", "", 0)
+        self.assertEqual(paired.outcome(cell, 0, [call]), "incomplete")
+        self.assertEqual(paired.outcome(cell, 16, []), "launcher")
+        failed = provider.receipt("codex", "builder", "", "permission denied", 1)
+        self.assertEqual(paired.outcome(cell, 12, [failed]), "permission")
+
+    def measurements(self):
+        data = {"version": "0.65.0", "tools": {"claude": "2.1.0", "codex": "0.99.0"}, "trials": paired.matrix()}
+        for trial in data["trials"]:
+            roles = ("direct",) if trial["condition"] == "direct" else ("builder", "reviewer")
+            calls = [dict(role=role, outcome="ok", tokens=21, model="default", denials=0) for role in roles]
+            trial.update(outcome="completed", calls=calls, wall_seconds=1.23, interventions=0,
+                         failed=0, evaluated=len(paired.hidden(trial["task"])))
+        data["trials"][0]["calls"][0]["tokens"] = None
+        return data
+
+    def test_post_build_results_require_successful_roles_in_order(self):
+        direct, flow = paired.matrix()[:2]
+        builder, reviewer = self.measurements()["trials"][1]["calls"]
+        for state in ("completed", "public-failed", "check-error"):
+            for cell, calls in ((direct, []), (flow, [reviewer, builder]), (flow, [dict(reviewer, outcome="timeout"), builder]),
+                                (flow, [dict(builder, outcome="timeout"), reviewer]), (flow, [builder, reviewer, builder]),
+                                (flow, [builder, dict(reviewer, outcome="error")])):
+                trial = dict(cell, calls=calls, outcome=state, wall_seconds=1, interventions=0, failed=0,
+                             evaluated=6 if state == "completed" else 0)
+                with self.subTest(state=state, calls=calls), self.assertRaises(ValueError):
+                    paired.validate(trial, cell)
+
+    def test_timeout_placeholders_cannot_contribute_usage_denials_or_models(self):
+        for index in (0, 1):
+            data = self.measurements()
+            trial = data["trials"][index]
+            trial.update(outcome="timeout", wall_seconds=900, evaluated=0)
+            call = trial["calls"][-1]
+            call.update(outcome="timeout", tokens=None)
+            expected = "0/1 | unknown" if index == 0 else "1/2 | 21 (partial)"
+            self.assertIn(expected, paired.table(data).splitlines()[index + 2])
+            for bad in ({"tokens": 987}, {"tokens": 0}, {"denials": 5}, {"model": "claude-sonnet-4-6"}):
+                with self.subTest(index=index, bad=bad), mock.patch.dict(call, bad), self.assertRaises(ValueError):
+                    paired.table(data)
+
+    def test_report_outcomes_respect_permission_failures_and_drive_exit_codes(self):
+        for index in (0, 1):
+            data = self.measurements()
+            trial = data["trials"][index]
+            call = trial["calls"][-1]
+            call.update(outcome="permission", denials=1)
+            trial.update(outcome="permission", evaluated=0)
+            self.assertIn("| permission |", paired.table(data).splitlines()[index + 2])
+            for state in ("launcher", "stop", "limit", "replan", "handoff", "other"):
+                with self.subTest(index=index, state=state), mock.patch.dict(trial, outcome=state), self.assertRaises(ValueError):
+                    paired.table(data)
+            call["outcome"] = "error"
+            with self.assertRaises(ValueError):
+                paired.table(data)
+            call["outcome"] = "ok"
+            self.assertIn("| permission |", paired.table(data).splitlines()[index + 2])
+
+    def test_successful_builder_with_denials_needs_a_review_for_a_deliverable_failure(self):
+        data = self.measurements()
+        trial = data["trials"][1]
+        builder, reviewer = trial["calls"]
+        builder["denials"] = 1
+        trial.update(calls=[builder], outcome="stop", evaluated=0)
+        self.assertIn("| stop |", paired.table(data).splitlines()[3])
+        trial["outcome"] = "permission"
+        with self.assertRaises(ValueError):
+            paired.table(data)
+        trial["calls"].append(reviewer)
+        self.assertIn("| permission |", paired.table(data).splitlines()[3])
+
+    def test_known_models_must_match_within_and_across_conditions(self):
+        for index, model in ((1, "claude-opus-4-6"), (1, "claude-sonnet-4-5"), (5, "claude-sonnet-4-5"), (3, "gpt-5.4")):
+            data = self.measurements()
+            data["trials"][1]["calls"][0]["model"] = "claude-sonnet-4-6"
+            data["trials"][2]["calls"][0]["model"] = "gpt-5.3"
+            data["trials"][index]["calls"][-1]["model"] = model
+            with self.subTest(model=model), self.assertRaises(ValueError):
+                paired.table(data)
+
+    def test_same_count_different_scoring_answers_invalidates_report(self):
+        data = self.measurements()
+        cases = paired.hidden("labels")
+        cases[0][1] = ["changed"]
+        with mock.patch.object(paired, "hidden", return_value=cases), self.assertRaises(ValueError):
+            paired.table(data)
+
+    def test_duplicate_json_fields_and_invisible_tables_are_rejected(self):
+        data = self.measurements()
+        table = paired.table(data)
+        recorded, report = self.tmp / "data.json", self.tmp / "report.md"
+        report.write_text(table)
+        raw = json.dumps(data)
+        for bad in ('{"trials":[],' + raw[1:], raw.replace('"tokens":', '"tokens":10,"tokens":', 1)):
+            recorded.write_text(bad)
+            with self.subTest(bad=bad[:20]), self.assertRaises(ValueError):
+                paired.check(recorded, report)
+        recorded.write_text(raw)
+        for start, end in (("<!--", "-->"), ("~~~text", "~~~"), ("```", "```"), ("<pre>", "</pre>")):
+            report.write_text(start + "\n\n" + table + "\n\n" + end)
+            with self.subTest(start=start), self.assertRaises(ValueError):
+                paired.check(recorded, report)
+
+    def test_report_requires_eight_valid_cells_and_exact_aggregates(self):
+        data = self.measurements()
+        table = paired.table(data)
+        self.assertIn("partial", table)
+        self.assertIn("84", table)
+        self.assertIn("2.46", table)
+        recorded = self.tmp / "data.json"
+        report = self.tmp / "doc.md"
+        recorded.write_text(json.dumps(data))
+        report.write_text("# Measurements\n\n" + table + "\n")
+        paired.check(recorded, report)
+        report.write_text(table.replace("2.46", "2.45"))
+        with self.assertRaises(ValueError):
+            paired.check(recorded, report)
+        for bad in ({"wall_seconds": float("nan")}, {"wall_seconds": -1}, {"interventions": True},
+                    {"evaluated": 0}, {"failed": 99}, {"outcome": "mystery"}, {"calls": []},
+                    {"fixture_digest": "old"}, {"prompt": "secret"}):
+            broken = copy.deepcopy(data)
+            broken["trials"][1].update(bad)
+            with self.assertRaises(ValueError, msg=bad):
+                paired.table(broken)
+        data["trials"][0] = data["trials"][1]
+        with self.assertRaises(ValueError):
+            paired.table(data)
+        data["trials"].pop()
+        with self.assertRaises(ValueError):
+            paired.table(data)
+
 
 if __name__ == "__main__":
     unittest.main()

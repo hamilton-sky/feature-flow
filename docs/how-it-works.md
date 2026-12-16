@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
-What happens to a feature from your first yes to the last review: planning, each ticket's checks, the review levels, the agent roles and the graph page.
+Follow a request from planning to the last review, including the checks, agent roles and optional graph.
 
 ## What is in the box
 
@@ -18,13 +18,13 @@ The feature-flow skill drives one Python conductor on Linux, macOS and Windows. 
 | Agent roles | Build, test, review or advise within the permissions of their assigned role. A specialty adds focus topics to that role. |
 | Evidence readers | The CLI, the Build tab and the read-only MCP server expose recorded progress. Replay reads check attempts and accepted flow repairs without dispatching work. |
 
-An agent may propose a plan or request advice mid-run. The conductor checks an executable flow before work starts. Its supported mid-run block change is an in-scope, registered check adopted through repair. Ticket and feature acceptance remain the conductor’s responsibility. [Lifecycle diagram](block-flow-lifecycle.md) · [Block authoring and execution](block-flow.md)
+An agent may propose a plan or request advice mid-run. The conductor checks an executable flow before work starts. Between steps, the orchestrator can propose changes to a running flow, including editing a single step in version 3. The conductor validates the whole proposal. Only a stricter change with prior authorization can be adopted automatically. Changes to reviewer context or scope need your approval. Ticket and feature acceptance remain the conductor’s responsibility. [Lifecycle diagram](block-flow-lifecycle.md) · [Block authoring and execution](block-flow.md)
 
 ## Planning
 
-The same command plans when `plans/csv-export/` does not exist yet and builds when it does. After your second yes it commits the new plan folder, and only that folder, then goes straight on to building it; say so if you want it to stop after planning.
+The same command plans when `plans/csv-export/` does not exist yet and builds when it does. Approval commits only the new plan folder and starts the build. You can ask to stop after planning.
 
-**Planning asks you twice.** First the session shows a short feature brief, written from your conversation (what, why, scope, the bar, and anything it had to assume), and waits for yes, edit or cancel. Then a fresh `feature-planner` subagent, given only that brief, reads the code, looks up outside docs where the code cannot answer, and writes a draft plan into the git-ignored `.feature-flow/state/draft/`. The planner folds changes too small to stand alone into the ticket they belong to, and gives every ticket a level (1 light, 2 standard, 3 boundary) that decides how much review it gets. A fresh `plan-reviewer` checks the draft against the brief. The session shows you the goal, the commands, the ticket graph, what was dropped and the review result, and waits for a second yes. Only then does `flow.py plan-accept` copy the draft into `plans/<feature>/`, and the session commits it and starts the build.
+**A clear request needs one plan approval.** Feature Flow prepares a brief from your conversation, then a fresh `feature-planner` reads the code and drafts the plan. A separate reviewer checks the draft unless the selected mode skips plan review. You see the scope, assumptions, checks, review result and any risks together in chat. Approve, edit or cancel. For a bug or an unsettled design, expect a diagnosis or design decision first.
 
 ## How a ticket flows
 
@@ -73,7 +73,7 @@ The same command plans when `plans/csv-export/` does not exist yet and builds wh
 
 **What the script checks and what it trusts.** The conductor verifies the build from the repo: the ticket file must say `resolved`, the tree must be clean and committed, and it runs the gate and the floor guard itself. It also runs the `check` block under each ticket's Done when and compares the exit code and printed text (a check with a `needs <what>` line, such as `needs network`, that fails is deferred instead: the reviewer is told it is not met, and it goes to `followups.md`), and for a `Test first: yes` ticket it proves the red test commit itself: it checks out the test-only commit in a throwaway worktree (with the working copy's top-level ignored folders, such as `node_modules` or `.venv`, linked in), runs Test there, and requires it to fail before the code. The working copy itself is never checked out, reset or cleaned, so files written in it meanwhile stay. A failure of either goes back to the builder before any reviewer is started. It also checks that the reviewer changed no tracked file and made no commit (an edit is put back and the review given to a fresh reviewer, see Read only roles below). The review verdicts are different: each reviewer's reply is relayed by the session, which saves it to a file and hands it to `flow.py verdict`. The script reads `REVIEW: PASS` or `REVIEW: FAIL` from that reply; it cannot prove the session passed it on unedited. A ticket with a `Level:` line moves on after one PASS verdict. A ticket with no level (a plan from before 0.9.0) needs two, a spec review and then a quality review, unless the conductor judged it small. The size is measured from the repo (`git diff` against the commit the ticket started from), never taken from the builder.
 
-**The gate: full or quick.** The gate runs Build, Test and Lint after every ticket. With an optional `Quick:` line in `commands.md` (a faster subset of `Test`), it runs Build, Quick and Lint after the tickets in the middle of a plan, and the full Build, Test and Lint after the last ticket, before a handoff, and under `FLOW_GATE_FULL=1`. A plan without `Quick:` runs the full gate every time. The test-first proof still runs the full `Test` command. A `Gate: batch N` or `Gate: end` line moves the full gate to checkpoints instead (see [When the gate runs](speed.md#when-the-gate-runs-checkpoints)).
+**The gate: full or quick.** A full gate runs Build, Test and Lint. The plan sets when it runs. With an optional `Quick:` line in `commands.md` (a faster subset of `Test`), it runs Build, Quick and Lint after the tickets in the middle of a plan, and the full Build, Test and Lint after the last ticket, before a handoff, and under `FLOW_GATE_FULL=1`. Without `Quick:`, each scheduled gate uses the full suite. The test-first proof still runs the full `Test` command. A `Gate: batch N` or `Gate: end` line moves the full gate to checkpoints instead (see [When the gate runs](speed.md#when-the-gate-runs-checkpoints)).
 
 **Ticket levels.** The planner writes `Level: 1`, `2` or `3` in each ticket, the plan reviewer checks it against written rules, and you approve it with the plan.
 
@@ -93,7 +93,7 @@ The gate does not depend on the level: it still runs Quick mid-plan and the full
 
 | Skill | What it does |
 |---|---|
-| `feature-flow` | **Plan:** turns the conversation (or your answers) into a feature brief and waits for a yes, has a planner and a plan reviewer subagent draft and check `plans/<feature>/` (a spec, a map, commands, learnings and tickets), shows you the graph, and writes it after a second yes. **Build:** runs the tickets one by one, a builder and a reviewer subagent each, with `flow.py` deciding every step. **Show:** the animated ticket graph and a summary of what is ready and what blocks the finish. |
+| `feature-flow` | Turns the request into a brief, coordinates planning and review, then asks you to approve the plan. After approval it commits the plan, coordinates builders and reviewers, runs checks and reports the result. |
 | `architect-review` | Architecture review of a file, diff or feature, with severity rated findings. Reads `CLAUDE.md` or `AGENTS.md` for the project's own rules. |
 | `automation-design` | Blueprint for an automation pipeline. Hands off to `feature-flow` for the plan. |
 
@@ -101,7 +101,7 @@ The gate does not depend on the level: it still runs Quick mid-plan and the full
 |---|---|---|
 | `ticket-builder` | Read, Glob, Grep, Edit, Write, Bash | Builds one ticket (or, in fast mode, a batch of small ones) by the build guide in its prompt and ends with the contract lines (`STATUS: done`, `ask` or `blocked`). |
 | `ticket-reviewer` | Read, Glob, Grep, Bash (no Edit, no Write) | Reviews one ticket, or the whole feature on the fast path, by the review guide in its prompt and ends with the contract lines, then `REVIEW: PASS`, `REVIEW: FAIL` or `REVIEW: ASK <role>`. |
-| `feature-planner` | Read, Glob, Grep, Bash, Write, WebSearch, WebFetch | Plans one feature from the approved brief by the plan guide, writes only the draft, cites outside sources, and ends with the contract lines, then `PLAN: READY` or `PLAN: QUESTIONS`. Also folds open tickets on a re-plan. |
+| `feature-planner` | Read, Glob, Grep, Bash, Write, WebSearch, WebFetch | Plans one feature from the feature brief by the plan guide, writes only the draft, cites outside sources, and ends with the contract lines, then `PLAN: READY` or `PLAN: QUESTIONS`. Also folds open tickets on a re-plan. |
 | `plan-reviewer` | Read, Glob, Grep, Bash (no Edit, no Write) | Checks the draft against the brief by the plan review guide and ends with the contract lines, then `PLAN-REVIEW: PASS` or `PLAN-REVIEW: FAIL`. |
 | `flow-tester` | Read, Glob, Grep, Edit, Write, Bash | Writes the feature's acceptance tests from `spec.md` alone, before the build, by the test guide. Never reads the tickets. Ends with `STATUS: done` or `blocked`. |
 | `flow-advisor` | Read-only | Gives a builder or reviewer testing or review advice on one question. The assigned tester owns the tests and the independent reviewer owns the verdict. |

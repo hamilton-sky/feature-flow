@@ -51,6 +51,10 @@ def _run(c, step, ctx, check):
 def _gate(c, step, ctx):
     if ctx.get("stage") != "judge":
         return None
+    # The scheduler runs the batch checkpoint when due. Replaying it here ran the
+    # same ticket gate twice. Keep the fallback for a flow without a quick-gate.
+    if step["id"] == "checkpoint" and ctx.get("has_ticket_gate"):
+        return None
     if c.checkpointing():
         check = buildchecks.Gate(quick=True) if c.has_quick() else None
     else:

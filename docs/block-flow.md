@@ -132,7 +132,25 @@ Versions 1 and 2 keep their rules: a version 1 or 2 flow must keep the built-in 
 
 ### Change a running flow
 
-An agent can propose a change to the flow it runs, or a new ticket, with `blocks propose`. The proposal file is `{"reason": "<one line>", "flow": {<the whole new flow>}, "tickets": {"NN-slug.md": "<text>"}}`; `tickets` is optional. Like `blocks add-check`, it needs the run's `FLOW_SESSION` and the latest `FLOW_TRUST`.
+The orchestrator can change the next steps of an **approved version 2 or 3 flow**. A plain plan runs the built-in template and has no editable flow. If you expect to adjust the workflow, ask for a version 3 flow before plan approval. To see the starting document, run `feature-flow blocks mode fix --version 3` for a fix or substitute the chosen mode.
+
+**Change one block.** During a version 3 fix, for example, tell the agent “Have the reviewer check blank and Unicode labels together.” The orchestrator can save this proposal outside the tracked plan, in `.feature-flow/state/review-focus.json`.
+
+```json
+{
+  "reason": "The importer normalizes labels after trimming.",
+  "edit": {
+    "id": "ticket-review",
+    "inputs": {"context": "Check blank and Unicode labels together."}
+  }
+}
+```
+
+Run `feature-flow blocks propose export .feature-flow/state/review-focus.json` with the active session and trust digest. The runner updates just the supplied input fields on the pinned step and shows the diff. The id must exist in the approved ticket or run steps. For example, `fix` and `careful` have `ticket-review`. Use `feature-review` for the closing review in `feature` and `small`. The runner validates the entire resulting flow and applies the same approval rules as for a full proposal. A context change requires your yes. It affects subsequent prompts, leaving dispatched work and recorded results intact.
+
+**Choose a safe moment.** Propose between dispatches, with a clean checkout and no occupied lane. The runner accepts the idle, build and consult phases. Finish any pending review, decision or repair first. Use `blocks pending` to inspect a waiting proposal. The orchestrator must carry forward the latest `TRUST` value after each command.
+
+**Change the structure.** An agent can propose a change to the flow it runs, or a new ticket, with `blocks propose`. The proposal file is `{"reason": "<one line>", "flow": {<the whole new flow>}, "tickets": {"NN-slug.md": "<text>"}}`; `tickets` is optional. Like `blocks add-check`, it needs the run's `FLOW_SESSION` and the latest `FLOW_TRUST`.
 
 ```sh
 feature-flow blocks propose export proposal.json
@@ -140,7 +158,7 @@ feature-flow blocks propose export --approve "$digest"
 feature-flow blocks propose export --discard "$digest"
 ```
 
-A pure ratchet sorts the change into one of four classes:
+For example, a version 3 flow can add a read-only architect consultation before the review. If the plan already authorizes `"adopt": "stricter"`, the runner can adopt this stricter change automatically. A change to a reviewer's context always needs approval. The version 3 rules above govern changes to the template. The following table describes version 2.
 
 | Class | A change that... | Who adopts it |
 |---|---|---|

@@ -231,7 +231,10 @@ def _top_ignored(top):
     folder), without the `.git` entry."""
     out = git._git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z",
                    check=False, cwd=top).stdout.split("\0")
-    return sorted({entry.strip("/").split("/")[0] for entry in out if entry.strip("/")} - {".git"})
+    # An ignored child (such as new_module/__pycache__/) does not make its parent a dependency.
+    # Linking the parent would expose later implementation files to the earlier test-only commit.
+    roots = (entry.rstrip("/") for entry in out)
+    return sorted({name for name in roots if name and "/" not in name and name != ".git"})
 
 
 def _link_ignored(top, tree):

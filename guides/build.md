@@ -44,6 +44,8 @@ If the plan has acceptance tests under `plans/<feature>/acceptance/`, a tester w
 
 If the conductor gave you a folder to work in (a lane: a worktree on its own branch while other tickets are built beside yours), change to it first and do everything there: read, edit, run, commit. Never touch a file outside it, never switch its branch, and never merge or rebase.
 
+On a retry, group outstanding findings by cause. Reproduce the reported failures and check for the same mistake in nearby code. Address the whole set in this attempt, within the approved scope. Keep every required check.
+
 ## Step 5: Claim
 
 Run `git rev-parse HEAD` and note the commit: it is where this ticket's work starts, and a reviewer needs it. Then set `Status: claimed` in the ticket and save it, before touching any code.
@@ -159,6 +161,6 @@ In **Manual** mode add a third line, `Continue in a fresh session with the featu
 
 ## Local live page (Codex)
 
-To offer a local live page, run `python3 -m feature_flow brainstorm-page <feature> --serve .feature-flow/state/<feature>-live --port 0 --agent-label Codex` and give the user the printed loopback URL. Keep the server running; the same URL follows setup, options, draft Plan and Build updates, including plan-only features. Restarting port 0 prints a new URL and preserves state. A native Claude artifact and static HTML remain available.
+Only when the user requests a local live page, run `python3 -m feature_flow brainstorm-page <feature> --serve .feature-flow/state/<feature>-live --port 0 --agent-label Codex` and give the user the printed loopback URL. Keep the server running; the same URL follows setup, options, draft Plan and Build updates, including plan-only features. Restarting port 0 prints a new URL and preserves state. A native Claude artifact and static HTML remain available.
 
 The server does not wake the session. Explicitly check `--asks <live folder>` and use `--answer`, `--answer-graph`, `--apply`, and `--picks` with `brainstorm-page <feature>`. Choices are staged until tab Approve records approval intent and picks; process that intent through the normal approval rules. Accepted plans remain frozen until an approved re-plan. The HTTP server writes only page state and cannot run builds or commits. On disconnect or conflict, use the page's retry/recovery controls to preserve work. The manual Codex smoke recipe is in `docs/brainstorm.md`.

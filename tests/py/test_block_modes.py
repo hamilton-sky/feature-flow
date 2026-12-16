@@ -168,6 +168,9 @@ class ModeEquivalence(unittest.TestCase):
         self.assertEqual([num for num, event in log if event == "REVIEW-DEFERRED"], ["01", "02"])
         self.assertIn(("03", "LEVEL-3"), log)
 
+    def test_feature_runs_one_quick_gate_per_build_and_keeps_its_checkpoint(self):
+        self.check_projection("feature", [(2, False, False)] * 3, quick=True)
+
     def test_feature_checkpoints_three_deferred_tickets_and_reviews_the_rest_at_the_end(self):
         self.check_projection("feature", [(2, False, False), (1, False, False), (2, False, False),
                                           (2, False, True), (2, False, False)])

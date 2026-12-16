@@ -73,7 +73,8 @@ def _parser():
     action.add_argument("--discard", metavar="DIGEST", help="Discard the exact uncommitted draft shown for review.")
     propose = commands.add_parser(
         "propose", help="Propose a change to the running flow; a ratchet adopts, holds or refuses it.",
-        description="Send a proposal file {reason, flow} to the run. Stricter changes the flow allows are adopted, "
+        description="Send {reason, flow} or a version 3 {reason, edit: {id, inputs}} proposal. "
+        "Stricter changes the flow allows are adopted, "
         "others wait for the user's yes: approve or discard the waiting change by its digest.",
     )
     propose.add_argument("feature", metavar="FEATURE")

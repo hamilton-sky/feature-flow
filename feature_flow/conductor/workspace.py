@@ -196,6 +196,14 @@ class Workspace:
         used = self.num(key) + 1
         cap = limits.cap_of(kind, self.num("level"), self.max_rounds)
         if used > cap:
+            if self.lane and kind == "review" and self.get("phase") == "review":
+                # Another lane may overwrite the run-wide findings before the operator can inspect them.
+                path = self.state_file.with_name(self.state_file.name + ".lane-%d.findings" % self.lane)
+                state.write_text(path, findings)
+                self.st.update({"review_blocked": "1", "verdict": "fail"})
+                self.save()
+                self.log("LANE-BLOCKED %d review limit" % self.lane)
+                return None  # the scheduler can still dispatch unrelated work
             level = self.num("level")
             raise Stop("%s still fails the %s after %d round(s)%s" % (
                 self.ticket_name(), source, cap,

@@ -18,8 +18,8 @@ In a Claude Code session in your repo (Codex: `$feature-flow` instead of `/featu
 2. **Questions.** The session asks up to three, one at a time, and only what the code can't tell it: who it is for, what success looks like, what is off limits.
 3. **A look around.** A scout reads how your code does the nearest thing today and which files would change. A web scout looks up prior art when the idea leans on an outside library or a known hard problem.
 4. **Options.** Two or three ways to build it that really differ. Each one has a mermaid diagram, two or three pros and cons, a rough size and its risky areas. Helpers can weigh in: the architect, designer or product owner, a skeptic who attacks each option, and lenses (`positive`, `researcher`, `open-minded`, `artistic`, `ux`, `security`), limited to the ones the setup picked. Each idea a helper gave ends with its name in brackets (`[skeptic]`).
-5. **The review page.** The session shows the options on the flow's one page (its Options step) and recommends one. It writes the page beside the brainstorm (`.feature-flow/state/brainstorm-<feature>.html`) and opens it, or publishes it as an artifact when it can.
-6. **Your pick.** Answer in the chat: pick one, mix two, change one, or drop the brainstorm. The same yes approves the brief that follows, so you approve once.
+5. **The recommendation.** The session shows options in chat and recommends one. Ask for a review page to see them side by side or for a live artifact to share.
+6. **Your pick.** Pick one, mix two, change one or drop the brainstorm. The planner uses your choice to draft a plan for approval.
 
 The brainstorm is saved as `.feature-flow/state/brainstorm-<feature>.md` and committed with the plan as `plans/<feature>/brainstorm.md`. The planner builds the option you chose, and the plan reviewer fails a plan that builds a rejected one.
 
@@ -35,7 +35,7 @@ The brainstorm is saved as `.feature-flow/state/brainstorm-<feature>.md` and com
 
 ## The native Claude live page
 
-When the session can publish artifacts, the page is live: a link you can share from its Share menu. The people you share it with need a claude.ai sign-in and edit access, not Claude Code.
+If you request a live artifact and the session can publish one, you get a link you can share from its Share menu. The people you share it with need a claude.ai sign-in and edit access, not Claude Code.
 
 - **Save as my version** keeps your version of a diagram on the page, for everyone. Pick anyone's version from the list.
 - **Compare with original** marks added, removed and renamed boxes and arrows.
@@ -98,7 +98,7 @@ What the page is good at:
 
 The page itself is **Forkboard** ([packages/forkboard/](../packages/forkboard/)), a separate package in this repository with its own version and tests. feature-flow turns the brainstorm into a review document and Forkboard makes the page from it; Forkboard never reads or writes the brainstorm file. Every install of feature-flow carries its copy of Forkboard (as `feature_flow/_forkboard/`), so nothing extra needs installing.
 
-**The native Claude live page.** When the session can publish artifacts, it publishes the page live instead (`--live <folder>` writes `index.html` and a `state.json` beside it). Everyone you share it with (a claude.ai sign-in and edit access, no Claude Code needed) can save their own version of each diagram, pick between the original and anyone's version, turn on **Compare with original** to see added, removed and renamed boxes and arrows marked, ask Claude in the page to change a diagram (it uses that person's own Claude), and send the session questions from **Talk to Claude**. The session checks for requests: it reads the page's `state.json`, lists the open asks (`--asks`), answers each one (`--answer`), puts a version into the brainstorm when asked (`--apply <folder> <figure> <version>`), and publishes the next round to the same link. `/feature-flow <feature> brainstorm sketch` starts from your own drawing: the page opens with a small sketch of the idea, you draw yours and send it, and the options build on it. Without an Artifact tool, use the local live page described below or the plain page.
+**The native Claude live page.** When requested and supported, the session publishes the page live (`--live <folder>` writes `index.html` and a `state.json` beside it). Everyone you share it with (a claude.ai sign-in and edit access, no Claude Code needed) can save their own version of each diagram, pick between the original and anyone's version, turn on **Compare with original** to see added, removed and renamed boxes and arrows marked, ask Claude in the page to change a diagram (it uses that person's own Claude), and send the session questions from **Talk to Claude**. The session checks for requests: it reads the page's `state.json`, lists the open asks (`--asks`), answers each one (`--answer`), puts a version into the brainstorm when asked (`--apply <folder> <figure> <version>`), and publishes the next round to the same link. `/feature-flow <feature> brainstorm sketch` starts from your own drawing: the page opens with a small sketch of the idea, you draw yours and send it, and the options build on it. Without an Artifact tool, use the local live page described below or the plain page.
 
 [docs/brainstorm.md](brainstorm.md) walks through a brainstorm step by step, how to use the page, and Forkboard's own commands.
 
@@ -114,7 +114,7 @@ LIVE=.feature-flow/state/brainstorm-my-feature-live
 python3 -m feature_flow brainstorm-page "$FEATURE" --serve "$LIVE" --port 0 --agent-label Codex
 ```
 
-Open the printed `http://127.0.0.1:.../` URL and keep the process running. It stays the same through phase and ticket updates; port 0 prints a new URL after restart. The saved state survives restarts. A fixed `--port 8765` is optional; a busy port fails instead of attaching to an existing server. A draft or accepted plan without a brainstorm also works: Style, Team and Options say not used, and applying a brainstorm diagram is unavailable. The Build tab follows active and completed ticket status. To generate only, use `--live "$LIVE" --provider local`; serve the generated folder with `forkboard serve "$LIVE" --port 0` (without FeatureFlow's automatic phase refresh).
+Open the printed `http://127.0.0.1:.../` URL and keep the process running. It stays the same through phase and ticket updates; port 0 prints a new URL after restart. The saved state survives restarts. A fixed `--port 8765` is optional; a busy port fails instead of attaching to an existing server. A draft or accepted plan without a brainstorm also works: Style, Team and Options say not used, and applying a brainstorm diagram is unavailable. After plan approval, the **Build** tab refreshes its activity summary, ticket table and run evidence automatically. You can keep typing a question while those details update. To generate only, use `--live "$LIVE" --provider local`; serve the generated folder with `forkboard serve "$LIVE" --port 0` (without FeatureFlow's automatic phase refresh).
 
 The page checks for updates while connected. If disconnected, retry and review any update before replacing dirty work. Diagram edits, pending saves and typed requests are retained. A stale diagram source blocks blind replay; use the recovery control to preserve the old edit and continue other work. There is no automatic Codex chat wakeup: the agent explicitly checks and answers requests in another terminal:
 

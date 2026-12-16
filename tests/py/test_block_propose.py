@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 
 from feature_flow.infra.block_evidence import read_progress
 from feature_flow.plan.block_modes import mode_flow
+from feature_flow.plan.block_modes_v3 import mode_flow_v3
 
 FLOW = "plans/f/flow.json"
 TICKET = "plans/f/tasks/01-a.md"
@@ -184,6 +185,92 @@ class BlockPropose(unittest.TestCase):
 
     def events(self):
         return self.repo.log()
+
+    def edit_step(self, ident, inputs, want=0, **extra):
+        path = self.proposals / "edit.json"
+        path.write_text(json.dumps({"reason": "Focus the next review.", "edit": {"id": ident, "inputs": inputs},
+                                    **extra}), encoding="utf-8")
+        return self.run_flow("propose", str(path), want=want)
+
+    def test_v3_edit_updates_the_next_prompt_only_after_exact_approval(self):
+        for folder in ("agents", "guides"):
+            shutil.copytree(ROOT / folder, self.repo.path(folder))
+        original = mode_flow_v3("fix")
+        self.start(original)
+        self.assertTrue(self.run_flow("next").startswith("BUILD "))
+        note = "Check the empty and Unicode cases together."
+        out = self.edit_step("ticket-review", {"context": note})
+        cls, digest = self.digest(out)
+        self.assertEqual(cls, "looser")
+        self.assertIn("APPROVAL " + digest, out)
+        self.assertIn(note, out)
+        self.assertEqual(self.repo.head(), self.initial)
+        self.assertIn("waits", self.run_flow("next", want=1))
+        self.assertIn("exact digest", self.run_flow("propose", "approval=" + "0"*64, want=1))
+        self.run_flow("propose", "approval=" + digest)
+        next(s for s in original["steps"] if s["id"] == "ticket-review")["inputs"]["context"] = note
+        self.assertEqual(self.flow_file(), original)
+        self.assertEqual(self.progress()["changes"][0]["outcome"], "approved")
+        self.build()
+        self.assertTrue(self.run_flow("next").startswith("REVIEW "))
+        self.assertIn(note, self.run_flow("prompt"))
+
+    def test_single_step_edit_can_be_previewed_and_discarded_from_the_cli(self):
+        original = mode_flow_v3("fix")
+        self.start(original)
+        path = self.proposals / "edit.json"
+        path.write_text(json.dumps({"reason": "Prepare the retry.", "edit": {
+            "id": "build", "inputs": {"context": "Check the missing report."}}}), encoding="utf-8")
+        result = self.blocks_cli("propose", "f", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cls, digest = self.digest(result.stdout)
+        self.assertEqual(cls, "looser")
+        self.assertIn("APPROVAL " + digest, result.stdout)
+        answer = self.blocks_cli("propose", "f", "--discard", digest)
+        self.assertEqual(answer.returncode, 0, answer.stderr)
+        self.assertEqual(self.flow_file(), original)
+        self.assertEqual(self.repo.head(), self.initial)
+        self.assertEqual(self.repo.porcelain(), "")
+        self.assertEqual(self.progress()["changes"][-1]["outcome"], "discarded")
+
+    def test_v3_preapproved_read_only_consult_runs_between_build_and_review(self):
+        from test_interpreter_agents import with_consult
+
+        original = dict(mode_flow_v3("fix"), adopt="stricter")
+        self.start(original, auto=True)
+        self.assertTrue(self.run_flow("next").startswith("BUILD "))
+        result = self.blocks_cli("propose", "f", self.proposal(with_consult(original)))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("ADOPTED stricter", result.stdout)
+        self.assertEqual(self.progress()["changes"][0]["by"], "script")
+        self.build()
+        self.assertTrue(self.run_flow("next").startswith("ASK architect "))
+        answer = self.proposals / "answer.md"
+        answer.write_text("## Answer\n\nKeep it.\n\nANSWER: GIVEN\n", encoding="utf-8")
+        self.run_flow("verdict", str(answer))
+        self.assertTrue(self.run_flow("next").startswith("REVIEW "))
+        self.assertEqual(self.events().count("BLOCK-STEP consult-before-review"), 1)
+
+    def test_v3_changes_still_obey_the_floor_and_unattended_policy(self):
+        flow = mode_flow_v3("fix")
+        self.start(flow, auto=True)
+        for ident, fields, expected in (("ticket-review", {"context": "Read this."}, "looser"),
+                                        ("build", {"role": "ticket-reviewer"}, "forbidden")):
+            out = self.edit_step(ident, fields, want=1)
+            self.assertIn("REFUSED " + expected, out)
+            self.assertEqual(self.flow_file(), flow)
+            self.assertEqual(self.repo.head(), self.initial)
+        self.assertEqual([row["outcome"] for row in self.progress()["changes"]], ["refused"] * 2)
+
+    def test_malformed_single_step_edits_never_start_a_repair(self):
+        flow = mode_flow_v3("fix")
+        self.start(flow)
+        for ident, fields, extra in (("unknown", {"context": "a"}, {}), ("build", {}, {}),
+                                     ("build", ["a"], {}), ("build", {"context": "a"}, {"flow": flow}),
+                                     ("build", {"context": "a"}, {"tickets": {}})):
+            self.assertTrue(self.edit_step(ident, fields, 1, **extra).startswith("STOP"))
+        self.assertEqual(self.progress()["changes"], [])
+        self.assertEqual(self.repo.porcelain(), "")
 
     # ---- adopted ----------------------------------------------------------
 

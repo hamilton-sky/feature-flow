@@ -123,11 +123,16 @@ def end(c):
         c.log("HEALTH-SKIP audit failed")
         return
     gained, lost = compare(before, after)
-    diff = git._git("diff", "--name-only", base, "HEAD", check=False, cwd=str(c.top))
-    changed = set(diff.stdout.split()) if diff.returncode == 0 else set()
+    head = git.head(cwd=str(c.top))
+    try:
+        changed = set(git.changed_paths(base, head, cwd=str(c.top)))
+    except RuntimeError:
+        changed = None
     ran = sorted(k for k, v in after.items() if v != "missing" and k not in SLOW)
     found = check(cmd, c.top, base, ran, changed) if changed else {"new": {}, "elsewhere": 0, "errors": [], "skipped": []}
-    report = {"base": base, "head": git.head(), "before": before, "after": after, "gained": gained, "lost": lost,
+    if changed is None:
+        found["errors"].append("git diff failed")
+    report = {"base": base, "head": head, "before": before, "after": after, "gained": gained, "lost": lost,
               "checked": ran, **found}
     _path(c, "health").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     c.log("HEALTH-END " + line(report))

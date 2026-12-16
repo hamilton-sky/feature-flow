@@ -136,6 +136,23 @@ class BlockProgress(unittest.TestCase):
                 self.assertIn('class="step current" role="tabpanel" id="step-5"', page)
                 self.assertIn("2 of 2 tickets done, block evidence " + want, page)
 
+    def test_rejected_review_takes_priority_over_a_closed_ticket(self):
+        self.repo.set_status("plans/f/tasks/01-a.md", "resolved")
+        self.record({"phase": "review", "num": "01", "verdict": "fail", "review_pass": "pair",
+                     "session": "private-token"})
+        page = self.page()
+        self.assertIn("Review failed · 01", page)
+        self.assertIn("Check the findings", page)
+        self.assertNotIn("private-token", page)
+
+    def test_blocked_lane_keeps_its_own_action_visible_while_another_builds(self):
+        self.record({"L1.phase": "build", "L1.num": "02", "L2.phase": "review", "L2.num": "01",
+                     "L2.review_blocked": "1", "L2.verdict": "fail"})
+        page = self.page()
+        self.assertIn("Lane 2 reached its review limit", page)
+        self.assertIn("Inspect the saved lane findings", page)
+        self.assertIn("Lane 1 · Building", page)
+
     def test_templates_without_added_checks_explain_review_and_human_waits(self):
         checkpoint = self.checkpoint()
         checkpoint["checks"] = []

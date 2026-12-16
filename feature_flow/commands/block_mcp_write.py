@@ -150,7 +150,7 @@ def tools(top):
                        {"feature": feature, "flow": {"description": "The inline JSON flow to save."}},
                        ["feature", "flow"], lambda feature, flow: save_draft(top, feature, flow), False),
         "propose": ("Propose a change to the running flow. A change that needs the user's yes stays waiting.",
-                    {"feature": feature, "proposal": {"type": "object", "description": "{reason, flow, tickets?}"},
+                    {"feature": feature, "proposal": {"type": "object", "description": "{reason, flow, tickets?} or v3 {reason, edit: {id, inputs}}"},
                      **token}, ["feature", "proposal", "session", "trust"],
                     lambda **arguments: propose(top, **arguments), False),
         "decide": ("Record the pick of a pending decide step for the role that answers it.",

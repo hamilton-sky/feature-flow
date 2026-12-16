@@ -299,6 +299,18 @@ def has_choices_html(html_text):
     return 'class="choice"' in html_text
 
 
+def activity_html(info):
+    """A literal status summary. None of the supplied text is Markdown."""
+    if not isinstance(info, dict):
+        return ""
+    tone = info.get("tone") if info.get("tone") in ("active", "attention", "done") else "idle"
+    fields = "".join('<dt>%s</dt><dd>%s</dd>' % (key.title(), html.escape(str(info.get(key, ""))))
+                     for key in ("now", "why", "next"))
+    lanes = "".join("<li>%s</li>" % html.escape(str(line)) for line in info.get("lanes") or [])
+    return ('<div class="activity %s" role="status" aria-label="Build activity"><dl>%s</dl>%s</div>'
+            % (tone, fields, "<ul>" + lanes + "</ul>" if lanes else ""))
+
+
 def stepped(steps, body):
     """The sections as HTML, grouped under their steps when the document has steps: each step is a tab, opened on the
     current one. A done step shows its summary and a Change button; the current step, when it has choices, an Approve
@@ -360,7 +372,7 @@ def render(doc, css, theme_name, fragment=False, live=False, provider="claude", 
             sub_html.append('<article class="opt%s" id="%s" data-about="%s"><h3>%s%s</h3>%s</article>' % (
                 " chosen" if picked else "", cid, html.escape(sub), inline(sub),
                 ' <span class="badge">chosen</span>' if picked else "", blocks(lines(item.get("markdown")), figures)))
-        inner = blocks(lines(section.get("markdown")), figures)
+        inner = activity_html(section.get("activity")) + blocks(lines(section.get("markdown")), figures)
         cls = KINDS.get(kind, "")
         if cls.startswith("callout"):
             inner = '<div class="%s">%s</div>' % (cls, inner)

@@ -113,6 +113,53 @@ class LanesDrive(unittest.TestCase):
         self.addCleanup(repo.close)
         return repo
 
+    def test_disjoint_test_modules_can_share_tests_in_real_lanes(self):
+        drive = Drive(self, self.repo(), (
+            ("01-a", "A", "—", ["Level: 3", "Touches: lib/, tests/py/test_lib.py"]),
+            ("02-b", "B", "—", ["Level: 3", "Touches: app/, tests/py/test_app.py"]),
+        ), lanes="", extra="Lanes: auto\n")
+        self.assertEqual(drive.fill(), "WAIT 1,2")
+        self.assertIn("LANES-AUTO-2", drive.repo.log())
+        self.assertEqual([item[3] for item in drive.pending], ["01", "02"])
+
+    def test_a_failed_lane_keeps_its_branch_and_findings_while_independent_work_merges(self):
+        repo = self.repo()
+        drive = Drive(self, repo, (
+            ("01-a", "A", "—", ["Level: 1", "Touches: a/"]),
+            ("02-b", "B", "—", ["Level: 2", "Touches: b/"]),
+            ("03-c", "C", "01", ["Level: 2", "Touches: c/"]),
+            ("04-d", "D", "02", ["Level: 2", "Touches: d/"]),
+        ))
+        self.assertEqual(drive.fill(), "WAIT 1,2")
+        drive.build("01", {"a/x": "0"})
+        previous = git(drive.lane_dir(1), "rev-parse", "HEAD")
+        drive.review("01", "FAIL")
+        drive.build("01", {"a/x": "1"})
+        prompt = drive.call("prompt", "1")[1]
+        self.assertIn(previous + "..$END", prompt)
+        self.assertIn("full ticket", prompt)
+        self.assertEqual(drive.review("01", "FAIL"), "WAIT 2")
+        self.assertEqual(drive.call("next"), (0, "WAIT 2"))
+        self.assertIn("blocked", drive.call("next", "1")[1])
+        drive.reply.write_text("REVIEW: PASS\n", encoding="utf-8")
+        self.assertNotEqual(drive.call("verdict", str(drive.reply), "1")[0], 0)
+        drive.build("02", {"b/x": "ready"})
+        self.assertEqual(drive.review("02"), "WAIT 2")
+        self.assertEqual([p[3] for p in drive.pending], ["04"])
+        drive.build("04", {"d/x": "ready too"})
+        self.assertEqual(drive.call("verdict", str(drive.reply), "2")[0], 0)
+        code, out = drive.call("next", "2")
+        self.assertEqual(code, 1, out)
+        self.assertIn("lane 1", out)
+        self.assertIn("01", out)
+        self.assertIn("findings", out)
+        self.assertEqual(drive.call("next"), (code, out))
+        self.assertEqual(repo.path("d/x").read_text(), "ready too")
+        self.assertFalse(repo.path("a/x").exists())
+        self.assertEqual((drive.lane_dir(1) / "a/x").read_text(), "1")
+        self.assertIn("REVIEW: FAIL", repo.path(".feature-flow/state/flow-f.state.lane-1.findings").read_text())
+        self.assertNotIn("DONE", out)
+
     def test_two_tickets_side_by_side_then_merged_and_cleaned_up(self):
         repo = self.repo()
         drive = Drive(self, repo, (

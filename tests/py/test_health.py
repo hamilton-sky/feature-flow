@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import helpers
 
@@ -132,6 +133,28 @@ class HealthTests(unittest.TestCase):
         self.assertFalse(any(c.startswith("check tests") for c in self.calls()))
         self.assertEqual(run.logged[-1], "HEALTH-END 2 -> 3 covered (+types); 1 new finding(s) in changed files (lint 1)")
         self.assertFalse(health._path(run, "health-start").exists())
+
+    def test_finding_on_a_changed_path_with_spaces_and_unicode_is_in_scope(self):
+        run = Run(self.top)
+        health.start(run)
+        path = "two words/\u03c0.py"
+        (self.top / path).parent.mkdir()
+        (self.top / path).write_text("import os\n", encoding="utf-8")
+        self.git("add", path)
+        self.git("commit", "-qm", "add file with spaces")
+        self.answer(audit(tests="covered", lint="covered"), {"lint": [
+            {"status": "fail", "findings": [{"file": path}, {"file": "words/\u03c0.py"}]}]})
+        health.end(run)
+        report = self.report()
+        self.assertEqual((report["new"], report["elsewhere"]), ({"lint": 1}, 1))
+        self.assertEqual(report["head"], subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=self.top, text=True).strip())
+
+    def test_raw_git_names_preserve_control_characters_and_whitespace(self):
+        names = [" π.txt", "x\ty", "x\r\ny", "x\u2028y", "last "]
+        result = subprocess.CompletedProcess([], 0, ("\0".join(names) + "\0").encode())
+        with mock.patch.object(subprocess, "run", return_value=result):
+            self.assertEqual(health.git.changed_paths("base", "head"), names)
 
     def test_a_lost_check_stops_a_careful_run_unless_config_is_allowed(self):
         run = Run(self.top, mode="careful")

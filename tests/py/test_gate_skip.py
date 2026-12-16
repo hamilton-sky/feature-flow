@@ -125,6 +125,37 @@ class GateSkip(unittest.TestCase):
         self.full()
         self.assertEqual(self.runs(), 2)
 
+    def test_an_acceptance_change_alongside_a_plan_edit_invalidates_the_gate(self):
+        self.c.st["base"] = self.repo.head()
+        with self.repo.path("plans/f/commands.md").open("a", encoding="utf-8") as commands:
+            commands.write('Lint: `"%s" -m compileall -q plans/f`\n' % sys.executable)
+        self.repo.commit("lint the plan's Python files")
+        self.assertIsNone(self.full()[0])
+        folder = self.repo.path("plans/f/acceptance")
+        folder.mkdir()
+        (folder / "test_a.py").write_text("def missing_colon()\n    pass\n", encoding="utf-8")
+        self.repo.path("plans/f/map.md").write_text("# Updated map\n", encoding="utf-8")
+        self.repo.commit("update acceptance and map")
+        self.assertEqual(self.full()[0], "gate (full)")
+        self.assertEqual(self.runs(), 2)
+        self.assertEqual(self.c.st["gate_green"], "")
+        self.assertNotIn("MET (conductor)", gatenote.gate_note(self.c, self.repo.head()))
+
+    def test_moving_a_test_across_the_acceptance_boundary_invalidates_both_directions(self):
+        outer = self.repo.path("plans/f/acceptance-notes.py")
+        inner = self.repo.path("plans/f/acceptance/test.py")
+        outer.write_text("# a test", encoding="utf-8")
+        inner.parent.mkdir()
+        self.repo.commit("start outside")
+        self.full()
+        outer.rename(inner)
+        self.repo.commit("move in")
+        self.full()
+        inner.rename(outer)
+        self.repo.commit("move out")
+        self.full()
+        self.assertEqual(self.runs(), 3)
+
     def test_a_commit_of_plan_and_code_files_runs_again(self):
         self.full()
         self.repo.path("plans/f/map.md").write_text("# Map\n", encoding="utf-8")

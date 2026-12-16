@@ -16,7 +16,7 @@ Every script command and every `FLOW_` setting. The skill runs these for you; yo
 | `feature-flow blocks progress FEATURE` | Read active conductor work, specialist handoffs, verification attempts and the next action. |
 | `feature-flow blocks consultations FEATURE` | Read saved consultation questions, advice and human decisions. |
 | `feature-flow blocks replay FEATURE` | Read check attempts and accepted repairs in order. |
-| `feature-flow blocks propose FEATURE FILE`, `--approve DIGEST` or `--discard DIGEST` | Propose a change to the running flow, or answer a waiting one by its digest. Needs `FLOW_SESSION` and `FLOW_TRUST`. [Change a running flow](block-flow.md#change-a-running-flow). |
+| `feature-flow blocks propose FEATURE FILE`, `--approve DIGEST` or `--discard DIGEST` | Propose a [single step edit or full flow change](block-flow.md#change-a-running-flow), or answer a waiting proposal by its digest. Needs `FLOW_SESSION` and `FLOW_TRUST`. [Change a running flow](block-flow.md#change-a-running-flow). |
 | `feature-flow blocks diff FILE\|-` | Classify a flow against its mode's template: `none`, `stricter`, `scope`, `looser` or `forbidden`. |
 | `feature-flow blocks pending FEATURE` | List the decisions and the change waiting for an answer. |
 | `feature-flow blocks book [ID] [--markdown]` | Read the book of blocks: its chapters, one page, or all of it as the text of `guides/flow-book.md`. |

@@ -38,9 +38,10 @@ def program_for(c):
     return compile_program(block_modes_v3.mode_flow_v3(mode))
 
 
-def walk(c, scope, ctx):
+def walk(c, scope, ctx, *, program=None):
     """Call the handler of each step of `scope`; return the first Result, or None when all pass."""
-    program = program_for(c)
+    if program is None:
+        program = program_for(c)
     steps = getattr(program, _SCOPES[scope])
     for step in steps:
         if (scope, step["type"]) not in HANDLERS:
