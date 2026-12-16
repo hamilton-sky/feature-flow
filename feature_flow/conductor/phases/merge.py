@@ -2,6 +2,7 @@
 it: the lane scheduler queues it when the ticket passes and merges it before it leases a new ticket."""
 
 from feature_flow.conductor.errors import NoPhase
+from feature_flow.infra import git
 from feature_flow.conductor.phases.base import Outcome, Phase
 
 
@@ -12,6 +13,7 @@ class Merge(Phase):
     def queue(cls, ws):
         """The ticket passed in its lane: it is counted once its merge lands."""
         ws.st["phase"] = cls.name
+        ws.st["branch_tip"] = git.head(cwd=ws.folder)
         ws.save()
 
     @classmethod

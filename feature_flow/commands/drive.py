@@ -365,7 +365,7 @@ class Driver:
                 for match in found]
 
     def agent_step(self, agent, saved=None, scouts=True, step="build"):
-        """Scouts, then the prompt files, then the agent(s); the replies saved whole into one file when named."""
+        """Scouts, then the prompt files, then the agent(s); keep paired replies in their assigned files."""
         feed, self.feed = self.feed, None  # a picked-up step: its scouts are filed, or its agents have replied
         if feed and feed.step != "scouts":
             replies = feed.replies
@@ -373,10 +373,21 @@ class Driver:
             if scouts and not feed:
                 self.scouts()
             self.mark(step)
-            replies = self.start_all([(agent, text) for text in self.prompt_text()])
+            prompts = self.prompt_text()
+            replies = self.start_all([(agent, text) for text in prompts])
         if saved:
-            path = self.state / saved
-            path.write_text("\n".join(replies), encoding="utf-8")
+            if step == "review" and len(replies) == 2:
+                if feed and feed.step != "scouts":
+                    path = feed.paths[0]
+                else:
+                    paths = [self.state / Path(drive_spawn.PROMPT_LINE.match(p).group(1)).with_suffix(".reply").name
+                             for p in prompts]
+                    for job, body in zip(paths, replies):
+                        drive_spawn.write_private(job, body)
+                    path = paths[0]
+            else:
+                path = self.state / saved
+                path.write_text("\n".join(replies), encoding="utf-8")
             self.checked(self.call("verdict", str(path)))
 
     # -- the loop

@@ -54,6 +54,10 @@ class StandardDrive(unittest.TestCase):
         return self.repo.flow(*args, **self.env)
 
     def verdict(self, text):
+        if "=== SECOND REVIEWER ===" in text:
+            result = self.flow("verdict", self.repo.paired_replies(*text.split("=== SECOND REVIEWER ===")))
+            self.assertEqual(result, (0, "OK"))
+            return result
         self.reply.write_text(text, encoding="utf-8")
         return self.flow("verdict", str(self.reply))
 
@@ -79,14 +83,44 @@ class StandardDrive(unittest.TestCase):
         self.assertTrue(self.flow("next")[1].startswith("BUILD"))
         self.assertNotIn("BASE-GATE", repo.log())
 
-    def pair(self):
-        repo = self.setup(FLOW_PROFILE="standard")
+    def pair(self, **env):
+        repo = self.setup(FLOW_PROFILE="standard", **env)
         self.flow("next")
         repo.resolve(T1)
         rc, line = self.flow("next")
         self.assertTrue(line.startswith("REVIEW %s 01 " % T1) and line.endswith(" pair"), line)
         self.assertIn("REVIEW-PAIR", repo.log())
         return repo
+
+    def test_pair_rejects_one_file_duplicates_stale_and_malformed_jobs(self):
+        repo = self.pair(FLOW_MAX_RETRIES="6")
+        passed = "STATUS: done\nREVIEW: PASS\n"
+        bad = "REVIEW: PASS\nSTATUS: done\nREVIEW: PASS\n"
+        self.assertTrue(self.verdict(bad)[1].startswith("RETRY"))
+        for first, second in ((bad, passed), (passed, "REVIEW: INVALID\n"), (passed, "")):
+            self.assertTrue(self.flow("next")[1].endswith(" pair"))
+            old = repo.paired_replies(first, second)
+            self.assertTrue(self.flow("verdict", old)[1].startswith("RETRY"))
+        self.assertTrue(self.flow("next")[1].endswith(" pair"))
+        self.assertTrue(self.flow("verdict", old)[1].startswith("RETRY"))
+        self.assertNotEqual(repo.state()["verdict"], "pass")
+
+    def test_pair_refuses_replies_for_a_revision_that_moved(self):
+        repo = self.pair()
+        path = repo.paired_replies("REVIEW: PASS", "REVIEW: PASS")
+        repo.git("commit", "-qm", "unreviewed change", "--allow-empty")
+        self.assertTrue(self.flow("verdict", path)[1].startswith("RETRY"))
+        self.assertNotEqual(repo.state()["verdict"], "pass")
+
+    def test_assigned_pair_paths_accept_identical_replies_once(self):
+        self.pair()
+        paths = [Path(line.removeprefix("PROMPT-FILE ").rsplit(" ", 1)[0]).with_suffix(".reply")
+                 for line in self.flow("prompt", "file")[1].splitlines()]
+        self.assertEqual(len(set(paths)), 2)
+        for path in paths:
+            path.write_text("REVIEW: PASS\n", encoding="utf8")
+        self.assertEqual(self.flow("verdict", str(paths[0])), (0, "OK"))
+        self.assertNotEqual(self.flow("verdict", str(paths[0]))[0], 0)
 
     def test_two_reviewers_get_one_prompt_each_side_by_side(self):
         self.pair()

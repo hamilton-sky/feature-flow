@@ -132,6 +132,7 @@ class Session:
         for python in sorted({sys.executable, sys.executable.replace("\\", "/")}, key=len, reverse=True):
             text = text.replace(python, "<python>")
         text = SHA.sub("<sha>", text)  # first, so a token or owner below never cuts into a sha
+        text = re.sub(r"(?<=prompt-f-)[0-9a-f]{24}(?=\.reply\b)", "<job>", text)
         for token in self.tokens:
             owner = hashlib.sha256(token.encode("utf-8")).hexdigest()
             text = text.replace(token, "<token>").replace(owner, "<owner>").replace(owner[:8], "<owner>")
@@ -196,6 +197,8 @@ class Session:
         self.note("appended to %s%s: %s" % (rel, " in lane %s" % lane if lane else "", text.strip().splitlines()[0]))
 
     def verdict(self, text, *lane):
+        if isinstance(text, tuple):
+            return self.call("verdict", self.repo.paired_replies(*text), *lane)
         self.reply.write_text(text, encoding="utf-8")
         self.note("reply: %s" % " | ".join(text.strip().splitlines()))
         return self.call("verdict", str(self.reply), *lane)

@@ -9,12 +9,16 @@ import re
 import shutil
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 from feature_flow.commands import install
 from feature_flow.infra import git, state
 from feature_flow.plan import modes, tickets
+from feature_flow.conductor import interpreter
 from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.handlers.session_steps import handoff_override
+from feature_flow.infra.block_evidence import KEY
 from feature_flow.conductor.lane_policy import CAPS as LANE_CAPS
 from feature_flow.conductor.settings import GATE_DEFAULTS, MAX_LANES, Settings
 
@@ -43,7 +47,7 @@ def _source(key, user, s):
     return "built-in"
 
 
-def rows(user, s, commands, everything=False, loaded=None, driver=None):
+def rows(user, s, commands, everything=False, loaded=None, driver=None, program=None):
     """[(setting, value, from)] for the settings s holds, read with the environment user; loaded is the environment
     after Settings.load filled the mode in, for the settings the conductor reads from it as it runs. driver is
     (who drives the run, where that came from), as run_driver gives it."""
@@ -96,6 +100,18 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None):
     limit_from = _source("FLOW_TICKETS_PER_SESSION", user, s)
     if limit != s.per_session:
         limit_from = "the agent driver (%s)" % driver_from
+    if program and program.approved:
+        # The first handoff that becomes due ends the session. Later by-mode steps inherit c.per_session.
+        current, source, due = limit, limit_from, []
+        for step in program.run_steps:
+            if step["type"] != "handoff":
+                continue
+            override = handoff_override(s, step)
+            if override is not None:
+                current, source = override, "approved flow.json (step %s)" % step["id"]
+            if current:
+                due.append((current, source))
+        limit, limit_from = min(due, key=lambda item: item[0], default=(0, source))
     out.append(("tickets per session", str(limit) if limit else "no handoffs", limit_from))
     out.append(("gate timeout", "%d min" % s.gate_timeout if s.gate_timeout else "no limit",
                 _source("FLOW_GATE_TIMEOUT", user, s)))
@@ -115,17 +131,19 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None):
     return out
 
 
-def run_driver(user, top, feature):
-    """(driver, where it came from) the way the conductor reads it: FLOW_DRIVER, else the run state's saved
-    driver, else a person. Reads the state file only, so config stays read-only."""
+@dataclass(frozen=True)
+class SavedRun:
+    """The read-only inputs needed to load the interpreter's approved program."""
+    top: Path
+    settings: Settings
+    all: dict
+
+
+def run_driver(user, saved):
+    """The environment overrides the driver saved by the run."""
     if user.get("FLOW_DRIVER"):
         return user["FLOW_DRIVER"], "FLOW_DRIVER=%s (env)" % user["FLOW_DRIVER"]
-    path = state.state_path(Path(top) / state.STATE_DIR, feature) if top is not None else None
-    try:
-        text = path.read_text(encoding="utf-8") if path is not None and path.is_file() else ""
-    except OSError:
-        text = ""
-    saved = dict(line.split("=", 1) for line in text.splitlines() if "=" in line).get("driver", "")
+    saved = saved.get("driver")
     if saved:
         return saved, "the run's saved driver"
     return "person", "built-in"
@@ -139,10 +157,10 @@ def _toplevel():
         return None
 
 
-def render(feature, user, s, commands, everything=False, loaded=None, driver=None):
+def render(feature, user, s, commands, everything=False, loaded=None, driver=None, program=None):
     mode = s.mode or ("fix" if s.profile == "normal" else "")
     lines = ["%s%-12s %s" % ("Mode: ", mode or "none", _mode_source(user, commands)), ""]
-    table = [("setting", "value", "from")] + rows(user, s, commands, everything, loaded, driver)
+    table = [("setting", "value", "from")] + rows(user, s, commands, everything, loaded, driver, program)
     w1 = max(len(r[0]) for r in table)
     w2 = max(len(r[1]) for r in table)
     lines += ["%-*s  %-*s  %s" % (w1, a, w2, b, c) for a, b, c in table]
@@ -189,8 +207,14 @@ def main(argv, out=None, err=None):
             env["FLOW_DIR"] = str(scratch)
             out.write("A new plan (from the commands.md template)\n")
         s = Settings.load(feature, env)
-        driver = run_driver(user, _toplevel() if args else None, feature)
-        out.write(render(feature, user, s, s.root / feature / "commands.md", everything, env, driver))
+        top = _toplevel() if args else None
+        try:
+            saved = state.load(state.state_path(Path(top) / state.STATE_DIR, feature)) if top else {}
+        except (OSError, UnicodeError) as err:
+            raise Stop("cannot read the run state: %s" % err) from err
+        program = interpreter.program_for(SavedRun(top, s, saved)) if KEY in saved else None
+        out.write(render(feature, user, s, s.root / feature / "commands.md", everything, env,
+                         run_driver(user, saved), program))
         return 0
     except Stop as stop:
         err.write("feature-flow config: %s\n" % stop)

@@ -4,6 +4,14 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.67.1 — Protect work and verify approvals
+
+- Lane cleanup checks all worktrees for unsaved files, including ignored files. Save the named files outside the lane and retry `next` or `reset`. Existing branches and branches that moved outside the run are retained. An interrupted merge keeps both commits if the branch diverges.
+- Paired ticket and story reviews require two separately assigned replies. `drive` handles this automatically. When running by hand, save each reply using its prompt’s filename with `.reply` in place of `.md`, then run `verdict` on the first file. Combined files need a fresh review.
+- A new commit reruns the full gate, even for a plan edit. A repeat at the same clean commit preserves the original test record. A pending test ruling applies only to the configured acceptance command on a covered ticket.
+- Historical tests use private copies of ignored dependency folders (`.venv`, `venv`, `node_modules`, `deps`, `vendor`). Other ignored files and dependency links stay out of the temporary checkout. Large installations require more time and disk space.
+- Checkpoint reports keep numeric test identifiers. Config shows approved handoff limits. Release checks use the latest attempt of the newest workflow run.
+
 ## 0.67.0 — Preview parallel work and verify failing tests
 
 - Run `python3 scripts/flow-status.py FEATURE --width` to see which tickets can start together and why others wait. The plan page shows the same preview. Automatic scheduling chooses the largest compatible group that fits the free lanes. Explicit lane limits, grouped stories and shared paths still apply. [First assignments](commands-and-settings.md#check-the-first-assignments)

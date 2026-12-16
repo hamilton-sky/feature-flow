@@ -325,6 +325,18 @@ class LanesDrive(unittest.TestCase):
         self.assertEqual(drive.fill(), "WAIT 1,2")
         self.assertEqual(sorted(p[3] for p in drive.pending), ["01", "03"])
 
+    def test_reset_keeps_an_externally_advanced_branch_and_drops_the_unchanged_one(self):
+        repo = self.repo()
+        drive = Drive(self, repo, (("01-a", "A", "—", ["Level: 2", "Touches: a/"]),
+                                   ("02-b", "B", "—", ["Level: 2", "Touches: b/"])))
+        drive.fill()
+        git(drive.lane_dir(1), "commit", "-qm", "outside the run", "--allow-empty")
+        tip = git(drive.lane_dir(1), "rev-parse", "HEAD")
+        rc, out = repo.flow("reset", FLOW_TAKEOVER="1")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(git(repo.dir, "rev-parse", "ff/f/01"), tip)
+        self.assertEqual(git(repo.dir, "branch", "--list", "ff/f/02"), "")
+
     def test_lane_commands_need_the_lane_and_reset_drops_the_lanes(self):
         repo = self.repo()
         drive = Drive(self, repo, (("01-a", "A", "—", ["Level: 2", "Touches: a/"]),

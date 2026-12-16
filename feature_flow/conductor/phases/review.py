@@ -3,7 +3,7 @@
 import os
 
 from feature_flow.conductor.gatenote import gate_note
-from feature_flow.conductor import block_routes, block_targets, contract, scouts, stories
+from feature_flow.conductor import block_routes, block_targets, contract, paired, scouts, stories
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
@@ -37,7 +37,7 @@ def take_verdict(ws, what):
 def pair_verdict(found):
     """The one verdict of a pair review's two: a question wins, then a FAIL; PASS only when both passed; "" when the
     file does not hold both replies."""
-    if len(found) < 2:
+    if len(found) != 2:
         return ""
     for word in found:
         if word.startswith("ask"):
@@ -45,29 +45,16 @@ def pair_verdict(found):
     return "fail" if "fail" in found else "pass"
 
 
-def asking_reply(text, found):
-    """The text of the first reply in a pair review's file whose verdict is found (an ask), so the question goes
-    to the role that reviewer asked; the whole text when no reply matches."""
-    for part in contract.split_each(text, "reviewer"):
-        reply = contract.parse(part, "reviewer")
-        if reply.legacy and reply.legacy.groups[0].lower() == found:
-            return part
-    return text
-
-
 def record_verdict(ws, reply, final=False):
-    """Record a reviewer's reply: its verdict, a raised level, a question, the findings or the minors. final is
-    the feature review, which has no ticket level to raise and no ticket to pause for a question. A pair review's
-    file holds both reviewers' replies, one after the other."""
-    text = read_reply(reply)
+    """A paired review is submitted through its first assigned path. Parse each job independently."""
     pair = stories.pair(ws) if final else ws.get("review_pass") == "pair"
-    replies = contract.parse_each(text, "reviewer") if pair else [contract.parse(text, "reviewer")]
-    problem = next((r.problem for r in replies if r.problem), "" if replies else "no review verdict")
+    parts, problem = paired.read(ws, reply) if pair else ([read_reply(reply)], "")
+    text = "\n".join(parts)
+    replies = [contract.parse(part, "reviewer") for part in parts]
+    problem = problem or next((r.problem for r in replies if r.problem), "")
     every = [r.legacy.groups[0].lower() for r in replies if r.legacy]
-    found = "" if problem else every[-1] if every else ""
-    asked = 0 if problem and problem != "no review verdict" else contract.parse(text, "reviewer").level
-    if pair:
-        found = "" if problem else pair_verdict(every)
+    found = "" if problem else pair_verdict(every) if pair else every[-1] if every else ""
+    asked = 0 if problem and problem != "no review verdict" else max((r.level for r in replies), default=0)
     level = ws.num("level")
     if final:
         asked = 0  # the feature review has no ticket level to raise
@@ -80,7 +67,7 @@ def record_verdict(ws, reply, final=False):
         ws.log("LEVEL-RAISE")
     if found.startswith("ask"):
         role = found.split()[1]
-        own = asking_reply(text, found) if pair else text  # a pair's question is the asking reviewer's own
+        own = parts[every.index(found)]  # a pair's question is the asking reviewer's own
         question = section_after(own, "## Question") or "\n".join(own.splitlines()[-40:])
         if final:  # no ticket to pause: the fix ticket's builder asks
             found = "fail"
@@ -111,6 +98,8 @@ class Review(Phase):
         ws.st["review_pass"] = ws.get("review_pass") or "spec"
         ws.st["review_attempt"] = ws.num("review_attempt") + 1
         ws.st["review_sha"] = git.head(cwd=ws.folder)
+        if ws.get("review_pass") == "pair":
+            paired.assign(ws)
         guards.mark_relay(ws, ws.st)
         ws.save()
         pair = " pair" if ws.get("review_pass") == "pair" and not ws.lane else ""

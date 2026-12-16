@@ -177,7 +177,10 @@ class LaneScheduler(SerialScheduler):
             if dirty:
                 raise Stop("lane %d is not clean: %s. run reset to drop the lanes" % (k, " ".join(dirty[:5])))
             try:
-                lanes.git_in(ws.folder, "checkout", "-q", "-B", lanes.branch(c.feature, tickets.number(path)), head)
+                name = lanes.branch(c.feature, tickets.number(path))
+                lanes.git_in(ws.folder, "checkout", "-q", "-b", name, head)
+                ws.st.update({"owned_branch": name, "branch_tip": head})
+                ws.save()
             except RuntimeError as err:
                 raise Stop("cannot put lane %d on a branch for %s: %s" % (k, tickets.name(path), err))
             self.start_ticket(path, ws)
@@ -217,10 +220,16 @@ class LaneScheduler(SerialScheduler):
         name = lanes.branch(c.feature, num)
         intended = self.lane_key(k, "merge_to")
         if intended:  # an earlier call meant to move the feature branch here and stopped before it was recorded
-            if git.commit_sha(intended) and git.is_ancestor(intended, head):
+            previous = self.lane_key(k, "merge_from")
+            target = git.commit_sha(intended)
+            if target and git.is_ancestor(target, head):
                 return self.finish_merge(k, intended, retry=True)
-            del c.all["L%d.merge_to" % k]  # it never moved: merge again from the start
-            c.save()
+            if head != previous:
+                raise Stop("feature branch diverged: expected %s, found %s, intended merge %s. "
+                           "Recovery state retained" % (previous or "unknown", head, intended))
+            if target:
+                return self.advance(k, head, intended, retry=True)
+            # The prepared object expired. Rebuild only from the recorded starting point.
         if str(self.lane_key(k, "level")) == "3" and self.lane_key(k, "base") != head:
             return self.refresh(k, head)
         ws = Workspace(c, INTEGRATION, 0, lanes.integrate_path(c.top, c.feature))
@@ -238,27 +247,32 @@ class LaneScheduler(SerialScheduler):
                     problem, report = "the gate on its merge failed", result.out
         if problem is not None:
             return self.rebuild(k, problem, report)
-        c.all["L%d.merge_to" % k] = merged  # before git moves anything: a restart finishes this merge, once
+        c.all.update({"L%d.merge_from" % k: head, "L%d.merge_to" % k: merged})
         c.save()
+        return self.advance(k, head, merged)
+
+    def advance(self, k, previous, merged, retry=False):
+        if git.head() != previous or not git.is_ancestor(previous, merged):
+            raise Stop("feature branch diverged before merge %s. Recovery state retained" % merged)
         try:
             git._git("merge", "-q", "--ff-only", merged)
         except RuntimeError as err:
-            raise Stop("cannot move the feature branch to the merge of %s: %s" % (tickets.name(path), err))
-        return self.finish_merge(k, merged)
+            raise Stop("cannot move the feature branch to merge %s: %s" % (merged, err))
+        return self.finish_merge(k, merged, retry=retry)
 
     def finish_merge(self, k, merged, retry=False):
         """The feature branch holds merged, lane k's merge: free the lane, delete its ticket branch when the branch
         holds nothing the feature branch lacks, then count the ticket done and forget the lane in one save. Safe to
         run again after a stop at any step: retry says it is such a run."""
         c = self.c
-        num, path = self.lane_key(k, "num"), self.lane_key(k, "ticket")
+        num = self.lane_key(k, "num")
         name = lanes.branch(c.feature, num)
         if lanes.is_worktree(c.top, self.lane_dir(k)):
             lanes.git_in(self.lane_dir(k), "checkout", "-q", "--detach", check=False)
-        tip = git._git("rev-parse", "-q", "--verify", "refs/heads/" + name, check=False).stdout.strip()
-        if tip and git.is_ancestor(tip, merged):
-            if git._git("branch", "-q", "-D", name, check=False).returncode != 0 and not retry:
-                raise Stop("cannot delete the merged branch %s of %s. run next again" % (name, tickets.name(path)))
+        tip = self.lane_key(k, "branch_tip")
+        if name == self.lane_key(k, "owned_branch") and tip and git.is_ancestor(tip, merged):
+            if not lanes.delete_owned(c.top, name, tip):
+                state.log(c.log_file, num, "BRANCH-RETAINED " + name)
         for key in [key for key in c.all if key.startswith("L%d." % k)]:
             del c.all[key]
         c.all["done"] = c.num("done") + 1
@@ -343,7 +357,9 @@ class LaneScheduler(SerialScheduler):
                 lanes.git_in(ws.folder, "checkout", "-q", "-B", name, head)
             except RuntimeError as err:
                 raise Stop("cannot reset lane %d for the rebuild of %s: %s" % (k, ws.ticket_name(), err))
+            owned = ws.get("owned_branch")
             ws.st.clear()
+            ws.st.update({"owned_branch": owned, "branch_tip": head})
             self.start_ticket(path, ws)
             ws.st["rebuilds"] = 1
             tickets.append_section(ws.at(path), "Rebuild (%s)" % problem, (
@@ -368,13 +384,12 @@ class LaneScheduler(SerialScheduler):
         if gone:
             done.append("removed the worktrees %s" % ", ".join(gone))
         names = lanes.branches(c.top, c.feature, ticket_numbers(c))
-        deleted = []
-        for name in names:
-            tip = git._git("rev-parse", "-q", "--verify", name, check=False).stdout.strip()
-            if git._git("branch", "-q", "-D", name, check=False).returncode == 0:
-                deleted.append("%s (was %s)" % (name, tip[:12]) if tip and not git.is_ancestor(tip, "HEAD") else name)
+        owned = {self.lane_key(k, "owned_branch"): self.lane_key(k, "branch_tip") for k in self.busy_lanes()}
+        deleted = [name for name in names if lanes.delete_owned(c.top, name, owned.get(name))]
         if deleted:
             done.append("deleted the branches %s" % ", ".join(deleted))
+        if set(names) - set(deleted):
+            done.append("retained branches %s" % ", ".join(sorted(set(names) - set(deleted))))
         return done
 
     def lane_problems(self):

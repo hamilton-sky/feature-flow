@@ -16,6 +16,7 @@ from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.policy import levels
 from feature_flow.conductor.settings import MAX_LANES
 from feature_flow.conductor.store import RUN_KEYS, Scoped  # re-exported under their old names
+from feature_flow.infra.state import STATE_DIR
 
 LANES_DIR = Path(".feature-flow") / "lanes"
 INTEGRATE = "integrate"
@@ -244,10 +245,26 @@ def is_worktree(top, path):
     return False
 
 
+def _gate_artifact(top, feature, path, entry):
+    """Only the generated ignore rule and a link to an archived attempt belong to the conductor."""
+    if not entry.startswith("!! "):
+        return False
+    relative = Path(entry[3:])
+    log = "gate-%s.log" % feature
+    item = path / relative
+    try:
+        if relative == STATE_DIR / ".gitignore" and not item.is_symlink():
+            return item.read_bytes() in (b"*\n", b"*\r\n")
+        if relative == STATE_DIR / log:
+            archive = Path(top) / STATE_DIR / "gate-attempts" / (log + ".d")
+            return any(item.samefile(attempt) for attempt in archive.glob("*.log"))
+    except OSError:
+        pass
+    return False
+
+
 def lane_problems(top, feature):
-    """What a reset of the feature's lanes would lose or cannot prove is its own, as one line each: a folder in the
-    lanes folder that is not a worktree of this repository, or a lane worktree with uncommitted changes or
-    untracked files (ignored files, such as build output, do not count). Empty when the lanes can go."""
+    """Check all worktrees before removing any. Ignored files can be user-owned too."""
     problems = []
     root = folder(top, feature)
     if not root.is_dir():
@@ -258,24 +275,31 @@ def lane_problems(top, feature):
         if not is_worktree(top, path):
             problems.append("%s is not a worktree of this repository: move it out of %s" % (path, root))
             continue
-        dirty = git_in(path, "status", "--porcelain", "--untracked-files=all", check=False).stdout.splitlines()
+        status = git_in(path, "status", "--porcelain", "--untracked-files=all", "--ignored", check=False)
+        if status.returncode:
+            problems.append("cannot check %s: %s" % (path, status.stderr.strip()))
+            continue
+        dirty = [line[3:] for line in status.stdout.splitlines() if not _gate_artifact(top, feature, path, line)]
         if dirty:
-            problems.append("lane %s has uncommitted work (%s): commit it on its branch or remove it there"
-                            % (path.name, ", ".join(line[3:] for line in dirty[:5])))
+            problems.append("lane %s has uncommitted work (%s): save it outside the worktree first"
+                            % (path, ", ".join(dirty[:5])))
     return problems
 
 
 def remove_all(top, feature):
-    """Remove the feature's lane and integration worktrees through git and prune git's records of them. Returns
+    """Remove the feature's lane and integration worktrees through git. Returns
     their names. A folder there that git does not list as a worktree is left where it is, and a worktree git
     refuses to remove raises RuntimeError: nothing is deleted that git cannot vouch for."""
+    problems = lane_problems(top, feature)
+    if problems:
+        raise RuntimeError("; ".join(problems))
     gone = []
     root = folder(top, feature)
     if root.is_dir():
         for path in sorted(root.iterdir()):
             if not path.is_dir() or not is_worktree(top, path):
                 continue
-            git_in(top, "worktree", "remove", "--force", str(path))
+            git_in(top, "worktree", "remove", str(path))
             gone.append(path.name)
         for marker in root.glob("*.ready"):  # the lane scheduler's own setup markers
             if marker.is_file() and not (root / marker.stem).exists():
@@ -284,7 +308,6 @@ def remove_all(top, feature):
             root.rmdir()
         except OSError:
             pass
-    git_in(top, "worktree", "prune", check=False)
     return gone
 
 
@@ -300,6 +323,17 @@ def branches(top, feature, nums=None):
         if rest.isdigit() and (nums is None or rest in nums):
             found.append(name)
     return found
+
+
+def delete_owned(top, name, expected):
+    """Remove only an unused local ref still pointing at the recorded tip. Git compares it under lock."""
+    if not expected:
+        return False
+    ref = "refs/heads/" + name
+    trees = git_in(top, "worktree", "list", "--porcelain", check=False)
+    if trees.returncode or "branch " + ref in trees.stdout.splitlines():
+        return False
+    return git_in(top, "update-ref", "--no-deref", "-d", ref, expected, check=False).returncode == 0
 
 
 # ---- the merge -------------------------------------------------------------

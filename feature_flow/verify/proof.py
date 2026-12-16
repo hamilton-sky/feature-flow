@@ -3,6 +3,7 @@
 import os
 import re
 import shutil
+import stat
 import tempfile
 from pathlib import Path
 from dataclasses import dataclass
@@ -237,42 +238,38 @@ def _top_ignored(top):
     return sorted({name for name in roots if name and "/" not in name and name != ".git"})
 
 
-def _link_ignored(top, tree):
-    """Link each top-level ignored folder or file of top into the worktree tree, so the Test command finds the
-    dependencies installed in the real working copy. Returns the links made. A link the system refuses is left
-    out (the Test command then runs without it)."""
-    made = []
-    for name in _top_ignored(top):
+def _copy_dependencies(top, tree):
+    """Use private copies of known dependency roots. Never link writable state into the live checkout."""
+    def skip_links(folder, names):
+        # A symlink or Windows junction anywhere inside a dependency can point back to live files.
+        return [name for name in names if linked(Path(folder) / name)]
+
+    def linked(path):
+        return path.is_symlink() or bool(getattr(path.lstat(), "st_file_attributes", 0)
+                                         & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+    for name in set(_top_ignored(top)) & {".venv", "venv", "node_modules", "deps", "vendor"}:
         source, target = Path(top) / name, Path(tree) / name
-        if target.exists() or target.is_symlink() or not source.exists():
+        if target.exists() or target.is_symlink() or not source.is_dir() or linked(source):
             continue
         try:
-            os.symlink(str(source), str(target), target_is_directory=source.is_dir())
-        except (OSError, NotImplementedError):
-            continue
-        made.append(target)
-    return made
+            shutil.copytree(source, target, ignore=skip_links)
+        except OSError as err:
+            raise GitError("cannot isolate %s for the historical test: %s" % (name, err)) from err
 
 
-def _drop_worktree(top, tree, links):
-    """Remove the red run's worktree: its links first (never what they point to), then the worktree itself. Only
-    tree, a folder this run made, is ever deleted."""
-    for link in links:
-        try:
-            link.unlink()
-        except OSError:
-            pass
+def _drop_worktree(top, tree):
+    """Only remove the temporary tree created by this test."""
     git._git("worktree", "remove", "--force", str(tree), check=False, cwd=top)
     if Path(tree).exists():
         shutil.rmtree(str(tree), ignore_errors=True)
-    git._git("worktree", "prune", check=False, cwd=top)
 
 
 def _red(sha, test_command, timeout, remember, cwd=None):
     """Run the Test command at sha in a throwaway worktree, so nothing in the working copy is checked out, reset or
     cleaned: files written there while it runs (tracked, untracked or ignored) are left alone. True when it failed
     (not a timeout). git runs in cwd (None: the working folder); the Test command runs at the worktree's top,
-    where the working copy's top-level ignored folders (its installed dependencies) are linked in."""
+    with private copies of installed dependencies."""
     found = git.toplevel(cwd=cwd)
     top = str(found) if found is not None else (cwd or os.getcwd())
     result = git._git("symbolic-ref", "-q", "--short", "HEAD", check=False, cwd=cwd)
@@ -280,18 +277,17 @@ def _red(sha, test_command, timeout, remember, cwd=None):
     tree = Path(tempfile.mkdtemp(prefix="feature-flow-red-"))
     tree.rmdir()  # git worktree add makes the folder itself
     remember(value)
-    links = []
     try:
         try:
             git._git("worktree", "add", "-q", "--detach", str(tree), sha, cwd=top)
         except RuntimeError as err:
             raise GitError("cannot make a worktree at %s for the red run: %s" % (sha[:10], err))
-        links = _link_ignored(top, tree)
+        _copy_dependencies(top, tree)
         with tempfile.TemporaryFile() as log:
             args, use_shell = gate.shell(test_command)
             code, timed_out = proc.run(args, use_shell, log, timeout, cwd=str(tree))
     finally:
-        _drop_worktree(top, tree, links)
+        _drop_worktree(top, tree)
         remember("")
     return not timed_out and code != 0
 

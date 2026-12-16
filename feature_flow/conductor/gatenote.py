@@ -18,6 +18,11 @@ def gate_note(c, sha):
                 "bullet that asks for the tests to pass is NOT MET unless you run them yourself and they pass")
     folder = getattr(c, "folder", None)
     if kind == "full" and sha and at == sha and git.head(cwd=folder) == sha and git.is_clean(cwd=folder):
+        if c.get("gate_reused", "") == sha:
+            return ("the conductor reused the whole Test command (`%s`) that passed at commit %s because the clean "
+                    "commit, commands and changed paths match. Count only this exact command and exit 0 as "
+                    "MET (conductor). Verify subsets, other flags, additional output requirements or changed inputs "
+                    "separately." % (command, short))
         return ("the conductor's gate ran the whole Test command (`%s`) at commit %s and it passed. "
                 "Count only this exact command and exit 0 as MET (conductor). Verify subsets, other flags, "
                 "additional output requirements or changed inputs separately." % (command, short))

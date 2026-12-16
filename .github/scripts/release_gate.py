@@ -21,10 +21,11 @@ def decide(runs, sha):
     mine = [r for r in runs if r.get("head_sha") == sha and r.get("event") in COUNTED]
     if not mine:
         return "fail", "no tests run for %s: push it to main first and let the tests finish" % sha[:12]
-    mine.sort(key=lambda r: (r.get("run_attempt") or 0, r.get("created_at") or ""), reverse=True)
-    if any(r.get("status") != "completed" for r in mine):
+    # Attempt numbers restart for each workflow run. Compare them only inside the latest run.
+    latest = max(mine, key=lambda r: (r.get("created_at") or "", r.get("id") or 0))
+    newest = max((r for r in mine if r.get("id") == latest.get("id")), key=lambda r: r.get("run_attempt") or 0)
+    if newest.get("status") != "completed":
         return "wait", "the tests of %s are still running" % sha[:12]
-    newest = mine[0]
     if newest.get("conclusion") == "success":
         return "pass", "the tests passed at %s (run %s)" % (sha[:12], newest.get("id"))
     return "fail", "the newest tests run at %s ended %s (run %s)" % (sha[:12], newest.get("conclusion"),

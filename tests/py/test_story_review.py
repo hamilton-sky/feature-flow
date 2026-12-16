@@ -28,8 +28,18 @@ class StoryReview(unittest.TestCase):
         return seen[-1]
 
     def answer(self, text):
+        if "=== SECOND REVIEWER ===" in text:
+            result = self.flow("verdict", self.repo.paired_replies(*text.split("=== SECOND REVIEWER ===")))
+            self.assertEqual(result, (0, "OK"))
+            return result
         self.reply.write_text(text, encoding="utf-8")
         self.assertEqual(self.flow("verdict", str(self.reply)), (0, "OK"))
+
+    def test_strict_final_review_rejects_double_verdict_in_one_job(self):
+        self.to_review("strict")
+        path = self.repo.paired_replies("REVIEW: PASS\nSTATUS: done\nREVIEW: PASS\n", base.PASS)
+        self.assertTrue(self.flow("verdict", path)[1].startswith("RETRY"))
+        self.assertNotEqual(self.repo.state()["verdict"], "pass")
 
     def test_strict_is_a_pair_with_two_prompts_and_one_fail_fails_the_story(self):
         line = self.to_review("strict")

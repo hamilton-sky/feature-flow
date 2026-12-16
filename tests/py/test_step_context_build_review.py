@@ -80,7 +80,7 @@ class BuildPrompt(unittest.TestCase):
         s = session(self, flow_of(build=BUILD))
         s.call("next")
         s.build(T1)
-        s.verdict(FAIL * 2 if s.call("next")[1].endswith(" pair") else FAIL)
+        s.verdict((FAIL, FAIL) if s.call("next")[1].endswith(" pair") else FAIL)
         line, text = prompt_of(s, "BUILD")
         self.assertTrue(line.startswith("BUILD"), line)
         order(self, text, BUILD)
@@ -164,7 +164,7 @@ class FeatureReviewPrompt(unittest.TestCase):
             elif line.startswith("BUILD"):
                 s.build(line.split()[1], {"work.txt": "w\n", "feature.txt": "done\n"})
             elif line.startswith("REVIEW"):
-                s.verdict(PASS * 2 if line.endswith(" pair") else PASS)
+                s.verdict((PASS, PASS) if line.endswith(" pair") else PASS)
         self.fail("no feature review")
 
     def test_the_feature_review_prompt_holds_the_feature_review_context(self):

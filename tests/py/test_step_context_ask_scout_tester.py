@@ -73,7 +73,7 @@ def reach(s, want):
         if kind == "BUILD":
             s.build(line.split()[1], {"work-01-a.txt": "work\n", "feature.txt": "done\n"})
         elif kind == "REVIEW":
-            s.verdict(PASS * 2 if line.endswith(" pair") else PASS)
+            s.verdict((PASS, PASS) if line.endswith(" pair") else PASS)
         elif kind == "TEST":
             s.write(ACCEPT, PASSES_WHEN_BUILT)
             s.repo.commit("test(f): acceptance tests")

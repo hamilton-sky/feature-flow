@@ -121,6 +121,14 @@ class Repo:
         self.set_status(rel, "resolved")
         self.commit(message)
 
+    def paired_replies(self, first, second):
+        """Save one reply per job using the two paths issued by the current review."""
+        _, a, b = self.state()["review_jobs"].split()
+        paths = [self.path(".feature-flow/state/prompt-f-%s.reply" % token) for token in (a, b)]
+        for path, reply in zip(paths, (first, second)):
+            path.write_text(reply, encoding="utf-8")
+        return str(paths[0])
+
     def state(self):
         text = self.path(".feature-flow/state/flow-f.state").read_text(encoding="utf-8")
         return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)

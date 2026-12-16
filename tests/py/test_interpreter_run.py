@@ -46,7 +46,7 @@ def play(s, done_from=1, until=None, limit=40):
                 files["feature.txt"] = "done\n"
             s.build(rel, files)
         elif kind == "REVIEW":
-            s.verdict(PASS * 2 if first.endswith(" pair") else PASS)
+            s.verdict((PASS, PASS) if first.endswith(" pair") else PASS)
         elif kind == "TEST":
             s.write(ACCEPT, PASSES_WHEN_BUILT)
             s.repo.commit("test(f): acceptance tests")

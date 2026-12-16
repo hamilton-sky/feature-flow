@@ -30,7 +30,8 @@ class Handback(Exception):
 class Resume:
     """A recorded step whose replies are all saved: its conductor line, its step and its replies in order."""
 
-    def __init__(self, step, line, replies):
+    def __init__(self, step, line, replies, paths=()):
+        self.paths = paths
         self.step, self.line, self.replies = step, line, replies
 
 
@@ -54,7 +55,7 @@ def _wake_text(agents):
     return "; ".join(parts + ["then run drive again"])
 
 
-def _write_private(path, text):
+def write_private(path, text):
     handle, name = tempfile.mkstemp(dir=str(path.parent), prefix=".spawn-", suffix=".tmp")  # mode 0600
     try:
         with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
@@ -82,6 +83,8 @@ def hand_out(state, feature, digest, step, line, jobs, launcher, targets=None):
             file.write_bytes(data)
             path, sha = file.as_posix(), hashlib.sha256(data).hexdigest()
         reply = state / ("spawn-%s-%d.txt" % (feature, n))
+        if step == "review" and len(jobs) == 2:
+            reply = state / Path(path).with_suffix(".reply").name
         if reply.is_file() or reply.is_symlink():
             reply.unlink()
         item = {"agent": agent, "model": launcher.model(agent), "prompt": path, "sha256": sha,
@@ -90,7 +93,7 @@ def hand_out(state, feature, digest, step, line, jobs, launcher, targets=None):
             item["target"] = str(targets[n - 1])
         agents.append(item)
     record = {"digest": digest, "line": line, "step": step, "agents": agents}
-    _write_private(pending_path(state, feature), json.dumps(record, indent=2) + "\n")
+    write_private(pending_path(state, feature), json.dumps(record, indent=2) + "\n")
     return _wake_text(agents)
 
 
@@ -154,7 +157,7 @@ def pick_up(state, top, feature, digest, routine):
             target = Path(top) / item["target"]
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")
-    return Resume(step, line, replies)
+    return Resume(step, line, replies, [Path(item["reply"]) for item in agents])
 
 
 def remove(state, feature):

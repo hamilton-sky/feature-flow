@@ -74,11 +74,25 @@ class ResetKeepsWork(unittest.TestCase):
         self.assertIn("not a worktree", out)
         self.assertTrue((stray / "keep.txt").is_file())
 
-    def test_clean_lanes_and_ticket_branches_go_and_other_branches_stay(self):
+    def test_reset_preserves_ignored_work_and_preexisting_ticket_branch(self):
+        self.repo.git("branch", "ff/f/01")
+        with self.repo.path(".git/info/exclude").open("a") as handle:
+            handle.write("\nprivate.log\n")
+        note = self.lane / "private.log"
+        note.write_text("keep", encoding="utf8")
+        rc, out = self.repo.flow("reset", "01")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("private.log", out)
+        self.assertEqual(note.read_text(), "keep")
+        note.unlink()
+        self.assertEqual(self.repo.flow("reset", "01")[0], 0)
+        self.assertIn("ff/f/01", self.branches())
+
+    def test_clean_lanes_go_and_unowned_branches_stay(self):
         rc, out = self.repo.flow("reset", "01")
         self.assertEqual(rc, 0, out)
         self.assertFalse(self.lane.exists())
-        self.assertEqual(self.branches(), {"ff/f/research"})
+        self.assertEqual(self.branches(), {"ff/f/02", "ff/f/research"})
         self.assertNotIn(str(self.lane), self.repo.git("worktree", "list"))
 
     def test_a_ticket_branch_with_unmerged_commits_is_named_with_its_tip(self):
@@ -88,7 +102,8 @@ class ResetKeepsWork(unittest.TestCase):
         tip = lanes.git_in(self.lane, "rev-parse", "HEAD").stdout.strip()
         rc, out = self.repo.flow("reset")
         self.assertEqual(rc, 0, out)
-        self.assertIn("ff/f/02 (was %s)" % tip[:12], out)
+        self.assertIn("ff/f/02", out)
+        self.assertEqual(self.repo.git("rev-parse", "ff/f/02"), tip)
 
     def test_branches_keeps_only_ticket_numbers(self):
         self.repo.git("branch", "ff/f/7x")
@@ -141,6 +156,23 @@ class RedRunKeepsFiles(unittest.TestCase):
         with chdir(self.repo.dir):
             self.assertFalse(proof._red(self.sha, py("import time; time.sleep(30)"), 0.02, self.edits_while_running))
         self.assertEditsKept()
+
+    def test_historical_writes_and_deletes_are_private_even_on_failure_or_timeout(self):
+        for root in ("local", "deps"):
+            directory = self.repo.path(root)
+            directory.mkdir()
+            for name in ("report", "draft"):
+                (directory / name).write_text("original", encoding="utf8")
+        for suffix, red in (("pass", False), ("raise SystemExit(1)", True),
+                            ("import time; time.sleep(30)", False)):
+            cmd = py("from pathlib import Path; Path('local').mkdir(exist_ok=True); "
+                     "Path('local/report').write_text('changed'); Path('local/draft').unlink(missing_ok=True); "
+                     "Path('deps/report').write_text('changed'); Path('deps/draft').unlink(); " + suffix)
+            with chdir(self.repo.dir):
+                self.assertEqual(proof._red(self.sha, cmd, 0.03, lambda _: None), red)
+            for root in ("local", "deps"):
+                for name in ("report", "draft"):
+                    self.assertEqual(self.repo.path(root + "/" + name).read_text(), "original")
 
     def test_the_test_command_runs_at_the_commit_and_sees_installed_dependencies(self):
         (self.repo.dir / "deps").mkdir()

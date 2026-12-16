@@ -133,6 +133,18 @@ def parse(text, role):
     return _read(_live(text), role)
 
 
+def review_problem(text):
+    """One job must end in exactly one valid verdict, with an optional consistent status."""
+    lines = [line for line in _live(text) if line.strip()]
+    verdicts = [line for line in lines if line.startswith("REVIEW:")]
+    statuses = [line for line in lines if line.startswith("STATUS:")]
+    if len(verdicts) != 1 or verdicts[0] != lines[-1] or not VERDICT.match(verdicts[0]):
+        return "expected exactly one final REVIEW line per review job"
+    if len(statuses) > 1 or (statuses and not _STATUS.match(statuses[0])):
+        return "invalid STATUS for review job"
+    return _read(lines, "reviewer").problem
+
+
 def parse_each(text, role):
     """One Reply per reply in a file that holds several, each split after its old last line (a pair review). A
     reply that ends with STATUS: blocked and no old line counts too."""
