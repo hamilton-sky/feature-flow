@@ -76,6 +76,13 @@ class ReadmeLinks(unittest.TestCase):
     OURS = re.compile(r"^https://(?:github\.com/hamilton-sky/feature-flow/blob/main|"
                       r"raw\.githubusercontent\.com/hamilton-sky/feature-flow/main)/([^#?]+)")
 
+    def test_first_run_precedes_advanced_options_and_keeps_the_evidence_visible(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertLess(text.index("## Quick start"), text.index("## Modes"))
+        self.assertLess(text.index("## Modes"), text.index("## Advanced Block Flow"))
+        self.assertIn("/docs/paired-benchmark.md", text)
+        self.assertIn("/guides/flow-book.md", text)
+
     def test_every_link_is_absolute_and_each_file_of_ours_exists(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         targets = self.LINK.findall(text)

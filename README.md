@@ -1,31 +1,14 @@
 # Feature Flow
 
-**Plan a feature as small tickets, then let fresh agents build and check each one, while a script, not the agent, decides when it is done.** Works with Claude Code and Codex.
+**Turn a feature request into small tickets with runnable checks.** Feature Flow coordinates builders and independent reviewers in Claude Code and Codex.
 
 [![tests](https://github.com/hamilton-sky/feature-flow/actions/workflows/tests.yml/badge.svg)](https://github.com/hamilton-sky/feature-flow/actions/workflows/tests.yml)
 
 [Quick start](#quick-start) · [How it works](https://github.com/hamilton-sky/feature-flow/blob/main/docs/how-it-works.md) · [Commands](#commands) · [Docs](https://github.com/hamilton-sky/feature-flow/blob/main/docs/README.md) · [Limits](#limits-and-status) · [What's new](https://github.com/hamilton-sky/feature-flow/blob/main/docs/releases.md)
 
-You describe a feature in the chat. feature-flow turns it into a plan of small **tickets** (one reviewable change each, with its own "Done when" checks), and you approve the plan. In the same session, the conductor hands ready tickets to fresh builders. Independent review can happen on a ticket, at a checkpoint, or on the completed feature, depending on mode and risk. A Python script runs your build and tests itself, refuses work that weakens the checks, and decides what happens next. One command, `/feature-flow`, does all of it.
+Describe the change in chat. Approve the plan, then follow each ticket in the Build tab. Feature Flow runs your tests, sends failures back with the findings and pauses when you need to make a decision.
 
-The five modes can also be inspected as typed block templates. An approved plan can add named checks and select different specialties for its builder, reviewer, tester, architect, designer and product owner. During a run the Build tab shows which specialist received the work and what the conductor accepted. [Full flow diagram and example](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow-lifecycle.md)
-
-A version 2 flow can also route a run at the conductor's boundaries by measured facts, a fresh role's pick or your answer, and a run can propose a change to its own flow that a ratchet adopts, holds for your yes or refuses. Read the [routing guide](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow.md#route-a-run) and the generated [book of blocks](https://github.com/hamilton-sky/feature-flow/blob/main/guides/flow-book.md); a plan without `flow.json` runs as before.
-
-A version 3 flow goes further: every step of a run is a block, the five modes are full documents, and the conductor's interpreter runs the document, so a flow can place the tester after a ticket or add a consult before a review within the floor. See [the version 3 flow](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow.md#version-3-the-flow-is-the-program).
-
-A step of a version 3 flow can also carry a short `context` note for its agent; it is shown before you approve and never widens the step. See [context for an agent step](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow.md#version-3-the-flow-is-the-program).
-
-**Is it for me?** Use it for a feature that touches several files and that you would split into a few pull requests anyway. Skip it for a one-line fix.
-
-## Why use it
-
-- **A second pair of eyes that was not in the room.** A fresh reviewer checks the ticket or the changes grouped for review using the approved scope and the diff. In one field run on a separate application repo (two features), all 7 problems the reviews flagged were real.
-- **Done means your tests pass when the script runs them,** not when the agent says so. The script reads the repo, runs your build, test and lint commands, and runs each ticket's own checks.
-- **It catches shortcuts.** Skipped or deleted tests, silenced lint, lowered thresholds, assertions that cannot fail, and edits outside the files a ticket said it would change all send the ticket back.
-- **Approve the direction, then let the work proceed.** Builders and reviewers can consult specialists mid-run. A decision that changes what you asked for comes back to you.
-- **One word says what kind of work it is.** The mode, `fix`, `small`, `feature`, `careful` or `explore`, sets how much review each ticket gets, and the session guesses it from your words. Tickets that touch different files can build side by side.
-- **Every run leaves a record** of what it cost and what each check caught, so a trial on your repo gives you numbers, not an impression.
+For a first run, pick a change you can split into two or three tickets. A direct session is usually a better starting point for a one-line fix. [See the paired benchmark](https://github.com/hamilton-sky/feature-flow/blob/main/docs/paired-benchmark.md) for the time, tokens and completion rates we measured on two small tasks.
 
 ## Quick start
 
@@ -46,7 +29,7 @@ bash examples/demo.sh --open        # the animated ticket graph of a made-up pro
 
 ```bash
 uv tool install feature-flow-cli
-feature-flow install --user          # once, for every repo (Claude Code; add --agent codex or --agent all)
+feature-flow install --user --agent all   # installs for both Claude Code and Codex
 ```
 
 `--user` writes nothing into your repo. Claude Code on the web (claude.ai/code) cannot see a user install, so there install into the repo instead: `feature-flow install /path/to/repo`, then commit what it wrote with `git add --pathspec-from-file=.feature-flow/installed.txt` (or add `--private` to keep it out of git). `feature-flow uninstall` removes the install and never touches your plans. The plugin, a clone and every option are in [docs/install.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/install.md).
@@ -59,12 +42,24 @@ feature-flow install --user          # once, for every repo (Claude Code; add --
 
 1. The session writes a short **brief** from your conversation (what, why, scope, how it will be checked). It includes the suggested mode and a one-line reason. Approve the brief or change the mode in the same reply.
 2. A fresh planner drafts the tickets and a fresh plan reviewer checks them. You see the ticket order, checks and review result in chat. Your second yes commits the plan and starts the build.
-3. The build runs ticket by ticket: build, checks, review, one commit per ticket. A ticket that fails goes back to its builder with the findings.
+3. A builder commits the work. The conductor runs the checks and requests review according to the plan. Failed checks go back to the builder with the findings.
 4. When every ticket passes, the run is done and you are asked a few questions for its record.
 
 **What it costs.** Agent dispatches depend on the mode, review cadence and consultations. The two-ticket demo used about 23k output tokens and 2M cached input tokens on Sonnet. For a first try, pick a feature of 2 or 3 tickets.
 
 **Where next:** [what a run looks like](#what-a-run-looks-like) · [choosing a mode](#modes) · [trying it on your own repo](https://github.com/hamilton-sky/feature-flow/blob/main/docs/field-run.md) · [all commands and settings](https://github.com/hamilton-sky/feature-flow/blob/main/docs/commands-and-settings.md)
+
+## Modes
+
+| Mode | Use it for |
+|---|---|
+| `fix` | one bug with one cause: a failing test first, then the fix, one reviewer |
+| `small` | a clear change: tickets in batches, one review of the whole feature at the end |
+| `feature` | most work, and the default: the quick checks after every ticket, the full tests and one review every 3 tickets, two reviewers side by side |
+| `careful` | code where a wrong "done" is expensive: the full test suite and two reviewers for every ticket |
+| `explore` | an idea you are not sure of yet: a brainstorm first, then built as `feature` |
+
+Name one in the command (`/feature-flow csv-export careful`), or let the session suggest one with the brief. You can change it on the plan's yes. A level 3 ticket keeps its own review in every mode. [docs/modes.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/modes.md) has what each mode sets. When the full checks run can also be set on its own, every ticket or every few tickets, and tickets that touch different files can build side by side. [docs/speed.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/speed.md) covers all of it. `feature-flow config <feature>` shows the mode and every setting a run will use, and where each came from.
 
 ## Commands
 
@@ -87,6 +82,8 @@ The same command plans when `plans/csv-export/` does not exist yet and builds wh
 **When a run stops.** `feature-flow doctor csv-export` says where the run stands and the safe next command, and changes nothing. After an upgrade in the middle of a ticket, `feature-flow resume csv-export --dry-run` shows what carrying on would do; [docs/speed.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/speed.md#when-a-run-stops) has every case.
 
 ## What a run looks like
+
+The **Build** tab and the live ticket graph show the last recorded action, why it matters and what comes next. A question or failed check takes priority over routine activity. Use **Now** after replay to return to the latest snapshot.
 
 For a clear feature, both planning decisions fit in chat. For example, if you ask to add a CSV export to an existing report, the session might say “I suggest `feature` because the export needs a download action and a CSV formatter.” You can approve the brief in that reply. When the plan is ready, you see what will run and what counts as done before you approve the build.
 
@@ -119,18 +116,6 @@ Each ticket has a **level**, set by the planner and approved by you with the pla
 
 [docs/how-it-works.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/how-it-works.md) has the full flow, the agent roles and what the script checks and what it trusts. [docs/plans-and-tickets.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/plans-and-tickets.md) has the plan's files and the ticket format.
 
-## Modes
-
-| Mode | Use it for |
-|---|---|
-| `fix` | one bug with one cause: a failing test first, then the fix, one reviewer |
-| `small` | a clear change: tickets in batches, one review of the whole feature at the end |
-| `feature` | most work, and the default: the quick checks after every ticket, the full tests and one review every 3 tickets, two reviewers side by side |
-| `careful` | code where a wrong "done" is expensive: the full test suite and two reviewers for every ticket |
-| `explore` | an idea you are not sure of yet: a brainstorm first, then built as `feature` |
-
-Name one in the command (`/feature-flow csv-export careful`), or let the session suggest one with the brief. You can change it on the plan's yes. A level 3 ticket keeps its own review in every mode. [docs/modes.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/modes.md) has what each mode sets. When the full checks run can also be set on its own, every ticket or every few tickets, and tickets that touch different files can build side by side. [docs/speed.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/speed.md) covers all of it. `feature-flow config <feature>` shows the mode and every setting a run will use, and where each came from.
-
 ## Optional extras
 
 | Extra | What it does |
@@ -147,6 +132,13 @@ Name one in the command (`/feature-flow csv-export careful`), or let the session
 | [Run record](https://github.com/hamilton-sky/feature-flow/blob/main/docs/field-run.md#recording-a-run-eval) | `eval.json`: cost, time, and what each check caught |
 | [Long features](https://github.com/hamilton-sky/feature-flow/blob/main/docs/speed.md#long-features-and-handoff) | moves to a fresh session every few tickets and picks up where it stopped |
 | [Recovering a stopped run](https://github.com/hamilton-sky/feature-flow/blob/main/docs/speed.md#when-a-run-stops) | `doctor` names the safe next step; `resume` carries on after an upgrade or a reset; a plan repair is checked against the plan it started from |
+
+## Advanced Block Flow
+
+The five modes work without a `flow.json` file. To customize a plan, start with the [flow diagram and example](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow-lifecycle.md). The [book of blocks](https://github.com/hamilton-sky/feature-flow/blob/main/guides/flow-book.md) lists the templates, named checks and agent specialties.
+
+- **Version 2** adds [routing](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow.md#route-a-run). Measured results, a fresh reviewer or your answer can determine the next step. A proposed change can require your approval.
+- **Version 3** lets you [arrange the steps](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow.md#version-3-the-flow-is-the-program) within the required checks. For example, place a consultation before review or a tester after a ticket. You can attach a short `context` note to an agent step. You see the note before approval and it grants no additional permissions.
 
 ## Limits and status
 
