@@ -535,6 +535,15 @@ class PairedRuns(unittest.TestCase):
         solution.write_text("while True: pass\n")
         self.assertEqual(paired.score("labels", self.tmp, timeout=0.15), (total, total))
 
+    def test_scoring_ignores_diagnostics_during_import_and_solve(self):
+        self.trusted_fixtures()
+        source = (b"print('loaded')\ndef solve(values):\n"
+                  b"    print(len(values))\n"
+                  b"    return list(dict.fromkeys(v.strip().casefold() for v in values if v.strip()))\n")
+        self.assertEqual(paired.score("labels", source), (0, len(paired.hidden("labels"))))
+        mutated = source.replace(b"    return", b"    values.append('')\n    return")
+        self.assertEqual(paired.score("labels", mutated), (6, 6))
+
     def test_trial_clean_checkout_commit_and_cleanup(self):
         self.trusted_fixtures()
         cell = next(t for t in paired.matrix() if t["engine"] == "codex" and t["condition"] == "direct")
@@ -694,6 +703,36 @@ class PairedRuns(unittest.TestCase):
                              evaluated=6 if state == "completed" else 0)
                 with self.subTest(state=state, calls=calls), self.assertRaises(ValueError):
                     paired.validate(trial, cell)
+
+    def test_timeout_placeholders_cannot_contribute_usage_denials_or_models(self):
+        for index in (0, 1):
+            data = self.measurements()
+            trial = data["trials"][index]
+            trial.update(outcome="timeout", wall_seconds=900, evaluated=0)
+            call = trial["calls"][-1]
+            call.update(outcome="timeout", tokens=None)
+            expected = "0/1 | unknown" if index == 0 else "1/2 | 21 (partial)"
+            self.assertIn(expected, paired.table(data).splitlines()[index + 2])
+            for bad in ({"tokens": 987}, {"tokens": 0}, {"denials": 5}, {"model": "claude-sonnet-4-6"}):
+                with self.subTest(index=index, bad=bad), mock.patch.dict(call, bad), self.assertRaises(ValueError):
+                    paired.table(data)
+
+    def test_report_outcomes_respect_permission_failures_and_drive_exit_codes(self):
+        for index in (0, 1):
+            data = self.measurements()
+            trial = data["trials"][index]
+            call = trial["calls"][-1]
+            call.update(outcome="permission", denials=1)
+            trial.update(outcome="permission", evaluated=0)
+            self.assertIn("| permission |", paired.table(data).splitlines()[index + 2])
+            for state in ("launcher", "stop", "limit", "replan", "handoff", "other"):
+                with self.subTest(index=index, state=state), mock.patch.dict(trial, outcome=state), self.assertRaises(ValueError):
+                    paired.table(data)
+            call["outcome"] = "error"
+            with self.assertRaises(ValueError):
+                paired.table(data)
+            call["outcome"] = "ok"
+            self.assertIn("| permission |", paired.table(data).splitlines()[index + 2])
 
     def test_known_models_must_match_within_and_across_conditions(self):
         for index, model in ((1, "claude-opus-4-6"), (1, "claude-sonnet-4-5"), (5, "claude-sonnet-4-5"), (3, "gpt-5.4")):
