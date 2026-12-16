@@ -4,6 +4,14 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.66.0 — Approve the plan in chat
+
+- Describe the change in Claude Code or Codex and invoke Feature Flow. For clear requests, approve the scope, checks and build together. Get the result in chat. Feedback, Forkboard and the live dashboard are optional. [First run](../README.md#quick-start)
+- Clear, low-risk changes can use `small` automatically. Feature runs avoid duplicate checks, independent tickets can use separate test files in parallel, and a review limit in one lane lets independent work continue. [Scheduling](speed.md)
+- The orchestrator can propose an edit to one step of a running version 3 flow. The existing validation and approval rules apply to the resulting flow. [Block Flow](block-flow.md)
+- Changes to acceptance tests invalidate a cached pass even alongside plan edits. The final audit matches exact paths, and historical test runs exclude stale bytecode.
+- The optional graph and Build tab show current work, its reason and any decision needed. A [paired pilot](paired-benchmark.md) reports time, tokens, hidden checks and human interventions for two tasks on 0.65.0.
+
 ## 0.65.0 — Code health in a run
 
 A run reports whether it left the repo with fewer checks or new findings, using [pyrepnix](https://github.com/hamilton-sky/pyrepnix) when it is installed. [Commands and settings](commands-and-settings.md#code-health)
