@@ -23,7 +23,7 @@ class Shards(unittest.TestCase):
 
     def test_every_test_file_is_in_exactly_one_shard(self):
         files = sorted(p.stem for p in (helpers.ROOT / "tests" / "py").glob("test_*.py"))
-        for n in (1, 4):
+        for n in (1, 4, 6, 8, 9, 27):
             dealt = [name for part in self.shard.shards(n) for name in part]
             self.assertEqual(sorted(dealt), files)
 
@@ -64,6 +64,27 @@ class Shards(unittest.TestCase):
         self.assertEqual(code, 0, said)
         self.assertEqual(len(set(seen)), 3, seen)
         self.assertFalse(any(Path(d).exists() for d in seen), "the temp folders are left behind")
+
+    def test_groups_deal_every_shard_once_and_pass_through_failures(self):
+        for groups, workers in ((3, 2), (3, 3), (9, 3), (2, 4)):
+            assigned = []
+
+            def record(n, verbose, *, command, **kwargs):
+                self.assertEqual(n, workers)
+                for worker in range(1, n + 1):
+                    args = command(worker, n, verbose)
+                    self.assertEqual(args[3:], [str(groups * workers), "-v"])
+                    assigned.append(int(args[2]))
+                return 1
+
+            with self.subTest(groups=groups, workers=workers), mock.patch.object(self.shard, "every", record):
+                for group in range(1, groups + 1):
+                    self.assertEqual(self.shard.main(["group", str(group), str(groups), str(workers), "-v"]), 1)
+                self.assertEqual(sorted(assigned), list(range(1, groups * workers + 1)))
+
+    def test_bad_groups_are_a_usage_error(self):
+        for args in ([], ["1", "2"], ["0", "2", "1"], ["3", "2", "2"], ["1", "2", "0"], ["1", "2", "x"]):
+            self.assertEqual(self.shard.main(["group"] + args), 2)
 
     def test_bad_arguments_are_a_usage_error(self):
         for args in (["all", "0"], ["all", "x"], ["all", "2", "3"], ["5", "4"], []):

@@ -1,6 +1,8 @@
 """Run the unit tests in tests/py in shards: one shard (as CI's parallel jobs do), or every shard at once here.
 
 usage: python tests/shard.py <k> <n> [-v]    run shard k of n
+       python tests/shard.py group <k> <n> <workers> [-v]
+                                             on runner k of n, run its share of the n * workers shards side by side
        python tests/shard.py all [n] [-v]    run all n shards (default: one per CPU, at least 4) side by side, each
                                              in its own process and its own temp folder; exit 1 when any shard fails
        python tests/shard.py only <file>...  run just those test files of tests/py (paths or file names) in one process
@@ -10,8 +12,7 @@ usage: python tests/shard.py <k> <n> [-v]    run shard k of n
 The test files are dealt into n shards by how long each takes (largest first, each to the lightest shard so far),
 so the shards end at about the same time. A file's time comes from tests/py/timings.json; a file not in it (a new
 one) is weighed by its size at the average seconds per byte of the timed files. Every file lands in exactly one
-shard, and the same files and timings always land in the same shard, so `all 4` runs exactly the tests CI's four
-jobs run.
+shard. For example, `group 1 3 2` runs shards 1 and 4 of 6. All three groups together run the same tests as `all 6`.
 """
 
 import os
@@ -125,6 +126,7 @@ def every(n, verbose, say=print, tick=TICK, command=shard_command):
                 say("shard %d of %d %s in %s" % (k, n, verdict, clock(time.monotonic() - began)))
                 if proc.returncode != 0:
                     failed.append(k)
+                if verbose or proc.returncode != 0:
                     lines = text.rstrip("\n").split("\n")
                     say("\n".join(lines if verbose else lines[-TAIL:]))
             if running and time.monotonic() - last >= tick:
@@ -187,6 +189,17 @@ def time_files(n, say=print):
 def main(argv):
     verbose = "-v" in argv
     args = [a for a in argv if a != "-v"]
+    if args[:1] == ["group"]:
+        if len(args) != 4 or not all(x.isdecimal() and int(x) > 0 for x in args[1:]) or int(args[1]) > int(args[2]):
+            print("usage: python tests/shard.py group <k> <n> <workers> [-v]  (1 <= k <= n, workers >= 1)", file=sys.stderr)
+            return 2
+        group, groups, workers = map(int, args[1:])
+
+        def command(worker, total, verbose):
+            # Deal the longest files to different runners before assigning their second workers.
+            return shard_command(group + (worker - 1) * groups, groups * total, verbose)
+
+        return every(workers, verbose, command=command, say=lambda text: print(text, flush=True))
     if args[:1] in (["all"], ["time"]):
         if len(args) > 2 or (len(args) == 2 and not (args[1].isdigit() and int(args[1]) >= 1)):
             print("usage: python tests/shard.py %s [n]  (n >= 1)" % args[0], file=sys.stderr)
