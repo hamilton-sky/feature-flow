@@ -6,6 +6,8 @@ import sys
 import traceback
 from pathlib import Path
 
+from feature_flow.plan import commands as plan_commands
+
 from feature_flow.infra import git, state, suggest
 from feature_flow.conductor import Conductor, NoPhase, Stop
 from feature_flow.conductor.planning import Planner
@@ -264,7 +266,7 @@ def mode_fit(feature, rest):
                                  % feature if rest[0] == "set" else "mode-fit takes set <mode>, not %s" % rest[0])
             print(modefit.set_mode(draft, rest[1].strip().lower()))
             return 0
-        if not (folder / "commands.md").is_file():
+        if not folder.is_dir() or not plan_commands.resolve(folder).is_file():
             raise ValueError("no plan for %s yet: run the planner first" % feature)
         print(modefit.line(folder))
         return 0

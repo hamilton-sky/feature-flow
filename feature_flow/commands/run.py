@@ -1,0 +1,333 @@
+"""Select a route, hand off approved plans to drive, or verify a scoped direct edit."""
+
+import argparse
+import contextlib
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+from feature_flow.commands import drive, drive_result, drive_session, retro, routing, run_planning
+from feature_flow.commands.run_agents import Agents, Stop
+from feature_flow.conductor import modefit, settings
+from feature_flow.infra import git, plan_lock, state
+from feature_flow.plan import commands
+from feature_flow.verify import checks, direct
+
+
+def options(argv):
+    parser = argparse.ArgumentParser(prog="feature-flow run", allow_abbrev=False)
+    source = parser.add_mutually_exclusive_group(required=True)
+    for key in ("task", "ticket", "plan", "resume"):
+        source.add_argument("--" + key)
+    parser.add_argument("--feature", help="stable name for a task or ticket")
+    parser.add_argument("--route", choices=routing.ROUTES, default=os.getenv("FLOW_ROUTE") or "auto")
+    parser.add_argument("--scope", action="append", default=[], help="one repository-relative file, repeatable")
+    parser.add_argument("--assessment", type=Path, help="routing facts supplied by a trusted orchestrator")
+    parser.add_argument("--launcher", default=os.getenv("FLOW_LAUNCHER"))
+    parser.add_argument("--approve", help="reviewed plan digest, including the project commands")
+    parser.add_argument("--dry-run", action="store_true", help="preview without writing or launching agents")
+    parser.add_argument("--non-interactive", action="store_true")
+    return parser.parse_args(argv)
+
+
+def finish(result, status, reason, code=0):
+    result.update(status=status, reason=reason)
+    return code
+
+
+def verify_change(top, result, marker, *, repair=False):
+    checked = direct.verify(result["feature"], result["base"], result["scope"], cwd=top)
+    passed = sum(item.code == 0 and not item.timed_out for item in checked.outcomes)
+    result.update(head=git.head(top), verification=dict(passed=passed, failed=len(checked.outcomes)-passed,
+                                                      checks=[item.key for item in checked.outcomes]))
+    result["gate_seconds"] = result.get("gate_seconds", 0) + sum(item.seconds for item in checked.outcomes)
+    if checked.ok:
+        marker.unlink()
+        return None
+    if checked.code == 1 and repair:
+        result["gate_failures"] = 1
+        return checked.out[-3000:]
+    if checked.code == 3:
+        result.update(next_route="careful", escalations=1)
+        raise Stop("escalation_required", checked.out[:500], 11)
+    if checked.code == 1:
+        result["gate_failures"] = result.get("gate_failures", 0) + 1
+        raise Stop("failed", "verification failed, inspect the gate log")
+    raise Stop("blocked", checked.out[:500])
+
+
+def quick(top, args, result, agents, scope):
+    config = commands.project(top)
+    if not scope or not config.is_file():
+        raise Stop("planning_required", "quick needs exact scope and committed .feature-flow/commands.md")
+    doc = commands.read(config)
+    if not doc.value("Test").strip():
+        raise Stop("blocked", "quick needs a Test fallback")
+    base = git.head(top)
+    if not direct.clean(top) or git.show_text(base + ":.feature-flow/commands.md", top) != doc.text:
+        raise Stop("blocked", "quick needs a clean baseline with tracked project commands")
+    result.update(base=base, scope=scope)
+    if args.dry_run:
+        return finish(result, "preview", "eligible for direct verification")
+    if not agents:
+        raise Stop("planning_required", "configure a launcher to implement the scoped task")
+    prompt = ("This is a direct single task, with no ticket file. Edit and commit only these files: "
+              + json.dumps(scope) + ". Read .feature-flow/commands.md and its Rules first. Use the simplest "
+              "correct change. Avoid redundant comments and abstractions. Preserve checks, tests and standards. "
+              "If broader work is needed stop with STATUS: blocked. End with STATUS: done and EVIDENCE: <proof>.")
+    marker = state.state_dir(top) / ("direct-" + result["feature"] + ".json")
+    with marker.open("x", encoding="utf-8") as handle:
+        json.dump({"base": base, "scope": scope}, handle)
+    for attempt in range(2):
+        if attempt:
+            drive_result.write_json(marker, dict(base=base, scope=scope, ready=False))
+        result["repair_attempts"] = attempt
+        try:
+            agents.work("ticket-builder", prompt, "builder")
+        except (Stop, OSError, ValueError, RuntimeError):
+            if git.head(top) == base and direct.clean(top):
+                marker.unlink()
+            raise
+        drive_result.write_json(marker, dict(base=base, scope=scope, ready=True))
+        findings = verify_change(top, result, marker, repair=attempt == 0)
+        if findings is None:
+            return finish(result, "completed", "verified the committed change")
+        prompt += "\nRepair this failed check without changing its requirements:\n" + findings
+
+
+def planned(top, args, result, folder, *, draft=False, resume=False):
+    feature = result["feature"]
+    if folder.is_symlink() or not folder.is_dir():
+        raise Stop("blocked", "missing or invalid plan directory")
+    mode = modefit.plan_mode(folder) or "legacy"
+    result.update(selected_route=mode, source="session" if resume else "plan")
+    if args.route not in ("auto", mode):
+        raise Stop("blocked", "a route override cannot replace the plan mode")
+    binding = top / state.STATE_DIR / ("layout-" + feature + ".json")
+    layout = routing.layout(folder)
+    if resume and binding.exists() and json.loads(binding.read_text(encoding="utf-8")) != layout:
+        raise Stop("blocked", "restore the approved FLOW_DIR and FLOW_TICKETS to resume")
+    if not resume or binding.exists():
+        if os.environ.get("FLOW_LANES") not in (None, "", "1"):
+            raise Stop("blocked", "run uses a serial driver, unset FLOW_LANES or use the interactive conductor")
+        os.environ["FLOW_LANES"] = "1"
+    if not resume:
+        doc = commands.optional(commands.resolve(folder))
+        if doc.errors or not doc.value("Test").strip() or not settings.gate_every(doc.value("Gate"), "")[0]:
+            raise Stop("blocked", "run requires approved, enabled checks with a Test fallback")
+        if draft and commands.project(top).is_file() and (folder / "commands.md").exists():
+            raise Stop("blocked", "remove duplicate draft commands and put Mode in spec.md")
+        checked = checks.flow_status(None, feature, "--lint" if draft else "--check", root=folder.parent)
+        if not checked.ok:
+            raise Stop("blocked", "plan validation failed: " + checked.out[:350])
+        digest = routing.digest(folder, feature)
+        if draft:
+            receipt = folder.parent.parent / ("reviewed-" + feature + ".json")
+            if not receipt.is_file() or json.loads(receipt.read_text(encoding="utf-8")) != dict(digest=digest, route=mode):
+                raise Stop("planning_required", "the exact draft must pass independent review before approval")
+        result.update(approval_digest=digest, plan=str(folder.relative_to(top)))
+        fit, suggested, why = modefit.fit(folder)
+        if fit == "raise":
+            result["next_route"] = suggested
+            raise Stop("escalation_required", why, 11)
+        if args.dry_run:
+            return finish(result, "preview", "review the plan and its configuration before approval")
+        if args.approve != digest:
+            raise Stop("approval_required", "provide the reviewed digest with --approve", 10)
+        if not direct.clean(top):
+            raise Stop("blocked", "start from a clean, committed project")
+        if draft:
+            accepted = drive_result.plan_folder(top, feature, os.environ)
+            reply = run_planning.conductor(top, feature, None)("plan-accept")
+            if not reply.startswith("OK ") or routing.digest(accepted, feature) != digest:
+                raise Stop("blocked", "accepted plan differs from the reviewed draft")
+            if not git.commit_paths([accepted.relative_to(top)], "plan(%s): accept reviewed draft" % feature, top):
+                raise Stop("blocked", "could not commit accepted plan")
+            folder = accepted
+        if routing.digest(folder, feature) != digest:
+            raise Stop("approval_required", "plan or commands changed after review", 10)
+    elif args.dry_run:
+        return finish(result, "preview", "continue the saved session")
+    if not resume:
+        drive_result.write_json(binding, layout)
+    flags = [feature, "--from-state" if resume else "--start", "--exit-codes"]
+    if args.launcher:
+        flags += ["--launcher", args.launcher]
+    result["driver"] = "drive"
+    with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+        code = drive.main(flags)
+    status = {0: "completed", 10: "clarification_required", 11: "escalation_required", 13: "paused",
+              14: "paused", 15: "paused"}.get(code, "blocked")
+    path = drive_result.path(state.STATE_DIR, feature)
+    if code == 2 or not path.is_file():
+        return finish(result, status, "driver did not produce a result, check launcher and project setup", code)
+    result["driver_result"] = str(path)
+    return finish(result, status, "see driver_result for the decision and next action", code)
+
+
+def recheck(top, args, marker, result):
+    saved = json.loads(marker.read_text(encoding="utf-8"))
+    if not isinstance(saved, dict) or saved.get("ready") is not True:
+        raise Stop("blocked", "interrupted builder, inspect and recover the original change manually")
+    base, scope = saved.get("base"), saved.get("scope")
+    if (not isinstance(base, str) or len(base) not in (40, 64) or any(c not in "0123456789abcdef" for c in base)
+            or not isinstance(scope, list) or not scope or not all(isinstance(x, str) for x in scope)):
+        raise Stop("blocked", "invalid direct checkpoint")
+    selected, _, why = routing.choose("quick", {}, scope, top)
+    if selected != "quick":
+        raise Stop("escalation_required", why, 11)
+    result.update(base=base, scope=scope, selected_route="quick", source="session")
+    if args.dry_run:
+        return finish(result, "preview", "recheck direct change from its original baseline")
+    verify_change(top, result, marker)
+    return finish(result, "completed", "verified from the saved baseline")
+
+
+def require_available(folder, feature):
+    for path in folder.glob("flow-*.state"):
+        other = path.name[len("flow-"):-len(".state")]
+        session_file = drive_session.path(folder, other)
+        handoff = session_file.is_file() and drive_session.read(folder, other).get("HANDOFF")
+        if path.is_symlink() or handoff or state.load(path).get("owner"):
+            raise Stop("blocked", "finish the active session in this worktree before starting a new feature")
+    if state.state_path(folder, feature).exists():
+        raise Stop("blocked", "restore the saved session or inspect partial execution state")
+
+
+def existing_draft(top, args, task, draft, result):
+    feature, folder = result["feature"], draft.parent.parent
+    request = folder / ("request-" + feature + ".md")
+    brief = request.read_text(encoding="utf-8") if request.is_file() else ""
+    if "What: " + json.dumps(task) not in brief.splitlines():
+        raise Stop("blocked", "a different draft exists, inspect it before planning")
+    receipt = folder / ("reviewed-" + feature + ".json")
+    if (not receipt.exists() and not args.approve and not args.dry_run and args.launcher
+            and all(p.is_dir() and not p.is_symlink() for p in draft.rglob("*"))):
+        return new_task(top, args, task, draft, result)
+    reviewed = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else {}
+    if not isinstance(reviewed, dict):
+        raise ValueError("malformed review record")
+    if (not args.approve and not args.dry_run and args.launcher and
+            reviewed.get("digest") != routing.digest(draft, feature)):
+        agents = Agents(top, args.launcher, result, task)
+        mode = brief.splitlines()[0].removeprefix("Mode: ")
+        run_planning.review_draft(top, feature, draft, agents, mode)
+    return planned(top, args, result, draft, draft=True)
+
+
+def new_task(top, args, task, draft, result):
+    feature = result["feature"]
+    agents = Agents(top, args.launcher, result, task) if args.launcher and not args.dry_run else None
+    if args.assessment:
+        facts = json.loads(args.assessment.read_text(encoding="utf-8"))
+        if not isinstance(facts, dict) or not facts.get("route"):
+            raise ValueError("assessment must include a route")
+        if facts.get("consult"):
+            if not direct.clean(top):
+                raise Stop("blocked", "consultation requires a clean working tree")
+            if not agents:
+                raise Stop("clarification_required", "consultation requires an agent", 10)
+            agents.consult(facts["consult"], facts.get("question"))
+            facts = agents.assess()
+    elif args.route == "auto" or (args.route == "quick" and not args.scope):
+        if not agents:
+            raise Stop("planning_required", "supply --assessment, a launcher or an explicit route and scope")
+        if not direct.clean(top):
+            raise Stop("blocked", "assessment requires a clean working tree")
+        facts = agents.assess()
+    else:
+        facts = {}
+    selected, scope, reason = routing.choose(args.route, facts, args.scope, top)
+    result.update(selected_route=selected, scope=scope, routing_reason=reason,
+                  source="assessment" if facts else "override")
+    if selected == "quick":
+        return quick(top, args, result, agents, scope)
+    if selected != args.route and args.route != "auto":
+        raise Stop("escalation_required", reason, 11)
+    if args.dry_run:
+        return finish(result, "preview", reason)
+    run_planning.prepare(top, feature, draft, agents, result)
+    return planned(top, args, result, draft, draft=True)
+
+
+def route(top, args, task, plan, result):
+    feature = result["feature"]
+    folder = top / state.STATE_DIR
+    session = drive_session.path(folder, feature)
+    draft = folder / "draft" / feature
+    marker = folder / ("direct-" + feature + ".json")
+    if (folder.resolve() != folder or draft.resolve() != draft or marker.is_symlink() or
+            state.file_path(folder, feature, "step").exists()):
+        raise Stop("blocked", "inspect interrupted work or invalid state paths before continuing")
+    if marker.exists():
+        if not args.resume or session.exists() or plan.exists() or args.approve or args.route not in ("auto", "quick"):
+            raise Stop("blocked", "inspect prior direct work and use --resume to recheck the original scope")
+        return recheck(top, args, marker, result)
+    if any(folder.glob("direct-*.json")) or any(folder.glob("flow-*.step")):
+        raise Stop("blocked", "another run has unverified work in this worktree")
+    if args.resume or session.exists() or session.is_symlink():
+        if not args.resume or args.approve:
+            raise Stop("blocked", "an existing session requires --resume without new task or approval")
+        drive_session.read(folder, feature)
+        if not state.state_path(folder, feature).is_file():
+            raise Stop("blocked", "session is missing execution state")
+        return planned(top, args, result, plan, resume=True)
+    require_available(folder, feature)
+    if args.plan or plan.exists():
+        if task:
+            raise Stop("blocked", "feature already has a plan, use --plan explicitly")
+        return planned(top, args, result, plan)
+    if draft.exists():
+        return existing_draft(top, args, task, draft, result)
+    if args.approve:
+        raise Stop("blocked", "no plan to approve")
+    return new_task(top, args, task, draft, result)
+
+
+def main(argv):
+    args = options(argv)
+    result = dict(schema_version=1, requested_route=args.route, consultations=[], agent_calls=0)
+    top = Path.cwd().resolve()
+    start = time.monotonic()
+    changed = (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE", "FLOW_UNATTENDED", "FLOW_LANES")
+    old = {key: os.environ.get(key) for key in changed}
+    try:
+        if git.toplevel() != top:
+            raise ValueError("run from the root of a Git worktree")
+        if args.route not in routing.ROUTES:
+            raise ValueError("unknown FLOW_ROUTE")
+        if args.non_interactive:
+            os.environ["FLOW_UNATTENDED"] = "1"
+        for key in (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE"):
+            os.environ.pop(key, None)
+        if (args.plan or args.resume) and (args.scope or args.assessment):
+            raise ValueError("scope and assessment are inputs for a new task or ticket only")
+        task = Path(args.ticket).read_text(encoding="utf-8") if args.ticket else args.task
+        if not args.plan and not args.resume and (not task or not task.strip()):
+            raise ValueError("provide a non-empty task or ticket")
+        feature, plan = routing.identity(args, top, task)
+        result["feature"] = feature
+        if (top / state.STATE_DIR).resolve() != top / state.STATE_DIR:
+            raise ValueError("state must be inside the repository")
+        lock = contextlib.nullcontext() if args.dry_run else plan_lock.lock(top, "run/worktree", timeout=0)
+        with lock, contextlib.redirect_stdout(sys.stderr):
+            if not args.dry_run:
+                state.state_dir(top)
+            code = route(top, args, task, plan, result)
+    except Stop as err:
+        code = finish(result, err.status, str(err), err.code)
+    except (OSError, ValueError, RuntimeError, drive.Wake, drive_session.Refused) as err:
+        code = finish(result, "blocked", str(err)[:500], 12)
+    finally:
+        for key, value in old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    result.update(exit_code=code, duration_seconds=round(time.monotonic()-start, 3))
+    if not args.dry_run and "feature" in result and "driver" not in result:
+        retro.record(top, result["feature"], result)
+    print(json.dumps(result, sort_keys=True))
+    return code

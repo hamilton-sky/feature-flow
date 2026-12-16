@@ -124,13 +124,21 @@ def _inside(found, top):
 
 def write(state_dir, feature, result):
     """Write the result atomically; the folder is the run's state folder."""
-    state_dir = Path(state_dir)
+    target = path(state_dir, feature)
+    write_json(target, result)
+    if target.parent.parts[-2:] == (".feature-flow", "state"):
+        from feature_flow.commands import retro
+        retro.record(target.parents[2], feature, result, drive=True)
+
+
+def write_json(target, result):
+    state_dir = target.parent
     state_dir.mkdir(parents=True, exist_ok=True)
     handle, name = tempfile.mkstemp(dir=str(state_dir), prefix=".result-", suffix=".tmp")
     try:
         with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
             out.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
-        os.replace(name, str(path(state_dir, feature)))
+        os.replace(name, str(target))
     except BaseException:
         if os.path.exists(name):
             os.unlink(name)

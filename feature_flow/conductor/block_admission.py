@@ -10,6 +10,7 @@ from pathlib import Path
 from feature_flow.infra import git
 from feature_flow.infra.block_evidence import digest, encode, reject_constant, unique_object
 from feature_flow.conductor.errors import Stop
+from feature_flow.plan import commands as plan_commands
 from feature_flow.plan import block_catalog, block_modes, block_modes_v3, block_ratchet, modes, specialties, tickets
 
 _MAX_INPUT = 256 * 1024
@@ -65,10 +66,15 @@ def _below(path, top):
     return None
 
 
+def command_path(c, path):
+    shared = plan_commands.project()
+    return shared.as_posix() if getattr(c, "commands", None) == shared else path + "/commands.md"
+
+
 def blobs(c, path, revision, *, match_worktree=False, repair_draft=False):
     """Read exact committed plan blobs. A draft repair may replace only the flow blob."""
-    names = ("flow.json", "commands.md", "spec.md")
-    paths = {path + "/" + name: name for name in names}
+    paths = {path + "/" + name: name for name in ("flow.json", "spec.md")}
+    paths[command_path(c, path)] = "commands.md"
     registry = path + "/" + specialties.REGISTRY_FILE
     found = _git(c, "ls-tree", "-z", "-r", revision, "--", *paths, registry)
     if found.returncode != 0:
@@ -85,7 +91,7 @@ def blobs(c, path, revision, *, match_worktree=False, repair_draft=False):
         if mode not in ("100644", "100755") or kind != "blob" or rel not in paths:
             raise Stop("Block Flow requires a regular committed file at %s" % rel)
         objects[paths[rel]] = obj
-    files = dict.fromkeys(names + (specialties.REGISTRY_FILE,))
+    files = dict.fromkeys((*paths.values(), specialties.REGISTRY_FILE))
     files.update(_git_blobs(objects, cwd=c.top))
     if match_worktree:
         for rel, name in paths.items():
@@ -188,8 +194,10 @@ def admit(c, files, revision):
         if not ((v2 or v3) and all(item["code"] == "floor" for item in findings["issues"])):
             raise Stop(invalid)
     try:
-        mode, _ = modes.resolve({}, tickets.commands_text_value(commands, "Mode"),
-                                tickets.commands_text_value(commands, "Profile"))
+        written = tickets.commands_text_value(commands, "Mode")
+        if getattr(c, "commands", None) == plan_commands.project():
+            written = plan_commands.shared_mode((files["spec.md"] or b"").decode("utf-8", "surrogateescape"), commands)
+        mode, _ = modes.resolve({}, written, tickets.commands_text_value(commands, "Profile"))
     except modes.UnknownProfile as err:
         raise Stop(str(err)) from err
     mode = mode or "fix"

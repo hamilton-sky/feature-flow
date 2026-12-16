@@ -15,6 +15,8 @@ def key(c, changed):
     text = path.read_text(encoding="utf-8", errors="surrogateescape") if path.is_file() else ""
     # None runs all path checks. An empty list runs none. Keep filename boundaries, even for newlines.
     inputs = ["v3", text, None if changed is None else sorted(changed)]
+    if getattr(c, "all", {}).get("project_commands_sha"):
+        inputs.append(c.get("base"))
     digest = hashlib.sha256(json.dumps(inputs, ensure_ascii=True).encode("ascii")).hexdigest()
     head = git.head(cwd=folder)
     return "%s %s" % (head, digest) if head else ""

@@ -25,6 +25,7 @@ from pathlib import Path
 
 import feature_flow
 from feature_flow.infra import git, plan_lock
+from feature_flow.plan import commands
 
 USAGE = "usage: feature-flow import <spec-kit or openspec folder, or its tasks.md> <feature> [--dry-run]"
 TASK = re.compile(r"^\s*[-*]\s+\[[ xX]\]\s+(.*\S)\s*$")
@@ -212,6 +213,8 @@ def main(argv, out=None, err=None, guides_root=None):
     if isinstance(files, str):
         err.write(files + "\n")
         return 1
+    if commands.project(top).is_file():
+        files.pop("commands.md")
     try:
         with nullcontext() if dry else plan_lock.lock(top, feature):
             if plan.exists():
@@ -225,7 +228,9 @@ def main(argv, out=None, err=None, guides_root=None):
     except ValueError as exc:
         err.write(str(exc) + "\n")
         return 1
-    if not dry:
+    if not dry and "commands.md" not in files:
+        out.write("next: check .feature-flow/commands.md, add check blocks and lint the plan\n")
+    elif not dry:
         out.write("next: fill in plans/%s/commands.md (Build, Test, Smoke), add a ```check block under each "
                   "ticket's Done when, set the levels, then flow-status.py %s --lint, commit the folder, and "
                   "/feature-flow %s\n" % (feature, feature, feature))

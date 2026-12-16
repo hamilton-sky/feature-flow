@@ -7,7 +7,7 @@ Exit codes for --next: 0 a ready ticket path is printed, 10 all done, 11 unfinis
 
 import os
 
-from feature_flow.plan import tickets
+from feature_flow.plan import commands as plan_commands, tickets
 from feature_flow.plan.lint import _check, _env, _under, lint, specialty_problems
 from feature_flow.infra import suggest
 
@@ -123,7 +123,7 @@ def _report(g, mode, opt, feature, out, err, root="plans", cwd=None):
         return 0
 
     if mode == "--width":
-        return width(g, "%s/%s/commands.md" % (root, feature), cwd, out)
+        return width(g, os.path.join(root, feature), cwd, out)
 
     if mode == "--mermaid":
         out.write("flowchart TD\n")
@@ -171,22 +171,24 @@ def width_of(g, commands):
     return lanes.plan_width(items, shared)
 
 
-def schedule(g, commands, cwd, wide, env=None):
+def schedule(g, commands, cwd, wide, env=None, *, plan_dir=None):
     from feature_flow.conductor import lanes
     shared = lanes.touches("Touches: " + tickets.commands_value(commands, "Shared")) or []
-    return lanes.schedule(g, commands, cwd, os.environ if env is None else env, wide, shared)
+    directory = plan_dir if plan_dir is not None else os.path.dirname(commands)
+    return lanes.schedule(g, commands, cwd, os.environ if env is None else env, wide, shared, directory)
 
 
-def starts_text(g, commands, cwd, wide, env=None):
-    ready, compatible, starts, why = schedule(g, commands, cwd, wide, env)
+def starts_text(g, commands, cwd, wide, env=None, *, plan_dir=None):
+    ready, compatible, starts, why = schedule(g, commands, cwd, wide, env, plan_dir=plan_dir)
     return "%d ready, %d compatible, %d starting: %s (%s)" % (
         len(ready), len(compatible), len(starts), ", ".join(g.lab[t] for t in starts) or "none", why)
 
 
-def width(g, commands, cwd, out):
-    wide, waits = width_of(g, _under(cwd, commands))
+def width(g, plan_dir, cwd, out):
+    commands = _under(cwd, plan_commands.resolve(plan_dir, cwd or "."))
+    wide, waits = width_of(g, commands)
     out.write("up to %d ticket%s can build at once\n" % (wide, "" if wide == 1 else "s"))
-    out.write(starts_text(g, _under(cwd, commands), cwd, wide) + "\n")
+    out.write(starts_text(g, commands, cwd, wide, plan_dir=os.path.abspath(_under(cwd, plan_dir))) + "\n")
     if waits:
         out.write("Plan conflicts at full width\n")
     for t, other, why in waits:

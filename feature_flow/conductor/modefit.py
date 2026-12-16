@@ -19,7 +19,7 @@ from pathlib import Path
 
 from feature_flow.conductor import lanes
 from feature_flow.conductor.policy import levels
-from feature_flow.plan import modes, tickets
+from feature_flow.plan import commands as plan_commands, modes, tickets
 
 SMALL_MAX = 5  # a small run builds batches of up to 5 small tickets
 LIGHTER_MAX = 3  # a feature plan this small, with nothing risky, is cheaper as small
@@ -37,7 +37,7 @@ class Facts:
 def facts(folder):
     """What the plan in folder (a draft or an accepted plan) says about its own size and risk."""
     folder = Path(folder)
-    commands = folder / "commands.md"
+    commands = plan_commands.resolve(folder)
     text = commands.read_text(encoding="utf-8") if commands.is_file() else ""
     sensitive = tickets.sensitive_patterns(text)
     level3, unknown, paths = [], [], tickets.ticket_files(tickets.ticket_folder(folder))
@@ -58,12 +58,12 @@ def facts(folder):
 
 def plan_mode(folder):
     """The mode on the plan's `Mode:` line (an old `Profile:` line is read too), "" for none."""
-    commands = Path(folder) / "commands.md"
+    commands = plan_commands.resolve(folder)
     if not commands.is_file():
         return ""
     text = commands.read_text(encoding="utf-8")
     try:
-        return modes.resolve({}, tickets.commands_text_value(text, "Mode"),
+        return modes.resolve({}, plan_commands.mode(folder),
                              tickets.commands_text_value(text, "Profile"))[0]
     except modes.UnknownProfile:
         return ""
@@ -100,7 +100,7 @@ def line(folder):
         return ("MODE-FIT lighter %s: %s. offer it with the plan; only the user's yes takes it (mode-fit set %s)"
                 % (mode, reason, mode))
     extra = ""
-    commands = Path(folder) / "commands.md"
+    commands = plan_commands.resolve(folder)
     if mode == "small" and commands.is_file() and tickets.commands_text_value(
             commands.read_text(encoding="utf-8"), "Acceptance"):
         extra = (". note: its Acceptance: line starts a tester before the build, which a small plan leaves out: "
@@ -109,10 +109,12 @@ def line(folder):
 
 
 def set_mode(folder, mode):
-    """Write `Mode: <mode>` into the draft's commands.md, replacing its Mode: line or adding one at the end."""
+    """Write `Mode: <mode>` into the draft, replacing its Mode: line or adding one at the end."""
     if mode not in modes.MODES:
         raise ValueError("the mode must be %s, not %s" % (", ".join(modes.ORDER), mode))
-    commands = Path(folder) / "commands.md"
+    commands = plan_commands.resolve(folder)
+    if commands != Path(folder) / "commands.md":
+        commands = Path(folder) / "spec.md"
     if not commands.is_file():
         raise ValueError("no draft plan with a commands.md in %s" % Path(folder).as_posix())
     text = commands.read_text(encoding="utf-8")

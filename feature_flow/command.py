@@ -38,6 +38,8 @@ usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [-
        feature-flow blocks book [ID] [--markdown]
        feature-flow blocks propose FEATURE FILE | --approve DIGEST | --discard DIGEST
        feature-flow blocks mcp [--repo PATH] [--write]
+       feature-flow run (--task TEXT | --ticket FILE | --plan DIR | --resume FEATURE) [--route ROUTE] [--dry-run]
+       feature-flow retro [FEATURE] [--format terminal|markdown|json]
        feature-flow drive <feature> [--launcher claude|codex|fake:<script>] [--exit-codes] [--start | --from-state]
        feature-flow brainstorm-page <feature> [--style NAME] [--fragment] [--out FILE]
        feature-flow brainstorm-page <feature> --live DIR | --asks STATE | --answer STATE <n> <text> | --apply STATE <figure> <version> | --picks STATE
@@ -93,7 +95,7 @@ def warn_old_conductor(top, write=sys.stderr.write):
               % (theirs, __version__))
 
 
-COMMANDS = ("install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "mode-fit", "report", "eval", "usage", "import", "blocks", "drive", "brainstorm-page", "--version",
+COMMANDS = ("run", "retro", "install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "mode-fit", "report", "eval", "usage", "import", "blocks", "drive", "brainstorm-page", "--version",
             "--help")
 
 
@@ -140,6 +142,14 @@ def main(argv=None):
         from feature_flow.commands import blocks
 
         return blocks.main(rest)
+    if command == "run":
+        from feature_flow.commands import run
+
+        return run.main(rest)
+    if command == "retro":
+        from feature_flow.commands import retro
+
+        return retro.main(rest)
     if command == "drive":
         from feature_flow.commands import drive
 

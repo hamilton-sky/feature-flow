@@ -43,9 +43,10 @@ def discard(c, data, label, approval, head, path, baseline):
         raise Stop("cannot identify the Block Flow repair baseline")
     plan = admission.plan_path(c)
     pinned = admission.blobs(c, plan, head)
+    command_path = admission.command_path(c, plan)
     if (plan != data["path"] or any(data[key] != value for key, value in admission.pins(pinned).items()) or
-            not all(same_as_committed(c, plan + "/" + name, admission._worktree_file(c.top / plan / name),
-                                      pinned[name]) for name in ("commands.md", "spec.md"))):
+            not all(same_as_committed(c, rel, admission._worktree_file(c.top / rel), pinned[name])
+                    for name, rel in (("commands.md", command_path), ("spec.md", plan + "/spec.md")))):
         raise Stop("cannot discard the Block Flow draft because the pinned plan changed")
     literal = ":(literal)" + path
     modes = admission._git(c, "diff", "--summary", baseline, "--", literal)

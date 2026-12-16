@@ -20,6 +20,11 @@ def digest(folder, feature, changes=None):
             files[path] = hashlib.sha256(path.read_bytes()).hexdigest()
     files.update({path: hashlib.sha256(data).hexdigest() for path, data in changes.items()})
     entries = sorted((path.relative_to(folder).as_posix(), value) for path, value in files.items())
+    shared = Path(".feature-flow/commands.md")
+    if folder / "commands.md" not in files and shared.is_file():
+        if shared.is_symlink() or shared.parent.is_symlink():
+            raise ValueError("project commands must be a regular file")
+        entries.append(("../.feature-flow/commands.md", hashlib.sha256(shared.read_bytes()).hexdigest()))
     return hashlib.sha256(json.dumps([feature, entries]).encode()).hexdigest()
 
 

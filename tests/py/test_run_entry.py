@@ -1,0 +1,164 @@
+"""Exercise the public entry point in a disposable repository with no interactive terminal."""
+
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+import helpers
+
+
+FAKE = r'''
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+role = sys.argv[1]
+prompt = sys.stdin.read()
+if role == "flow-scout":
+    print(json.dumps(dict(route="quick", scope=["ui/button label"], risk="low", reason="local copy")))
+elif role == "ticket-builder":
+    if "need design" in prompt and "ANSWER: GIVEN" not in prompt:
+        print("STATUS: ask\nASK: designer\nEVIDENCE: Which alignment?")
+    elif 'Task data: "decision"' in prompt:
+        print("STATUS: ask\nASK: user\nEVIDENCE: Can the contract change?")
+    else:
+        file = "outside" if "too large" in prompt else "ui/button label"
+        Path("ui").mkdir(exist_ok=True)
+        Path(file).write_text("corrected\n" if "Repair this" in prompt else "changed\n")
+        subprocess.run(["git", "add", "--", file], check=True)
+        subprocess.run(["git", "commit", "-qm", "edit"], check=True)
+        print("STATUS: done\nEVIDENCE: Edited the button")
+elif role == "flow-designer":
+    print("Align left as in the neighboring section.\nANSWER: GIVEN")
+else:
+    sys.exit(3)
+'''
+
+
+class Entry(unittest.TestCase):
+    def setUp(self):
+        self.repo = helpers.Repo(local=False)
+        self.addCleanup(self.repo.close)
+        self.root = self.repo.dir
+        self.config = self.root / ".feature-flow/commands.md"
+        self.config.parent.mkdir()
+        self.config.write_text("Test: echo test\nLint: echo lint\nSensitive: billing/\nShared: shared/\n")
+        (self.root / "agent.py").write_text(FAKE)
+        self.repo.commit("project defaults")
+
+    def invoke(self, *args, expected=0, models=""):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env.update(FLOW_MODELS=models, PYTHONPATH=str(helpers.ROOT), FLOW_SESSION="never-echo-this")
+        p = subprocess.run([sys.executable, "-B", "-m", "feature_flow", "run", *args, "--non-interactive"],
+                           stdin=subprocess.DEVNULL, cwd=self.root, env=env, capture_output=True, timeout=35,
+                           text=True, encoding="utf-8")
+        self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
+        self.assertNotIn("never-echo-this", p.stdout + p.stderr)
+        result = json.loads(p.stdout)
+        self.assertEqual(result["exit_code"], expected)
+        return result
+
+    def test_auto_consults_designer_and_reuses_verification(self):
+        result = self.invoke("--task", "need design", "--launcher", "fake:agent.py")
+        self.assertEqual(result["selected_route"], "quick")
+        self.assertEqual(result["consultations"], ["designer"])
+        self.assertEqual(result["verification"]["checks"], ["Test", "Lint"])
+        self.assertEqual(result["status"], "completed")
+        report = self.root / ".feature-flow/state/reports" / (result["feature"] + ".json")
+        self.assertEqual(json.loads(report.read_text())["agent_calls"], 4)
+        self.assertEqual(self.repo.porcelain(), "")
+
+    def test_no_agent_pauses_and_human_question_does_not_hang(self):
+        self.assertEqual(self.invoke("--task", "unknown", expected=12)["status"], "planning_required")
+        result = self.invoke("--task", "decision", "--launcher", "fake:agent.py", expected=10)
+        self.assertEqual(result["status"], "clarification_required")
+
+    def test_dry_run_never_invokes_launcher_or_writes_state(self):
+        result = self.invoke("--ticket", "agent.py", "--route", "small", "--launcher", "fake:bad", "--dry-run")
+        self.assertEqual(result["selected_route"], "small")
+        self.assertFalse((self.root / ".feature-flow/state").exists())
+
+    def test_forced_quick_cannot_override_risk(self):
+        for path, route in [("billing/a", "careful"), ("shared/a", "feature")]:
+            r = self.invoke("--task", "change", "--scope", path, "--route", "quick", "--dry-run", expected=11)
+            self.assertEqual(r["selected_route"], route)
+
+    def test_invalid_paths_and_saved_state_block(self):
+        for path in ("../other", "/etc/test", "."):
+            self.invoke("--task", "demo", "--route", "quick", "--scope", path, "--dry-run", expected=12)
+        state = self.root / ".feature-flow/state"
+        state.mkdir(exist_ok=True)
+        (state / "flow-test.state").write_text("owner=old")
+        self.invoke("--task", "test", "--feature", "test", "--route", "small", expected=12)
+        self.invoke("--resume", "test", expected=12)
+
+    def test_repair_uses_same_builder_and_rechecks(self):
+        self.config.write_text('Test: "' + sys.executable + '" -c "assert \'corrected\' in open(\'ui/button label\').read()"\n')
+        self.repo.commit("test command")
+        result = self.invoke("--task", "fix", "--launcher", "fake:agent.py")
+        self.assertEqual(result["repair_attempts"], 1)
+        self.assertEqual(result["agent_calls"], 3)
+
+    def test_scope_expansion_preserves_work(self):
+        result = self.invoke("--task", "too large", "--launcher", "fake:agent.py", expected=11)
+        self.assertEqual(result["status"], "escalation_required")
+        self.assertTrue((self.root / "outside").is_file())
+        self.assertNotEqual(result["base"], result["head"])
+        self.assertEqual(self.invoke("--task", "another change", "--route", "small", expected=12)["status"], "blocked")
+        again = self.invoke("--resume", result["feature"], expected=11)
+        self.assertEqual(again["base"], result["base"])
+
+    def test_direct_resume_verifies_the_original_baseline(self):
+        self.config.write_text('Test: "' + sys.executable + '" -c "assert \'verified\' in open(\'ui/button label\').read()"\n')
+        self.repo.commit("verification")
+        first = self.invoke("--task", "fix", "--launcher", "fake:agent.py", expected=12)
+        self.assertEqual(first["status"], "failed")
+        self.assertEqual(first["gate_failures"], 2)
+        (self.root / "ui/button label").write_text("verified\n")
+        self.repo.commit("resolve issue")
+        final = self.invoke("--resume", first["feature"])
+        self.assertEqual(final["status"], "completed")
+        self.assertEqual(final["base"], first["base"])
+        self.assertEqual(final["agent_calls"], 0)
+
+    def test_interrupted_repair_cannot_complete(self):
+        marker = self.root / ".feature-flow/state/direct-example.json"
+        marker.parent.mkdir()
+        marker.write_text(json.dumps(dict(base=self.repo.head(), scope=["a.txt"], ready=False)))
+        (self.root / "a.txt").write_text("partial\n")
+        self.repo.commit("partial")
+        self.assertEqual(self.invoke("--resume", "example", expected=12)["status"], "blocked")
+        self.assertTrue(marker.exists())
+
+    def test_external_assessment_and_role_limits(self):
+        request = self.root / "facts.json"
+        request.write_text(json.dumps(dict(route="quick", scope=["ui/button label"], risk="low")))
+        self.repo.commit("assessment")
+        result = self.invoke("--task", "button", "--assessment", "facts.json", "--dry-run")
+        self.assertEqual(result["selected_route"], "quick")
+        self.invoke("--task", "button", "--scope", "other", "--assessment", "facts.json", "--dry-run", expected=12)
+        request.write_text(json.dumps(dict(route="quick", scope=["billing/price"], risk="low")))
+        result = self.invoke("--task", "billing", "--assessment", "facts.json", "--dry-run")
+        self.assertEqual(result["selected_route"], "careful")
+
+        request.write_text(json.dumps(dict(route="explore", scope=["billing/price"], risk="high")))
+        unclear = self.invoke("--task", "options", "--assessment", "facts.json", "--dry-run")
+        self.assertEqual(unclear["selected_route"], "explore")
+
+    def test_repeated_questions_stop_the_agent_loop(self):
+        (self.root / "agent.py").write_text(FAKE.replace('and "ANSWER: GIVEN" not in prompt', ""))
+        self.repo.commit("repeat question")
+        result = self.invoke("--task", "need design", "--launcher", "fake:agent.py", expected=10)
+        self.assertEqual(result["status"], "clarification_required")
+        self.assertEqual(result["consultations"], ["designer"])
+        self.assertEqual(result["agent_calls"], 4)
+
+    def test_invalid_launcher_settings_do_not_strand_a_clean_tree(self):
+        result = self.invoke("--task", "edit", "--route", "quick", "--scope", "label",
+                             "--launcher", "fake:agent.py", expected=12, models="bad")
+        self.assertEqual(result["status"], "blocked")
+        self.assertFalse(list((self.root / ".feature-flow/state").glob("direct-*.json")))
+        self.assertEqual(self.invoke("--task", "edit", "--launcher", "fake:agent.py")["status"], "completed")

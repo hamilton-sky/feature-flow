@@ -32,7 +32,7 @@ def lane_gate(ws, base, phase):
     else:
         quick = ws.gate_quick()
     head = git.head(cwd=ws.folder)
-    result = buildchecks.run_gate(ws, quick, changed_files(ws, base, head))
+    result = buildchecks.run_gate(ws, quick, changed_files(ws, base, head), base=base)
     if git.head(cwd=ws.folder) != head or not git.is_clean(cwd=ws.folder):
         raise Stop("the %s gate changed the checkout at %s. Inspect %s before retrying" %
                    (phase.lower(), head, ws.folder))

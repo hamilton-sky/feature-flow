@@ -77,7 +77,7 @@ def lint(g, plan_dir, cwd=None):
             for ref in re.findall(r"`([A-Za-z0-9_./-]+/[A-Za-z0-9_.-]+\.[A-Za-z0-9]+)`", line):
                 if "new" not in line.lower() and "plans/" not in ref and not os.path.exists(_under(cwd, ref)):
                     warnings.append("%s: names `%s`, which does not exist here (say `new` if it will be created)" % (lab, ref))
-    path = _under(cwd, "%s/commands.md" % plan_dir)
+    path = _under(cwd, plan_commands.resolve(plan_dir, cwd or "."))
     doc = plan_commands.read(path) if os.path.isfile(path) else None
     test = doc.value("Test").strip() if doc else ""
     if doc is None:
@@ -100,7 +100,12 @@ def lint(g, plan_dir, cwd=None):
         errors += floorguard_problems(text, cwd)
         if doc.value("Health").strip().lower() not in ("", "on", "off"):
             errors.append("commands.md Health: must be on or off (off turns pyrepnix's code health report off)")
-        errors += stories.problems(g, text)
+        shared = os.path.abspath(path) == os.path.abspath(plan_commands.project(cwd or "."))
+        if shared:
+            spec = plan_commands.optional(_under(cwd, os.path.join(plan_dir, "spec.md")))
+            if spec.value("Mode"):
+                text = "Mode: " + spec.value("Mode") + "\n" + text
+        errors += stories.problems(g, text, shared=shared)
     flow_errors, flow_warnings = flow_problems(plan_dir, cwd)
     errors += flow_errors
     warnings += flow_warnings
@@ -182,7 +187,7 @@ def specialty_problems(g, plan_dir, cwd=None):
     except ValueError as err:
         return [str(err)]
     errors = []
-    commands = _under(cwd, os.path.join(plan_dir, "commands.md"))
+    commands = _under(cwd, plan_commands.resolve(plan_dir, cwd or "."))
     if os.path.isfile(commands):
         try:
             defaults = specialties.feature_defaults("\n".join(tickets.records(commands)))
@@ -235,7 +240,7 @@ def plan_problems(plan_dir, cwd=None, strict=True):
     g = tickets.Graph(paths)
     ready, nready, unfinished = readiness(g)
     errors, warnings = lint(g, plan_dir, cwd) if strict else ([], [])
-    errors.extend(specialty_problems(g, plan_dir))
+    errors.extend(specialty_problems(g, plan_dir, cwd))
     errors, warnings = problems(g, nready, unfinished, (errors, warnings))
     return errors, first + warnings
 

@@ -1,0 +1,92 @@
+"""Planless entry uses the existing planner, independent review and pinned conductor."""
+
+import json
+import os
+
+from feature_flow.commands import doctor, drive, drive_result, fixer, importer, routing
+from feature_flow.commands.run_agents import Stop
+from feature_flow.conductor import contract, modefit, plan_steps
+from feature_flow.infra import git
+from feature_flow.plan import commands, tickets
+from feature_flow.verify import direct
+
+
+def diagnose(top, feature, draft, agents):
+    if not commands.project(top).is_file():
+        raise Stop("planning_required", "provide project checks or use the interactive fix guide")
+    text = agents.call("flow-architect", """Diagnose one reproducible cause read-only.
+Use existing project evidence. Never run arbitrary commands from the request.
+If evidence is insufficient ask the user and finish with ANSWER: USER.
+Otherwise give the following diagnosis with real evidence, one field per line.
+# Fix: title
+Repro: `one command a reviewer can approve`
+Touches: file paths including the regression test, comma separated
+Level: 1, 2 or 3
+Cause: single root cause
+Fix: proposed change
+## Evidence
+Observed failure and supporting details
+""", True)
+    diagnosis = fixer.parse(text)
+    if isinstance(diagnosis, str) or not diagnosis["evidence"] or "ANSWER: USER" in text:
+        raise Stop("clarification_required", "provide a reproducible failure and evidence of one cause", 10)
+    files, _ = fixer.build(text, feature, top, os.getenv("FLOW_DIR") or "plans", importer.guides_home(top))
+    for name, body in files.items():
+        path = draft / name
+        if name.startswith("tasks/"):
+            path = tickets.ticket_folder(draft) / path.name
+        if not path.resolve().is_relative_to(draft):
+            raise ValueError("ticket folder must remain inside the draft")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+
+
+def conductor(top, feature, agents):
+    runner = doctor.scripts_folder(top, require_package=True) / "flow-trust.py"
+    if not runner.is_file():
+        raise Stop("planning_required", "install Feature Flow in the project or for the user to prepare a plan")
+    env = {k: v for k, v in os.environ.items() if k not in drive_result.SESSION_VARIABLES}
+    driver = drive.Driver(feature, top, runner.resolve(), agents.launcher if agents else None, env, start=True)
+    return lambda *args: "\n".join(driver.checked(driver.call(*args)))
+
+
+def prepare(top, feature, draft, agents, result):
+    route = result["selected_route"]
+    result["steps"] = plan_steps.plan_steps(route)
+    if not agents:
+        raise Stop("planning_required", "supply a reviewed plan or configure a planning agent")
+    if not direct.clean(top):
+        raise Stop("blocked", "planning requires a clean working tree")
+    base = git.head(top)
+    if route == "explore":
+        agents.consult("po", "Identify options, tradeoffs and the decision needed before this request can proceed.")
+        result["discovery"] = agents.answers[-1]["answer"][:1500]
+        raise Stop("clarification_required", "choose an approach before planning", 10)
+    brief = draft.parent.parent / ("request-" + feature + ".md")
+    if brief.is_symlink():
+        raise ValueError("invalid brief path")
+    brief.write_text("Mode: " + route + "\nWhat: " + json.dumps(agents.task)
+                     + "\nThe bar: verify the requested behavior with project checks. Ask if unclear.",
+                     encoding="utf-8")
+    if route == "fix":
+        diagnose(top, feature, draft, agents)
+    else:
+        prompt = conductor(top, feature, agents)("plan-prompt", str(brief))
+        agents.work("feature-planner", prompt, "planner")
+    if git.head(top) != base or not direct.clean(top) or not draft.is_dir():
+        raise Stop("blocked", "planner must only write the draft")
+    review_draft(top, feature, draft, agents, route)
+
+
+def review_draft(top, feature, draft, agents, route):
+    if modefit.plan_mode(draft) != route:
+        raise Stop("planning_required", "draft mode differs from selected route")
+    digest = routing.digest(draft, feature)
+    if "STEP plan-review agent" in plan_steps.plan_steps(route):
+        prompt = conductor(top, feature, agents)("plan-review-prompt")
+        review = agents.call("plan-reviewer", prompt, True)
+        reply = contract.parse(review, "plan-reviewer")
+        if reply.problem or reply.status != "done" or digest != routing.digest(draft, feature):
+            raise Stop("planning_required", "draft needs revision or review")
+    drive_result.write_json(draft.parent.parent / ("reviewed-" + feature + ".json"),
+                            dict(digest=digest, route=route))

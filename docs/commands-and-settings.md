@@ -135,7 +135,13 @@ For the `.scratch/<feature>/issues/` layout set `FLOW_DIR=.scratch` and `FLOW_TI
 
 ## Project lines in commands.md
 
-A project that vendors feature-flow sets these lines in the plan's `commands.md` instead of editing the engine's files. Without a line, the run behaves as before.
+To share checks, commit `.feature-flow/commands.md` at the repository root. Include a real `Test:` command. Older local installs may ignore this folder, in which case stage just this file with `git add -f .feature-flow/commands.md`. Keep `.feature-flow/state/` private.
+
+With that file in place, omit `commands.md` from new plans and put each feature’s `Mode:` in its `spec.md`. If both omit the mode, a shared plan defaults to `feature`. An existing plan with its own `commands.md` continues to use that file alone. The engine never combines the two files.
+
+A shared `Story <name>:` line sets the review depth only for plans containing that story. Every story used by a plan still needs a depth. Use distinct story names when two plans need different depths.
+
+Migrate between runs. Compare the old plans’ commands and sensitive paths, resolve conflicting definitions and review the shared file. Keep any plan that requires different bindings on its existing configuration. To migrate a compatible plan, move its mode to `spec.md`, remove its local commands file, lint the plan and commit the reviewed change. Changing the shared file or the declared mode during a shared run stops it until the approved settings are restored.
 
 Use one line each for `Build`, `Test`, `Lint`, `Typecheck`, `Security`, `Quick`, `Smoke`, `Setup`, `Run` and `Acceptance` when needed. Lint and the gate reject duplicate commands. To run multiple test suites, use a project command that checks all their exit codes. The parser removes the outer Markdown backticks and keeps backticks inside commands.
 

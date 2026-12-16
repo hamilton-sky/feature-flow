@@ -407,7 +407,7 @@ class Installer:
             end = lines.index(EXCLUDE_END, start)
             del lines[start:end + 1]
         names = [n.strip() for n in _read_text(self.target + "/" + INSTALLED).splitlines()]
-        block = ["/.feature-flow/"] + ["/" + n for n in names if n and not n.startswith(".feature-flow/")]
+        block = ["/.feature-flow/*", "!/.feature-flow/commands.md"] + ["/" + n for n in names if n and not n.startswith(".feature-flow/")]
         text = "\n".join(lines + [EXCLUDE_BEGIN] + block + [EXCLUDE_END]) + "\n"
         return self._write(path, text)
 
