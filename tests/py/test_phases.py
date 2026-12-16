@@ -27,7 +27,7 @@ SLOTS = ["phase"] + ["L%d.phase" % k for k in range(1, 5)]
 T1, T2 = "plans/f/tasks/01-a.md", "plans/f/tasks/02-b.md"
 ACCEPT = "plans/f/acceptance/check.py"
 PASSES_WHEN_BUILT = ("import sys\ntry:\n    text = open('feature.txt').read().strip()\nexcept OSError:\n"
-                     "    text = ''\nsys.exit(0 if text == 'done' else 1)\n")
+                     "    text = ''\nassert text == 'done', 'expected the completed feature'\n")
 
 
 def ticket(title, blocked, header=()):

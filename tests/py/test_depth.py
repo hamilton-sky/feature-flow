@@ -163,7 +163,7 @@ class Depth(DepthCase):
 
 
 FAIL_02 = "FEATURE\n1. major x.py (ticket 02): wrong - fix it\n\nREVIEW: FAIL\n"
-ACCEPT = "Acceptance: `%s -c \"import os, sys; sys.exit(0 if os.path.exists('w9') else 1)\"`\n" % base.PYTHON.strip('"')
+ACCEPT = "Acceptance: `%s -c \"import os, sys; assert os.path.exists('w9')\"`\n" % base.PYTHON.strip('"')
 
 
 class Retighten(DepthCase):
