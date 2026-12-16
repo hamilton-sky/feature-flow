@@ -46,6 +46,16 @@ def ticket_path(c, num):
     return None
 
 
+def resolved_at(sha, rel):
+    """True when the ticket file rel says it is resolved (or done) at commit sha; False when it is not there."""
+    try:
+        text = git.show_text("%s:%s" % (sha, rel))
+    except RuntimeError:
+        return False
+    return bool(re.search(r"^Status:[ \t]*(%s)\b" % "|".join(tickets.DONE), "\n".join(text.splitlines()[:20]),
+                          re.MULTILINE | re.IGNORECASE))
+
+
 def ticket_ends(c, items, base):
     """[(num, base, path, end)] for the deferred items, in the order they were built: end is the first commit on
     the first-parent line base..HEAD at which the ticket is resolved (its own commit, or its lane's merge), or None."""
@@ -54,15 +64,14 @@ def ticket_ends(c, items, base):
     for num, start in items:
         path = ticket_path(c, num)
         end = None
-        if path is not None:
+        if path is not None and commits:
             rel = proof.repo_relative(path)
-            for sha in commits:
-                try:
-                    text = git.show_text("%s:%s" % (sha, rel))
-                except RuntimeError:
-                    continue
-                if re.search(r"^Status:[ \t]*(%s)\b" % "|".join(tickets.DONE), "\n".join(text.splitlines()[:20]),
-                             re.MULTILINE | re.IGNORECASE):
+            # the file only changes at the commits that touch it (against their first parent), so only the first
+            # commit and those can be the first resolved one: one git log a ticket, not one git show a commit
+            touched = set(git._git("log", "--first-parent", "--format=%H", "%s..HEAD" % base, "--", rel,
+                                   check=False).stdout.split())
+            for sha in [sha for sha in commits if sha == commits[0] or sha in touched]:
+                if resolved_at(sha, rel):
                     end = sha
                     break
         out.append((num, start, path, end))

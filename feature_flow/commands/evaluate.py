@@ -12,6 +12,7 @@ touched: run it a week or two after the feature is done. <out> is plans/<feature
 so the record is committed with the plan and survives a cloud session. Nothing is sent anywhere.
 """
 
+import bisect
 import json
 import os
 import re
@@ -303,10 +304,10 @@ def records(home, top, window):
 
 
 def tokens(found, rows):
-    """Token use of the transcript records found, summed from their usage records, each message counted once.
-    Split per ticket by time slice: a record goes to the ticket of the last log line before it (approximate; with
-    lanes the slices overlap, so no split is given). None when there is nothing to read."""
+    """Token use of the records found (read once, each message counted once), split per ticket by the last log line
+    before each record (approximate; with lanes the slices overlap and the caller drops it). None if nothing."""
     marks = sorted((t, num) for t, num, _, _ in rows if t is not None)
+    times = [t for t, _ in marks]
     seen, total, models, per, files = set(), {}, {}, {}, set()
     for path, item in found:
         message = item["message"]
@@ -327,13 +328,8 @@ def tokens(found, rows):
         }
         add(total, counts)
         add(models.setdefault(message.get("model") or "unknown", {}), counts)
-        when = parse_iso(item.get("timestamp"))
-        num = "-"
-        for t, n in marks:
-            if t > when:
-                break
-            num = n
-        add(per.setdefault(num, {}), counts)
+        at = bisect.bisect_right(times, parse_iso(item.get("timestamp")))  # the last mark at or before it
+        add(per.setdefault(marks[at - 1][1] if at else "-", {}), counts)
     if not total:
         return None
     return {"source": "claude-code transcripts", "files": len(files), "total": total, "by_model": models,
@@ -485,7 +481,13 @@ def build(feature, top, out_dir, home, with_later):
     spent = run_state.get("spent", "")
     plan_dir = Path(top) / os.environ.get("FLOW_DIR", "plans") / feature
     driven_by = driver(rows, run_state)
-    found = list(records(home, top, window))
+    asked = []  # only the records that can hold a codeintel query or verdict line, for codeintel.use
+
+    def passing():  # one streaming pass over the transcripts
+        for path, item in records(home, top, window):
+            asked.extend([item] if codeintel.mentions(item) else [])
+            yield path, item
+    used = tokens(passing(), rows)
     totals["settled_at_plan"] = settled_at_plan(plan_dir, per)
     totals["followups"] = followups(plan_dir)
     record = {
@@ -499,8 +501,8 @@ def build(feature, top, out_dir, home, with_later):
         "driver": driven_by,
         "brainstorm": brainstorm(plan_dir, rows),
         "you": human,
-        "tokens": tokens(found, rows) or usage.summary(usage.read(top, feature), rows, parse_iso),
-        "codeintel": codeintel.merge(codeintel.use(item for _, item in found),
+        "tokens": usage.flow_tokens(used, usage.summary(usage.read(top, feature), rows, parse_iso)),
+        "codeintel": codeintel.merge(codeintel.use(asked),
                                      codeintel.kept(state.file_path(folder, feature, "codeintel"))),
         "timing": timing(rows, per),
         "verdict": read_verdict(out_dir / VERDICT_FILE),
@@ -508,7 +510,7 @@ def build(feature, top, out_dir, home, with_later):
     }
     record.update(eval_blocks.summary(top, feature))
     if record["tokens"] and totals["lanes"]:
-        record["tokens"].pop("by_ticket")
+        record["tokens"].pop("by_ticket", None)
         record["tokens"]["by_ticket_note"] = "not split: lanes ran tickets at the same time"
     if with_later:
         record["later"] = later(plan_dir, window[1] if window else None)
@@ -570,20 +572,7 @@ def render(record, out_dir, wrote_form):
                          "(longest %s), %d still open" % (fix["findings"], _num(fix["median_to_review_minutes"]),
                                                           _num(fix["median_to_fix_minutes"]),
                                                           _num(fix["longest_to_fix_minutes"]), fix["open"]))
-    tok = record["tokens"]
-    if tok and "agents" in tok:
-        total = tok["total"]
-        roles = sorted(((role, n.get("total", 0)) for role, n in tok["by_role"].items()), key=lambda kv: -kv[1])
-        lines.append("  tokens: %d in all (%s) from %d agent(s) the run recorded (%s)"
-                     % (total.get("total", 0), ", ".join("%s %d" % kv for kv in roles), tok["agents"], tok["source"]))
-    elif tok:
-        total = tok["total"]
-        lines.append("  tokens: %d input, %d output, %d cache read, %d cache write (from %d transcript file(s))"
-                     % (total.get("input", 0), total.get("output", 0), total.get("cache_read", 0),
-                        total.get("cache_write", 0), tok["files"]))
-    else:
-        lines.append("  tokens: not found (no Claude Code transcripts for this repo in the run window, and no "
-                     "recorded usage: drive records its agents, `feature-flow usage` records a subagent's)")
+    lines.extend(usage.eval_lines(record["tokens"]))
     ci = record.get("codeintel")
     if ci:
         lines.append("  codeintel: %d quer%s (%s); the agents said %s" % (

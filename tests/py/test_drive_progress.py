@@ -62,6 +62,29 @@ class ProgressLines(unittest.TestCase):
         self.assertEqual(wakes(done), [])
 
 
+class ShortSteps(unittest.TestCase):
+    def test_short_steps_do_not_push_the_next_line_back(self):
+        """A run of steps each shorter than the interval still prints a line once the interval has passed."""
+        import io
+        import types
+        from contextlib import redirect_stdout
+        from unittest import mock
+
+        from feature_flow.commands import drive
+
+        clock = [100.0]
+        fake = types.SimpleNamespace(feature="f", ticket="-", step="next", since=100.0, interval=180, due=280.0,
+                                     logged=[])
+        fake.log = fake.logged.append
+        with mock.patch.object(drive.time, "monotonic", lambda: clock[0]), redirect_stdout(io.StringIO()) as out:
+            for step in range(4):
+                clock[0] += 60
+                drive.Driver.mark(fake, "build", "0%d" % (step + 1))
+                drive.Driver.tick(fake)
+        self.assertEqual(len(progress(out.getvalue())), 1, out.getvalue())
+        self.assertEqual(fake.logged, progress(out.getvalue()))
+
+
 class Interval(unittest.TestCase):
     def test_the_interval_comes_from_flow_progress(self):
         from feature_flow.commands import drive

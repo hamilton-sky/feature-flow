@@ -43,6 +43,8 @@ The mode is first a guess from your words. Once the planner has drafted the plan
 
 With `small`, the session asks one yes, for the brief and the plan together: it says the brief, the mode and the reason, the planner drafts the plan straight away (no plan reviewer), and the plan's approval shows both.
 
+A `small` plan has no tester and no acceptance ticket: the planner leaves out the `Acceptance:` line, so no tests are written before the build, and the last ticket's check block runs the bar. If a small plan still has an `Acceptance:` line, `mode-fit` says so. `feature-flow mode-fit <feature>` runs the check from the command line.
+
 If the full suite fails twice in a `small` run, the run gets its per-ticket reviews back by itself: fast goes off, each ticket from then on gets its own review, and the log says `MODE-ESCALATE`. A new session's `start` keeps it off. Fast mode that a time budget switched on is left alone.
 
 ## On the guided page

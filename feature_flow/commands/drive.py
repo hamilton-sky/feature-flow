@@ -147,9 +147,9 @@ class Driver:
     # -- progress: drive waits in slices and prints a line when one is due, so it needs no thread
 
     def mark(self, step, ticket=None):
-        """drive is now in this step (of this ticket, when given): the minutes count from here."""
+        """drive is now in this step (of this ticket, when given): the minutes count from here. The next PROGRESS line
+        stays due when it was: a run of short steps still prints one every interval."""
         self.step, self.since = step, time.monotonic()
-        self.due = self.since + self.interval
         if ticket is not None:
             self.ticket = ticket
 
@@ -289,7 +289,7 @@ class Driver:
                 text = self.launcher.reply(done, reply)
                 used = getattr(self.launcher, "usage", lambda done: None)(done)
                 if used:
-                    usage.record(self.top, self.feature, agent, used[0], used[1], "drive")
+                    usage.record(self.top, self.feature, agent, used[0], used[1], "drive", ticket=self.ticket)
                 if reply.is_file():  # a launcher that writes its reply to the file it was given (codex -o)
                     text = reply.read_text(encoding="utf-8", errors="replace")
                 replies.append(text or "")

@@ -12,6 +12,25 @@ A run reports whether it left the repo with fewer checks or new findings, using 
 - A check lost during the run stops a `careful` run unless `Floor: allow config, reason: ...` allows it; other modes log `HEALTH-LOST`.
 - `eval` prints a `code health:` line and keeps a `health` block; `result-<feature>.json` has `health`. `feature-flow config` shows a `code health` row.
 - `Health: off` in `commands.md` turns it off. `pip install 'feature-flow-cli[health]'` installs pyrepnix (Python 3.10+).
+## 0.64.0 — Small mode, measured
+
+From the first measured `small` run outside feature-flow's own repo: 3 tickets, no stops, 3 active minutes. [Modes](modes.md)
+
+- `small` has no tester and no acceptance ticket: the planner leaves out the `Acceptance:` line, and the last ticket's check block runs the bar. `mode-fit` says so when a small plan still has an `Acceptance:` line. In that run the tester and the extra ticket were about a third of the tokens.
+- `feature-flow mode-fit <feature> [set <mode>]` runs the check from the command line too, not only through `flow-trust.py`.
+- `drive` prints a `PROGRESS` line every `FLOW_PROGRESS` seconds of the whole run. Before, each new step started the interval again, so a run of short steps printed none.
+- `feature-flow usage <feature>` prints what the run recorded, by role, model and ticket. `drive` now records the ticket each agent worked on.
+- `eval`'s tokens are the flow's own when the run recorded them: the Claude Code transcripts also hold the session that drove the run, so they go on a second line, `tokens with the driving session`, and under `tokens.with_driver` in `eval.json`.
+## 0.63.0 — Fixes from an outside review of 0.59
+
+An outside code review of 0.59.0 found 16 problems (FF-01 to FF-16). All 16 are fixed.
+
+- Reviews tell the truth: findings are kept whole, a gate without a `Test:` command no longer reads as "Test command passed", and a pair review's question comes from the reviewer who asked it.
+- Your files are safe: `reset` removes only the lanes and `ff/<feature>/<NN>` branches the run made, and stops first if a lane has your changes in it. The test-first red run happens in a throwaway worktree, so your working tree is never cleaned.
+- A lane merge killed part way finishes on the next run instead of stopping.
+- Windows checkouts with CRLF line endings pass Block Flow admission, repair and discard. `FLOW_SESSION_TICKETS: 2.0` counts as 2. `feature-flow config` shows the session limit of the run's own driver. The checkpoint says "most likely" when it can't be sure which ticket broke the suite.
+- CI runs the Block Flow tests (they used to be skipped), `tests/run.sh` fails when its node checks fail, a release waits for the tests on its commit, and the docs no longer list retired settings. README links work on PyPI.
+- The checkpoint's blame and `eval` are faster on long runs: about 400 git calls instead of about 5,100 at 100 tickets, and eval reads its transcripts in one pass.
 
 ## 0.62.0 — Stops counted by kind
 
