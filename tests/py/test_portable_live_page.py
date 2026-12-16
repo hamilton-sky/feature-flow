@@ -78,6 +78,7 @@ class PortablePage(unittest.TestCase):
             self.assertEqual((ask['answer'], ask['about'], ask['step']), ('Because', '01 Test', 'Plan'))
 
     def test_subprocess_answer_and_regeneration_share_lock(self):
+        import importlib
         import subprocess
         import sys
         from feature_flow.pages import studio
@@ -90,19 +91,20 @@ class PortablePage(unittest.TestCase):
             env = dict(os.environ, PYTHONPATH=str(helpers.ROOT))
             cmd = [sys.executable, '-m', 'feature_flow', 'brainstorm-page', 'demo']
             subprocess.run(cmd + ['--live', str(folder)], cwd=root, env=env, check=True, capture_output=True)
-            fb = studio.load()
+            studio.load()
+            storage = importlib.import_module('forkboard.storage')
             def add_asks(st):
                 st['asks'] = [{'text': 'Question %d' % i} for i in range(8)]
                 return st
-            fb.storage.transaction(folder / 'state.json', add_asks)
+            storage.transaction(folder / 'state.json', add_asks)
             writers = [subprocess.Popen(cmd + ['--answer', str(folder), str(i), 'Answer %d' % i], cwd=root, env=env,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE) for i in range(1, 9)]
             writers += [subprocess.Popen(cmd + ['--live', str(folder)], cwd=root, env=env,
                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(3)]
-            for proc in writers:
-                out, err = proc.communicate(timeout=15)
-                self.assertEqual(proc.returncode, 0, (out, err))
-            state = fb.storage.read(folder / 'state.json')
+            results = [proc.communicate(timeout=15) for proc in writers]
+            for proc, output in zip(writers, results):
+                self.assertEqual(proc.returncode, 0, output)
+            state = storage.read(folder / 'state.json')
             self.assertEqual([a['answer'] for a in state['asks']], ['Answer %d' % i for i in range(1, 9)])
 
     def test_refresh_tracks_each_phase_with_and_without_brainstorm(self):

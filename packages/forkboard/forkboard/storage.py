@@ -135,7 +135,12 @@ def lock(path, timeout=2):
         except FileExistsError:
             if time.monotonic() >= deadline:
                 raise ValueError('state lock %s is busy; stop all writers and remove it only after confirming none is active to recover' % lockpath)
-            time.sleep(0.02)
+        except PermissionError as err:
+            # A competing Windows writer can still be closing the directory after rmdir.
+            # Never enter until our own mkdir succeeds. Preserve persistent access errors.
+            if getattr(err, 'winerror', None) not in (5, 32) or time.monotonic() >= deadline:
+                raise
+        time.sleep(0.02)
     try:
         _recover(path)
         yield

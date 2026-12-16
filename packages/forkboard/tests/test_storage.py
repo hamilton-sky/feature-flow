@@ -112,6 +112,39 @@ storage.transaction(p,lambda old: dict(old,round=8),page='new page')
         self.assertEqual(page.read_text(), 'new page')
         self.assertFalse(storage._journal(self.path).exists())
 
+    def test_windows_lock_creation_retries_only_until_acquired(self):
+        lock = self.path.with_name('state.json.lock')
+        original = Path.mkdir
+        attempts = []
+
+        def create(directory):
+            attempts.append(directory)
+            if len(attempts) == 1:
+                error = PermissionError('lock directory pending deletion')
+                error.winerror = 5
+                raise error
+            original(directory)
+
+        with patch.object(Path, 'mkdir', create):
+            with storage.lock(self.path):
+                self.assertTrue(lock.is_dir())
+        self.assertEqual(attempts, [lock, lock])
+        self.assertFalse(lock.exists())
+
+    def test_lock_permission_errors_propagate_without_removing_another_lock(self):
+        lock = self.path.with_name('state.json.lock')
+        lock.mkdir()
+        for winerror, timeout in ((5, 0), (32, 0), (None, 2)):
+            with self.subTest(winerror=winerror):
+                error = PermissionError('denied')
+                error.winerror = winerror
+                with patch.object(Path, 'mkdir', side_effect=error), patch.object(storage.time, 'sleep') as sleep:
+                    with self.assertRaises(PermissionError) as raised, storage.lock(self.path, timeout):
+                        self.fail('entered a locked transaction')
+                    self.assertIs(raised.exception, error)
+                    sleep.assert_not_called()
+                self.assertTrue(lock.is_dir())
+
     def test_lock_contention_is_bounded_and_never_removes_ambiguous_lock(self):
         lock = self.path.with_name('state.json.lock')
         lock.mkdir()
