@@ -27,6 +27,8 @@ python3 tests/shard.py only test_gate_skip.py test_health.py test_cwd.py test_la
 - 01 — Run eight serial trials in fresh repos, alternate the first condition by task, and verify the published rows and totals from sanitized receipts.
 - 01 — Keep Python bytecode out of benchmark tests so historical test runs cannot import later code through an ignored directory link.
 
+- 01 — Require a working macOS sandbox before real trials and verify each result against the scoring fixtures and successful role order.
+
 ## Open questions
 
 None. The measurements are an operator input. Failed or partial runs belong in the results.

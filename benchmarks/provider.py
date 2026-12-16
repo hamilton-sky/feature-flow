@@ -125,11 +125,17 @@ def main():
     prompt = sys.stdin.buffer.read()
     name = role(engine, argv, prompt)
     directory = Path(os.environ["BENCH_RECEIPTS"])
-    with tempfile.NamedTemporaryFile(dir=directory, suffix=".json", delete=False, mode="w") as handle:
-        path = Path(handle.name)
+    with tempfile.NamedTemporaryFile(dir=directory, suffix=".tmp", delete=False, mode="w") as handle:
+        partial = Path(handle.name)
         json.dump(dict(role=name, outcome="timeout", model="default", tokens=None, denials=0), handle)
+    path = partial.with_suffix(".json")
+    partial.replace(path)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENCH_", "FLOW_"))}
+    if "BENCH_HOME" in os.environ:
+        env["HOME"] = os.environ["BENCH_HOME"]
     env["PATH"] = env["PATH"].split(os.pathsep, 1)[-1]
+    if engine == "codex":
+        env["PATH"] = env["PATH"].removeprefix(str(directory.parent / "checks") + os.pathsep)
     try:
         command = [os.environ["BENCH_EXECUTABLE"]] + restricted(engine, argv)
         done = subprocess.run(command, env=env, input=prompt, capture_output=True)
@@ -137,7 +143,6 @@ def main():
         done = subprocess.CompletedProcess(argv, 126, b"", str(err).encode())
     record = receipt(engine, name, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace"),
                      done.returncode)
-    partial = path.with_suffix(".tmp")
     partial.write_text(json.dumps(record), encoding="utf-8")
     partial.replace(path)
     sys.stdout.buffer.write(done.stdout)

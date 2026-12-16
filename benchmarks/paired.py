@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -72,7 +73,8 @@ def plan(task):
 def matrix():
     trials = []
     for task, order in (("labels", CONDITIONS), ("ranges", CONDITIONS[::-1])):
-        digest = hashlib.sha256(json.dumps(public(task), sort_keys=True).encode()).hexdigest()
+        inputs = {"public": public(task), "hidden": hidden(task)}
+        digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
         for engine in ENGINES:
             for condition in order:
                 trials.append(dict(task=task, engine=engine, condition=condition, fixture_digest=digest))
@@ -81,7 +83,6 @@ def matrix():
 
 def environment(engine):
     keys = ["PATH", "HOME", "USER", "LANG", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR"]
-    keys.extend(["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"] if engine == "claude" else ["OPENAI_API_KEY"])
     env = {key: os.environ[key] for key in keys if key in os.environ}
     return dict(env, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE="1")
 
@@ -100,6 +101,38 @@ def process(command, repo, env, prompt, timeout, stdout=subprocess.DEVNULL):
         return proc.returncode
 
 
+def sandbox(cwd):
+    runtime = Path(sys.base_prefix).resolve()
+    framework = runtime / "Resources/Python.app/Contents/MacOS/Python"
+    python = framework if framework.is_file() else Path(sys.executable).resolve()
+    profile = """(version 1)
+(deny default)
+(allow sysctl-read)
+(allow process-exec (literal (param "PYTHON")))
+(allow file-read* (literal "/") (subpath "/System/Library") (subpath "/usr/lib")
+    (subpath (param "RUNTIME")) (literal (param "WORK"))
+    (literal (string-append (param "WORK") "/solution.py"))
+    (literal (string-append (param "WORK") "/test_public.py"))
+    (literal (string-append (param "WORK") "/test_solution.py")))"""
+    return ["/usr/bin/sandbox-exec", "-D", f"RUNTIME={runtime}", "-D", f"PYTHON={python}",
+            "-D", f"WORK={cwd.resolve()}", "-p", profile, str(python)]
+
+
+def check_python(root):
+    folder = root / "checks"
+    folder.mkdir()
+    shim = folder / "python3"
+    check = shlex.join(["/usr/bin/env", "-i", "PATH=" + os.defpath, *sandbox(root / "repo"), "-S", "-B"])
+    shim.write_text(f'''#!/bin/sh
+case "$1" in
+  -m|-c|*.py) if [ "$1" != scripts/flow-status.py ]; then exec {check} "$@"; fi ;;
+esac
+exec {shlex.quote(sys.executable)} "$@"
+''', encoding="utf-8")
+    shim.chmod(0o700)
+    return folder
+
+
 def isolated(files, code, timeout, expected=None):
     with tempfile.TemporaryDirectory() as folder:
         cwd = Path(folder)
@@ -110,7 +143,9 @@ def isolated(files, code, timeout, expected=None):
             code = ("import resource\nresource.setrlimit(resource.RLIMIT_FSIZE, (1048576, 1048576))\n" + code)
         with tempfile.TemporaryFile() as output:
             try:
-                status = process([sys.executable, "-I", "-S", "-c", code], cwd, env, None, timeout, output)
+                status = process([*sandbox(cwd), "-I", "-S", "-B", "-c", code], cwd, env, None, timeout, output)
+            except FileNotFoundError as err:
+                raise ValueError("checks require the macOS sandbox") from err
             except subprocess.TimeoutExpired:
                 return False
             output.seek(0)
@@ -176,10 +211,21 @@ def deliverable(repo, env, cell, base):
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 1000000:
             return "incomplete"
         files[name] = path.read_bytes()
-    code = ("import os, sys, unittest\nsys.path.insert(0, os.getcwd())\n"
-            "assert unittest.defaultTestLoader.loadTestsFromName('test_solution').countTestCases()\n"
-            "unittest.main(module=None, argv=['tests', 'test_public', 'test_solution'])")
-    return "completed" if isolated(files, code, 10) else "public-failed"
+    code = """import contextlib, os, sys, unittest
+sys.path.insert(0, os.getcwd())
+passed = set()
+class Result(unittest.TestResult):
+    def addSuccess(self, test):
+        passed.add(type(test).__module__)
+
+with contextlib.redirect_stdout(sys.stderr):
+    modules = ['test_public', 'test_solution']
+    tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
+    result = tests.run(Result())
+if result.wasSuccessful() and passed.issuperset(modules):
+    print('passed', end='')
+"""
+    return "completed" if isolated(files, code, 10, b"passed") else "public-failed"
 
 
 def launch(root, cell, tools, env):
@@ -189,7 +235,10 @@ def launch(root, cell, tools, env):
     wrapper.chmod(0o700)
     receipts = root / "calls"
     receipts.mkdir()
-    env.update(PATH=str(root) + os.pathsep + env["PATH"], BENCH_EXECUTABLE=tools[engine],
+    home = root / "home"
+    home.mkdir()
+    env.update(PATH=os.pathsep.join((str(root), str(check_python(root)), env["PATH"])),
+               HOME=str(home), BENCH_HOME=env.get("HOME", str(home)), BENCH_EXECUTABLE=tools[engine],
                BENCH_RECEIPTS=str(receipts))
     if cell["condition"] == "flow":
         env.update(FLOW_MODE="small", FLOW_LANES="1", FLOW_SCOUTS="off", FLOW_GATE_TIMEOUT="1")
@@ -213,13 +262,50 @@ def outcome(cell, code, calls):
         return "timeout"
     if code == 10 and cell["condition"] == "flow":
         return "ask-user"
-    if code or not calls or calls[-1]["outcome"] != "ok":
+    if not code and not calls:
+        return "incomplete"
+    if code or calls[-1]["outcome"] != "ok":
         if any(c["outcome"] == "permission" for c in calls):
             return "permission"
         return DRIVE_ERRORS.get(code, "launcher") if cell["condition"] == "flow" else "launcher"
-    if cell["condition"] == "flow" and not {"builder", "reviewer"} <= {c["role"] for c in calls}:
-        return "incomplete"
+    if cell["condition"] == "flow":
+        built = reviewed = False
+        for call in calls:
+            if call["role"] == "builder":
+                built, reviewed = call["outcome"] == "ok", False
+            elif call["role"] == "reviewer":
+                if not built:
+                    return "incomplete"
+                reviewed = call["outcome"] == "ok"
+        if not reviewed:
+            return "incomplete"
     return "completed"
+
+
+def read_json(path):
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("duplicate JSON key")
+        return result
+
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+
+
+def receipts(directory, cell):
+    calls = []
+    damaged = any(directory.glob("*.tmp"))
+    for path in directory.glob("*.json"):
+        try:
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
+                raise ValueError("invalid receipt file")
+            call = read_json(path)
+            if not valid_call(call, cell):
+                raise ValueError("invalid receipt")
+            calls.append((path.stat().st_mtime_ns, call))
+        except (OSError, ValueError, RecursionError):
+            damaged = True
+    return [call for _, call in sorted(calls, key=lambda item: item[0])], damaged
 
 
 def trial(cell, tools):
@@ -243,9 +329,8 @@ def trial(cell, tools):
         except OSError:
             code = 16
         record["wall_seconds"] = round(time.monotonic() - start, 3)
-        paths = sorted((root / "calls").glob("*.json"), key=lambda p: p.stat().st_mtime_ns)
-        calls = [json.loads(p.read_text(encoding="utf-8")) for p in paths]
-        record.update(calls=calls, outcome=outcome(cell, code, calls))
+        calls, damaged = receipts(root / "calls", cell)
+        record.update(calls=calls, outcome="incomplete" if damaged and not code else outcome(cell, code, calls))
         record["interventions"] = int(record["outcome"] == "ask-user")
         if record["outcome"] == "completed":
             try:
@@ -272,7 +357,11 @@ def valid_call(call, cell):
             and (call["tokens"] is None or natural(call["tokens"])) and natural(call["denials"])
             and (call["outcome"] != "permission" or call["denials"] > 0)
             and (model == "default" or isinstance(model, str) and provider.MODEL.fullmatch(model)
-                 and model.startswith("gpt-" if cell["engine"] == "codex" else "claude-")))
+                 and model.startswith("gpt-" if cell["engine"] == "codex" else "claude-sonnet-")))
+
+
+def consistent_models(trials):
+    return len({c["model"] for t in trials for c in t["calls"] if c["model"] != "default"}) <= 1
 
 
 def validate(trial, cell):
@@ -296,7 +385,8 @@ def validate(trial, cell):
             or cell["condition"] == "direct" and len(calls) > 1
             or state == "setup" and (calls or wall)
             or state == "permission" and not any(c["denials"] for c in calls)
-            or complete and outcome(cell, 0, calls) != "completed"):
+            or not consistent_models([trial])
+            or state in ("completed", "public-failed", "check-error") and outcome(cell, 0, calls) != "completed"):
         raise ValueError("invalid provider calls")
 
 
@@ -332,6 +422,8 @@ def table(data):
         validate(trial, cell)
         lines.append(row(cell["engine"], cell["condition"], f"{n} {cell['task']}", [trial]))
     for engine in ENGINES:
+        if not consistent_models(t for t in trials if t["engine"] == engine):
+            raise ValueError("inconsistent provider models")
         for condition in CONDITIONS:
             group = [t for t in trials if t["engine"] == engine and t["condition"] == condition]
             lines.append(row(engine, condition, "Total", group))
@@ -339,13 +431,26 @@ def table(data):
 
 
 def check(recorded, report):
-    expected = table(json.loads(recorded.read_text(encoding="utf-8")))
+    expected = table(read_json(recorded))
     text = report.read_text(encoding="utf-8")
-    if text.count(expected.splitlines()[0]) != 1 or expected not in text.strip().split("\n\n"):
+    if text.count(expected.splitlines()[0]) != 1 or expected not in text.strip("\n").split("\n\n"):
         raise ValueError("report differs from recorded trials")
+    fence = ""
+    for line in text.partition(expected)[0].splitlines():
+        if fence:
+            if re.fullmatch(r" {0,3}" + fence + fence[0] + r"*\s*", line):
+                fence = ""
+        elif opening := re.match(r" {0,3}(`{3,}|~{3,})", line):
+            fence = opening[1]
+        elif re.search(r"<[!/?a-zA-Z]", line):
+            raise ValueError("use plain Markdown before the report table")
+    if fence:
+        raise ValueError("report table is inside a code block")
 
 
 def preflight():
+    if not isolated({}, "import unittest; print('ready')", 5, b"ready\n"):
+        raise ValueError("macOS sandbox unavailable for checks")
     tools = {}
     for name in ("feature-flow", *ENGINES):
         program = shutil.which(name)

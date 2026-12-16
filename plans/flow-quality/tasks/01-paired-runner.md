@@ -1,7 +1,7 @@
 # Build the opt-in paired benchmark
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -42,31 +42,40 @@ prints fixture_digest
 
 **Built**
 
-`benchmarks/paired.py` runs the matrix and validates the report. `benchmarks/provider.py` wraps each CLI in a temporary directory. `benchmarks/fixtures/labels.json` and `ranges.json` define the tasks. `tests/py/test_launch.py` covers offline execution. Start commit `52006d7`, failing test commit `9ca73aa`.
+`benchmarks/paired.py` runs the matrix and verifies measurements and the Markdown table. `benchmarks/provider.py` wraps each CLI in a temporary directory. `benchmarks/fixtures/labels.json` and `ranges.json` define the tasks. `tests/py/test_launch.py` covers offline execution. The original base was `52006d7` and the round 2 base was `f0513a0`. Failing tests landed in `9ca73aa`, `de78090` and `2573153`.
 
 **Proof**
 
-- `python3 tests/shard.py only test_launch.py` first failed with `ModuleNotFoundError: No module named 'benchmarks'` at the test commit. The completed runner passed all 24 tests with `OK`, including clean repos, restricted roles, forwarded replies, timeout and handoff outcomes, independent scoring and aggregation.
-- `python3 benchmarks/paired.py --dry-run` exited zero with eight distinct trials. The four labels entries share digest prefix `e107299a` and the four ranges entries share `4677148a`. `python3 -m unittest discover -s plans/flow-quality/acceptance -p test_compare_paired_runs.py -v` ran two offline tests, both OK.
-- Four named `test_launch.PairedRuns` tests for offline and CI refusal, report validation, receipt redaction and wrapper forwarding passed under `PYTHONPATH=tests/py python3 -m unittest -v`. Fake executables saw no calls without opt-in, in CI or with existing output. Missing, repeated, malformed and mismatched results were rejected. Secret strings stayed out of receipts. `ruff check .` printed `All checks passed!`.
+- `python3 tests/shard.py only test_launch.py` ran 34 tests and printed `OK` under Python 3.13 and 3.15. Quick with `tests/py/test_launch.py` also passed all 34. Before the fixes the new tests reported 32 failures and one receipt parsing error, then the sandbox nesting test failed separately.
+- `python3 benchmarks/paired.py --dry-run` printed eight distinct cells with four matching fixture digests per task, starting `068543e5` for labels and `71ceab37` for ranges. `python3 -m unittest discover -s plans/flow-quality/acceptance -p test_compare_paired_runs.py -v` passed both offline tests.
+- `python3 -B -` with synthetic measurements rejected the two timed-out role sequences, public failure without calls, mixed models, duplicate trials or tokens keys, a commented table and changed hidden answers. An interrupted receipt returned timeout. Skipped candidate tests returned public-failed. External writes and socket binding failed and drive received no API key. Two temporary fake executables completed direct label trials with 0 of 6 hidden checks failed each. Tests cover explicit opt-in, CI refusal, existing output, reply forwarding and redaction. `ruff check .` printed `All checks passed!`.
 
 **Decisions**
 
-Run serially, direct first for labels and Flow first for ranges. Each session has a 900-second ceiling, with Flow's review inside the timer. A clean committed solution and added tests must pass the public checks before six hidden behaviors are scored independently, each with a two-second timeout. Incomplete trials have zero behaviors evaluated. Count a drive request for human input as one intervention and track observed permission denials separately. Unknown usage remains unknown for the call and makes a mixed total partial.
+Run serially, direct first for labels and Flow first for ranges. Each session has a 900-second ceiling, including Flow review. A clean committed solution and passing public and candidate tests precede six independent hidden behaviors, each bounded to two seconds. Incomplete trials have zero behaviors evaluated. Count requests for human input separately from permission denials. Missing usage makes a mixed total partial.
 
 **Shortcuts taken**
 
-Paid trials require POSIX for process group cleanup. Windows would need equivalent process-tree control. Hidden checks run in isolated Python processes with fresh working directories and a minimal environment. This comparison is for the fixed synthetic exercises and does not provide OS containment for hostile programs.
+Real trials require macOS with working sandbox-exec and locally signed-in CLIs. The Python wrapper covers the fixed check commands of these synthetic exercises. Codex supplies its own shell sandbox. No general-purpose containment of arbitrary agent actions is claimed. Other platforms would need an equivalent OS sandbox for real trials. Tests there use a local interpreter only for trusted synthetic inputs and separately verify refusal of unsupported isolation.
 
 **Review fixes**
 
 Round 1, test first. Replaying `python3 tests/shard.py only tests/py/test_launch.py` in an archive of `9ca73aa` with the verifier's ignored-file links passed all 21 tests because the link for `benchmarks/__pycache__/` exposed the current benchmark code. Removing just that link produced exit 1 with `ModuleNotFoundError: No module named 'benchmarks'`. The offline CLI test recreated the cache even with bytecode disabled in the parent. Its isolated subprocess now sets `PYTHONDONTWRITEBYTECODE=1` too. After the operator relocated the generated cache, Quick passed all 24 current tests, left no ignored files under benchmarks and failed at the original test commit as expected. The two offline acceptance tests, four targeted checks, eight-cell dry run and Ruff also passed. No change to the verifier or history was needed.
 
+Round 2 addressed both reviewers' findings. The reproduction probes first showed every reported failure.
+
+1. Drive and Claude use a temporary Python command for the supplied checks. It clears the environment and applies a deny-by-default macOS profile for runtime and fixture reads. Public validation and hidden scoring use the same profile. Preflight requires a working sandbox. API keys stay out of the environment. Drive uses a disposable home and the provider wrapper restores the login home for the CLI. A sandbox inside another macOS sandbox exited 71 in an offline probe, so Codex shell commands keep their enforced native workspace-write or read-only sandbox.
+2. Completed, public-failed and check-error trials require successful calls. Flow must build successfully before review and review the latest build successfully. Known models must agree within the engine and Claude must use Sonnet.
+3. A successful test from each module and a completed runner marker are required. A skipped candidate suite or early zero exit cannot pass.
+4. Both placeholder and final receipts publish via atomic rename. Invalid or missing receipts prevent completion while valid calls and timeout evidence survive.
+5. JSON decoding rejects duplicate keys. The report requires an exact standalone table outside fenced code with plain Markdown before it.
+6. The fixture digest now binds both common inputs and hidden checks, including expected answers.
+
 **For later tickets**
 
-Only the operator runs `python3 benchmarks/paired.py --run --output .feature-flow/state/benchmark-results.json` outside CI with a new output file and installed Feature Flow 0.65.0. No paid trials ran in this build. For ticket 05, paste the printed table as a standalone Markdown block. Regenerate it offline with `python3 -c 'import json; from benchmarks.paired import table; print(table(json.load(open(".feature-flow/state/benchmark-results.json"))))'`. Verify with `python3 benchmarks/paired.py --check-report .feature-flow/state/benchmark-results.json`.
+Only the operator runs `python3 benchmarks/paired.py --run --output .feature-flow/state/benchmark-results.json` outside CI with a new output file and installed Feature Flow 0.65.0. No paid trials ran in this build. For ticket 05, paste the printed table as a standalone Markdown block. Avoid raw HTML before it. Regenerate it offline with `python3 -c 'import json; from benchmarks.paired import table; print(table(json.load(open(".feature-flow/state/benchmark-results.json"))))'`. Verify with `python3 benchmarks/paired.py --check-report .feature-flow/state/benchmark-results.json`.
 
-Handoff: The runner and offline checks are ready. Ticket 05 needs the operator's actual eight attempts before publishing the table.
+Handoff: Offline checks and the macOS benchmark runner are ready. Ticket 05 needs the operator's eight attempts using the updated fixture digests.
 
 ## Review findings (round 1, test first)
 
