@@ -6,6 +6,7 @@ Upgrade between features, not in the middle of a run (see [Upgrading](install.md
 
 ## 0.67.1 — Protect work and verify approvals
 
+- On Windows, concurrent live-page writers retry brief access errors while acquiring the state lock. A persistent error still stops the write.
 - Lane cleanup checks all worktrees for unsaved files, including ignored files. Save the named files outside the lane and retry `next` or `reset`. Existing branches and branches that moved outside the run are retained. An interrupted merge keeps both commits if the branch diverges.
 - Paired ticket and story reviews require two separately assigned replies. `drive` handles this automatically. When running by hand, save each reply using its prompt’s filename with `.reply` in place of `.md`, then run `verdict` on the first file. Combined files need a fresh review.
 - A new commit reruns the full gate, even for a plan edit. A repeat at the same clean commit preserves the original test record. A pending test ruling applies only to the configured acceptance command on a covered ticket.
