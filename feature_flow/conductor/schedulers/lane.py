@@ -155,11 +155,10 @@ class LaneScheduler(SerialScheduler):
         free = [k for k in range(1, c.num("lanes") + 1) if k not in busy]
         if ready.code == 0 and free:
             guards.before_ticket(c, busy, only=("replan", "budget", "base"))  # with busy lanes: no re-plan check, no offer
-            for path in ready.out.strip().splitlines():
-                if path in leased:
-                    continue
-                if lanes.side_by_side(self.footprint(path), running, shared):
-                    return self.lease(free[0], path)
+            info = {p: self.footprint(p) for p in ready.out.strip().splitlines() if p not in leased}
+            group = lanes.choose(list(info), info, shared, len(free), running)
+            if group:
+                return self.lease(free[0], group[0])
         if busy:
             return self.wait(busy)
         if ready.code == 10:

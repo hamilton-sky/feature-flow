@@ -11,7 +11,7 @@ it with a re-plan. The Build step shows how far the run is.
 import re
 from pathlib import Path
 
-from feature_flow.conductor import lanes
+from feature_flow.conductor import lane_policy, lanes
 from feature_flow.pages import activity
 from feature_flow.verify import gate
 from feature_flow.plan import status
@@ -44,7 +44,6 @@ MODE_NOTES = {"small": "one builder takes small tickets in batches, and one revi
               "fix": "one review per ticket",
               "explore": "built as feature: two reviewers side by side on each ticket, one review of the round"}
 PLAN_MODES = ("small", "feature", "careful")  # what the Plan step offers; fix and explore show when the plan has them
-LANE_CAPS = {"careful": 2, "fast": 1}  # as conductor.guards.LANE_CAPS, and fast batches instead of lanes
 CHECKS = ("gate", "floor guard", "footprint", "done when", "test first")
 
 
@@ -88,7 +87,9 @@ class Plan:
         return "off unsafe" if not on else "each" if every == 1 else "end" if every == 0 else "batch %d" % every
 
     def lanes_cap(self, profile=None):
-        return LANE_CAPS.get(profile or self.profile(), lanes.MAX_LANES_PLAN)
+        if self.graph.story and self.gate() != "off unsafe":
+            return 1
+        return lane_policy.CAPS.get(profile or self.profile(), lanes.MAX_LANES_PLAN)
 
     def full_review(self):
         g = self.graph
@@ -200,8 +201,9 @@ def sections(folder, draft, environ=None):
         rows.append("| %s %s | %s | %s | %s |" % (g.lab[t], g.title[t].replace("|", "/"), g.level.get(t, "-"), review,
                                                 ", ".join("`%s`" % p for p in g.touches.get(t, [])) or "none"))
     width_md = "Up to %d ticket%s can build at once." % (wide, "" if wide == 1 else "s")
+    width_md += " " + status.starts_text(g, plan.commands, None, wide, env=environ) + "."
     if waits:
-        width_md += " " + "; ".join("%s waits for %s: %s" % (g.lab[t], g.lab[o], why) for t, o, why in waits[:6]) + "."
+        width_md += " At full width, " + "; ".join("%s waits for %s: %s" % (g.lab[t], g.lab[o], why) for t, o, why in waits[:6]) + "."
     plan_md = "%d tickets. %s\n\n```mermaid\n%s\n```\n\n%s" % (len(g.order), width_md, flowchart(plan), "\n".join(rows))
     cap = min(wide or 1, plan.lanes_cap())
     lanes_options = [{"value": "auto", "label": "Auto (%d)" % max(1, cap)}] + [

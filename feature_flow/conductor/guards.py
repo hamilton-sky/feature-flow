@@ -9,13 +9,13 @@ import re
 import sys
 from pathlib import Path
 
-from feature_flow.conductor import prompts
+from feature_flow.conductor import lane_policy, prompts
 from feature_flow.verify import checks, floorguard, gate
 from feature_flow.plan import modes, repaircheck, status, tickets
 from feature_flow.infra import git
 from feature_flow.conductor import block_repair, block_runtime, budget, health, planning, repair, specialty_plan, stories
 from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.settings import MAX_LANES, _env_int, mode_ok
+from feature_flow.conductor.settings import mode_ok
 
 
 OLD_OWNER = re.compile(r"^[0-9a-f]{16}$")  # a raw token, stored by a run started before 0.5.0
@@ -92,34 +92,20 @@ def relaxed(c):
         c.log("GATE-END" if c.settings.gate_every == 0 else "GATE-BATCH-%d" % c.settings.gate_every)
 
 
-LANE_CAPS = {"careful": 2}  # the most lanes `Lanes: auto` gives a profile: fast batches instead, the rest up to MAX_LANES
-
-
 def lanes_wanted(c, busy):
-    """(the lanes this run uses, whether they came from `Lanes: auto`). FLOW_LANES wins, then commands.md's `Lanes:`
-    line, a number or auto: the plan's width (flow-status.py --width), capped by the profile. Without either, one.
-    auto never stops a run: it takes one lane where lanes cannot run (fast, FLOW_RELAY, not at the top of the repo),
-    and keeps the lanes a last session left busy."""
-    if os.environ.get("FLOW_LANES"):
-        return _env_int("FLOW_LANES", 1), False
-    value = (tickets.commands_text_value(c.show_head(c.commands), "Lanes") or "").strip().lower()
-    if not value:
-        return 1, False
-    if value != "auto":
-        if not value.isdigit():
-            raise Stop("commands.md's Lanes: must be auto or 1 to %d, not %s" % (MAX_LANES, value))
-        return int(value), False
-    if busy:
-        return c.num("lanes"), True
-    if os.environ.get("FLOW_FAST") == "1" or c.fast() or c.relay or Path.cwd().resolve() != c.top \
-            or stories.active(c):
-        return 1, True
-    folder = c.plan / os.environ.get("FLOW_TICKETS", "tasks")
-    graph = tickets.Graph(tickets.ticket_files(folder))
-    width = status.width_of(graph, str(c.commands))[0]
-    wanted = max(1, min(width, LANE_CAPS.get(c.profile, MAX_LANES), MAX_LANES))
-    c.log("LANES-AUTO-%d" % wanted)
-    return wanted, True
+    """Resolve the plan and environment once. Read the graph only when auto needs a fresh width."""
+    value = "" if os.environ.get("FLOW_LANES") else tickets.commands_text_value(c.show_head(c.commands), "Lanes")
+    fresh = value.strip().lower() == "auto" and not busy
+    folder = c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+    graph = tickets.Graph(tickets.ticket_files(folder)) if fresh else None
+    story = graph is not None and c.gate_on and bool(graph.story)
+    serial = lane_policy.serial_reason(os.environ, c.fast(), c.relay, Path.cwd().resolve() == c.top, story)
+    width = status.width_of(graph, str(c.commands))[0] if fresh and not serial else 1
+    wanted, auto, _ = lane_policy.decide(value, os.environ, profile=c.profile, width=width,
+                                         busy=c.num("lanes") if busy else 0, serial=serial)
+    if fresh and not serial:
+        c.log("LANES-AUTO-%d" % wanted)
+    return wanted, auto
 
 
 def handoff(c):

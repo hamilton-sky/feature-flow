@@ -2,6 +2,8 @@
 their Touches:, Level: and Blocked by: lines the way the lanes lease them, and why the others wait."""
 
 import io
+import os
+from unittest.mock import patch
 import sys
 import tempfile
 import unittest
@@ -85,7 +87,43 @@ class Command(unittest.TestCase):
                              3: ("c", 1, "lib/", "", "open")}, shared="lib/")
             out, err = io.StringIO(), io.StringIO()
             status.run(["csv", "--width"], out, err, cwd=tmp)
-            self.assertEqual(out.getvalue(), "up to 1 ticket can build at once\n  03 waits for 02: it touches a Shared: path\n")
+            self.assertEqual(out.getvalue(), "up to 1 ticket can build at once\n"
+                             "2 ready, 1 compatible, 1 starting: 02 (no Lanes setting, default 1)\n"
+                             "Plan conflicts at full width\n  03 waits for 02: it touches a Shared: path\n")
+
+    def test_settings_and_occupied_lanes_are_read_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_plan(tmp, CSV)
+            commands = Path(tmp) / "plans/csv/commands.md"
+            commands.write_text("Lanes: auto\nMode: careful\n")
+
+            def preview(**env):
+                out = io.StringIO()
+                with patch.dict(os.environ, env):
+                    self.assertEqual(status.run(["csv", "--width"], out, io.StringIO(), cwd=tmp), 0)
+                return out.getvalue()
+
+            self.assertIn("2 starting: 01, 02 (auto, careful limit 2)", preview())
+            self.assertIn("1 starting: 01 (relay mode)", preview(FLOW_RELAY="1"))
+            self.assertIn("1 starting: 01 (FLOW_LANES=1)", preview(FLOW_LANES="1"))
+            self.assertIn("0 starting: none (cannot start:", preview(FLOW_LANES="9"))
+            self.assertFalse((Path(tmp) / ".feature-flow").exists())
+            saved = Path(tmp) / ".feature-flow/state/flow-csv.state"
+            saved.parent.mkdir(parents=True)
+            held = "lanes=2\nL1.phase=review\nL1.num=01\n"
+            saved.write_text(held)
+            self.assertIn("5 ready, 4 compatible, 1 starting: 02 (resuming occupied lanes, 1 occupied)", preview())
+            self.assertEqual(saved.read_text(), held)
+
+    def test_review_and_conversion_raise_footprints_just_like_the_lease(self):
+        for header in ("Review: full", "Type: convert"):
+            with self.subTest(header=header), tempfile.TemporaryDirectory() as tmp:
+                write_plan(tmp, {n: CSV[n] for n in (1, 2)})
+                path = Path(tmp) / "plans/csv/tasks/01-model.md"
+                path.write_text(path.read_text().replace("Level: 2", "Level: 2\n" + header))
+                out = io.StringIO()
+                status.run(["csv", "--width"], out, io.StringIO(), cwd=tmp)
+                self.assertIn("02 waits for 01: level 3 shares the folder src/", out.getvalue())
 
 
 if __name__ == "__main__":
