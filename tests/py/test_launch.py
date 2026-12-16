@@ -604,10 +604,14 @@ class PairedRuns(unittest.TestCase):
                 original = (repo / name).read_bytes()
                 paired.git(repo, env, "update-index", "--" + flag, name)
                 (repo / name).write_bytes(original + b"\n")
-                self.assertEqual(paired.git(repo, env, "status", "--porcelain"), "")
-                self.assertEqual(paired.deliverable(repo, env, cell, base), "incomplete")
-                (repo / name).write_bytes(original)
-                paired.git(repo, env, "update-index", "--no-" + flag, name)
+                try:
+                    self.assertEqual(paired.git(repo, env, "status", "--porcelain"), "")
+                    self.assertEqual(paired.deliverable(repo, env, cell, base), "incomplete")
+                finally:
+                    (repo / name).write_bytes(original)
+                    paired.git(repo, env, "update-index", "--no-" + flag, name)
+        with mock.patch.object(paired, "public", return_value={"test_public.py": "changed"}):
+            self.assertEqual(paired.deliverable(repo, env, cell, base), "incomplete")
         (repo / "test_solution.py").write_bytes(b"x" * 1000001)
         paired.git(repo, env, "commit", "-qam", "oversized")
         with mock.patch.object(paired, "isolated") as check:
