@@ -96,6 +96,8 @@ def lint(g, plan_dir, cwd=None):
             if not os.path.isfile(_under(cwd, rule)):
                 warnings.append("commands.md Rules: names `%s`, which does not exist here" % rule)
         errors += floorguard_problems(text, cwd)
+        if tickets.commands_text_value(text, "Health").strip().lower() not in ("", "on", "off"):
+            errors.append("commands.md Health: must be on or off (off turns pyrepnix's code health report off)")
         errors += stories.problems(g, text)
     flow_errors, flow_warnings = flow_problems(plan_dir, cwd)
     errors += flow_errors

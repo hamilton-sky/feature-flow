@@ -19,7 +19,7 @@ from feature_flow.conductor.settings import GATE_DEFAULTS, MAX_LANES, Settings
 
 USAGE = "usage: feature-flow config [<feature>] [--all]\n"
 PLAN_LINES = ("Build", "Test", "Quick", "Lint", "Typecheck", "Security", "Smoke", "Run", "Setup", "Shared", "Sensitive",
-              "Acceptance", "Floor", "Rules", "Floorguard", "Python")
+              "Acceptance", "Floor", "Rules", "Floorguard", "Python", "Health")
 LANE_CAPS = {"careful": 2}  # as conductor.guards.LANE_CAPS
 
 
@@ -88,6 +88,9 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None):
     codeintel = user.get("FLOW_CODEINTEL") or "auto"
     out.append(("codeintel", "off" if codeintel == "off" else "auto, when codeintel doctor passes",
                 "FLOW_CODEINTEL=%s (env)" % codeintel if user.get("FLOW_CODEINTEL") else "built-in"))
+    health = tickets.commands_value(commands, "Health").strip().lower()
+    out.append(("code health", "off" if health == "off" else "on, pyrepnix found" if shutil.which("pyrepnix")
+                else "on when pyrepnix is installed", "commands.md (Health: %s)" % health if health else "built-in"))
     driver, driver_from = driver or ("person", "")
     limit = s.session_limit(driver)  # what the conductor uses: an agent driver gets no handoffs unless given
     limit_from = _source("FLOW_TICKETS_PER_SESSION", user, s)

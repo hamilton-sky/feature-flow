@@ -13,7 +13,7 @@ from feature_flow.conductor import prompts
 from feature_flow.verify import checks, floorguard, gate
 from feature_flow.plan import modes, repaircheck, status, tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_repair, block_runtime, budget, planning, repair, specialty_plan, stories
+from feature_flow.conductor import block_repair, block_runtime, budget, health, planning, repair, specialty_plan, stories
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.settings import MAX_LANES, _env_int, mode_ok
 
@@ -64,6 +64,7 @@ def before_start(c):
     driver = os.environ.get("FLOW_DRIVER", "")
     mode_ok("driver", driver=driver)
     block_runtime.start(c)
+    health.start(c)  # pyrepnix's audit at the run's first start, when it is installed
     relaxed(c)
     if not c.all.get("specialty_sha"):
         specialty_plan.pin(c, allow_unborn=True)

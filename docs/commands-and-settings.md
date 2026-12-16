@@ -95,6 +95,7 @@ The commands in `commands.md` run through `bash -c` on Linux and macOS and throu
 | `FLOW_BATCH` | `5` | fast mode: most small tickets one builder takes at once; `1` turns batches off **Ignored since 0.44.0:** the mode sets it; `start` and `feature-flow config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
 | `FLOW_SCOUTS` | `on` | `off` lists no scouts before any phase, whatever the brainstorm's `Scouts:` line says |
 | `FLOW_CODEINTEL` | `auto` | `off` keeps codeintel out of the scout's and reviewer's prompts; `auto` adds it when `codeintel doctor` reports an engine ready |
+| `FLOW_HEALTH` | `auto` | `off` skips the [code health](#code-health) report whatever `commands.md` says; the test suites set it so no fixture runs a real pyrepnix |
 | `FLOW_TRUST_ACCEPT` | unset | `saved-state`, only on the user's yes, carries on past a stale TRUST digest whose code half still matches, and prints the run state it accepted ([why](speed.md#when-a-run-stops)) |
 | `FLOW_TAKEOVER` | unset | `1` lets `start` take a feature over from a session that is gone |
 | `FLOW_MAX_RETRIES` | `2` | builds or reviews per step before the run stops **Ignored since 0.44.0:** the mode sets it; `start` and `feature-flow config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
@@ -123,6 +124,7 @@ A project that vendors feature-flow sets these lines in the plan's `commands.md`
 | `Rules:` | `Rules: docs/standards.md, docs/architecture.md` | Repo files, comma separated, that hold the project's standards and architecture rules. The builder reads and follows them. Every reviewer reads them and ends each finding with the rule behind it, `(rule: <file>: <the rule>)`, or `(no rule)` for a general correctness issue; a real finding is never dropped for lack of a rule. `--lint` warns about a listed file that does not exist. |
 | `Floorguard:` | `Floorguard: .feature-flow/floorguard.json` | A JSON file, from the repo root, of the project's own [floor guard](plans-and-tickets.md) patterns. Each key, `SKIP`, `SUPPRESS`, `THRESHOLD` (searched in added lines), `DELETED_TEST` or `CONFIG` (searched in changed paths), holds a list of regular expressions that is added to the built-in patterns of that name; the built-in ones stay. The guard reads the file at the plan commit, and a change to it is a `config` finding. A missing or malformed file fails `--lint` and the guard with a message that says what is wrong. Example below. |
 | `Python:` | `Python: python` | The interpreter in the prompts' script commands: the conductor writes `python3 scripts/flow-status.py ...` in a builder's, reviewer's, tester's or consultant's prompt as `python scripts/flow-status.py ...`, in the main folder and in lanes alike. Use it on a Windows host without a working `python3`. Without the line it stays `python3`. The planner's prompts come before `commands.md` exists, so they keep `python3`. |
+| `Health:` | `Health: off` | Code health ([below](#code-health)). Without the line it is on whenever `pyrepnix` is on PATH. `off` skips it; any value but `on` or `off` fails `--lint`. |
 
 A `Floorguard:` file for a C# / .NET project:
 
@@ -138,3 +140,14 @@ A `Floorguard:` file for a C# / .NET project:
 ```
 
 The run also stops on its own after a number of phases (`BUILD` and `REVIEW` hand-outs, the spec review and the quality review each counting as one, a single review counting as one) that grows with the ticket count, recomputed at every pick, so a loop of failures cannot go on forever.
+
+## Code health
+
+When [pyrepnix](https://github.com/hamilton-sky/pyrepnix) is on PATH (`pip install 'feature-flow-cli[health]'`, Python 3.10 or newer), a run reports whether it left the repository with fewer checks or new findings. feature-flow never imports or installs it, and never runs `pyrepnix setup` or `fix`.
+
+1. At a run's first `start`, `pyrepnix audit` records which checks the repo has (tests, lint, types, coverage, dependency audit and so on) in `.feature-flow/state/flow-<feature>.health-start`, about a fifth of a second. A resume keeps the first one. The log says `HEALTH-START`.
+2. At the end, before `DONE`, a second audit is compared with the first, and `pyrepnix check <category> --changed <start>` runs each check the repo has on the files the run changed, five minutes in all. Tests and coverage are left out: the gate already ran the suite. Findings in the changed files count as the run's; findings elsewhere (a whole-program tool such as mypy reports every file) are counted apart. The report goes to `flow-<feature>.health`, and the log says `HEALTH-END 6 -> 7 covered (+lint); 2 new finding(s) in changed files (lint 2)`.
+3. A check the repo had at the start and lost by the end, such as a removed lint step or coverage threshold, **stops a `careful` run** before `DONE`. Put the check back, or allow it with `Floor: allow config, reason: <why>` in `commands.md`, then run `next` again. Other modes log `HEALTH-LOST` and go on.
+
+`feature-flow eval` shows the report as a `code health:` line and a `health` block in `eval.json`, and an unattended run's `result-<feature>.json` has it as `health`, for the draft PR. A missing tool, an error or a timeout never stops a run; the report says what was not checked. `Health: off` in `commands.md` turns it off, and `feature-flow config` shows whether it is on.
+
