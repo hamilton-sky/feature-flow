@@ -114,7 +114,7 @@ class Prompts(unittest.TestCase):
             "tester": lambda **kw: prompts.tester(s, "f", "plans/f", "b4se", "cmd", "plans/f/acceptance", top=t, **kw),
         }
 
-    def test_a_context_comes_once_after_the_guide_and_before_the_task(self):
+    def test_a_context_comes_once_after_the_task_and_guide(self):
         text_section = step_context.section("Prefer the small change.")
         for name, call in self.calls().items():
             with self.subTest(prompt=name):
@@ -123,7 +123,8 @@ class Prompts(unittest.TestCase):
                 self.assertNotIn(HEADING, plain)
                 guide_end = plain.index("Follow it exactly.")
                 self.assertLess(guide_end, with_context.index(HEADING))
-                self.assertLess(with_context.index(HEADING), with_context.index("Your task:"))
+                self.assertLess(with_context.index("Your task:"), guide_end)
+                self.assertLess(with_context.index(HEADING), with_context.index("## Do and don't"))
                 self.assertEqual(with_context.replace("\n\n" + text_section, "", 1), plain)
 
     def test_the_build_context_comes_before_the_builder_notes_and_specialty(self):

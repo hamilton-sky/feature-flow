@@ -113,6 +113,21 @@ class LanesDrive(unittest.TestCase):
         self.addCleanup(repo.close)
         return repo
 
+    def test_preview_matches_real_leases_when_the_first_ticket_would_block_two_others(self):
+        drive = Drive(self, self.repo(), (
+            ("01-wide", "Wide", "—", ["Level: 2", "Touches: a/, b/"]),
+            ("02-a", "A", "—", ["Level: 2", "Touches: a/"]),
+            ("03-b", "B", "—", ["Level: 2", "Touches: b/"]),
+        ), lanes="", extra="Lanes: auto\n")
+
+        def preview():
+            return subprocess.check_output([sys.executable, str(ROOT / "scripts/flow-status.py"), "f", "--width"],
+                                           cwd=drive.repo.dir, text=True)
+        self.assertIn("3 ready, 2 compatible, 2 starting: 02, 03", preview())
+        self.assertEqual(drive.fill(), "WAIT 1,2")
+        self.assertEqual([item[3] for item in drive.pending], ["02", "03"])
+        self.assertIn("1 ready, 0 compatible, 0 starting: none", preview())
+
     def test_disjoint_test_modules_can_share_tests_in_real_lanes(self):
         drive = Drive(self, self.repo(), (
             ("01-a", "A", "—", ["Level: 3", "Touches: lib/, tests/py/test_lib.py"]),

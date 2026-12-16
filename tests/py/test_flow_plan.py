@@ -59,7 +59,8 @@ class Draft(unittest.TestCase):
         self.assertEqual(doc["steps"][3]["summary"], "6 tickets, feature, lanes auto (4)")
         plan, flow, specialists = [s for s in doc["sections"] if s.get("step") == "Plan"]
         self.assertEqual(specialists["title"], "Specialist profiles")
-        self.assertIn("Up to 4 tickets can build at once. 04 waits for 03: level 3 shares the folder app/", plan["markdown"])
+        self.assertIn("Up to 4 tickets can build at once. 6 ready, 4 compatible, 4 starting: 01, 02, 03, 05 "
+                      "(auto, feature limit 4). At full width, 04 waits for 03: level 3 shares the folder app/", plan["markdown"])
         self.assertIn('T01["01 model"]', plan["markdown"])
         self.assertIn("- **Gate**: `Test`, `Typecheck`", flow["markdown"])
         self.assertEqual([c["key"] for c in flow["choices"]], ["profile", "lanes", "gate", "full_review"] +

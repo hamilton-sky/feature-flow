@@ -168,7 +168,8 @@ class TesterPrompt(unittest.TestCase):
         text = prompt(s)
         once(self, text, TESTER)
         self.assertNotIn("BUILD-ONLY", text)
-        self.assertLess(text.index(HEADING), text.index("Your task:"))
+        self.assertLess(text.index("Your task:"), text.index(HEADING))
+        self.assertLess(text.index(HEADING), text.index("## Do and don't"))
 
     def test_the_test_prompt_after_a_ticket_holds_it_too(self):
         flow = flow_of(tester=TESTER)

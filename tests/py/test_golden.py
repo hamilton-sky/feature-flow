@@ -132,6 +132,7 @@ class Session:
         for python in sorted({sys.executable, sys.executable.replace("\\", "/")}, key=len, reverse=True):
             text = text.replace(python, "<python>")
         text = SHA.sub("<sha>", text)  # first, so a token or owner below never cuts into a sha
+        text = re.sub(r"(?<=prompt-f-)[0-9a-f]{24}(?=\.reply\b)", "<job>", text)
         for token in self.tokens:
             owner = hashlib.sha256(token.encode("utf-8")).hexdigest()
             text = text.replace(token, "<token>").replace(owner, "<owner>").replace(owner[:8], "<owner>")
@@ -262,7 +263,7 @@ FAIL = "SPEC\n\n1. blocker work-01-a.txt: the work is wrong - write it again\n\n
 FEATURE_FAIL = "FEATURE\n1. major x.py (ticket 01): wrong - fix it\n\nREVIEW: FAIL\n"
 ACCEPT = "plans/f/acceptance/check.py"
 PASSES_WHEN_BUILT = ("import sys\ntry:\n    text = open('feature.txt').read().strip()\nexcept OSError:\n"
-                     "    text = ''\nsys.exit(0 if text == 'done' else 1)\n")
+                     "    text = ''\nassert text == 'done', 'expected the completed feature'\n")
 SPEC = "# Spec\n\n## Stories\n\n- [ ] feature.txt says done\n"
 
 

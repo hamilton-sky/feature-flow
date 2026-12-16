@@ -21,13 +21,13 @@ T1 = "plans/f/tasks/01-t.md"
 TEST_FILE = "plans/f/acceptance/check.py"
 # passes once feature.txt says done, as a builder's work makes it
 PASSES_WHEN_BUILT = ("import sys\ntry:\n    text = open('feature.txt').read().strip()\nexcept OSError:\n"
-                     "    text = ''\nsys.exit(0 if text == 'done' else 1)\n")
+                     "    text = ''\nassert text == 'done', 'expected the completed feature'\n")
 # the test of round 2: it asks for 'done!', which the product owner rules wrong
 ASKS_TOO_MUCH = PASSES_WHEN_BUILT.replace("== 'done'", "== 'done!'")
 
 
 class TesterDrive(unittest.TestCase):
-    def setup(self, acceptance=True, test=None, floor="", **env):
+    def setup(self, acceptance=True, test=None, floor="", criteria="", **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
         env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
@@ -36,7 +36,7 @@ class TesterDrive(unittest.TestCase):
         commands = "# Commands: f\n\nSmoke: `%s -c \"pass\"`\nTest: `%s`\n" % (PYTHON, test or "%s -c \"pass\"" % PYTHON)
         if acceptance:
             commands += "Acceptance: `%s %s`\n" % (PYTHON, TEST_FILE)
-        repo.path("plans/f/commands.md").write_text(commands, encoding="utf-8")
+        repo.path("plans/f/commands.md").write_text(commands + criteria, encoding="utf-8")
         repo.path("plans/f/spec.md").write_text("# Spec\n\n## Stories\n\n- [ ] feature.txt says done\n",
                                                 encoding="utf-8")
         repo.path(T1).write_text("# T1\n\nType: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n%s\nbody\n\n"
@@ -72,6 +72,21 @@ class TesterDrive(unittest.TestCase):
     def review_passes(self):
         self.assertEqual(self.verdict("fine\nREVIEW: PASS\n"), (0, "OK"))
         return self.flow("next")
+
+    def test_mixed_suite_requires_complete_final_proof_even_on_exit_zero(self):
+        repo = self.setup(criteria="Acceptance criteria: new\nAcceptance existing: old\n")
+        self.assertTrue(self.flow("next")[1].startswith("TEST "))
+        self.write_tests("""from pathlib import Path
+import json
+built = Path('feature.txt').exists()
+print("FLOW-ACCEPTANCE " + json.dumps(dict(passed=["old"], failed=[] if built else ["new"])))
+raise SystemExit(0 if built else 1)
+""")
+        self.assertTrue(self.flow("next")[1].startswith("BUILD "))
+        self.assertIn("TEST-CRITERIA failed [new], passed [old]", repo.log())
+        self.assertTrue(self.build(T1)[1].startswith("REVIEW "))
+        self.assertIn("02-acceptance-fixes", self.review_passes()[1])
+        self.assertIn("criterion mismatch", repo.path("plans/f/tasks/02-acceptance-fixes-1.md").read_text())
 
     def test_the_tester_writes_the_tests_first_and_they_run_once_every_ticket_is_resolved(self):
         repo = self.setup()

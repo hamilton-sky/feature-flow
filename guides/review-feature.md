@@ -36,7 +36,7 @@ Edit, write, stage, commit, stash, check out or reset anything. You may run read
 
 In this order:
 
-1. **Each ticket is met.** For each ticket the task names, check its Done when bullets against the code. Re-run a bullet's command where it has one. A bullet that is not met is a `blocker`.
+1. **Each ticket is met.** For each ticket the task names, check its Done when bullets against the code. Apply the conductor's command restrictions and evidence rules. Run uncovered commands unless this is a diff-only review. A bullet that is not met is a `blocker`.
 2. **The tickets fit together.** Look for what single ticket reviews miss: two tickets that solve the same thing twice, an interface one ticket changed and another still uses the old way, a helper added and never used, a gap between what the spec promises and what the tickets together deliver.
 3. **Quality.** Bugs and missing handling at boundaries (input, files, network, empty and error cases). Checks made weaker instead of being met: skipped or deleted tests, silenced linters, empty catches, lowered thresholds, tests that cannot fail. Code that need not exist.
 4. **Scope.** Changes no ticket asked for.
@@ -59,12 +59,6 @@ Use exactly this shape. Keep it short; no praise.
     - tickets met: <NN, NN, ...> | NOT MET: <NN: the bullet>
     1. blocker|major|minor <file> (ticket NN): <finding> - <what to change>
 
-    STATUS: done
-    EVIDENCE: <the command you ran and what it printed>
-    REVIEW: PASS
-
-The indentation above only marks where the template starts and stops. Write your own report flush left, as plain text, and **do not wrap it in a code fence**.
-
-`STATUS: fail` goes with `REVIEW: FAIL`; if you cannot finish, end `STATUS: blocked` with the reason on `EVIDENCE:`. The last line of your whole reply must be exactly `REVIEW: PASS` or `REVIEW: FAIL`, flush left, with nothing after it. The flow takes the last line that matches `^REVIEW: (PASS|FAIL)[[:space:]]*$`, so a decorated verdict line is not found and counts as no verdict.
+Write the report flush left as plain text without a code fence. Append the assigned reply ending.
 
 `PASS` only if every ticket is met and there is no `blocker` or `major` finding. `minor` findings are listed but do not fail the review. When in doubt, fail it and say why.

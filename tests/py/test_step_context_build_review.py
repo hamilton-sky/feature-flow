@@ -63,12 +63,13 @@ def order(test, text, note):
     test.assertEqual(text.count(HEADING), 1, text[:800])
     test.assertEqual(text.count(note), 1)
     test.assertLess(text.index(HEADING), text.index(note))
-    test.assertLess(text.index(note), text.index("Your task:"))
+    test.assertLess(text.index("Your task:"), text.index(HEADING))
+    test.assertLess(text.index(note), text.index("## Do and don't"))
 
 
 @unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 class BuildPrompt(unittest.TestCase):
-    def test_the_build_prompt_holds_the_context_after_the_guide_and_before_the_task(self):
+    def test_the_build_prompt_holds_the_context_after_the_task_and_guide(self):
         s = session(self, flow_of(build=BUILD))
         line, text = prompt_of(s, "BUILD")
         self.assertTrue(line.startswith("BUILD"), line)
@@ -79,7 +80,7 @@ class BuildPrompt(unittest.TestCase):
         s = session(self, flow_of(build=BUILD))
         s.call("next")
         s.build(T1)
-        s.verdict(FAIL * 2 if s.call("next")[1].endswith(" pair") else FAIL)
+        s.verdict((FAIL, FAIL) if s.call("next")[1].endswith(" pair") else FAIL)
         line, text = prompt_of(s, "BUILD")
         self.assertTrue(line.startswith("BUILD"), line)
         order(self, text, BUILD)

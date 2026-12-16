@@ -11,6 +11,10 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from feature_flow.conductor import lane_policy
+from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.policy import levels
+from feature_flow.conductor.settings import MAX_LANES
 from feature_flow.conductor.store import RUN_KEYS, Scoped  # re-exported under their old names
 from feature_flow.infra.state import STATE_DIR
 
@@ -19,7 +23,7 @@ INTEGRATE = "integrate"
 # plan files a builder (or the conductor) only appends to: two lanes appending is resolved by keeping both
 APPEND_ONLY = ("map.md", "learnings.md", "followups.md", "decisions.md")
 WILD = re.compile(r"[*?\[]")
-MAX_LANES_PLAN = 4  # the most lanes a plan's width asks for (the conductor's MAX_LANES)
+MAX_LANES_PLAN = MAX_LANES
 
 
 def branch(feature, num):
@@ -133,32 +137,76 @@ def why_apart(ticket, other, shared):
     return ""
 
 
+def footprint(text):
+    return touches(text), levels.declared(text)[0]
+
+
+def choose(ready, info, shared, free, running=()):
+    """Largest compatible group fitting free lanes. Break ties by ticket order. Search depth is at most four."""
+    if free <= 0:
+        return []
+    best = []
+
+    def visit(group, options):
+        nonlocal best
+        if len(group) > len(best):
+            best = group
+        for i, n in enumerate(options):
+            if len(best) == free or len(group) + len(options) - i <= len(best):
+                break
+            rest = [] if len(group) + 1 == free else [
+                m for m in options[i+1:] if not why_apart(info[m], info[n], shared)]
+            visit(group + [n], rest)
+
+    visit([], [n for n in ready if side_by_side(info[n], running, shared)])
+    return best
+
+
 def plan_width(items, shared=(), cap=MAX_LANES_PLAN):
     """How many of the plan's open tickets can build at once, worked out the way the lanes lease them.
 
     items: [(number, touches or None, level or 0, [blocking numbers], done)]. Tickets are taken in waves: each
-    wave is the tickets whose blockers are done, leased in number order beside the ones already in the wave when
-    side_by_side allows. Returns (the widest wave, at most cap; [(number, the number it waited for, why)])."""
+    wave is the largest compatible group of ready tickets, with earlier tickets winning ties.
+    Returns (the widest wave, at most cap; [(number, the number it waited for, why)])."""
     info = {n: (t, lvl) for n, t, lvl, _, _ in items}
     blocked = {n: [b for b in bl if b in info] for n, _, _, bl, _ in items}
     done = {n for n, _, _, _, d in items if d}
     left = sorted(n for n in info if n not in done)
-    widest, waits = 0, []
+    widest, waits = 0, {}
     while left:
         ready = [n for n in left if all(b in done for b in blocked[n])]
         if not ready:
             break  # a cycle or a missing blocker: the ticket check reports it
-        wave = []
+        wave = choose(ready, info, shared, cap)
+        if not wave:
+            break
         for n in ready:
-            if len(wave) < cap and side_by_side(info[n], [info[m] for m in wave], shared):
-                wave.append(n)
-            elif len(wave) < cap:
-                other = next(m for m in wave if not side_by_side(info[n], [info[m]], shared))
-                waits.append((n, other, why_apart(info[n], info[other], shared)))
+            if n not in wave and n not in waits:
+                for other in wave:
+                    why = why_apart(info[n], info[other], shared)
+                    if why:
+                        waits[n] = (n, other, why)
+                        break
         widest = max(widest, len(wave))
         done.update(wave)
         left = [n for n in left if n not in wave]
-    return widest, waits
+    return widest, list(waits.values())
+
+
+def schedule(g, commands, cwd, env, wide, shared):
+    """Current cohort, distinct from peak width. An active lease still appears open in the main tree."""
+    ready = [n for n in g.order if g.stat[n] == "open" and not g.blockers(n)]
+    info = {n: footprint(g.headers[n]) for n in g.order}
+    try:
+        count, held, reason = lane_policy.preview(commands, cwd, env, wide, bool(g.story))
+    except (Stop, ValueError) as error:
+        count, held, reason = 0, [], "cannot start: " + str(error)
+    running = [info.get(n, (None, 0)) for n in held]
+    ready = [n for n in ready if n not in held]
+    compatible = choose(ready, info, shared, MAX_LANES, running)
+    free = count - len(held)
+    starts = choose(ready, info, shared, free, running) if free < len(compatible) else compatible
+    return ready, compatible, starts, reason
 
 
 # ---- git in another folder -------------------------------------------------

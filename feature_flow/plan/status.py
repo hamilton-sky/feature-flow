@@ -165,17 +165,30 @@ def width_of(g, commands):
     """(how many of the plan's open tickets can build at once, [(ticket, the one it waits for, why)]), from the
     tickets' Touches:, Level: and Blocked by: lines and the Shared: line of commands.md."""
     from feature_flow.conductor import lanes
-    shared = lanes.touches("Touches: " + (tickets.commands_value(commands, "Shared") or "")) or [] \
-        if os.path.isfile(commands) else []
-    items = [(t, g.touches.get(t) if t in g.hastouches else None,
-              int(g.level[t]) if g.level.get(t, "").isdigit() else 0, g.blk[t],
+    shared = lanes.touches("Touches: " + tickets.commands_value(commands, "Shared")) or []
+    items = [(t, *lanes.footprint(g.headers[t]), g.blk[t],
               g.stat[t] in ("resolved", "parked")) for t in g.order]
     return lanes.plan_width(items, shared)
+
+
+def schedule(g, commands, cwd, wide, env=None):
+    from feature_flow.conductor import lanes
+    shared = lanes.touches("Touches: " + tickets.commands_value(commands, "Shared")) or []
+    return lanes.schedule(g, commands, cwd, os.environ if env is None else env, wide, shared)
+
+
+def starts_text(g, commands, cwd, wide, env=None):
+    ready, compatible, starts, why = schedule(g, commands, cwd, wide, env)
+    return "%d ready, %d compatible, %d starting: %s (%s)" % (
+        len(ready), len(compatible), len(starts), ", ".join(g.lab[t] for t in starts) or "none", why)
 
 
 def width(g, commands, cwd, out):
     wide, waits = width_of(g, _under(cwd, commands))
     out.write("up to %d ticket%s can build at once\n" % (wide, "" if wide == 1 else "s"))
+    out.write(starts_text(g, _under(cwd, commands), cwd, wide) + "\n")
+    if waits:
+        out.write("Plan conflicts at full width\n")
     for t, other, why in waits:
         out.write("  %s waits for %s: %s\n" % (g.lab[t], g.lab[other], why))
     return 0

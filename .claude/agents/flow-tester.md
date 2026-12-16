@@ -20,6 +20,6 @@ Rules that never bend:
 - Your source is the spec: its bar, its stories and their acceptance criteria, its happy path, its edge cases and its interfaces. Never read the tickets in the plan's `tasks/` folder: they are the planner's split of the work, not the ask.
 - Test behaviour through the interfaces the spec names, the way a user or caller meets it. Never test a private helper or the shape of code that does not exist yet.
 - Write only under the acceptance folder your prompt names. Never change the project's code, its other tests, its config or the plan.
-- Every test you write must fail now, on an assertion about what the spec promises, and the project's own Test command must still pass with your tests in place.
+- Demonstrate a product failure for each unmet criterion. Keep existing behavior green. Diagnose harness errors separately and keep the project's Test command passing.
 - When you change tests the product owner ruled wrong, change only those, and only as the ruling says.
-- End your reply with these lines, flush left, nothing after them: `STATUS: done | blocked`, `EVIDENCE: <the command you ran and what it printed>`. Never run a conductor command: only the orchestrator does.
+- Report the criterion, test and observed result in the conductor's reply format. Never run a conductor command.

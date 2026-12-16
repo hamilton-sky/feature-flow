@@ -50,7 +50,7 @@ jobs:
         run: python3 -m unittest discover -s tests/py -p "test_modes.py"
 
   unit:
-    name: unit ${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.of }}
+    name: unit ${{ matrix.os }} ${{ matrix.group }}/${{ matrix.of }}
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
@@ -58,31 +58,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows runs the same tests about three times slower, so it gets more shards (with the block tests on, 10 ran
-        # 13-20 minutes against the 20-minute limit)
+        # Use several isolated processes per runner. With 22 unit jobs the last Windows jobs
+        # waited about ten minutes for a runner. Spread 42 shards over 15 runners instead.
         include:
-          - {os: ubuntu-latest, of: 4, shard: 1}
-          - {os: ubuntu-latest, of: 4, shard: 2}
-          - {os: ubuntu-latest, of: 4, shard: 3}
-          - {os: ubuntu-latest, of: 4, shard: 4}
-          - {os: macos-latest, of: 4, shard: 1}
-          - {os: macos-latest, of: 4, shard: 2}
-          - {os: macos-latest, of: 4, shard: 3}
-          - {os: macos-latest, of: 4, shard: 4}
-          - {os: windows-latest, of: 14, shard: 1}
-          - {os: windows-latest, of: 14, shard: 2}
-          - {os: windows-latest, of: 14, shard: 3}
-          - {os: windows-latest, of: 14, shard: 4}
-          - {os: windows-latest, of: 14, shard: 5}
-          - {os: windows-latest, of: 14, shard: 6}
-          - {os: windows-latest, of: 14, shard: 7}
-          - {os: windows-latest, of: 14, shard: 8}
-          - {os: windows-latest, of: 14, shard: 9}
-          - {os: windows-latest, of: 14, shard: 10}
-          - {os: windows-latest, of: 14, shard: 11}
-          - {os: windows-latest, of: 14, shard: 12}
-          - {os: windows-latest, of: 14, shard: 13}
-          - {os: windows-latest, of: 14, shard: 14}
+          - {os: ubuntu-latest, of: 3, group: 1, workers: 2}
+          - {os: ubuntu-latest, of: 3, group: 2, workers: 2}
+          - {os: ubuntu-latest, of: 3, group: 3, workers: 2}
+          - {os: macos-latest, of: 3, group: 1, workers: 3}
+          - {os: macos-latest, of: 3, group: 2, workers: 3}
+          - {os: macos-latest, of: 3, group: 3, workers: 3}
+          - {os: windows-latest, of: 9, group: 1, workers: 3}
+          - {os: windows-latest, of: 9, group: 2, workers: 3}
+          - {os: windows-latest, of: 9, group: 3, workers: 3}
+          - {os: windows-latest, of: 9, group: 4, workers: 3}
+          - {os: windows-latest, of: 9, group: 5, workers: 3}
+          - {os: windows-latest, of: 9, group: 6, workers: 3}
+          - {os: windows-latest, of: 9, group: 7, workers: 3}
+          - {os: windows-latest, of: 9, group: 8, workers: 3}
+          - {os: windows-latest, of: 9, group: 9, workers: 3}
     steps:
       - uses: actions/checkout@v4
 
@@ -102,8 +95,8 @@ jobs:
           git --version
           python -c "import importlib.metadata as m; print('jsonschema', m.version('jsonschema'))"
 
-      - name: Run this shard of the Python unit tests and the fixture drive
-        run: python tests/shard.py ${{ matrix.shard }} ${{ matrix.of }} -v
+      - name: Run the unit tests and fixture drive in isolated worker processes
+        run: python tests/shard.py group ${{ matrix.group }} ${{ matrix.of }} ${{ matrix.workers }} -v
 
   scripts:
     name: scripts ${{ matrix.name }}
@@ -266,11 +259,45 @@ jobs:
       - name: Drive the page in Chromium
         run: npm test
 
+  coverage:
+    name: coverage ${{ matrix.group }}/2 (report only)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Collect coverage including child processes
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          python -m pip install 'coverage>=7.10'
+          code=0
+          coverage run tests/shard.py group "$GROUP" 2 4 || code=$?
+          coverage combine -q
+          mv .coverage "$RUNNER_TEMP/part-$GROUP"
+          echo "$code" > "$RUNNER_TEMP/exit-$GROUP"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.group }}
+          path: |
+            ${{ runner.temp }}/part-${{ matrix.group }}
+            ${{ runner.temp }}/exit-${{ matrix.group }}
+          retention-days: 1
+
   health:
     # a report, never a gate: every step writes to the job summary and the job stays green. See CONTRIBUTING.md
     name: code health (report only)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    needs: [changes, coverage]
+    if: "!cancelled() && needs.changes.outputs.code == 'true'"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     continue-on-error: true
@@ -311,18 +338,25 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/pip-audit.md"
 
-      - name: coverage of the unit tests (all four shards, child processes included)
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          path: ${{ runner.temp }}/reports
+          merge-multiple: true
+      - name: Combine both groups without reporting partial data as full coverage
         run: |
-          set +e
-          coverage run tests/shard.py all 4 > "$RUNNER_TEMP/shards.log" 2>&1
-          code=$?
-          set -e
-          tail -20 "$RUNNER_TEMP/shards.log"
-          coverage combine -q || true
+          reports="$RUNNER_TEMP/reports"
+          if ! coverage combine -q "$reports/part-1" "$reports/part-2"; then
+            echo "Coverage unavailable. Could not combine both groups." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           {
             echo "## coverage"
             echo
-            if [ "$code" != 0 ]; then echo "Some tests failed under coverage (exit $code); the unit jobs are the real result."; echo; fi
+            if ! grep -qx 0 "$reports/exit-1" || ! grep -qx 0 "$reports/exit-2"; then
+              echo "Some tests failed under coverage. Results may be incomplete. See the unit jobs for test results."
+              echo
+            fi
             coverage report --format=total | sed 's/^/Total: /; s/$/%/' || true
             echo
             echo "<details><summary>Per file</summary>"

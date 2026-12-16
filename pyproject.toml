@@ -113,4 +113,4 @@ precision = 1
 
 # pyrepnix (https://github.com/hamilton-sky/pyrepnix) inventories which code-health checks the repo runs
 [tool.pyrepnix.tests]
-command = "python tests/shard.py all 4"  # the four CI shards side by side, instead of unittest discovery
+command = "python tests/shard.py all 4"  # four local shards side by side, instead of unittest discovery

@@ -19,12 +19,12 @@ from feature_flow.conductor import interpreter
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.handlers.session_steps import handoff_override
 from feature_flow.infra.block_evidence import KEY
+from feature_flow.conductor.lane_policy import CAPS as LANE_CAPS
 from feature_flow.conductor.settings import GATE_DEFAULTS, MAX_LANES, Settings
 
 USAGE = "usage: feature-flow config [<feature>] [--all]\n"
 PLAN_LINES = ("Build", "Test", "Quick", "Lint", "Typecheck", "Security", "Smoke", "Run", "Setup", "Shared", "Sensitive",
-              "Acceptance", "Floor", "Rules", "Floorguard", "Python", "Health")
-LANE_CAPS = {"careful": 2}  # as conductor.guards.LANE_CAPS
+              "Acceptance", "Acceptance criteria", "Acceptance existing", "Acceptance missing", "Floor", "Rules", "Floorguard", "Python", "Health")
 
 
 def _mode_source(environ, commands):

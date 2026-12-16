@@ -160,6 +160,7 @@ class Graph:
         self.hasbuilder, self.builder = set(), {}
         self.haslevel, self.level = set(), {}
         self.hastouches, self.touches = set(), {}
+        self.headers = {}
         self.hasstory, self.story = set(), {}
         self.mentions = {}
         for p in paths:
@@ -180,6 +181,9 @@ class Graph:
         if cur in self.path:
             self.dup.add(cur)
         self.path[cur] = filename
+        # The live scheduler reads the complete header, including review overrides and conversion tickets.
+        end = next((i for i, line in enumerate(lines) if line.startswith("## ")), len(lines))
+        self.headers[cur] = "\n".join(lines[:end])
         self.lab[cur] = label
         self.stat[cur] = "unknown"
         self.hasstatus[cur] = False

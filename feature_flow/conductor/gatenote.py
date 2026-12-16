@@ -1,5 +1,6 @@
 """The reviewer's note on what the conductor's gate proved at the reviewed commit (moved out of buildchecks.py)."""
 
+from feature_flow.infra import git
 from feature_flow.plan import tickets
 
 
@@ -15,12 +16,15 @@ def gate_note(c, sha):
     if not command:
         return ("this plan's commands.md has no Test command, so the conductor's gate ran no test suite: a Done when "
                 "bullet that asks for the tests to pass is NOT MET unless you run them yourself and they pass")
-    if kind == "full" and sha and at == sha:
+    folder = getattr(c, "folder", None)
+    if kind == "full" and sha and at == sha and git.head(cwd=folder) == sha and git.is_clean(cwd=folder):
         if c.get("gate_reused", "") == sha:
             return ("the conductor reused the whole Test command (`%s`) that passed at commit %s because the clean "
-                    "commit, commands and changed paths match. Count it as MET (conductor)" % (command, short))
-        return ("the conductor's gate ran the whole Test command (`%s`) at commit %s and it passed: count a Done "
-                "when bullet that asks for the Test command, or a part of it, to pass as MET (conductor)"
-                % (command, short))
-    return ("the conductor's gate did not pass the whole Test command at commit %s: run a Done when bullet that asks "
-            "for the Test command, or a part of it, yourself" % short)
+                    "commit, commands and changed paths match. Count only this exact command and exit 0 as "
+                    "MET (conductor). Verify subsets, other flags, additional output requirements or changed inputs "
+                    "separately." % (command, short))
+        return ("the conductor's gate ran the whole Test command (`%s`) at commit %s and it passed. "
+                "Count only this exact command and exit 0 as MET (conductor). Verify subsets, other flags, "
+                "additional output requirements or changed inputs separately." % (command, short))
+    return ("the conductor's gate did not pass the whole Test command at commit %s with verified current inputs. "
+            "Check uncovered bullets yourself where this pass permits commands." % short)

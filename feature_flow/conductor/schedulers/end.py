@@ -4,7 +4,7 @@ feature review for deferred tickets, and the DONE line."""
 import os
 
 from feature_flow.conductor import lanes
-from feature_flow.verify import checks, gate, proof
+from feature_flow.verify import acceptance, checks, gate, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
 from feature_flow.conductor import block_runtime, checkpoint, depth, fix_floor, guards, health, interpreter
@@ -73,6 +73,10 @@ class EndOfRun:
         if c.all.get("accept_sha") == head:
             return None
         result = self.run_acceptance()
+        if result.ok:
+            problem = acceptance.report_problem(result, c.show_head(c.commands), before=False)
+            if problem:
+                result = checks.Result(1, problem)
         if result.ok:
             c.log("ACCEPT-PASS " + self.acceptance_command())
             c.all["accept_sha"] = head

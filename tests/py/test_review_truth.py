@@ -2,12 +2,17 @@
 when it ran: blockers late in a long reply still send the ticket back, each pair reviewer's question goes to the role
 it asked, and a plan with no Test command never gets a "the whole Test command passed" note."""
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import test_gate_note as gn
+from helpers import ROOT
+
+sys.path.insert(0, str(ROOT))
+
 from feature_flow.conductor import buildchecks, contract, paired
 from feature_flow.conductor.phases import review
 from feature_flow.verify import gate
