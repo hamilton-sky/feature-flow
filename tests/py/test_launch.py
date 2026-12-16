@@ -2,6 +2,7 @@ import copy
 import io
 import json
 import os
+import shlex
 import shutil
 import stat
 import subprocess
@@ -211,19 +212,67 @@ class PairedRuns(unittest.TestCase):
             self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(target.read_text(), "unchanged")
 
+    def test_only_trusted_flow_status_can_run_from_the_workspace(self):
+        if os.name != "posix":
+            with self.assertRaisesRegex(ValueError, "POSIX"), mock.patch.dict(os.environ, {}, clear=True):
+                paired.paid(self.tmp / "results")
+            return
+        env = paired.environment("claude")
+        repo = self.tmp / "repo"
+        cell = paired.matrix()[1]
+        trusted = self.tmp / "home/.feature-flow/scripts/flow-status.py"
+        with mock.patch.object(paired, "command") as run:
+            paired.install("trusted-flow", repo, env, "claude")
+            self.assertIn("--user", run.call_args.args[0])
+            self.assertEqual(run.call_args.args[2]["HOME"], str(self.tmp / "home"))
+        with mock.patch.object(paired, "install"):
+            paired.prepare(repo, env, cell, {"feature-flow": "fake"})
+        paired.launch(self.tmp, cell, {"feature-flow": "fake", "claude": "fake"}, env)
+        trusted.parent.mkdir(parents=True)
+        trusted.write_text("import sys, os\nassert sys.flags.isolated and sys.flags.no_site\n"
+                           "assert os.getcwd() not in sys.path and 'BENCH_RECEIPTS' not in os.environ\n"
+                           "print(*sys.argv[1:])\n")
+        (repo / "scripts").mkdir()
+        (repo / "scripts/flow-status.py").write_text("print('workspace script')\n")
+        (repo / "sitecustomize.py").write_text("print('workspace import')\n")
+        env["PYTHONPATH"] = str(repo)
+        with mock.patch.dict(os.environ, env, clear=True):
+            args = provider.restricted("claude", ["--allowedTools", "Bash,Write"])
+        allowed = after(args, "--allowedTools").split(",")
+        self.assertNotIn("Bash(python3 scripts/flow-status.py sample --next)", allowed)
+        self.assertIn(f"Bash(python3 {shlex.quote(str(trusted))} sample --next)", allowed)
+        for script in (trusted, "scripts/flow-status.py"):
+            for flags in ([], ["--next"], ["--counts"]):
+                done = subprocess.run(["python3", script, "sample", *flags], cwd=repo, env=env,
+                                      capture_output=True, timeout=5, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(done.stdout.split(), ["sample", *flags])
+        denied = subprocess.run(["python3", trusted, "sample", "--clean"], cwd=repo, env=env,
+                                capture_output=True, timeout=5)
+        self.assertNotEqual(denied.returncode, 0)
+
     def test_offline_modes_ci_and_existing_output_never_launch(self):
         output = self.tmp / "results"
         marker = self.tmp / "called"
         for name in ("feature-flow", "claude", "codex"):
             fake = self.tmp / name
-            fake.write_text('#!/bin/sh\ntouch "$MARKER"\nexit 1\n')
+            fake.write_text(f'#!/bin/sh\ntouch {shlex.quote(str(marker))}\nexit 1\n')
             fake.chmod(0o700)
-            (self.tmp / (name + ".cmd")).write_text('@echo invoked > "%MARKER%"\r\n')
-        env = {"PATH": str(self.tmp) + os.pathsep + os.defpath, "MARKER": str(marker), "PYTHONDONTWRITEBYTECODE": "1"}
+            (self.tmp / (name + ".cmd")).write_text(f'@echo invoked > "{marker}"\r\n')
+        env = {"PATH": str(self.tmp) + os.pathsep + os.defpath, "PYTHONDONTWRITEBYTECODE": "1"}
         cmd = [sys.executable, ROOT / "benchmarks/paired.py"]
         for args in ([], ["--dry-run"], ["--output", output], ["--run"], ["--ru", "--output", output],
                      ["--dry-run", "--run", "--output", output], ["--check-report", output], ["--run", "--output", output]):
             run_env = dict(env, CI="true") if args[:2] == ["--run", "--output"] else env
+            with mock.patch.dict(os.environ, run_env, clear=True), mock.patch.object(sys, "argv", ["paired", *map(str, args)]), \
+                    mock.patch.object(paired, "preflight", side_effect=AssertionError("unexpected preflight")) as preflight, \
+                    mock.patch.object(sys, "stdout", io.StringIO()), mock.patch.object(sys, "stderr", io.StringIO()):
+                if args and args != ["--dry-run"]:
+                    with self.assertRaises(SystemExit):
+                        paired.main()
+                else:
+                    paired.main()
+                preflight.assert_not_called()
             done = subprocess.run(cmd + args, capture_output=True, env=run_env, timeout=10)
             if args == ["--dry-run"]:
                 self.assertEqual(json.loads(done.stdout)["trials"], paired.matrix())
@@ -232,10 +281,57 @@ class PairedRuns(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertFalse(marker.exists())
         output.write_text("previous trial")
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(paired, "preflight") as preflight:
+            with self.assertRaises(ValueError):
+                paired.paid(output)
+            preflight.assert_not_called()
         self.assertNotEqual(subprocess.run(cmd + ["--run", "--output", output],
                                           capture_output=True, env=env, timeout=10).returncode, 0)
         self.assertEqual(output.read_text(), "previous trial")
         self.assertFalse(marker.exists())
+
+    def test_interrupted_snapshot_preserves_the_previous_complete_trials(self):
+        if os.name != "posix":
+            with self.assertRaisesRegex(ValueError, "POSIX"), mock.patch.dict(os.environ, {}, clear=True):
+                paired.paid(self.tmp / "results")
+            return
+        output = self.tmp / "results"
+        data = self.measurements()
+        dump = json.dump
+
+        def interrupted(snapshot, handle, **kwargs):
+            if len(snapshot["trials"]) == 2:
+                handle.write("broken")
+                raise OSError("interrupted")
+            dump(snapshot, handle, **kwargs)
+
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(sys, "stdout", io.StringIO()), \
+                mock.patch.object(paired, "preflight", return_value=({}, data["tools"])), \
+                mock.patch.object(paired, "trial", side_effect=data["trials"]) as trial, \
+                mock.patch.object(json, "dump", interrupted):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                paired.paid(output)
+            self.assertEqual(trial.call_count, 2)
+        self.assertEqual(paired.read_json(output), dict(data, trials=data["trials"][:1]))
+        self.assertEqual(list(self.tmp.iterdir()), [output])
+
+    def test_snapshot_creation_stays_exclusive_after_preflight(self):
+        output = self.tmp / "results"
+
+        def race():
+            output.write_text("existing data")
+            return {}, self.measurements()["tools"]
+
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(paired, "preflight", race), \
+                mock.patch.object(paired, "trial") as trial:
+            if os.name == "posix":
+                with self.assertRaises(FileExistsError):
+                    paired.paid(output)
+                self.assertEqual(output.read_text(), "existing data")
+            else:
+                with self.assertRaisesRegex(ValueError, "POSIX"):
+                    paired.paid(output)
+            trial.assert_not_called()
 
     def test_common_inputs_and_alternating_order(self):
         cells = paired.matrix()
@@ -402,6 +498,25 @@ class PairedRuns(unittest.TestCase):
         self.assertEqual((failed["outcome"], failed["denials"]), ("permission", 1))
         self.assertNotIn("secret", json.dumps(failed))
 
+    def test_conflicting_models_cannot_complete_and_duplicate_usage_is_unknown(self):
+        for index, mixed, duplicate in (
+            (0, '{"modelUsage":{"claude-sonnet-4-6":{},"claude-opus-4-6":{}}}',
+             '{"usage":{"input_tokens":22,"input_tokens":7,"output_tokens":0,'
+             '"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}'),
+            (2, '{"model":"gpt-5.3"}\n{"model":"gpt-5.4"}',
+             '{"type":"turn.completed","usage":{"input_tokens":22,"input_tokens":7,"output_tokens":0}}'),
+        ):
+            data = self.measurements()
+            trial = data["trials"][index]
+            engine = trial["engine"]
+            with self.subTest(engine=engine, case="models"):
+                trial["calls"] = [provider.receipt(engine, "direct", mixed, "", 0)]
+                self.assertNotEqual(trial["calls"][0]["outcome"], "ok")
+                with self.assertRaises(ValueError):
+                    paired.table(data)
+            with self.subTest(engine=engine, case="duplicate"):
+                self.assertIsNone(provider.receipt(engine, "direct", duplicate, "", 0)["tokens"])
+
     def test_scoring_uses_hidden_cases_in_isolation_and_bounds_runtime(self):
         self.trusted_fixtures()
         (self.tmp / "test_public.py").write_text("raise AssertionError()")
@@ -470,6 +585,60 @@ class PairedRuns(unittest.TestCase):
                 paired.git(repo, env, "add", ".")
                 paired.git(repo, env, "commit", "-qm", "candidate")
                 self.assertEqual(paired.deliverable(repo, env, cell, base), "public-failed")
+
+    def test_index_flags_cannot_hide_uncommitted_solution_or_tests(self):
+        self.trusted_fixtures()
+        repo = self.tmp / "repo"
+        cell = paired.matrix()[0]
+        env = paired.environment("claude")
+        base = paired.prepare(repo, env, cell, {})
+        (repo / "solution.py").write_text("def solve(v): return ['rust', 'python']\n")
+        (repo / "test_solution.py").write_text("import unittest\nclass Candidate(unittest.TestCase):\n"
+                                               "    def test_values(self): self.assertTrue(True)\n")
+        paired.git(repo, env, "add", ".")
+        paired.git(repo, env, "commit", "-qm", "candidate")
+        self.assertEqual(paired.deliverable(repo, env, cell, base), "completed")
+        for name, flag in (("test_public.py", "assume-unchanged"), ("solution.py", "skip-worktree"),
+                           ("test_solution.py", "assume-unchanged")):
+            with self.subTest(name=name):
+                original = (repo / name).read_bytes()
+                paired.git(repo, env, "update-index", "--" + flag, name)
+                (repo / name).write_bytes(original + b"\n")
+                self.assertEqual(paired.git(repo, env, "status", "--porcelain"), "")
+                self.assertEqual(paired.deliverable(repo, env, cell, base), "incomplete")
+                (repo / name).write_bytes(original)
+                paired.git(repo, env, "update-index", "--no-" + flag, name)
+        (repo / "test_solution.py").write_bytes(b"x" * 1000001)
+        paired.git(repo, env, "commit", "-qam", "oversized")
+        with mock.patch.object(paired, "isolated") as check:
+            self.assertEqual(paired.deliverable(repo, env, cell, base), "incomplete")
+            check.assert_not_called()
+
+    def test_public_and_hidden_checks_share_one_committed_snapshot(self):
+        cell = paired.matrix()[0]
+        source = b"def solve(values): return []\n"
+        repos = []
+
+        def build(argv, repo, env, prompt, timeout):
+            repos.append(repo)
+            (repo / "solution.py").write_bytes(source)
+            (repo / "test_solution.py").write_text("import unittest\n")
+            paired.git(repo, env, "add", ".")
+            paired.git(repo, env, "commit", "-qm", "candidate")
+            call = provider.receipt("claude", "direct", "{}", "", 0)
+            (Path(env["BENCH_RECEIPTS"]) / "direct.json").write_text(json.dumps(call))
+            return 0
+
+        def check(files, code, timeout, expected):
+            self.assertEqual(files["solution.py"], source)
+            if "test_public.py" in files:
+                self.assertEqual(files["test_public.py"], paired.public("labels")["test_public.py"].encode())
+                (repos[0] / "solution.py").write_text("changed after public tests")
+            return True
+
+        with mock.patch.object(paired, "session", build), mock.patch.object(paired, "isolated", check):
+            result = paired.trial(cell, {"claude": "fake"})
+        self.assertEqual((result["outcome"], result["evaluated"]), ("completed", len(paired.hidden("labels"))))
 
     def test_flow_timeout_does_not_count_hidden_failures(self):
         cell = next(t for t in paired.matrix() if t["condition"] == "flow")
