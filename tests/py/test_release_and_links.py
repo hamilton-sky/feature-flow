@@ -43,6 +43,14 @@ class ReleaseGate(unittest.TestCase):
         runs = [run(conclusion="success", attempt=1), run(conclusion="failure", attempt=2, id=2)]
         self.assertEqual(release_gate.decide(runs, SHA)[0], "fail")
 
+    def test_newest_run_then_attempt_in_either_order(self):
+        old = run(attempt=3)
+        fresh = run(id=2, created="2026-12-15T11:00:00Z", conclusion="failure")
+        for latest, verdict in (([fresh], "fail"), ([dict(fresh, status="queued")], "wait"),
+                                ([fresh, dict(fresh, run_attempt=2, conclusion="success")], "pass")):
+            for runs in ([old] + latest, latest[::-1] + [old]):
+                self.assertEqual(release_gate.decide(runs, SHA)[0], verdict)
+
     def test_main_waits_then_passes_and_a_lookup_error_fails(self):
         answers = [[run(status="queued", conclusion=None)], [run()]]
         said = []

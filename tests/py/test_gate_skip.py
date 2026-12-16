@@ -82,7 +82,7 @@ class GateSkip(unittest.TestCase):
         self.assertEqual(self.runs(), 1)
         self.assertEqual(self.c.events, ["GATE-SKIP-UNCHANGED " + self.repo.head()[:12]])
         self.assertEqual(self.c.st["gate_at"], "full " + self.repo.head())
-        self.assertIn("and it passed", gatenote.gate_note(self.c, self.repo.head()))
+        self.assertIn("reused", gatenote.gate_note(self.c, self.repo.head()))
 
     def test_the_key_is_the_commit_and_a_digest(self):
         self.full()
@@ -103,19 +103,45 @@ class GateSkip(unittest.TestCase):
         self.full()
         self.assertEqual(self.runs(), 2)
 
-    def test_a_commit_of_plan_files_only_is_skipped_and_says_so(self):
+    def test_plan_edit_reruns_at_the_reported_revision(self):
         self.full()
-        green = self.repo.head()
-        self.repo.path("plans/f/tasks").mkdir(parents=True, exist_ok=True)
-        self.repo.path("plans/f/tasks/08-bar.md").write_text("# Bar\nStatus: resolved\n", encoding="utf-8")
-        self.repo.path("plans/f/map.md").write_text("# Map\n- 08 note\n", encoding="utf-8")
-        self.repo.commit("08 resolved")
-        self.c.events = []
-        self.assertEqual(self.full(), (None, "", []))
-        self.assertEqual(self.runs(), 1)
-        self.assertEqual(self.c.events, ["GATE-SKIP-UNCHANGED %s plan files only since %s"
-                                         % (self.repo.head()[:12], green[:12])])
-        self.assertEqual(self.c.st["gate_at"], "full " + self.repo.head())
+        self.repo.path("plans/f/map.md").write_text("# Map", encoding="utf-8")
+        self.repo.commit("update map")
+        self.assertIsNone(self.full()[0])
+        self.assertEqual(self.runs(), 2)
+        self.assertIn(self.repo.head()[:12], gatenote.gate_note(self.c, self.repo.head()))
+        self.assertNotIn("reused", gatenote.gate_note(self.c, self.repo.head()))
+
+    def test_fixture_change_delete_rename_and_mixed_edit_invalidate_pass(self):
+        path = self.repo.path("plans/f/fixtures/expected.txt")
+        path.parent.mkdir()
+        self.commands("assert open('plans/f/fixtures/expected.txt').read() == 'yes'")
+        for change in ("edit", "delete", "rename", "mixed"):
+            with self.subTest(change=change):
+                path.write_text("yes", encoding="utf-8")
+                self.repo.commit("valid fixture")
+                self.assertIsNone(self.full()[0])
+                count = self.runs()
+                if change == "delete":
+                    path.unlink()
+                elif change == "rename":
+                    path.rename(path.with_name("old.txt"))
+                else:
+                    path.write_text("no", encoding="utf-8")
+                if change == "mixed":
+                    self.repo.path("plans/f/map.md").write_text("map", encoding="utf-8")
+                self.repo.commit(change)
+                self.assertEqual(self.full()[0], "gate (full)")
+                self.assertEqual(self.runs(), count + 1)
+
+    def test_reuse_preserves_build_only_evidence(self):
+        self.repo.path("plans/f/commands.md").write_text('Build: `"%s" -c "pass"`\n' % sys.executable,
+                                                         encoding="utf-8")
+        self.repo.commit("no Test")
+        for _ in range(2):
+            self.assertIsNone(self.full()[0])
+            self.assertEqual(self.c.st["gate_at"], "build " + self.repo.head())
+            self.assertIn("ran no test suite", gatenote.gate_note(self.c, self.repo.head()))
 
     def test_a_commit_that_touches_the_acceptance_folder_runs_again(self):
         self.full()

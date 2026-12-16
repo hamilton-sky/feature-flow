@@ -34,6 +34,28 @@ class LineEndings(unittest.TestCase):
         self.assertFalse(fixture.repo.git("status", "--porcelain"))
         return fixture
 
+    def test_config_uses_the_approved_handoff_and_explicit_override(self):
+        fixture = v3.AdmitVersionThree()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        from test_block_floor_v3 import extra
+        flow = v3.mode_flow_v3("careful")
+        flow["steps"].append(extra("handoff", after_tickets=2))
+        fixture.write(flow)
+        self.assertTrue(fixture.run_flow("start").startswith("OK "))
+        old = os.getcwd()
+        self.addCleanup(os.chdir, old)
+        os.chdir(fixture.repo.dir)
+        for overrides, value, source in (({}, 2, "approved"), ({"FLOW_TICKETS_PER_SESSION": "5"}, 5,
+                                                           "FLOW_TICKETS_PER_SESSION=5")):
+            env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+            output = StringIO()
+            with patch.dict(os.environ, dict(env, FLOW_DRIVER="agent", **overrides), clear=True):
+                self.assertEqual(config.main(["f"], out=output), 0)
+            row = next(line for line in output.getvalue().splitlines() if "tickets per session" in line)
+            self.assertIn(" %d " % value, row)
+            self.assertIn(source, row)
+
     def test_a_clean_checkout_with_crlf_conversion_starts(self):
         fixture = self.checkout_with_crlf()
         self.assertTrue(fixture.run_flow("start").startswith("OK "))
@@ -171,6 +193,12 @@ class CheckpointBlame(unittest.TestCase):
 
     def test_a_failure_unlike_heads_everywhere_is_unsure(self):
         self.assertEqual(self.blame([red("t_a"), red("t_a"), red("t_a"), red("t_a")], red("t_z"))[1], False)
+
+    def test_numeric_test_ids_survive_volatile_locations_and_times(self):
+        earlier, later = red("test_http_400"), red("test_http_500")
+        self.assertEqual(self.blame([earlier, earlier, "", later], later)[:2], ("04", True))
+        self.assertTrue(checkpoint.same_failure(red("test_400 (case.py:12, line 7, 0.5s)"),
+                                                red("test_400 (case.py:23, line 9, 1.3s)")))
 
     def test_same_failure_ignores_numbers_and_needs_the_same_command(self):
         self.assertTrue(checkpoint.same_failure("gate: Test failed after 3s.\nFAIL: x (12 ms)",

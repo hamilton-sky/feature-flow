@@ -92,11 +92,12 @@ FAILED_LINE = re.compile(r"^gate: (\S+(?: \S+)?) (?:failed|timed out)|^\s*(?:FAI
 
 def failure(report):
     """What a red gate's report says failed, as a set of lines: the gate command that failed and the FAIL, ERROR
-    or FAILED lines of its output, with numbers taken out (times, counts, line numbers differ run to run)."""
+    or FAILED lines of its output, ignoring timings and line numbers but preserving test identifiers."""
     found = set()
     for line in (report or "").splitlines():
         if FAILED_LINE.match(line):
-            found.add(re.sub(r"\d+(?:\.\d+)?", "#", line.strip()))
+            stable = re.sub(r"\b\d+(?:\.\d+)?(?=\s*(?:ms|s|seconds?)\b)", "#", line.strip())
+            found.add(re.sub(r"(?<=line )\d+\b|(?<=:)\d+\b(?!:)", "#", stable))
     return found
 
 

@@ -42,20 +42,23 @@ class Gate:
     def run(self, c):
         quick = c.gate_quick() if self.quick is None else self.quick
         changed = git.diff_names(c.get("base"), "HEAD", c.plan.as_posix(), cwd=_folder(c)) if c.get("base") else None
-        green = gateskip.unchanged(c, changed) if not quick else ""
+        key = "" if quick else gateskip.candidate(c, changed)
+        green = gateskip.unchanged(c, key)
         if green:
-            head = git.head(cwd=_folder(c))
-            c.log("GATE-SKIP-UNCHANGED " + head[:12] + ("" if green == head else " plan files only since " + green[:12]))
-            record_gate(c, True, False, head)
+            c.log("GATE-SKIP-UNCHANGED " + green[:12])
+            c.st["gate_reused"] = green
             return None, "", []
+        if c.get("gate_reused"):
+            c.st["gate_reused"] = ""
+        start = git.head(cwd=_folder(c))
         result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=_folder(c), changed=changed,
                              log=c.log, archive_cwd=c.top if _folder(c) is not None else None)
         c.log("GATE-QUICK" if quick else "GATE-FULL")
         c.log("GATE-PASS" if result.ok else "GATE-FAIL")
-        record_gate(c, result.ok, quick, git.head(cwd=_folder(c)), test_ran=gate.ran(result.out, "Test"))
+        record_gate(c, result.ok, quick, start, test_ran=gate.ran(result.out, "Test"))
         escalate.after_gate(c, result.ok, quick)
         if not quick and result.ok:
-            gateskip.record(c, changed)
+            c.st["gate_green"] = key if key and gateskip.candidate(c, changed) == key else ""
         elif not quick:
             gateskip.clear(c)
         if not result.ok:

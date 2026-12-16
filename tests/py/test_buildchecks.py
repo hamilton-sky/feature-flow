@@ -11,7 +11,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.infra import git  # the package under test, from this checkout
-from feature_flow.conductor import buildchecks, gatenote
+from feature_flow.conductor import buildchecks, gatenote, ruledchecks
 from feature_flow.conductor.errors import Stop
 
 T1 = "plans/f/tasks/01-a.md"
@@ -283,6 +283,27 @@ class RealChecks(unittest.TestCase):
         c = self.base()
         c.all = {"accept_rulings": ""}  # the tester changed the tests: judged again
         self.assertEqual(buildchecks.DoneWhen().run(c)[0], "done when")
+
+    def test_only_exact_suite_on_the_covered_ticket_is_referred(self):
+        c = self.base()
+        c.all = {"accept_rulings": "RULING: TEST WRONG for test_x", "accept_ruled": "01"}
+        suite = "python acceptance.py"
+        checks = [buildchecks.proof.Check(suite + suffix) for suffix in ("", "_extra", " -k test_y", " && false")]
+        with mock.patch.object(ruledchecks.tickets, "commands_value", return_value=suite):
+            self.assertEqual(ruledchecks.split(c, checks), (checks[1:], checks[:1]))
+            c.all["accept_ruled"] = "02"
+            self.assertEqual(ruledchecks.split(c, checks), (checks, []))
+
+    def test_unrelated_commands_and_selectors_still_block(self):
+        command = py("raise SystemExit(1)")
+        self.repo.path("plans/f/commands.md").write_text("Acceptance: `%s`\n" % command, encoding="utf-8")
+        for suffix in ("_extra", " -k test_other", " && echo extra"):
+            with self.subTest(suffix=suffix):
+                self.ticket(done_when=FENCE + "check\n$ " + command + suffix + "\nprints OK\n" + FENCE + "\n")
+                c = self.base()
+                c.all = {"accept_rulings": "RULING: TEST WRONG for test_x"}
+                self.assertEqual(buildchecks.DoneWhen().run(c)[0], "done when")
+                self.assertEqual(c.events, ["DONEWHEN-FAIL"])
 
     def test_done_when_defers_a_check_this_host_cannot_run(self):
         self.ticket(done_when=FENCE + "check\n$ " + py("import sys; sys.exit(1)") + "\nneeds a robot\n"

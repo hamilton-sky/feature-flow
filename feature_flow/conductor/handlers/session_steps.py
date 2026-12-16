@@ -14,19 +14,23 @@ from feature_flow.plan import tickets
 from feature_flow.conductor.errors import Stop
 
 
-def _limit(c, step):
+def handoff_override(settings, step):
+    """An approved step can specify a limit unless the session supplied one explicitly."""
     after = step["inputs"].get("after_tickets")
-    if isinstance(after, float) and after.is_integer():  # JSON's 2.0 passes the schema's integer check, as 2 does
+    if isinstance(after, float) and after.is_integer():
         after = int(after)
-    if isinstance(after, int) and not isinstance(after, bool) and not c.settings.per_session_given:
-        c.per_session = after  # the batch scheduler and the workspace read the same limit
-    return c.per_session
+    if type(after) is int and not settings.per_session_given:
+        return after
+    return None
 
 
 def _handoff(c, step, ctx):
     if ctx.get("stage") != "handoff":
         return None
-    limit, busy = _limit(c, step), ctx.get("busy", [])
+    after = handoff_override(c.settings, step)
+    if after is not None:
+        c.per_session = after
+    limit, busy = c.per_session, ctx.get("busy", [])
     if limit > 0 and c.num("session_done") + len(busy) >= limit:
         return Result(c.emit("WAIT %s" % ",".join(map(str, busy))) if busy else c.handoff(), True)
     return None
