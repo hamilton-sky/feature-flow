@@ -212,9 +212,34 @@ def prepare(repo, env, cell, tools):
 
 
 def committed_files(repo, env, cell, base):
-    env = dict(env, GIT_NO_REPLACE_OBJECTS="1")
-    head = git(repo, env, "rev-parse", "--verify", "HEAD^{commit}")
-    changed = set(git(repo, env, "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, head).rstrip("\0").split("\0"))
+    """Inspect only the trial's loose HEAD, objects and index, never its hooks or Git configuration."""
+    source = repo / ".git"
+    if source.is_symlink() or not source.is_dir():
+        return {}
+    # Each fresh trial has one ordinary checkout. Refuse unusual layouts instead of asking
+    # Git to discover and execute commands from a provider-writable repository.
+    ref = (source / "HEAD").read_text(encoding="ascii").strip()
+    if ref.startswith("ref: "):
+        if not re.fullmatch(r"ref: refs/heads/[\w-]+", ref):
+            return {}
+        ref = (source / ref[5:]).read_text(encoding="ascii").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", ref):
+        return {}
+    with tempfile.TemporaryDirectory() as folder:
+        clean = Path(folder)
+        settings = environment(cell["engine"])
+        git(clean, settings, "init", "-q", "--template=")
+        metadata = clean / ".git"
+        (metadata / "HEAD").write_text(ref + "\n", encoding="ascii")
+        settings.update(GIT_DIR=str(metadata), GIT_WORK_TREE=str(repo), GIT_INDEX_FILE=str(source / "index"),
+                        GIT_OBJECT_DIRECTORY=str(source / "objects"), GIT_NO_REPLACE_OBJECTS="1", GIT_OPTIONAL_LOCKS="0")
+        return inspect_tree(repo, settings, cell, base, ref)
+
+
+def inspect_tree(repo, env, cell, base, head):
+    diff = subprocess.run(["git", "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, head, "--"],
+                          cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=30)
+    changed = {os.fsdecode(name) for name in diff.stdout.split(b"\0") if name}
     if cell["condition"] == "flow":
         changed -= {"plans/sample/" + name for name in ("map.md", "learnings.md", "tasks/01-solve.md")}
     if changed != {"solution.py", "test_solution.py"} or git(repo, env, "status", "--porcelain"):

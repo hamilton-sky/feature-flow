@@ -105,12 +105,17 @@ def receipt(engine, name, stdout, stderr, code):
                 denials = len(data["permission_denials"])
             failed |= data.get("is_error") is True
         else:
-            for line in stdout.splitlines():
+            # JSONL separates events with LF only. Unicode separators are legal string content.
+            for line in stdout.split("\n"):
                 if not line.strip():
                     continue
-                event = json.loads(line, object_pairs_hook=unique)
-                if not isinstance(event, dict):
-                    raise ValueError("bad event")
+                try:
+                    event = json.loads(line, object_pairs_hook=unique)
+                    if not isinstance(event, dict):
+                        raise ValueError("bad event")
+                except ValueError:
+                    totals.append(None)
+                    continue  # Later failure and permission events still matter.
                 models.append(event.get("model"))
                 if event.get("type") == "turn.completed":
                     totals.append(counts(event.get("usage"), engine))

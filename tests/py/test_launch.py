@@ -595,6 +595,34 @@ class PairedRuns(unittest.TestCase):
                 paired.git(repo, env, "commit", "-qm", "candidate")
                 self.assertEqual(paired.deliverable(repo, env, cell, base), "public-failed")
 
+    def test_jsonl_separators_and_errors_do_not_hide_failed_turns(self):
+        note = json.dumps({"text": "x\u2028y\u0085z"}, ensure_ascii=False)
+        usage = '{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":2}}'
+        receipt = provider.receipt("codex", "direct", note + "\n" + usage, "", 0)
+        self.assertEqual(receipt["tokens"], 7)
+        events = note + '\nmalformed\n{"type":"turn.failed"}'
+        receipt = provider.receipt("codex", "direct", events, "", 0)
+        self.assertEqual((receipt["outcome"], receipt["tokens"]), ("error", None))
+
+    def test_snapshot_rejects_leading_spaces_and_ignores_trial_config(self):
+        repo = self.tmp / "repo"
+        cell = paired.matrix()[0]
+        env = paired.environment("claude")
+        base = paired.prepare(repo, env, cell, {})
+        (repo / "solution.py").write_text("def solve(v): return v\n")
+        (repo / "test_solution.py").touch()
+        paired.git(repo, env, "add", ".")
+        paired.git(repo, env, "commit", "-qm", "solution")
+        config = repo / ".git/config"
+        original = config.read_bytes()
+        config.write_text("[not a valid configuration")
+        self.assertTrue(paired.committed_files(repo, env, cell, base))
+        config.write_bytes(original)
+        (repo / " solution.py").touch()
+        paired.git(repo, env, "add", ".")
+        paired.git(repo, env, "commit", "-qm", "extra path")
+        self.assertFalse(paired.committed_files(repo, env, cell, base))
+
     def test_index_flags_cannot_hide_uncommitted_solution_or_tests(self):
         self.trusted_fixtures()
         repo = self.tmp / "repo"
