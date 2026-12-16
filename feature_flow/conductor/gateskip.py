@@ -55,7 +55,9 @@ def plan_only(c, commit, head):
     folder = getattr(c, "folder", None)
     plan = c.plan.as_posix().rstrip("/") + "/"
     try:
-        paths = git.diff_names(commit, head, plan + "acceptance", cwd=folder)
+        paths = git.changed_paths(commit, head, cwd=folder)
     except RuntimeError:  # an unknown commit (history rewritten): run the gate
         return False
-    return bool(paths) and all(path.startswith(plan) for path in paths)
+    acceptance = plan + "acceptance"
+    return bool(paths) and all(path.startswith(plan) and path != acceptance and not path.startswith(acceptance + "/")
+                               for path in paths)

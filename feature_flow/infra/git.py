@@ -103,6 +103,15 @@ def diff_size(base, head, exclude, cwd=None):
     return files, lines, binary
 
 
+def changed_paths(base, head, cwd=None):
+    """Unfiltered, repository-relative paths. A move contributes both names, including all whitespace."""
+    result = subprocess.run(["git", "diff", "--name-only", "-z", "--no-renames", base, head, "--"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
+    if result.returncode:
+        raise RuntimeError("git diff failed: " + result.stderr.decode("utf-8", "replace").strip())
+    return [os.fsdecode(path) for path in result.stdout.split(b"\0") if path]
+
+
 def diff_names(base, head, exclude, cwd=None):
     """The paths changed in base..head outside the exclude path, renames off as in diff_size."""
     out = _git("diff", "--name-only", "--no-renames", base, head, "--", ".", ":(exclude)%s" % exclude,
