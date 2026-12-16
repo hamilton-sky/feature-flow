@@ -45,13 +45,13 @@ def preview(commands, cwd, env, width, has_story):
     env = dict(env, FLOW_DIR=str(directory.parent))
     settings = Settings.load(feature, env)
     here = Path(cwd or ".").resolve()
-    top = git.toplevel(cwd=here) or here
+    top = Path(git.toplevel(cwd=here) or here).resolve()
     data = state.load(state.state_path(top / state.STATE_DIR, feature))
     held = [int(data.get("L%d.num" % k) or 0) for k in range(1, MAX_LANES + 1)
             if data.get("L%d.phase" % k) in ("build", "review", "ask", "merge")]
     busy = int(data.get("lanes") or 0) if held else 0
     story = settings.gate_on and has_story
-    serial = serial_reason(env, data.get("fast") == "1", settings.relay, here == top.resolve(), story)
+    serial = serial_reason(env, data.get("fast") == "1", settings.relay, here == top, story)
     count, _, reason = decide(tickets.commands_value(commands, "Lanes"), env, profile=settings.profile,
                               width=width, busy=busy, serial=serial)
     mode_ok("lanes_range", lanes=count)
