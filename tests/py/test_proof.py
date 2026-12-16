@@ -502,6 +502,18 @@ class ReviewFixes(unittest.TestCase):
             with self.assertRaises(conductor.Stop):
                 c.ticket_at_base()
 
+    def test_only_ignored_roots_are_shared_with_the_historical_checkout(self):
+        self.repo.path(".gitignore").write_text("__pycache__/\n.venv/\n", encoding="utf-8")
+        self.repo.path("new/__pycache__").mkdir(parents=True)
+        self.repo.path("new/code.py").write_text("built = True", encoding="utf-8")
+        self.repo.commit("implementation after the test")
+        self.repo.path("new/__pycache__/code.pyc").touch()
+        self.repo.path(".venv").mkdir()
+        self.repo.path(".venv/installed").touch()
+        ignored = proof._top_ignored(self.repo.dir)
+        self.assertIn(".venv", ignored)
+        self.assertNotIn("new", ignored)
+
     def test_the_red_run_leaves_a_clean_tree_and_the_branch(self):
         self.repo.path("tests").mkdir()
         self.repo.path("tests/t.txt").write_text("x\n", encoding="utf-8")
