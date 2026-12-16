@@ -407,15 +407,54 @@
         });
       });
     }
+    // Keep read-only run facts current without replacing the user's forms, diagrams or staged choices.
+    // Only copy text into known elements. The full regenerated page stays behind Review update.
+    function refreshActivity(text) {
+      var current = main.querySelector('.step .activity');
+      if (!current) return;
+      var page = new DOMParser().parseFromString(text, 'text/html');
+      var next = page.querySelector('.step .activity');
+      if (!next || next.closest('.step').dataset.step !== current.closest('.step').dataset.step) return;
+      var step = current.closest('.step'), fresh = next.closest('.step');
+      function literal(node) {
+        var tag = node.localName;
+        if (!['dl', 'dt', 'dd', 'ul', 'li', 'thead', 'tbody', 'tr', 'th', 'td', 'pre', 'code'].includes(tag)) {
+          return document.createTextNode(node.textContent);
+        }
+        var copy = make(tag);
+        Array.from(node.childNodes).forEach(function (child) { copy.appendChild(literal(child)); });
+        return copy;
+      }
+      var tone = ['active', 'attention', 'idle', 'done'].find(function (key) { return next.classList.contains(key); });
+      current.className = 'activity ' + (tone || 'idle');
+      current.replaceChildren(...Array.from(next.children, literal));
+      var before = step.querySelector('.step-head .sum'), after = fresh.querySelector('.step-head .sum');
+      if (before && after) before.textContent = after.textContent;
+      var table = step.querySelector('.activity + .tbl table'), rows = fresh.querySelector('.activity + .tbl table');
+      if (table && rows) table.replaceChildren(...Array.from(rows.children, literal));
+      var proof = step.querySelector('#flow'), evidence = fresh.querySelector('#flow');
+      if (proof && evidence) {
+        proof.querySelectorAll(':scope > pre').forEach(function (el) { el.remove(); });
+        proof.append(...Array.from(evidence.querySelectorAll(':scope > pre'), literal));
+      }
+    }
     render().then(flush);
     function poll() {
       if (stopped) return;
       var observed = epoch;
       (provider.metadata ? provider.metadata() : Promise.resolve(null)).then(function (meta) {
         if (meta && pageRevision && meta.revision !== pageRevision) {
-          update.hidden = false;
-          status.textContent = label + ' • New page available; your edits are kept';
-          fetch('./', {cache: 'no-store'}).then(function (r) { return r.text(); }).then(function (text) { updatePage = text; }).catch(function () { status.textContent = 'Could not fetch the update; your edits are kept.'; });
+          return fetch('./', {cache: 'no-store', signal: AbortSignal.timeout(5000)}).then(function (r) {
+            if (!r.ok) throw new Error('Update unavailable');
+            return r.text();
+          }).then(function (text) {
+            refreshActivity(text);
+            updatePage = text;
+            pageRevision = meta.revision;
+            update.hidden = false;
+            status.textContent = label + ' • New page available; your edits are kept';
+            return saving ? null : provider.readState();
+          });
         }
         if (meta) pageRevision = meta.revision;
         if (saving) return null;
