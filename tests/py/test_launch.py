@@ -593,8 +593,9 @@ class PairedRuns(unittest.TestCase):
         env = paired.environment("claude")
         base = paired.prepare(repo, env, cell, {})
         (repo / "solution.py").write_text("def solve(v): return ['rust', 'python']\n")
-        (repo / "test_solution.py").write_text("import unittest\nclass Candidate(unittest.TestCase):\n"
-                                               "    def test_values(self): self.assertTrue(True)\n")
+        (repo / "test_solution.py").write_text("import unittest\nfrom solution import solve\n"
+                                               "class Candidate(unittest.TestCase):\n"
+                                               "    def test_values(self): self.assertEqual(solve([' Blue ', 'BLUE']), ['blue'])\n")
         paired.git(repo, env, "add", ".")
         paired.git(repo, env, "commit", "-qm", "candidate")
         self.assertEqual(paired.deliverable(repo, env, cell, base), "completed")
