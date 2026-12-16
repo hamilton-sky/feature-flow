@@ -6,7 +6,7 @@
 
 [Quick start](#quick-start) · [How it works](https://github.com/hamilton-sky/feature-flow/blob/main/docs/how-it-works.md) · [Commands](#commands) · [Docs](https://github.com/hamilton-sky/feature-flow/blob/main/docs/README.md) · [Limits](#limits-and-status) · [What's new](https://github.com/hamilton-sky/feature-flow/blob/main/docs/releases.md)
 
-Describe the change in chat. Approve the plan, then follow each ticket in the Build tab. Feature Flow runs your tests, sends failures back with the findings and pauses when you need to make a decision.
+Describe the change and approve the plan in chat. You can stay there for the whole run. Feature Flow runs your tests, sends failures back to the builder and pauses when it needs a decision.
 
 For a first run, pick a change you can split into two or three tickets. A direct session is usually a better starting point for a one-line fix. [See the paired benchmark](https://github.com/hamilton-sky/feature-flow/blob/main/docs/paired-benchmark.md) for the time, tokens and completion rates we measured on two small tasks.
 
@@ -34,16 +34,20 @@ feature-flow install --user --agent all   # installs for both Claude Code and Co
 
 `--user` writes nothing into your repo. Claude Code on the web (claude.ai/code) cannot see a user install, so there install into the repo instead: `feature-flow install /path/to/repo`, then commit what it wrote with `git add --pathspec-from-file=.feature-flow/installed.txt` (or add `--private` to keep it out of git). `feature-flow uninstall` removes the install and never touches your plans. The plugin, a clone and every option are in [docs/install.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/install.md).
 
-**Your first feature.** In your repo, in the agent, pick a short name for the feature (it becomes the folder `plans/csv-export/`):
+**Your first feature.** Open your repo in Claude Code or Codex and describe the change, for example, “Add a CSV download to the monthly report. Keep the current filters and column order.” Then send one of these commands in the same chat.
 
-```
-/feature-flow csv-export          # Codex: $feature-flow csv-export
-```
+| Claude Code | Codex |
+|---|---|
+| `/feature-flow csv-export` | `$feature-flow csv-export` |
+
+The short name becomes the plan folder, `plans/csv-export/`.
 
 1. The session writes a short **brief** from your conversation (what, why, scope, how it will be checked). It includes the suggested mode and a one-line reason. Approve the brief or change the mode in the same reply.
 2. A fresh planner drafts the tickets and a fresh plan reviewer checks them. You see the ticket order, checks and review result in chat. Your second yes commits the plan and starts the build.
 3. A builder commits the work. The conductor runs the checks and requests review according to the plan. Failed checks go back to the builder with the findings.
 4. When every ticket passes, the run is done and you are asked a few questions for its record.
+
+For a small, low-risk change, add `small` to the chat command. You approve the brief and plan together, and one reviewer checks the completed change. Sensitive work still gets its own review.
 
 **What it costs.** Agent dispatches depend on the mode, review cadence and consultations. The two-ticket demo used about 23k output tokens and 2M cached input tokens on Sonnet. For a first try, pick a feature of 2 or 3 tickets.
 
@@ -83,11 +87,14 @@ The same command plans when `plans/csv-export/` does not exist yet and builds wh
 
 ## What a run looks like
 
-The **Build** tab and the live ticket graph show the last recorded action, why it matters and what comes next. A question or failed check takes priority over routine activity. Use **Now** after replay to return to the latest snapshot.
-
 For a clear feature, both planning decisions fit in chat. For example, if you ask to add a CSV export to an existing report, the session might say “I suggest `feature` because the export needs a download action and a CSV formatter.” You can approve the brief in that reply. When the plan is ready, you see what will run and what counts as done before you approve the build.
 
-If you want to compare designs, ask for a brainstorm. Its guided flow adds setup and an options pick before plan approval. You can also ask for the plan as a Forkboard page.
+**The dashboard is optional.** Ask “What’s running, and do you need anything from me?” in chat. For a quick update in another terminal, run `feature-flow status csv-export` from the repo.
+
+- **Watch the tickets.** Run `feature-flow view csv-export --watch` for the live graph. Use **Now** after replay to return to the latest snapshot.
+- **Review the plan or compare designs.** Ask the agent to open the live review page for `csv-export`. Forkboard powers this page and comes with Feature Flow. For design alternatives, ask for a brainstorm before planning.
+
+The page’s **Build** tab and the graph show the last recorded action, why it matters and what comes next. A question or failed check takes priority over routine activity.
 
 ![The page at stop 3: the Plan step with the ticket graph, how many tickets can build at once and why 04 waits, and a table of each ticket's level, review and paths](https://raw.githubusercontent.com/hamilton-sky/feature-flow/main/docs/images/guided-plan.png)
 
