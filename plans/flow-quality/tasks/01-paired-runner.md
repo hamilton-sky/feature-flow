@@ -1,7 +1,7 @@
 # Build the opt-in paired benchmark
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -39,3 +39,27 @@ prints fixture_digest
 - Spec § Compare paired runs, Interfaces. Read-only examples in `tests/smoke-real.sh`, `feature_flow/commands/launch.py`, `feature_flow/commands/drive.py` and `feature_flow/infra/usage.py`.
 
 ## Answer
+
+**Built**
+
+`benchmarks/paired.py` runs the matrix and validates the report. `benchmarks/provider.py` wraps each CLI in a temporary directory. `benchmarks/fixtures/labels.json` and `ranges.json` define the tasks. `tests/py/test_launch.py` covers offline execution. Start commit `52006d7`, failing test commit `9ca73aa`.
+
+**Proof**
+
+- `python3 tests/shard.py only test_launch.py` first failed with `ModuleNotFoundError: No module named 'benchmarks'` at the test commit. The completed runner passed all 24 tests with `OK`, including clean repos, restricted roles, forwarded replies, timeout and handoff outcomes, independent scoring and aggregation.
+- `python3 benchmarks/paired.py --dry-run` exited zero with eight distinct trials. The four labels entries share digest prefix `e107299a` and the four ranges entries share `4677148a`. `python3 -m unittest discover -s plans/flow-quality/acceptance -p test_compare_paired_runs.py -v` ran two offline tests, both OK.
+- Four named `test_launch.PairedRuns` tests for offline and CI refusal, report validation, receipt redaction and wrapper forwarding passed under `PYTHONPATH=tests/py python3 -m unittest -v`. Fake executables saw no calls without opt-in, in CI or with existing output. Missing, repeated, malformed and mismatched results were rejected. Secret strings stayed out of receipts. `ruff check .` printed `All checks passed!`.
+
+**Decisions**
+
+Run serially, direct first for labels and Flow first for ranges. Each session has a 900-second ceiling, with Flow's review inside the timer. A clean committed solution and added tests must pass the public checks before six hidden behaviors are scored independently, each with a two-second timeout. Incomplete trials have zero behaviors evaluated. Count a drive request for human input as one intervention and track observed permission denials separately. Unknown usage remains unknown for the call and makes a mixed total partial.
+
+**Shortcuts taken**
+
+Paid trials require POSIX for process group cleanup. Windows would need equivalent process-tree control. Hidden checks run in isolated Python processes with fresh working directories and a minimal environment. This comparison is for the fixed synthetic exercises and does not provide OS containment for hostile programs.
+
+**For later tickets**
+
+Only the operator runs `python3 benchmarks/paired.py --run --output .feature-flow/state/benchmark-results.json` outside CI with a new output file and installed Feature Flow 0.65.0. No paid trials ran in this build. For ticket 05, paste the printed table as a standalone Markdown block. Regenerate it offline with `python3 -c 'import json; from benchmarks.paired import table; print(table(json.load(open(".feature-flow/state/benchmark-results.json"))))'`. Verify with `python3 benchmarks/paired.py --check-report .feature-flow/state/benchmark-results.json`.
+
+Handoff: The runner and offline checks are ready. Ticket 05 needs the operator's actual eight attempts before publishing the table.

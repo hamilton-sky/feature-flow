@@ -24,6 +24,7 @@ python3 tests/shard.py only test_gate_skip.py test_health.py test_cwd.py test_la
 - Claude Code can return JSON and restrict approved commands in headless mode. docs: https://code.claude.com/docs/en/headless
 - Claude cache creation and reads are additional input. docs: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 - Reuse Forkboard's pinned Playwright 1.63.0 and set browser context viewports for the two sizes. docs: https://playwright.dev/docs/emulation
+- 01 — Run eight serial trials in fresh repos, alternate the first condition by task, and verify the published rows and totals from sanitized receipts.
 
 ## Open questions
 

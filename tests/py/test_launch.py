@@ -1,4 +1,5 @@
 import copy
+import io
 import json
 import os
 import shutil
@@ -201,6 +202,7 @@ class PairedRuns(unittest.TestCase):
             self.assertEqual(set(files), {"solution.py", "TASK.md", "test_public.py", ".gitignore"})
             self.assertIn(files["TASK.md"], paired.plan(task)["tasks/01-solve.md"])
             self.assertIn("Mode: `small`", paired.plan(task)["commands.md"])
+            self.assertIn('Smoke: `python3 -c "from solution import solve"`', paired.plan(task)["commands.md"])
 
     def test_adapters_keep_drive_reply_and_review_restrictions(self):
         reply = self.tmp / "reply.txt"
@@ -217,6 +219,13 @@ class PairedRuns(unittest.TestCase):
                     self.assertIn("--no-session-persistence", adapted)
                     self.assertIn("--strict-mcp-config", adapted)
                     self.assertEqual(after(adapted, "--tools"), after(argv, "--allowedTools"))
+                    limited = provider.restricted(engine, argv)
+                    allowed = after(limited, "--allowedTools").split(",")
+                    self.assertNotIn("Bash", allowed)
+                    self.assertIn("Bash(python3 -m unittest test_public test_solution)", allowed)
+                    self.assertEqual("Bash(git add:*)" in allowed, agent == "ticket-builder")
+                    self.assertEqual("Bash(git commit -m:*)" in allowed, agent == "ticket-builder")
+                    self.assertEqual(after(limited, "--agents"), after(argv, "--agents"))
                     if agent == "ticket-reviewer":
                         self.assertIn("hooks", json.loads(after(adapted, "--agents"))[agent])
                 else:
@@ -227,15 +236,62 @@ class PairedRuns(unittest.TestCase):
                         self.assertEqual(after(adapted, "--sandbox"), "read-only")
                         self.assertNotIn("--add-dir", adapted)
 
+    def test_wrapper_forwards_prompt_outputs_and_reply_file_without_session_settings(self):
+        for engine in ("claude", "codex"):
+            receipts = self.tmp / engine
+            receipts.mkdir()
+            reply = self.tmp / "reply.txt"
+            prompt = b"You are the reviewer, not the author. Unpublished prompt."
+            output = b'{"result":"secret reply"}' if engine == "claude" else b'{"type":"turn.completed"}'
+            env = {"BENCH_EXECUTABLE": "fake", "BENCH_RECEIPTS": str(receipts), "FLOW_MODELS": "",
+                   "FLOW_SESSION": "private", "PATH": str(self.tmp) + os.pathsep + os.defpath}
+            launcher = launch.get(engine)
+            argv = launcher.command("ticket-reviewer", PROMPT, ROOT, reply)
+
+            def run(command, **kw):
+                self.assertEqual(command[0], "fake")
+                self.assertEqual(kw["input"], prompt)
+                self.assertEqual(kw["env"], {"PATH": os.defpath})
+                if engine == "codex":
+                    Path(after(command, "-o")).write_text("secret reply")
+                return subprocess.CompletedProcess(command, 0, output, b"secret stderr")
+
+            streams = {name: mock.Mock(buffer=io.BytesIO(prompt if name == "stdin" else b""))
+                       for name in ("stdin", "stdout", "stderr")}
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.multiple(sys, argv=argv, **streams), \
+                    mock.patch.object(subprocess, "run", run):
+                self.assertEqual(provider.main(), 0)
+            self.assertEqual(streams["stdout"].buffer.getvalue(), output)
+            self.assertEqual(streams["stderr"].buffer.getvalue(), b"secret stderr")
+            if engine == "codex":
+                self.assertEqual(reply.read_text(), "secret reply")
+            else:
+                self.assertEqual(launcher.reply(mock.Mock(stdout=output), reply), "secret reply")
+            [record] = receipts.glob("*.json")
+            self.assertEqual(json.loads(record.read_text())["role"], "reviewer")
+            self.assertNotIn("secret", record.read_text())
+            self.assertNotIn("Unpublished", record.read_text())
+
+    def test_codex_reads_real_role_pointer_and_restricts_writable_directory(self):
+        state = self.tmp / ".feature-flow/state"
+        state.mkdir(parents=True)
+        path = state / "prompt-sample-1.md"
+        path.write_text("You are the builder.\n")
+        prompt = PROMPT.replace("/x/prompt-f-1.md", path.as_posix())
+        with mock.patch.object(Path, "cwd", return_value=self.tmp):
+            self.assertEqual(provider.role("codex", [], prompt.encode()), "builder")
+            with self.assertRaises(ValueError):
+                provider.restricted("codex", ["exec", "-", "--sandbox", "workspace-write", "--add-dir", str(ROOT)])
+
     def test_receipts_avoid_double_counts_and_redact_output(self):
         turn = {"type": "turn.completed", "usage": {"input_tokens": 15, "cached_input_tokens": 12,
                                                      "output_tokens": 4, "reasoning_output_tokens": 2}}
         stream = '\n'.join(json.dumps(event) for event in [{"type": "thread.started", "model": "gpt-5.4"}, turn, turn])
         call = provider.receipt("codex", "builder", stream, "", 0)
         self.assertEqual((call["tokens"], call["model"]), (38, "gpt-5.4"))
-        for bad in ('{}', 'oops', '{"type":"turn.completed"}', 'null'):
-            self.assertIsNone(provider.receipt("codex", "builder", stream + '\n' + bad, "", 0)["tokens"]
-                              if bad != '{}' else provider.receipt("codex", "builder", bad, "", 0)["tokens"])
+        self.assertIsNone(provider.receipt("codex", "builder", '{}', "", 0)["tokens"])
+        for bad in ('oops', '{"type":"turn.completed"}', 'null'):
+            self.assertIsNone(provider.receipt("codex", "builder", stream + '\n' + bad, "", 0)["tokens"])
         data = {"result": "/secret/path", "usage": {"input_tokens": 3, "cache_creation_input_tokens": 7,
                 "cache_read_input_tokens": 11, "output_tokens": 5, "cache_creation": {"nested": 7}},
                 "modelUsage": {"claude-sonnet-4-6": {"inputTokens": 3}, "/secret/path": {}}}
@@ -263,6 +319,8 @@ class PairedRuns(unittest.TestCase):
         self.assertEqual(failed, 0)
         solution.write_text("def solve(values): return []\n")
         self.assertGreater(paired.score("labels", self.tmp)[0], 0)
+        solution.write_text("raise SystemExit(0)\n")
+        self.assertEqual(paired.score("labels", self.tmp), (total, total))
         solution.write_text("while True: pass\n")
         self.assertEqual(paired.score("labels", self.tmp, timeout=0.15), (total, total))
 
@@ -315,6 +373,18 @@ class PairedRuns(unittest.TestCase):
         with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", timeout):
             trial = paired.trial(cell, {"feature-flow": "fake-flow", cell["engine"]: "fake"})
         self.assertEqual((trial["outcome"], trial["evaluated"], trial["failed"]), ("timeout", 0, 0))
+
+    def test_flow_handoff_and_missing_review_are_distinct_from_hidden_failures(self):
+        cell = next(t for t in paired.matrix() if t["condition"] == "flow")
+        with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", return_value=10):
+            trial = paired.trial(cell, {"feature-flow": "fake-flow", cell["engine"]: "fake"})
+        self.assertEqual((trial["outcome"], trial["interventions"], trial["failed"]), ("ask-user", 1, 0))
+        paired.validate(trial, cell)
+        call = provider.receipt("claude", "builder", "{}", "", 0)
+        self.assertEqual(paired.outcome(cell, 0, [call]), "incomplete")
+        self.assertEqual(paired.outcome(cell, 16, []), "launcher")
+        failed = provider.receipt("codex", "builder", "", "permission denied", 1)
+        self.assertEqual(paired.outcome(cell, 12, [failed]), "permission")
 
     def test_report_requires_eight_valid_cells_and_exact_aggregates(self):
         data = {"version": "0.65.0", "tools": {"claude": "2.1.0", "codex": "0.99.0"}, "trials": paired.matrix()}
