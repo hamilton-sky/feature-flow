@@ -203,8 +203,8 @@ class PairedRuns(unittest.TestCase):
                 "def solve(values): return ['rust', 'python']\n")
         self.assertTrue(paired.isolated({}, code, 3))
         (repo / "solution.py").write_text(code)
-        (repo / "test_solution.py").write_text("import unittest\nclass Check(unittest.TestCase):\n"
-                                               "    def test_one(self): self.assertEqual(1, 1)\n")
+        (repo / "test_solution.py").write_text("import unittest, os\nclass Check(unittest.TestCase):\n"
+                                               "    def test_env(self): self.assertNotIn('FLOW_TRUST', os.environ)\n")
         for args in (["-c", "from solution import solve"], ["-m", "unittest", "test_public", "test_solution"]):
             done = subprocess.run(["python3", *args], cwd=repo, env=dict(env, FLOW_TRUST="private"),
                                   capture_output=True, timeout=5)
@@ -332,6 +332,25 @@ class PairedRuns(unittest.TestCase):
             run.assert_not_called()
         self.assertEqual(list(self.tmp.glob("*.json")), [])
 
+    def test_provider_shell_uses_one_sandbox_while_drive_keeps_the_check_wrapper(self):
+        for cell in paired.matrix()[1:4:2]:
+            engine = cell["engine"]
+            root = self.tmp / engine
+            root.mkdir()
+            env = paired.environment(engine)
+            paired.launch(root, cell, {"feature-flow": "fake", engine: "fake"}, env)
+            checks = str(root / "checks")
+            self.assertIn(checks, env["PATH"].split(os.pathsep))
+            argv = launch.get(engine).command("ticket-reviewer", PROMPT, ROOT, root / "reply")
+            streams = {name: mock.Mock(buffer=io.BytesIO()) for name in ("stdin", "stdout", "stderr")}
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.multiple(sys, argv=argv, **streams), \
+                    mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(argv, 0, b"{}", b"")) as run:
+                self.assertEqual(provider.main(), 0)
+            paths = run.call_args.kwargs["env"]["PATH"].split(os.pathsep)
+            self.assertEqual(checks in paths, engine == "claude")
+            if engine == "codex":
+                self.assertEqual(after(run.call_args.args[0], "--sandbox"), "read-only")
+
     def test_timeout_with_broken_receipt_keeps_previous_call_and_no_hidden_failures(self):
         cell = paired.matrix()[1]
         call = provider.receipt("claude", "builder", "{}", "", 0)
@@ -444,7 +463,7 @@ class PairedRuns(unittest.TestCase):
         env = paired.environment("claude")
         base = paired.prepare(repo, env, cell, {})
         (repo / "solution.py").write_text("def solve(v): return ['rust', 'python']\n")
-        for body in ("self.skipTest('unavailable')", "raise SystemExit(0)", "import os; os._exit(0)"):
+        for body in ("raise unittest.SkipTest('unavailable')", "raise SystemExit(0)", "import os; os._exit(0)"):
             with self.subTest(body=body):
                 (repo / "test_solution.py").write_text("import unittest\nclass Candidate(unittest.TestCase):\n"
                                                        "    def test_values(self): " + body + "\n")
