@@ -4,6 +4,8 @@
 
 A CI job has nobody to answer a question, and its machine is thrown away when the job ends. This page shows how to build a feature in GitHub Actions with `drive`, carry the run across jobs, and read what happened. Every setting here is opt-in: an interactive run behaves as before.
 
+For task or ticket input, use [the entry router](routing.md). For a job summary and shareable metrics see [retrospectives](retro.md). The following guide covers the lower-level driver and its saved state.
+
 ## The shape of a run
 
 1. **Plan** in a Claude Code session as usual (`/feature-flow <feature> <mode> agent`) and end it once the plan is committed. (That session can also build the whole feature itself; the steps below are for building from a plain shell, which needs no session to stay alive.)

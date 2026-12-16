@@ -1,7 +1,7 @@
 """The gate.
 
 usage: python3 scripts/gate.py <feature>
-runs the Build, Test, Lint, Typecheck and Security commands from plans/<feature>/commands.md in that order,
+runs Build, Test, Lint, Typecheck and Security from the resolved commands.md in that order,
 then each `Check <path>:` command, and stops at the first one that fails. A `Check <path>:` line (`Check web/: npm
 run e2e`) runs only for a build that changed a path it names (a folder ends with /, a * glob crosses folders);
 run by hand, every one runs. empty values and placeholders in angle brackets are skipped.
@@ -145,17 +145,18 @@ def timeout_minutes():
 
 
 def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, progress=None, timings=None,
-        every=EVERY, announce=False, *, archive_cwd=None, outcomes=None):
+        every=EVERY, announce=False, *, archive_cwd=None, outcomes=None, document=None, base=None):
     """Run the gate for feature. out and err take text. timeout is minutes (a float is fine), 0 for none;
     None reads FLOW_GATE_TIMEOUT. With quick, a usable Quick: value runs in the place of Test (its {changed} placeholders are filled from changed;
-    when one matches nothing, Quick is skipped and Test does not take its place). cwd is the folder
+    when one matches nothing, legacy plans skip Quick and project gates fall back to Test). cwd is the folder
     commands.md is read under and the commands run in, None for the working folder. changed is the paths the build
     changed, which pick the `Check <path>:` commands to run; None runs them all. progress, when given, takes a
     "still running" line every `every` seconds while a command runs, and with announce also each command as it
     starts (for a caller whose out is read only at the end). timings, when given, is a list that gets a
     (name, seconds) pair for each command that ran, the failed one included. archive_cwd optionally selects the
     worktree holding the attempt history while cwd still selects the latest log. outcomes, when supplied,
-    receives one Outcome for each command actually executed. Returns the exit code."""
+    receives one Outcome for each command actually executed. An explicit document pins the project configuration
+    for direct verification, which always requires an executed test. Returns the exit code."""
     if not feature:
         err("usage: python3 scripts/gate.py <feature>\n")
         return 2
@@ -165,17 +166,28 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
         except ValueError as problem:
             err("gate: %s\n" % problem)
             return 2
-    path = Path(os.environ.get("FLOW_DIR") or "plans") / feature / "commands.md"
-    if cwd is not None:
-        path = Path(cwd) / path
-    try:
-        document = commands.read(path)
-    except FileNotFoundError:
-        out("gate: no commands.md for " + feature + ", nothing to run\n")
-        return 0
-    except OSError as problem:
-        err("gate: cannot read %s: %s\n" % (path, problem))
-        return 2
+    strict = document is not None
+    if document is None:
+        root = Path(cwd or ".")
+        folder = Path(os.environ.get("FLOW_DIR") or "plans") / feature
+        path = root / commands.resolve(folder, root)
+        strict = path.absolute() == commands.project(root).absolute()
+        if strict or not path.is_file():
+            from feature_flow.infra import git
+            if commands.nested_project(git.toplevel(root), folder, root):
+                err("gate: run from the repository root to use .feature-flow/commands.md\n")
+                return 2
+        try:
+            document = commands.read(path)
+        except FileNotFoundError:
+            if strict:
+                err("gate: project commands.md is missing\n")
+                return 2
+            out("gate: no commands.md for " + feature + ", nothing to run\n")
+            return 0
+        except OSError as problem:
+            err("gate: cannot read %s: %s\n" % (path, problem))
+            return 2
     if document.errors:
         for problem in document.errors:
             err("gate: %s\n" % problem)
@@ -185,11 +197,14 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
     quick_cmd, skipped = quickfill.expand(document.value("Quick") if quick else "", changed, cwd)
     if skipped is not None:
         out("gate: Quick skipped: no changed file matches %s\n" % skipped)
+    if strict and not (quick_cmd.strip() or document.value("Test").strip()):
+        err("gate: project verification requires a runnable Test or matching Quick command\n")
+        return 2
     todo = []
     for key in KEYS:
-        if key == "Test" and skipped is not None:
+        if key == "Test" and skipped is not None and not strict:
             continue
-        if key == "Test" and quick_cmd:
+        if key == "Test" and quick_cmd.strip():
             todo.append(("Quick", quick_cmd))
         elif document.value(key):
             todo.append((key, document.value(key)))
@@ -199,6 +214,7 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
     if not todo:
         out("gate: no commands defined, nothing to run\n")
         return 0
+    environment = dict(os.environ, FLOW_CHECK_BASE=base) if strict and base else None
     took = []
     started = time.monotonic()
     latest, where, log = _open_log(feature, cwd, archive_cwd)
@@ -221,7 +237,7 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
                     key, clock(seconds), "" if where is None else ", output in %s" % where))
             began = time.monotonic()
             args, use_shell = shell(cmd)
-            code, timed_out = proc.run(args, use_shell, log, timeout, cwd=cwd,
+            code, timed_out = proc.run(args, use_shell, log, timeout, cwd=cwd, env=environment,
                                        tick=tick if progress is not None else None, every=every)
             seconds = time.monotonic() - began
             took.append((key, seconds))

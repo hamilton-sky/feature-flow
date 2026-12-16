@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional, Tuple
 
-from feature_flow.plan import brainstorm_mode, modes, tickets
+from feature_flow.plan import brainstorm_mode, commands as plan_commands, modes, tickets
 from feature_flow.infra import state
 from feature_flow.conductor.errors import Stop
 
@@ -93,25 +93,25 @@ class Settings:
     brainstorm_run_mode: str = ""  # its Mode: line, how the plan will be built; careful raises the helper limits
 
     @classmethod
-    def load(cls, feature, environ=None):
+    def load(cls, feature, environ=None, *, cwd="."):
         """The settings of feature's run. Stops on the first bad value, in the order the conductor always
         checked them: the profile, the scout levels, then the whole numbers. Fills the profile's settings into environ."""
         environ = os.environ if environ is None else environ
         root = Path(environ.get("FLOW_DIR") or "plans")
         ignored = modes.strip_retired(environ)
         try:
-            commands = root / feature / "commands.md"
-            run_mode, profile = modes.resolve(environ, tickets.commands_value(commands, "Mode"),
+            commands = Path(cwd) / plan_commands.resolve(root / feature, cwd)
+            run_mode, profile = modes.resolve(environ, plan_commands.mode(root / feature, cwd),
                                              tickets.commands_value(commands, "Profile"))
         except modes.UnknownProfile as err:
             raise Stop(str(err))
         filled = modes.apply(environ, profile)
         try:
-            plan_gate, every = gate_every(tickets.commands_value(root / feature / "commands.md", "Gate"), profile)
+            plan_gate, every = gate_every(tickets.commands_value(commands, "Gate"), profile)
         except ValueError as err:
             raise Stop(str(err))
         try:
-            mode = brainstorm_mode.read(root, state.STATE_DIR, feature)
+            mode = brainstorm_mode.read(Path(cwd) / root, Path(cwd) / state.STATE_DIR, feature)
             code, web = (brainstorm_mode.level(kind, environ, filled, mode) for kind in brainstorm_mode.KINDS)
         except brainstorm_mode.BadMode as err:
             raise Stop("%s. fix the header of the brainstorm of %s" % (err, feature))
@@ -192,3 +192,31 @@ def mode_ok(name, **facts):
     if rule.stop is None:
         return False
     raise Stop(rule.stop % facts)
+
+
+def check_project_commands(conductor, cwd="."):
+    path = plan_commands.project(cwd)
+    pinned = conductor.all.get("project_commands_sha")
+    folder = Path(os.path.relpath(conductor.plan, conductor.top))
+    if (plan_commands.resolve(folder, cwd) != plan_commands.project()
+            or not path.is_file() or path.is_symlink() or path.parent.is_symlink()):
+        raise Stop("restore the approved .feature-flow/commands.md and remove any new plan override")
+    document = plan_commands.read(path)
+    if document.errors or not document.value("Test").strip():
+        raise Stop((document.errors or ["project commands.md needs a Test command"])[0])
+    if not pinned:
+        spec = plan_commands.optional(conductor.plan / "spec.md").text
+        if (document.text != conductor.show_head(path) or conductor.show_head(folder / "commands.md")
+                or spec != conductor.show_head(folder / "spec.md")):
+            raise Stop("commit the approved project commands and plan before starting")
+    written = plan_commands.mode(folder, cwd)
+    try:
+        approved = modes.resolve({}, written)
+    except modes.UnknownProfile as error:
+        raise Stop(str(error)) from error
+    if approved != (conductor.settings.mode, conductor.settings.profile):
+        raise Stop("the effective mode must match the approved project plan mode")
+    signature = plan_commands.digest(path) + ":" + written
+    if pinned and signature != pinned:
+        raise Stop("project commands or plan mode changed since approval. Restore the approved settings")
+    conductor.all["project_commands_sha"] = signature

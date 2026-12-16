@@ -27,7 +27,7 @@ import subprocess
 import sys
 
 from feature_flow.infra import git
-from feature_flow.plan import floor_patterns, tickets
+from feature_flow.plan import commands, floor_patterns, tickets
 
 USAGE = "usage: python3 scripts/floor-guard.py <feature> <NN> [base-commit] [plan-commit]"
 
@@ -245,6 +245,44 @@ class _Guard:
         return result.returncode, stdout
 
 
+def _work_findings(g, base, c_path, patterns, allow, paths):
+    outside = ["--", *paths]
+    rc, diff = g.git("-c", "core.quotePath=false", "diff", "--no-relative", "--no-color", "--unified=0", base, "HEAD", *outside)
+    if rc != 0:
+        return rc, "", ""
+    findings = _strip_newlines(diff_findings(diff, allow, patterns))
+
+    rc, data = g.git("diff", "--no-relative", "--name-status", "-z", "--no-renames", base, "HEAD", *outside)
+    if rc:
+        return rc, "", ""
+    changes = _name_status(data)
+    deleted = [path for status, path in changes if status == "D" and patterns.is_test(path)]
+    if deleted and "test-delete" not in allow.split():
+        findings += "\n" + "\n".join("test-delete: " + p for p in deleted)
+
+    touched = [path for _, path in changes if _hit(patterns.config, path)]
+    touched += _content_config(g, base, _under(g.cwd, c_path), changes)
+    if touched and "config" not in allow.split():
+        findings += "\n" + "\n".join("config: " + p for p in touched)
+
+    return 0, findings, diff
+
+
+def direct_findings(base, document, cwd):
+    """Apply the same guard to the whole direct change, without ticket exceptions."""
+    g = _Guard(lambda _: None, cwd)
+    patterns, problem = _project_patterns(g, base, document.text, cwd)
+    if problem:
+        raise ValueError(problem)
+    rc, findings, diff = _work_findings(g, base, commands.project().as_posix(), patterns, "", [])
+    if rc:
+        raise ValueError("could not inspect the direct change")
+    removed, added = count_assertions(diff, patterns)
+    if removed > added:
+        findings += "\nremoved test assertions need review"
+    return findings.strip()
+
+
 def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
     """Run the guard. out and err take text; returns the exit code. cwd is the repo folder its git runs in and
     the plan folder is read under, None for the working folder; the paths it prints stay relative."""
@@ -275,9 +313,8 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
             err("cat: %s: %s\n" % (ticket, e.strerror))
             return 1
     allow = allow_line(source)
-    c_path = "%s/%s/commands.md" % (root, feature)
-    plan_text = _strip_newlines(g.git("show", "%s:./%s" % (plan, c_path), quiet=True)[1]) \
-        if g.git("cat-file", "-e", "%s:./%s" % (plan, c_path), quiet=True)[0] == 0 else ""
+    c_path, plan_text = _approved_commands(g, plan, "./%s/%s/commands.md" % (root, feature))
+    plan_text = _strip_newlines(plan_text)
     plan_cats, _, plan_problem = plan_allow(plan_text)
     if plan_problem:
         out("floor guard: %s\n" % plan_problem)
@@ -292,24 +329,9 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
     def allows(cat):
         return (" %s " % cat) in allow_words
 
-    outside = ["--", *git.diff_scope(root)]
-    rc, diff = g.git("-c", "core.quotePath=false", "diff", "--no-relative", "--no-color", "--unified=0", base, "HEAD", *outside)
-    if rc != 0:
-        return rc
-    findings = _strip_newlines(diff_findings(diff, allow, patterns))
-
-    rc, data = g.git("diff", "--no-relative", "--name-status", "-z", "--no-renames", base, "HEAD", *outside)
+    rc, findings, diff = _work_findings(g, base, c_path, patterns, allow, git.diff_scope(root))
     if rc:
         return rc
-    changes = _name_status(data)
-    deleted = [path for status, path in changes if status == "D" and patterns.is_test(path)]
-    if deleted and not allows("test-delete"):
-        findings += "\n" + "\n".join("test-delete: " + p for p in deleted)
-
-    touched = [path for _, path in changes if _hit(patterns.config, path)]
-    touched += _content_config(g, base, _under(cwd, c_path), changes)
-    if touched and not allows("config"):
-        findings += "\n" + "\n".join("config: " + p for p in touched)
 
     def rel(path):
         p = g.git("ls-files", "--full-name", "-z", "--", path, quiet=True)[1].split("\0")
@@ -322,7 +344,7 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
 
     t_rel = rel(ticket)
     m_rel = rel("%s/%s/map.md" % (root, feature))
-    c_rel = rel("%s/%s/commands.md" % (root, feature))
+    c_rel = rel(c_path)
     l_rel = rel("%s/%s/learnings.md" % (root, feature))
     d_rel = rel("%s/%s/decisions.md" % (root, feature))  # the conductor appends consultants' answers mid-build
     a_rel = m_rel.rsplit("/", 1)[0] + "/acceptance/"
@@ -332,7 +354,7 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
     def add_finding(cat, path, text):
         added.append("%s: %s: %s" % (cat, path, text))
 
-    rc, data = g.git("diff", "--no-relative", "--name-status", "-z", "--no-renames", plan, "HEAD", "--", root)
+    rc, data = g.git("diff", "--no-relative", "--name-status", "-z", "--no-renames", plan, "HEAD", "--", root, c_path)
     if rc:
         return rc
     for st, path in _name_status(data):
@@ -385,10 +407,19 @@ def _file_diff(g, base, path):
     return g.git("diff", "--no-relative", "--no-color", "--unified=0", base, "HEAD", "--", ":(top,literal)" + path)[1]
 
 
+def _approved_commands(guard, plan, legacy):
+    """Resolve the source in the approved revision even when a builder has moved or deleted it."""
+    for path in (legacy, "./" + commands.project().as_posix()):
+        code, text = guard.git("show", "%s:%s" % (plan, path), quiet=True)
+        if not code:
+            return path.removeprefix("./"), text
+    return legacy.removeprefix("./"), ""
+
+
 def test_patterns(plan, commands, cwd=None):
     """Use the same approved pattern file as the floor guard during historical test discovery."""
     guard = _Guard(lambda _: None, cwd)
-    _, text = guard.git("show", "%s:%s" % (plan, commands), quiet=True)
+    _, text = _approved_commands(guard, plan, commands)
     patterns, problem = _project_patterns(guard, plan, text, cwd)
     if problem:
         raise ValueError(problem)

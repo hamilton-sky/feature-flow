@@ -160,7 +160,11 @@ def _toplevel():
 def render(feature, user, s, commands, everything=False, loaded=None, driver=None, program=None):
     doc = plan_commands.optional(commands)
     mode = s.mode or ("fix" if s.profile == "normal" else "")
-    lines = ["%s%-12s %s" % ("Mode: ", mode or "none", _mode_source(user, doc)), ""]
+    source = _mode_source(user, doc)
+    if commands == plan_commands.project() or commands == plan_commands.project().absolute():
+        if not user.get("FLOW_MODE") and not user.get("FLOW_PROFILE"):
+            source = "spec.md" if plan_commands.optional(s.root / feature / "spec.md").value("Mode") else "project default"
+    lines = ["%s%-12s %s" % ("Mode: ", mode or "none", source), ""]
     table = [("setting", "value", "from")] + rows(user, s, doc, everything, loaded, driver, program)
     w1 = max(len(r[0]) for r in table)
     w2 = max(len(r[1]) for r in table)
@@ -201,9 +205,11 @@ def main(argv, out=None, err=None):
             feature = "new-plan"
             scratch = Path(tempfile.mkdtemp(prefix="flow-config-"))
             (scratch / feature).mkdir()
-            shutil.copyfile(str(Path(install.source_root()) / "guides" / "templates" / "commands.md"), str(scratch / feature / "commands.md"))
+            if not plan_commands.project().is_file():
+                shutil.copyfile(str(Path(install.source_root()) / "guides" / "templates" / "commands.md"), str(scratch / feature / "commands.md"))
             env["FLOW_DIR"] = str(scratch)
-            out.write("A new plan (from the commands.md template)\n")
+            source = ".feature-flow/commands.md" if plan_commands.project().is_file() else "the commands.md template"
+            out.write("A new plan (from %s)\n" % source)
         s = Settings.load(feature, env)
         top = _toplevel() if args else None
         try:
@@ -211,7 +217,7 @@ def main(argv, out=None, err=None):
         except (OSError, UnicodeError) as err:
             raise Stop("cannot read the run state: %s" % err) from err
         program = interpreter.program_for(SavedRun(top, s, saved)) if KEY in saved else None
-        out.write(render(feature, user, s, s.root / feature / "commands.md", everything, env,
+        out.write(render(feature, user, s, plan_commands.resolve(s.root / feature), everything, env,
                          run_driver(user, saved), program))
         return 0
     except Stop as stop:

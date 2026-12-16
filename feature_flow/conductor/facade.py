@@ -10,6 +10,7 @@ import secrets
 import time
 from pathlib import Path
 
+from feature_flow.plan import commands
 from feature_flow.conductor import codehash
 from feature_flow.infra import git, state
 from feature_flow.conductor import budget as time_budget, guards, repair, reset as run_reset
@@ -20,7 +21,7 @@ from feature_flow.conductor.planning import Planner, one_scout
 from feature_flow.conductor.policy.review import followups_only
 from feature_flow.conductor.replies import demote, prompt_files, section_after  # the package exports them
 from feature_flow.conductor.schedulers import BatchScheduler, LaneScheduler
-from feature_flow.conductor.settings import Settings, mode_ok
+from feature_flow.conductor.settings import Settings, check_project_commands, mode_ok
 from feature_flow.conductor.store import RunState
 from feature_flow.conductor.workspace import Workspace
 
@@ -34,26 +35,19 @@ class Conductor(Workspace):
         self.settings = settings = Settings.load(feature)
         self.root = settings.root
         self.plan = self.root / feature
-        self.commands = self.plan / "commands.md"
-        self.profile = settings.profile
-        self.max_retries = settings.max_retries
-        self.max_rounds = settings.max_rounds
-        self.gate_timeout = settings.gate_timeout
-        self.gate_on = settings.gate_on
-        self.per_session = settings.per_session
-        self.small_files = settings.small_files
-        self.small_lines = settings.small_lines
-        self.batch_size = settings.batch_size
+        self.commands = commands.resolve(self.plan)
+        if self.commands == commands.project().absolute():
+            self.commands = commands.project()
+        for name in ("profile", "max_retries", "max_rounds", "gate_timeout", "gate_on", "small_files",
+                     "small_lines", "batch_size", "scouts_on", "relay", "invoke", "reviewers", "round_review"):
+            setattr(self, name, getattr(settings, name))
         self.checks_ran = False
-        self.scouts_on = settings.scouts_on
-        self.relay = settings.relay
-        self.invoke = settings.invoke
-        self.reviewers = settings.reviewers
-        self.round_review = settings.round_review
         top = git.toplevel()
         if top is None:
             raise Stop("not inside a git worktree")
         self.top = top.resolve()
+        if commands.nested_project(self.top, self.plan):
+            raise Stop("run from the repository root to use .feature-flow/commands.md")
         try:
             folder = state.state_dir(top)
             state.migrate(git.git_dir(), folder, feature)
@@ -69,10 +63,14 @@ class Conductor(Workspace):
         self.findings_file = state.file_path(folder, feature, "findings")
         state.read_bytes(self.findings_file, "findings")  # so a call that never touches it still reports it
         self.all = RunState.load(self.state_file)  # the whole run state
+        if self.all.get("project_commands_sha"):
+            self.check_project_commands()
         Workspace.__init__(self, self)  # the main worktree: the run's state view, no lane
         self.per_session = settings.session_limit(self.driver())  # an agent driver: no handoffs
         self.sched = None  # the scheduler, picked once per call by scheduler()
 
+    def check_project_commands(self, cwd="."):
+        check_project_commands(self, cwd)
 
     def driver(self):
         """Who drives the run: "agent" (an orchestrating agent, FLOW_DRIVER=agent on start) or "person"."""
@@ -132,6 +130,8 @@ class Conductor(Workspace):
     def start(self):
         if not self.plan.is_dir():
             return self.emit("PLAN")
+        if self.commands == commands.project():
+            self.check_project_commands()
         takeover, wanted, driver = guards.before_start(self)
         token = secrets.token_hex(8)
         if driver:

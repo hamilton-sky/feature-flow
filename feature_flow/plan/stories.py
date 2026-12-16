@@ -26,10 +26,10 @@ def read(graph, commands_text):
             for name, nums in numbers.items()]
 
 
-def problems(graph, commands_text):
+def problems(graph, commands_text, *, shared=False):
     """One error line per problem in the grouping; none for a plan without `Story:` or `Story <name>:` lines."""
     found = read(graph, commands_text)
-    named = re.findall(r"^Story ([^\s:]+):", commands_text, flags=re.M)
+    named = [] if shared else re.findall(r"^Story ([^\s:]+):", commands_text, flags=re.M)
     if not found and not named:
         return []
     errors = []

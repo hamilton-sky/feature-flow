@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+import hashlib
 import re
 
 
@@ -71,3 +72,44 @@ def optional(path):
     if isinstance(path, Document):
         return path
     return read(path) if Path(path).is_file() else parse("")
+
+
+def project(root="."):
+    return Path(root) / ".feature-flow" / "commands.md"
+
+
+def resolve(plan_folder, root="."):
+    """Choose one document. Relative paths stay relative to the caller's checkout."""
+    local = Path(plan_folder) / "commands.md"
+    here = Path(root) / local
+    shared = project(root)
+    if here.exists() or here.is_symlink() or not (shared.exists() or shared.is_symlink()):
+        return local
+    return shared.absolute() if local.is_absolute() else project()
+
+
+def digest(path):
+    """Pin a portable checkout, allowing Git's LF to CRLF conversion."""
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def nested_project(top, folder, cwd="."):
+    """Root-level commands must execute from the root. Legacy subproject plans stay local."""
+    if top is None or Path(top).resolve() == Path(cwd).resolve():
+        return False
+    local = Path(cwd) / folder / "commands.md"
+    return not local.is_file() and (project(top).exists() or project(top).is_symlink())
+
+
+def mode(folder, root="."):
+    """Project commands are shared. Only the spec can select a mode for this plan."""
+    path = Path(root) / resolve(folder, root)
+    spec = Path(root) / folder / "spec.md"
+    if path == spec.parent / "commands.md":
+        return optional(path).value("Mode")
+    return shared_mode(optional(spec).text, optional(path).text)
+
+
+def shared_mode(spec, settings):
+    """Resolve the same mode for committed Block Flow blobs and the working tree."""
+    return parse(spec).value("Mode") or parse(settings).value("Mode") or "feature"

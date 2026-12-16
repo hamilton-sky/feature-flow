@@ -53,6 +53,8 @@ class Workspace:
     def entered(self):
         """Work in this Workspace. The working folder never changes: every helper gets cwd=self.folder, and a
         relative ticket or plan path is read and written through at()."""
+        if self.folder is not None and self.all.get("project_commands_sha"):
+            self.c.check_project_commands(self.folder)
         yield self
 
     def at(self, path):

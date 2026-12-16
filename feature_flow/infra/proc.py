@@ -1,5 +1,6 @@
 """Run a shell command with its output in a file and a time limit, and end the whole process tree on a timeout."""
 
+import os
 import subprocess
 import sys
 import time
@@ -11,7 +12,6 @@ def kill_tree(proc):
         subprocess.call(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
-        import os
         import signal
         try:
             os.killpg(proc.pid, signal.SIGKILL)
@@ -25,6 +25,8 @@ def run(args, use_shell, log, minutes, cwd=None, tick=None, every=60, env=None):
     seconds so far every `every` seconds while the command runs. Returns (exit code, False), or
     (None, True) when the limit ran out and the tree was killed."""
     extra = {} if sys.platform == "win32" else {"start_new_session": True}
+    if (os.environ if env is None else env).get("FLOW_UNATTENDED") == "1":
+        extra["stdin"] = subprocess.DEVNULL
     proc = subprocess.Popen(args, shell=use_shell, stdout=log, stderr=subprocess.STDOUT, cwd=cwd, env=env, **extra)
     started = time.monotonic()
     limit = minutes * 60 if minutes else None

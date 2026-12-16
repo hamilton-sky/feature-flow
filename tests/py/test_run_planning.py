@@ -1,0 +1,107 @@
+"""A planless CI job prepares and independently reviews a draft before seeking authorization."""
+
+import json
+import shutil
+import subprocess
+import sys
+import unittest
+
+from test_drive import Fixture, FAKE
+
+PREPARE = r'''
+import sys
+from pathlib import Path
+if sys.argv[1] == "feature-planner":
+    root = Path(".feature-flow/state/draft/f")
+    (root / "spec.md").write_text("# Spec\nMode: feature\n")
+    (root / "map.md").write_text("# Map: f\n")
+    (root / "learnings.md").write_text("# Learnings: f\n")
+    (root / "tasks/01-a.md").write_text("# A\n\nType: task\nStatus: open\nBlocked by: -\n"
+        "Test first: no\nCheck: none a fixture\n\nbody\n\n## Done when\n\n- x\n\n## Answer\n")
+    print("PLAN: READY")
+    sys.exit()
+if sys.argv[1] == "plan-reviewer":
+    print("PLAN-REVIEW: PASS")
+    sys.exit()
+'''
+
+
+class HeadlessPlanning(unittest.TestCase):
+    def setUp(self):
+        self.fx = Fixture(self)
+        repo = self.fx.repo
+        shutil.rmtree(repo.path("plans/f"))
+        repo.path(".feature-flow/commands.md").write_text("Test: echo ok\n")
+        self.fx.script.write_text(PREPARE + FAKE)
+        repo.commit("project without feature plans")
+
+    def request(self, expected, *extra, route="feature"):
+        env = self.fx.env()
+        env.pop("FLOW_INVOKE", None)
+        done = subprocess.run([sys.executable, "-B", "-m", "feature_flow", "run", "--task", "Build a widget",
+                               "--feature", "f", "--launcher", self.fx.fake(), "--route", route,
+                               "--non-interactive", *extra], env=env, cwd=self.fx.repo.dir,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180)
+        self.assertEqual(done.returncode, expected, done.stdout + done.stderr)
+        return json.loads(done.stdout)
+
+    def test_draft_approval_and_drive(self):
+        first = self.request(10)
+        self.assertEqual(first["status"], "approval_required")
+        self.assertFalse(self.fx.repo.path("plans/f").exists())
+        self.assertEqual(self.request(10, "--approve", "old")["status"], "approval_required")
+        final = self.request(0, "--approve", first["approval_digest"])
+        self.assertEqual(final["status"], "completed")
+        self.assertFalse(self.fx.repo.path("plans/f/commands.md").exists())
+
+    def test_failed_review_cannot_be_skipped_on_retry(self):
+        self.fx.script.write_text(PREPARE.replace("REVIEW: PASS", "REVIEW: FAIL") + FAKE)
+        self.assertEqual(self.request(12)["status"], "planning_required")
+        self.assertEqual(self.request(12)["status"], "planning_required")
+
+    def test_planner_consults_architect_then_requests_approval(self):
+        ask = r'''
+import sys
+if sys.argv[1] == "feature-planner" and "ANSWER: GIVEN" not in sys.stdin.read():
+    print("architect: Which existing entry should I use?\nPLAN: QUESTIONS")
+    sys.exit()
+if sys.argv[1] == "flow-architect":
+    print("Use the project entry point.\nANSWER: GIVEN")
+    sys.exit()
+'''
+        self.fx.script.write_text(ask + PREPARE + FAKE)
+        first = self.request(10)
+        self.assertEqual(first["consultations"], ["architect"])
+        self.assertEqual(first["status"], "approval_required")
+        self.fx.repo.path(".feature-flow/state/draft/f/spec.md").write_text("# Revised\nMode: feature\n")
+        changed = self.request(12, "--approve", first["approval_digest"])
+        self.assertEqual(changed["status"], "planning_required")
+
+    def test_small_uses_only_the_planner_before_approval(self):
+        self.fx.script.write_text(PREPARE.replace("Mode: feature", "Mode: small") + FAKE)
+        result = self.request(10, route="small")
+        self.assertEqual(result["agent_calls"], 1)
+        self.assertEqual(result["status"], "approval_required")
+
+    def test_explore_returns_the_decision_without_building(self):
+        result = self.request(10, route="explore")
+        self.assertEqual(result["status"], "clarification_required")
+        self.assertEqual(result["consultations"], ["po"])
+        self.assertFalse(self.fx.repo.path("plans/f").exists())
+
+    def test_fix_requires_evidence_and_builds_one_test_first_ticket(self):
+        self.fx.script.write_text('print("No evidence.\\nANSWER: USER")')
+        self.assertEqual(self.request(10, route="fix")["status"], "clarification_required")
+        self.fx.script.write_text('''print("""# Fix: invalid total
+Repro: `echo incorrect`
+Touches: calc, test-calc
+Cause: incorrect total
+Fix: count one item once
+## Evidence
+Expected 1, saw 2.
+""")''')
+        first = self.request(10, route="fix")
+        self.assertEqual(first["status"], "approval_required")
+        files = list(self.fx.repo.path(first["plan"]).glob("tasks/*.md"))
+        self.assertEqual(len(files), 1)
+        self.assertIn("Test first: yes", files[0].read_text(encoding="utf-8"))

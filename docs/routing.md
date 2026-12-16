@@ -1,0 +1,80 @@
+# Routing work from an agent or CI
+
+Use `feature-flow run` at the root of a clean Git worktree on a working branch. Install the same Feature Flow version for the project or user and authenticate the agent CLI first. Builders edit files and commit changes. Only use a trusted checkout, runner, project configuration and agent. Keep credentials out of task text. Run external contributions in an isolated job with restricted permissions.
+
+## Start with a task
+
+```sh
+feature-flow run --task "Align the existing Save button with Cancel" --feature button --launcher codex
+feature-flow run --ticket ./requests/export.md --feature export --launcher claude
+```
+
+Use one input per invocation. A ticket file contains task text. Its contents cannot set the launcher, approve a plan or supply shell commands to the gate. Keep it tracked, ignored or outside the worktree. Without a feature name, task text determines a stable identifier. Pin a name in CI to make results easy to find.
+
+For automatic routing, a read-only assessment recommends a route and scope. The engine checks the project rules. For a trusted external orchestrator, pass `--assessment FILE` containing the same facts. This also lets you preview routing without invoking a model.
+
+```json
+{"route":"quick","risk":"low","scope":["ui/button.css"],"reason":"Adjust existing spacing"}
+```
+
+Use `--route` or `FLOW_ROUTE` to request a strategy. The argument takes precedence. A trusted caller can provide exact scope directly and avoid the assessment call. Repeat `--scope` once per file. Only declare quick when you have assessed risk yourself.
+
+```sh
+feature-flow run --task "Align the Save button" --route quick --scope ui/button.css --dry-run
+feature-flow run --task "Align the Save button" --route quick --scope ui/button.css --launcher codex
+```
+
+A preview never launches agents, takes ownership or runs project commands. Without sufficient facts it reports the missing input. A shell with no configured launcher can preview an explicit decision, supply an assessment, or hand off a plan to the existing driver. Set `FLOW_LAUNCHER` to select a default launcher.
+
+| Strategy | What happens |
+|---|---|
+| quick | One scoped builder, project checks and at most one repair. No ticket or planning agents. |
+| fix | Request a one-cause diagnosis and a reviewed plan. Use the [fix guide](fix.md) for interactive reproduction and diagnosis. |
+| small | Prepare a short plan with final review. |
+| feature | Prepare a plan for multiple tickets or broader verification. |
+| careful | Prepare a plan with stronger review for high risk and sensitive files. |
+| explore | Stop for clarification and [discovery](brainstorm.md) before implementation. |
+
+## Direct verification
+
+Commit [one project commands file](commands-and-settings.md#project-lines-in-commandsmd) at `.feature-flow/commands.md`. Replace the examples with the project's own non-interactive commands. Use `Lint` or path checks for complexity limits, unused code and other project quality requirements. On a direct edit or shared plan gate with a known change range, the engine passes the baseline revision as `FLOW_CHECK_BASE`. An analyzer can compare findings by rule and location against this revision. When the variable is absent, run the full configured check. The engine does not judge whether individual comments are useful.
+
+```markdown
+Test: make test
+Quick: make affected
+Lint: make quality
+Rules: CONTRIBUTING.md
+Sensitive: billing/, auth/
+Shared: common/
+Check ui/: make test-ui
+```
+
+Direct work needs a tracked Test fallback. A Quick pattern matching no files runs Test. Actual scope is checked against the original commit, including renamed files and a clean worktree requirement. A project requiring independent acceptance goes through planning. Shared files, unknown scope, reduced assertion counts and changes outside scope cannot pass as a successful quick edit. Verification cannot establish more than the configured checks cover. For visual work provide an appropriate project check.
+
+A failed gate keeps the original baseline. Inspect the change, correct and commit it, then run `feature-flow run --resume button` to recheck the same scope. This never launches a second builder. For escalation, keep the commits and use a separate clean branch or worktree for the broader reviewed plan. If an agent was interrupted mid-edit, inspect the work and preserve it before recovery. Never discard state to force a green result.
+
+## Questions and planning
+
+The assessor, builder or planner can ask a product owner about behavior, a designer about interaction, an architect about structure or a tester about proof. The adviser is read-only. The engine records decisions privately in the run state, limits pre-plan consultations to three and hands repeated or unresolved questions to the user. Existing plan execution keeps the [conductor's consultant protocol](helpers.md#questions-for-the-architect-designer-or-product-owner).
+
+A configured launcher prepares a draft. Feature and careful plans require a separate planner review. Small plans use the ordinary plan checks and human approval. Fix requires a diagnosis with evidence and one test-first ticket. Read the reproduction command before approving. Explore asks the product owner for options and stops for your decision. Inspect the returned draft path, commands, risk, requirements and approval digest. Repeat the same task and feature with `--approve` and the reviewed digest to accept and commit the draft, then start the driver. An incomplete or changed draft needs review again. A digest identifies content. Authorization comes from the person or protected CI job supplying it. Never automatically approve a digest from the job that drafted the plan. Approval covers exact bytes. Keep checkout line endings consistent between review and execution, including across operating systems. If they change, review the new digest.
+
+For an existing committed plan, use the configured plan directory (`plans` by default). Existing plans retain their own commands. A plan and an active session cannot be overridden by a new task.
+
+```sh
+feature-flow run --plan plans/export --dry-run
+feature-flow run --plan plans/export --approve "$APPROVED_DIGEST" --launcher codex --non-interactive
+feature-flow run --resume export --launcher codex --non-interactive
+```
+
+## CI results and recovery
+
+Set `--non-interactive` to enable unattended driver behavior. The router never polls stdin for approval. Pass issue text through a quoted environment variable. Route, assessment, scope, launcher and approval inputs must come from trusted pipeline settings. Use a separate checkout per concurrent job.
+
+```sh
+feature-flow run --task "$TASK" --feature export --launcher codex --non-interactive
+```
+
+Read the JSON object on stdout. Successful execution and a successful preview both return 0. Require `status == "completed"` before treating work as delivered. An approval or question returns 10, escalation 11, a missing planner, block or failed check 12. Driver limits, timeouts, handoff and launcher failures retain [the existing codes](ci.md#exit-codes). Invalid CLI syntax returns 2. A planned run points to the private driver result for details. Only publish the [sanitized retrospective](retro.md).
+
+Preserve the branch, full Git history, and private `.feature-flow/state/` between CI jobs. It can contain tokens, prompts and review data. Never upload the entire state directory as a public artifact. The default timeout per assessment, planner, direct builder or consultant is 900 seconds, adjustable with `FLOW_AGENT_TIMEOUT`. The existing driver and gate keep their own limits. A lock left by a killed process needs manual inspection before cleanup.

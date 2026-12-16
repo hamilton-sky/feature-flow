@@ -4,6 +4,13 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.69.0 — Unified routing, direct edits and retrospectives
+
+- Use [feature-flow run](routing.md) for tasks, tickets, approved plans and saved sessions. A configured launcher can assess scope and consult a product owner, designer, architect or tester. Review the plan digest before starting a build.
+- For low-risk edits, the quick route verifies the committed change against the original scope. A missing targeted match falls back to the project test command. Failed direct checks keep the original baseline for verification on resume.
+- Share checks by committing [one project commands file](commands-and-settings.md#project-lines-in-commandsmd) at `.feature-flow/commands.md`. Put a new plan’s mode in `spec.md`. Existing plans keep their own commands. Migrate between runs.
+- Read the latest [retrospective](retro.md) in the terminal or export it as Markdown or JSON for CI.
+
 ## 0.68.0 — Project-defined checks and safer verification
 
 - Keep using `commands.md` for project commands and coding rules. Give each command once, use a project script for multiple suites and repeat `Check` lines for path-specific checks. Quote paths containing spaces or commas. Malformed path quotes stop validation.

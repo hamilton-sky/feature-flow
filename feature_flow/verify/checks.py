@@ -76,7 +76,7 @@ def _stderr(text):
         pass  # a live line is a courtesy: a closed or narrow stderr must not fail the gate
 
 
-def gate(scripts, feature, timeout=None, quick=False, cwd=None, changed=None, log=None, *, archive_cwd=None):
+def gate(scripts, feature, timeout=None, quick=False, cwd=None, changed=None, log=None, *, archive_cwd=None, base=None):
     """The gate, run in process. stderr is folded into the output as the subprocess call did.
     timeout is minutes, None for FLOW_GATE_TIMEOUT. quick runs Quick in the place of Test. cwd, changed and
     archive_cwd: see gate.run.
@@ -87,7 +87,7 @@ def gate(scripts, feature, timeout=None, quick=False, cwd=None, changed=None, lo
     chunks = []
     outcomes = []
     code = gate_module.run(str(feature), chunks.append, chunks.append, timeout, quick, cwd=cwd, changed=changed,
-                           progress=_stderr, outcomes=outcomes, announce=True, archive_cwd=archive_cwd)
+                           progress=_stderr, outcomes=outcomes, announce=True, archive_cwd=archive_cwd, base=base)
     out = "".join(chunks).encode("utf-8", "surrogateescape").decode("utf-8", "replace")
     out = out.replace("\r\n", "\n").replace("\r", "\n")
     result = GateResult(code, out, outcomes)

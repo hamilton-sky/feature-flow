@@ -17,6 +17,7 @@ Build the assigned ticket in its assigned worktree. Only an unassigned manual se
 
 Rules that never bend:
 
+- Use the simplest correct change that fits the project's conventions. Reuse existing helpers, avoid speculative abstractions and unrelated cleanup, and remove unused additions. Comment only to explain non-obvious decisions or constraints.
 - You are not the reviewer. Never review your own work. A fresh session does that after you.
 - Prove each Done when with fresh output. Leave the full Test command to the conductor when its gate is on.
 - Never make a check pass by weakening it: no skipped or deleted tests, no silenced linters, no empty catches, no lowered thresholds, no edits to lint, test or CI config.

@@ -30,6 +30,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from feature_flow.commands import importer
+from feature_flow.plan import commands as plan_commands
 from feature_flow.infra import git, plan_lock
 
 USAGE = "usage: python3 scripts/flow-status.py <feature> --fix <diagnosis.md> [--dry-run]"
@@ -138,13 +139,17 @@ def build(text, feature, top, plans, guides_root):
             "", "## Cause", "", d["cause"], "", "## Fix", "", d["fix"]]
     if d["evidence"]:
         spec += ["", "## Evidence", "", d["evidence"]]
-    cmds, carried = commands(top, plans, feature, guides_root)
+    shared = plan_commands.project(top).is_file()
+    cmds, carried = ("", ".feature-flow/commands.md") if shared else commands(top, plans, feature, guides_root)
     files = {"spec.md": "\n".join(spec) + "\n",
              "map.md": "# Map: %s\n\n## Destination\n\nThe bug in spec.md is fixed, with a regression test.\n\n"
                        "## Decisions so far\n\n<One line per resolved ticket.>\n" % feature,
              "learnings.md": "# Learnings: %s\n\n- (NN) <what you found>\n" % feature,
              "commands.md": cmds,
              "tasks/01-fix-%s.md" % importer.slug(d["title"]): ticket(d)}
+    if shared:
+        files.pop("commands.md")
+        files["spec.md"] += "\nMode: fix\n"
     return files, carried
 
 

@@ -8,7 +8,7 @@ exists, so the mode's template is their only source. The mode is FLOW_MODE (or F
 import os
 from pathlib import Path
 
-from feature_flow.plan import modes
+from feature_flow.plan import commands as plan_commands, modes
 from feature_flow.plan.block_modes_v3 import mode_flow_v3
 from feature_flow.plan.block_program import compile_program
 from feature_flow.plan.tickets import commands_text_value, commands_value
@@ -36,9 +36,10 @@ def resolve_mode(feature, brief=None, environ=None):
             raise ValueError("cannot read the brief %s: %s" % (brief, err.strerror or err)) from err
     else:
         written = ""
-    commands = Path(environ.get("FLOW_DIR") or "plans") / feature / "commands.md"
+    folder = Path(environ.get("FLOW_DIR") or "plans") / feature
+    commands = plan_commands.resolve(folder)
     try:
-        mode, _ = modes.resolve(environ, written or commands_value(commands, "Mode"),
+        mode, _ = modes.resolve(environ, written or plan_commands.mode(folder),
                                       commands_value(commands, "Profile"))
     except modes.UnknownProfile as err:
         raise ValueError(str(err)) from err

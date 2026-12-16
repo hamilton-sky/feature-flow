@@ -141,7 +141,7 @@ class BatchScheduler(SerialScheduler):
         gated = built and (c.has_quick() or not c.checkpointing()) and not story
         batch_base = c.get("base")
         head = git.head()
-        gate = buildchecks.run_gate(c, quick, changed_files(c, batch_base, head)) if gated else None
+        gate = buildchecks.run_gate(c, quick, changed_files(c, batch_base, head), base=batch_base) if gated else None
         if gated:
             c.log("GATE-PASS" if gate.ok else "GATE-FAIL")
             escalate.after_gate(c, gate.ok, quick)
@@ -160,7 +160,7 @@ class BatchScheduler(SerialScheduler):
                 failure = None
                 if gate is not None and not gate.ok and broke is None:
                     # Replay the same cumulative checks up to this ticket, before moving the ticket base.
-                    result = buildchecks.run_gate(c, quick, changed_files(c, batch_base, end), log=False)
+                    result = buildchecks.run_gate(c, quick, changed_files(c, batch_base, end), log=False, base=batch_base)
                     if not result.ok:
                         buildchecks.record_gate(c, result, quick, end)
                         broke, failure = path, ("gate", result.out)

@@ -2,6 +2,8 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
+[Automatic routing](routing.md) can select one of these modes or handle a low-risk edit directly. `quick` is a direct route with project verification. It has no plan mode or block template.
+
 A mode says what kind of work a run is, and sets the reviews, the gate, the lanes and the scouts for you. There are five. `feature` is the default.
 
 | Mode | Pick it when | Before the build | Reviews | Gate | Lanes | Scouts | Tickets per session |

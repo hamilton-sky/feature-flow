@@ -10,7 +10,7 @@ from pathlib import Path
 
 from feature_flow.conductor import contract, modefit, prompts, scouts, step_context
 from feature_flow.verify import checks
-from feature_flow.plan import brainstorm_mode, tickets
+from feature_flow.plan import brainstorm_mode, commands, tickets
 from feature_flow.infra import git, plan_approval, plan_lock, state
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import specialty
@@ -274,6 +274,8 @@ class Planner:
         self.no_plan_yet()
         if not self.draft.is_dir():
             raise Stop("no draft plan in %s. run the planner first" % self.draft_text())
+        if commands.project().exists() and commands.resolve(self.draft) == self.draft / "commands.md":
+            raise Stop("the project already supplies commands.md. Remove the draft copy and set Mode in spec.md")
         check = checks.flow_status(self.scripts, self.feature, "--lint", root=self.draft_root)
         if not check.ok:
             raise Stop("the draft fails the plan check, fix it first: %s"

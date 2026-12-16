@@ -39,13 +39,13 @@ def decide(value, env, *, profile, width, busy, serial):
     return max(1, min(width, cap)), True, "auto, %s limit %d" % (mode, cap)
 
 
-def preview(commands, cwd, env, width, has_story):
+def preview(commands, cwd, env, width, has_story, plan_dir):
     """Read the local context without creating run state, taking ownership or filling the caller's environment."""
-    directory = Path(commands).parent
+    directory = Path(plan_dir)
     feature = directory.name
     env = dict(env, FLOW_DIR=str(directory.parent))
-    settings = Settings.load(feature, env)
     here = Path(cwd or ".").resolve()
+    settings = Settings.load(feature, env, cwd=here)
     top = Path(git.toplevel(cwd=here) or here).resolve()
     data = state.load(state.state_path(top / state.STATE_DIR, feature))
     held = [int(TicketState(data, lane).get("num") or 0) for lane in busy_lanes(data, MAX_LANES)]

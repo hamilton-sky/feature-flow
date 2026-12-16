@@ -200,12 +200,12 @@ def plan_width(items, shared=(), cap=MAX_LANES_PLAN):
     return widest, list(waits.values())
 
 
-def schedule(g, commands, cwd, env, wide, shared):
+def schedule(g, commands, cwd, env, wide, shared, plan_dir):
     """Current cohort, distinct from peak width. An active lease still appears open in the main tree."""
     ready = [n for n in g.order if g.stat[n] == "open" and not g.blockers(n)]
     info = {n: footprint(g.headers[n]) for n in g.order}
     try:
-        count, held, reason = lane_policy.preview(commands, cwd, env, wide, bool(g.story))
+        count, held, reason = lane_policy.preview(commands, cwd, env, wide, bool(g.story), plan_dir)
     except (Stop, ValueError) as error:
         count, held, reason = 0, [], "cannot start: " + str(error)
     running = [info.get(n, (None, 0)) for n in held]

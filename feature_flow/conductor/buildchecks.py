@@ -31,11 +31,11 @@ def _at(c, path):
     return path if _folder(c) is None or path.is_absolute() else _folder(c) / path
 
 
-def run_gate(c, quick, changed, *, log=True):
+def run_gate(c, quick, changed, *, log=True, base=None):
     """Run the selected checks in this worktree. Keep all lane attempt logs in the main tree."""
     folder = _folder(c)
     return checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=folder, changed=changed,
-                       log=c.log if log else None, archive_cwd=c.top if folder is not None else None)
+                       log=c.log if log else None, base=base, archive_cwd=c.top if folder is not None else None)
 
 
 def record_gate(c, result, quick, sha):
@@ -63,7 +63,7 @@ class Gate:
         if c.get("gate_reused"):
             c.st["gate_reused"] = ""
         start = git.head(cwd=_folder(c))
-        result = run_gate(c, quick, changed)
+        result = run_gate(c, quick, changed, base=c.get("base"))
         c.log("GATE-QUICK" if quick else "GATE-FULL")
         c.log("GATE-PASS" if result.ok else "GATE-FAIL")
         record_gate(c, result, quick, start)

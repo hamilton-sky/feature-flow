@@ -54,7 +54,7 @@ class Plan:
 
     def __init__(self, folder, environ=None):
         self.folder = Path(folder)
-        self.commands = self.folder / "commands.md"
+        self.commands = commands.resolve(self.folder)
         self.doc = commands.optional(self.commands)
         self.graph = tickets.Graph(tickets.ticket_files(tickets.ticket_folder(self.folder, environ)))
 
@@ -64,7 +64,7 @@ class Plan:
     def mode_profile(self):
         """(mode, profile) the plan's Mode: or Profile: line names; ("", "normal") for neither or a bad name."""
         try:
-            mode, profile = modes.resolve({}, self.value("Mode"), self.value("Profile"))
+            mode, profile = modes.resolve({}, commands.mode(self.folder), self.value("Profile"))
         except modes.UnknownProfile:
             return "", "normal"
         return mode, profile or "normal"
@@ -205,7 +205,7 @@ def sections(folder, draft, environ=None):
         rows.append("| %s %s | %s | %s | %s |" % (g.lab[t], g.title[t].replace("|", "/"), g.level.get(t, "-"), review,
                                                 ", ".join("`%s`" % p for p in g.touches.get(t, [])) or "none"))
     width_md = "Up to %d ticket%s can build at once." % (wide, "" if wide == 1 else "s")
-    width_md += " " + status.starts_text(g, plan.commands, None, wide, env=environ) + "."
+    width_md += " " + status.starts_text(g, plan.commands, None, wide, env=environ, plan_dir=plan.folder) + "."
     if waits:
         width_md += " At full width, " + "; ".join("%s waits for %s: %s" % (g.lab[t], g.lab[o], why) for t, o, why in waits[:6]) + "."
     plan_md = "%d tickets. %s\n\n```mermaid\n%s\n```\n\n%s" % (len(g.order), width_md, flowchart(plan), "\n".join(rows))
@@ -255,12 +255,18 @@ def sections(folder, draft, environ=None):
                                     "marked unsafe.\n\nBuilder notes add a short guide to one ticket's build: %s."
                                     % "; ".join("**%s**, %s" % (n.capitalize(), BUILDER_NOTES[n]) for n in builders.NAMES)
                                     if draft else "")
+    shared = plan.commands != plan.folder / "commands.md"
+    if shared:
+        choices = [item for item in choices if item["key"] not in ("lanes", "gate")]
     out = [{"title": "Plan", "kind": "text", "markdown": plan_md, "items": [], "step": "Plan",
             "ask_about": ["%s %s" % (g.lab[t], g.title[t]) for t in g.order]},
            {"title": "Build flow", "kind": "text", "markdown": build_md, "items": [], "step": "Plan",
             "choices": choices if draft else []}]
     specialization = specialty_section(g, registry, defaults, fields, draft)
     if specialization:
+        if shared:
+            specialization["choices"] = [item for item in specialization["choices"]
+                                         if not item["key"].startswith(DEFAULT_PREFIX)]
         out.append(specialization)
     lanes_said = "lanes auto (%d)" % max(1, cap) if lanes_value == "auto" else "%s lane%s" % (lanes_value, "" if lanes_value == "1" else "s")
     return "%d tickets, %s, %s" % (len(g.order), mode, lanes_said), out
@@ -441,7 +447,11 @@ def apply_picks(folder, picks, *, approval=None):
             raise ValueError(str(err))
         mode = mode or "fix"
         new_profile = new_profile or "normal"
-        text = set_header(set_header(text, "Profile", None), "Mode", "`%s`" % mode)
+        if plan.commands == plan.folder / "commands.md":
+            text = set_header(set_header(text, "Profile", None), "Mode", "`%s`" % mode)
+        else:
+            spec = plan.folder / "spec.md"
+            writes[spec] = set_header(spec.read_text(encoding="utf-8"), "Mode", "`%s`" % mode)
         said.append("Mode: %s" % mode)
     if "lanes" in picks:
         value = str(picks["lanes"])
@@ -488,6 +498,9 @@ def apply_picks(folder, picks, *, approval=None):
                 writes[path] = new
         said.append("Review: full on %s" % (", ".join(wanted) or "no ticket"))
     write_specialty_picks(plan, picks, writes, said)
+    if plan.commands != plan.folder / "commands.md":
+        if writes.pop(plan.commands) != plan.doc.text:
+            raise ValueError("this plan uses project-wide commands.md. Change shared settings in the project first")
     unknown = sorted(k for k in picks if not is_plan_key(k))
     if unknown:
         raise ValueError("the Plan step has no pick %s" % ", ".join(unknown))
