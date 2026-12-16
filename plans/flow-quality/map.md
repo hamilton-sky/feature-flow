@@ -29,6 +29,7 @@ python3 tests/shard.py only test_gate_skip.py test_health.py test_cwd.py test_la
 
 - 01 — Require a working macOS sandbox before real trials and verify each result against the scoring fixtures and successful role order.
 - 01 — Run Flow from a disposable home outside the workspace, score the committed files and publish each measurement snapshot atomically.
+- 01 — Check a second label example in the Git index fixture so a constant answer fails before testing uncommitted edits.
 
 ## Open questions
 
