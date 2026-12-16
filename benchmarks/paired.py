@@ -166,9 +166,11 @@ def score(task, source, timeout=2):
     cases = hidden(task)
     failed = 0
     for values, expected in cases:
-        code = ("from runpy import run_path\n"
+        code = ("import contextlib, sys\n"
+                "from runpy import run_path\n"
                 f"values = {values!r}\n"
-                "result = run_path('solution.py')['solve'](values)\n"
+                "with contextlib.redirect_stdout(sys.stderr):\n"
+                "    result = run_path('solution.py')['solve'](values)\n"
                 "print(ascii((values, result)))\n")
         answer = (ascii((values, expected)) + os.linesep).encode()
         if not isolated({"solution.py": source}, code, timeout, answer):
@@ -382,6 +384,8 @@ def valid_call(call, cell):
     roles = ("direct",) if cell["condition"] == "direct" else provider.ROLES
     return (call["role"] in roles and call["outcome"] in ("ok", "timeout", "permission", "error")
             and (call["tokens"] is None or natural(call["tokens"])) and natural(call["denials"])
+            and (call["outcome"] != "timeout" or model == "default" and call["tokens"] is None and call["denials"] == 0)
+            and (call["outcome"] != "error" or call["denials"] == 0)
             and (call["outcome"] != "permission" or call["denials"] > 0)
             and (model == "default" or isinstance(model, str) and provider.MODEL.fullmatch(model)
                  and model.startswith("gpt-" if cell["engine"] == "codex" else "claude-sonnet-")))
@@ -411,10 +415,15 @@ def validate(trial, cell):
     if (not isinstance(calls, list) or any(not valid_call(call, cell) for call in calls)
             or cell["condition"] == "direct" and len(calls) > 1
             or state == "setup" and (calls or wall)
-            or state == "permission" and not any(c["denials"] for c in calls)
             or not consistent_models([trial])
             or state in ("completed", "public-failed", "check-error") and outcome(cell, 0, calls) != "completed"):
         raise ValueError("invalid provider calls")
+    if state == "permission" and not any(c["outcome"] == "permission" for c in calls):
+        if not any(c["denials"] for c in calls) or outcome(cell, 0, calls) != "completed":
+            raise ValueError("no permission failure or denied deliverable")
+    for code, reason in DRIVE_ERRORS.items():
+        if state == reason and outcome(cell, code, calls) != state:
+            raise ValueError("outcome conflicts with provider calls")
 
 
 def row(engine, condition, label, trials):
