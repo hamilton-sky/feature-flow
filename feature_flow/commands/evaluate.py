@@ -501,7 +501,7 @@ def build(feature, top, out_dir, home, with_later):
         "driver": driven_by,
         "brainstorm": brainstorm(plan_dir, rows),
         "you": human,
-        "tokens": used or usage.summary(usage.read(top, feature), rows, parse_iso),
+        "tokens": usage.flow_tokens(used, usage.summary(usage.read(top, feature), rows, parse_iso)),
         "codeintel": codeintel.merge(codeintel.use(asked),
                                      codeintel.kept(state.file_path(folder, feature, "codeintel"))),
         "timing": timing(rows, per),
@@ -572,20 +572,7 @@ def render(record, out_dir, wrote_form):
                          "(longest %s), %d still open" % (fix["findings"], _num(fix["median_to_review_minutes"]),
                                                           _num(fix["median_to_fix_minutes"]),
                                                           _num(fix["longest_to_fix_minutes"]), fix["open"]))
-    tok = record["tokens"]
-    if tok and "agents" in tok:
-        total = tok["total"]
-        roles = sorted(((role, n.get("total", 0)) for role, n in tok["by_role"].items()), key=lambda kv: -kv[1])
-        lines.append("  tokens: %d in all (%s) from %d agent(s) the run recorded (%s)"
-                     % (total.get("total", 0), ", ".join("%s %d" % kv for kv in roles), tok["agents"], tok["source"]))
-    elif tok:
-        total = tok["total"]
-        lines.append("  tokens: %d input, %d output, %d cache read, %d cache write (from %d transcript file(s))"
-                     % (total.get("input", 0), total.get("output", 0), total.get("cache_read", 0),
-                        total.get("cache_write", 0), tok["files"]))
-    else:
-        lines.append("  tokens: not found (no Claude Code transcripts for this repo in the run window, and no "
-                     "recorded usage: drive records its agents, `feature-flow usage` records a subagent's)")
+    lines.extend(usage.eval_lines(record["tokens"]))
     ci = record.get("codeintel")
     if ci:
         lines.append("  codeintel: %d quer%s (%s); the agents said %s" % (

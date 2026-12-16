@@ -28,12 +28,15 @@ def counts(usage):
     return out
 
 
-def record(top, feature, role, model, numbers, source):
-    """Append one agent's counts; nothing when it used no tokens or the file cannot be written."""
+def record(top, feature, role, model, numbers, source, ticket=None):
+    """Append one agent's counts (and the ticket it worked on, when known); nothing when it used no tokens or the
+    file cannot be written."""
     if not numbers.get("total"):
         return
     line = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "role": role, "model": model or "unknown",
             "source": source}
+    if ticket and ticket != "-":
+        line["ticket"] = ticket
     line.update(numbers)
     try:
         target = state.file_path(state.state_dir(top), feature, "usage")
@@ -62,8 +65,8 @@ def read(top, feature):
 
 def summary(items, rows, parse):
     """eval's tokens record from the recorded lines: totals, by model, by role and by ticket (a line goes to the
-    ticket of the last log line before it, as with transcripts). rows are the log's (time, ticket, event, detail);
-    parse reads an ISO time. None when nothing was recorded."""
+    ticket it names, else to the ticket of the last log line before it, as with transcripts). rows are the log's
+    (time, ticket, event, detail); parse reads an ISO time. None when nothing was recorded."""
     if not items:
         return None
     marks = sorted((t, num) for t, num, _, _ in rows if t is not None)
@@ -71,8 +74,8 @@ def summary(items, rows, parse):
     for item in items:
         numbers = {k: item[k] for k in KEYS if isinstance(item.get(k), int)}
         when = parse(item.get("time"))
-        num = "-"
-        for t, n in marks:
+        num = item.get("ticket") if isinstance(item.get("ticket"), str) else "-"
+        for t, n in marks if num == "-" else ():
             if when is None or t > when:
                 break
             num = n
@@ -86,11 +89,64 @@ def summary(items, rows, parse):
             "by_ticket_note": "approximate: split by the time between log lines"}
 
 
-USAGE = "usage: feature-flow usage <feature> <role> <tokens> [<model>]"
+def flow_tokens(seen, recorded):
+    """eval's tokens: the flow's own. What the run recorded (drive's agents, `feature-flow usage`) wins over seen,
+    the Claude Code transcripts, which also hold the session that drove the run: they go under with_driver."""
+    if not recorded:
+        return seen
+    if seen:
+        recorded["with_driver"] = {"source": seen["source"], "files": seen["files"], "total": seen["total"],
+                                   "by_model": seen["by_model"]}
+    return recorded
+
+
+def _whole(total, files):
+    return "%d input, %d output, %d cache read, %d cache write (from %d transcript file(s))" % (
+        total.get("input", 0), total.get("output", 0), total.get("cache_read", 0), total.get("cache_write", 0), files)
+
+
+def eval_lines(tok):
+    """eval's summary lines for its tokens record."""
+    if not tok:
+        return ["  tokens: not found (no Claude Code transcripts for this repo in the run window, and no recorded "
+                "usage: drive records its agents, `feature-flow usage` records a subagent's)"]
+    if "agents" not in tok:
+        return ["  tokens: " + _whole(tok["total"], tok["files"])]
+    roles = sorted(((role, n.get("total", 0)) for role, n in tok["by_role"].items()), key=lambda kv: -kv[1])
+    out = ["  tokens: %d in all (%s) from %d agent(s) the run recorded (%s)" % (
+        tok["total"].get("total", 0), ", ".join("%s %d" % kv for kv in roles), tok["agents"], tok["source"])]
+    driver = tok.get("with_driver")
+    if driver:
+        out.append("  tokens with the driving session: " + _whole(driver["total"], driver["files"]))
+    return out
+
+
+USAGE = "usage: feature-flow usage <feature> [<role> <tokens> [<model>]]"
+
+
+def show(items, feature):
+    """The recorded usage of a run, one line per role and per model, then the total."""
+    if not items:
+        return "no recorded usage for %s yet (drive records its agents; `feature-flow usage %s <role> <tokens>` " \
+               "records a subagent's)" % (feature, feature)
+    got = summary(items, [], lambda value: None)
+    lines = ["usage for %s: %d agent(s), %d tokens (%s)" % (feature, got["agents"], got["total"].get("total", 0),
+                                                         got["source"])]
+    for title, key in (("role", "by_role"), ("model", "by_model"), ("ticket", "by_ticket")):
+        for name, n in sorted(got[key].items(), key=lambda kv: -kv[1].get("total", 0)):
+            if key == "by_ticket" and list(got[key]) == ["-"]:
+                break
+            lines.append("  %s %s: %d tokens%s" % (title, name, n.get("total", 0),
+                                                    ", %d output" % n["output"] if "output" in n else ""))
+    return "\n".join(lines)
 
 
 def main(argv, top):
-    """`feature-flow usage`: the orchestrator records the tokens one of its subagents used (its total)."""
+    """`feature-flow usage <feature>` prints what the run recorded; with a role and a count, the orchestrator records
+    the tokens one of its subagents used (its total)."""
+    if len(argv) == 1 and state.plain_feature(argv[0]):
+        print(show(read(top, argv[0]), argv[0]))
+        return 0
     if len(argv) not in (3, 4) or not argv[2].isdigit() or not state.plain_feature(argv[0]):
         print(USAGE)
         return 2

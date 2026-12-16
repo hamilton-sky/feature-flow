@@ -157,6 +157,29 @@ class Cli(Plan):
         self.assertEqual(code, 2)
         self.assertIn("no plan", err)
 
+    def test_a_small_plan_with_an_acceptance_line_is_told_to_drop_it(self):
+        self.write("small", [ticket(1)])
+        self.assertNotIn("Acceptance", self.cli()[1])
+        with open(str(self.draft / "commands.md"), "a", encoding="utf-8") as out:
+            out.write("Acceptance: `python3 -m unittest discover -s plans/f/acceptance`\n")
+        code, out, _ = self.cli()
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("MODE-FIT ok small: "), out)
+        self.assertIn("drop the line", out)
+
+    def test_the_feature_flow_command_runs_it_too(self):
+        from feature_flow import command
+        self.write("small", [ticket(1, "Level: 3")])
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(command.main(["mode-fit", "f"]), 0)
+            self.assertEqual(command.main(["mode-fit", "f", "set", "feature"]), 0)
+            self.assertEqual(command.main(["mode-fit"]), 2)
+            self.assertEqual(command.main(["mode-fit", "f", "put", "x"]), 2)
+            self.assertEqual(command.main(["mode-fit", "-f"]), 2)
+        self.assertTrue(out.getvalue().startswith("MODE-FIT raise feature: "), out.getvalue())
+        self.assertIn("Mode: `feature`", (self.draft / "commands.md").read_text(encoding="utf-8"))
+
 
 class FakeStore(dict):
     def num(self, key):
