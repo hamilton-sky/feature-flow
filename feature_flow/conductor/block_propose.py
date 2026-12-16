@@ -12,6 +12,7 @@ from feature_flow.conductor.errors import Stop
 from feature_flow.infra import git
 from feature_flow.infra.block_evidence import digest, reject_constant, unique_object
 from feature_flow.plan import block_catalog, block_ratchet, lint, tickets as plan_tickets
+from feature_flow.plan.block_program import compile_program
 
 MARK = "propose:"  # `repair_add_check` of a repair this module manages: MARK + the change's digest
 LIMIT = 256 * 1024
@@ -35,7 +36,25 @@ def waiting(c):
     return mark[len(MARK):] if mark.startswith(MARK) else None
 
 
-def _read(name):
+def _edited(original, edit):
+    """Expand a single step edit against the pinned document, before normal validation and review."""
+    if not isinstance(edit, dict) or set(edit) != {"id", "inputs"} or not isinstance(edit["id"], str):
+        raise Stop("edit must name one step id and its inputs")
+    inputs = edit["inputs"]
+    if not isinstance(inputs, dict) or not inputs:
+        raise Stop("edit.inputs must be a nonempty object")
+    flow = json.loads(original)
+    if flow["version"] != 3:
+        raise Stop("a single step edit requires a version 3 Block Flow")
+    program = compile_program(flow)
+    step = next((s for s in program.ticket_steps + program.run_steps if s["id"] == edit["id"]), None)
+    if step is None:
+        raise Stop("edit must name a ticket or run step of the approved flow")
+    step.setdefault("inputs", {}).update(inputs)
+    return flow
+
+
+def _read(name, original):
     """The (reason, flow, tickets) of a proposal file: at most 256 KiB, read as strictly as flow.json is."""
     path = Path(name)
     if not path.is_file():
@@ -51,8 +70,10 @@ def _read(name):
         doc = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=reject_constant)
     except (ValueError, RecursionError) as err:
         raise Stop("the proposal %s is not valid JSON: %s" % (name, err)) from err
+    if isinstance(doc, dict) and set(doc) == {"reason", "edit"}:
+        doc = {"reason": doc["reason"], "flow": _edited(original, doc["edit"])}
     if not isinstance(doc, dict) or not {"reason", "flow"} <= set(doc) <= _FIELDS:
-        raise Stop('the proposal must be a JSON object {"reason", "flow", "tickets"}')
+        raise Stop("a proposal requires reason and either edit or flow (with optional tickets)")
     reason, flow, tickets = doc["reason"], doc["flow"], doc.get("tickets")
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 4096 or not reason.isprintable():
         raise Stop("provide a single-line reason of 1 to 4096 characters for the change")
@@ -70,7 +91,7 @@ def _open(c):
     if data is None:
         raise Stop("start the approved Block Flow before proposing a change")
     if data["version"] != 2:
-        raise Stop("blocks propose needs a version 2 Block Flow")
+        raise Stop("blocks propose needs a version 2 or 3 Block Flow")
     c.check_owner()
     if not c.get("owner"):
         raise Stop("start a session before proposing a Block Flow change")
@@ -173,7 +194,6 @@ def _log(c, ident, cls, outcome):
 
 
 def _new(c, data, name):
-    reason, new, tickets = _read(name)
     path = data["path"] + "/flow.json"
     head = block_runtime._head(c)
     if admission._git(c, "diff", "--cached", "--quiet").returncode:
@@ -183,6 +203,7 @@ def _new(c, data, name):
     approved = block_runtime._pinned(c, data)
     files = admission.blobs(c, data["path"], head, match_worktree=True)
     original = files["flow.json"]
+    reason, new, tickets = _read(name, original)
     raw = (json.dumps(new, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
     if new == json.loads(original):
         raw = original  # the flow stays as the user approved it, byte for byte
