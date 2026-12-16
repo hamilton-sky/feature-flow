@@ -293,18 +293,18 @@ def tester(scripts, feature, plan, base, command, folder, rulings=(), notes=(), 
 def plan(phase, scripts, feature, draft, brief, findings="", brainstorm=False, top="."):
     """The prompt for the feature-planner (phase "plan") or the plan-reviewer ("plan-review").
 
-    Both get the approved brief and the draft folder, never the conversation or each other's reasoning.
+    Both get the feature brief and the draft folder, never the conversation or each other's reasoning.
     """
     role_text = role(scripts, ROLES[phase], top)
     guide_file = find_file(scripts, "guides", GUIDES[phase], top)
     guide = _templates(_runner(_body(guide_file), scripts, "python3"), guide_file.parent)  # no commands.md yet
     guide = guide.replace("<feature>", feature).replace("<draft>", draft)
     if phase == "plan":
-        task = ("Your task: plan the feature `%s` from the approved brief below. Write the draft only inside "
+        task = ("Your task: plan the feature `%s` from the feature brief below. Write the draft only inside "
                 "`%s`, laid out as the plan guide says. Do not write anywhere else and do not commit. %s" % (feature, draft, contract.ending("planner")))
         intro = "The plan guide follows. Follow it exactly."
     else:
-        task = ("Your task: review the draft plan for the feature `%s` in `%s` against the approved brief below. "
+        task = ("Your task: review the draft plan for the feature `%s` in `%s` against the feature brief below. "
                 "Do not edit any file or create a commit. %s" % (feature, draft, contract.ending("plan-reviewer")))
         intro = "The plan review guide follows. Follow it exactly."
     parts = [role_text, "---", intro, guide, "---", contract.block("planner" if phase == "plan" else "plan-reviewer"),

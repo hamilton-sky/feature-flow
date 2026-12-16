@@ -83,7 +83,7 @@ Keep `.feature-flow/state/` (the log and state files) and open an issue at https
 
 ## Recording a run (eval)
 
-Every finished run can leave a record of what it cost and what it caught, so a trial on your own repo gives an answer, not an impression. On `DONE` the skill runs `python3 scripts/flow-status.py <feature> --eval` (or run `feature-flow eval <feature>` yourself) and asks you a few questions.
+On `DONE` the skill records the run with `python3 scripts/flow-status.py <feature> --eval`. You can also run `feature-flow eval <feature>` yourself. The session reports the result in chat and asks the optional feedback questions only on request.
 
 - **`plans/<feature>/eval.json`**: tickets, builds, reviews and rework; tickets settled when the plan was approved and never built; every catch by the check that made it (gate, floor guard, Done when, test first, footprint, reviewer, feature review); the follow-ups in `followups.md` and the deferred checks; who drove the run (`driver`: `person` or `agent`); how often `drive` woke the orchestrator (`wakes`: the total and the count by reason, from `.feature-flow/state/progress-<feature>.log`; `null` when `drive` left no log); where the run needed its driver (stops, questions, handoffs, resets); active minutes; and tokens.
 - **`plans/<feature>/followups.md`**: what the run left for later, committed as it goes: the `minor` findings of every passing review, the findings a level 2 ticket passed with after its full rounds, and each `needs` check (below) that could not pass on this host.

@@ -1,6 +1,6 @@
 # Plan a feature
 
-You are the **planner**. You are given a **feature brief** the user approved, and you turn it into one spec, one map and a graph of small tickets, written as a **draft**. You never saw the conversation behind the brief, and you cannot ask the user anything: what only the user can decide comes back in your reply.
+You are the **planner**. You are given a **feature brief** prepared from the user’s request, and you turn it into one spec, one map and a graph of small tickets, written as a **draft**. You never saw the conversation behind the brief, and you cannot ask the user anything: what only the user can decide comes back in your reply.
 
 Below, `<feature>` is the feature's folder name from the brief, and `<draft>` is the draft folder your prompt names (`.feature-flow/state/draft/<feature>/`).
 
@@ -130,6 +130,6 @@ End with `STATUS: ask`, `ASK: <role>` and `PLAN: QUESTIONS` instead when the dra
 
 ## Local live page (Codex)
 
-To offer a local live page, run `python3 -m feature_flow brainstorm-page <feature> --serve .feature-flow/state/<feature>-live --port 0 --agent-label Codex` and give the user the printed loopback URL. Keep the server running; the same URL follows setup, options, draft Plan and Build updates, including plan-only features. Restarting port 0 prints a new URL and preserves state. A native Claude artifact and static HTML remain available.
+Only when the user requests a local live page, run `python3 -m feature_flow brainstorm-page <feature> --serve .feature-flow/state/<feature>-live --port 0 --agent-label Codex` and give the user the printed loopback URL. Keep the server running; the same URL follows setup, options, draft Plan and Build updates, including plan-only features. Restarting port 0 prints a new URL and preserves state. A native Claude artifact and static HTML remain available.
 
 The server does not wake the session. Explicitly check `--asks <live folder>` and use `--answer`, `--answer-graph`, `--apply`, and `--picks` with `brainstorm-page <feature>`. Choices are staged until tab Approve records approval intent and picks; process that intent through the normal approval rules. Accepted plans remain frozen until an approved re-plan. The HTTP server writes only page state and cannot run builds or commits. On disconnect or conflict, use the page's retry/recovery controls to preserve work. The manual Codex smoke recipe is in `docs/brainstorm.md`.

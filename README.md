@@ -34,20 +34,13 @@ feature-flow install --user --agent all   # installs for both Claude Code and Co
 
 `--user` writes nothing into your repo. Claude Code on the web (claude.ai/code) cannot see a user install, so there install into the repo instead: `feature-flow install /path/to/repo`, then commit what it wrote with `git add --pathspec-from-file=.feature-flow/installed.txt` (or add `--private` to keep it out of git). `feature-flow uninstall` removes the install and never touches your plans. The plugin, a clone and every option are in [docs/install.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/install.md).
 
-**Your first feature.** Open your repo in Claude Code or Codex and describe the change, for example, “Add a CSV download to the monthly report. Keep the current filters and column order.” Then send one of these commands in the same chat.
+**Your first feature**
 
-| Claude Code | Codex |
-|---|---|
-| `/feature-flow csv-export` | `$feature-flow csv-export` |
+1. **Describe the change** in Claude Code or Codex. For example, “Add a CSV download to the monthly report. Keep the current filters and column order.” Send `/feature-flow` in Claude Code or `$feature-flow` in Codex in the same chat. Feature Flow picks a short name, or you can give one like `csv-export`.
+2. **Approve the plan** in chat. Check the scope, assumptions and how the result will be tested. Say yes to commit the plan and build, ask for changes or cancel. For a clear request, this is the only approval.
+3. **Read the result** in chat. Feature Flow schedules the work, runs checks, handles reviews and reports what changed, what passed and anything left to resolve. It pauses for decisions that affect scope or risk.
 
-The short name becomes the plan folder, `plans/csv-export/`.
-
-1. The session writes a short **brief** from your conversation (what, why, scope, how it will be checked). It includes the suggested mode and a one-line reason. Approve the brief or change the mode in the same reply.
-2. A fresh planner drafts the tickets and a fresh plan reviewer checks them. You see the ticket order, checks and review result in chat. Your second yes commits the plan and starts the build.
-3. A builder commits the work. The conductor runs the checks and requests review according to the plan. Failed checks go back to the builder with the findings.
-4. When every ticket passes, the run is done and you are asked a few questions for its record.
-
-For a small, low-risk change, add `small` to the chat command. You approve the brief and plan together, and one reviewer checks the completed change. Sensitive work still gets its own review.
+You can do all three steps without opening Forkboard or the dashboard. Ask for a live view if you want one. Feedback is optional.
 
 **What it costs.** Agent dispatches depend on the mode, review cadence and consultations. The two-ticket demo used about 23k output tokens and 2M cached input tokens on Sonnet. For a first try, pick a feature of 2 or 3 tickets.
 
@@ -63,7 +56,7 @@ For a small, low-risk change, add `small` to the chat command. You approve the b
 | `careful` | code where a wrong "done" is expensive: the full test suite and two reviewers for every ticket |
 | `explore` | an idea you are not sure of yet: a brainstorm first, then built as `feature` |
 
-Name one in the command (`/feature-flow csv-export careful`), or let the session suggest one with the brief. You can change it on the plan's yes. A level 3 ticket keeps its own review in every mode. [docs/modes.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/modes.md) has what each mode sets. When the full checks run can also be set on its own, every ticket or every few tickets, and tickets that touch different files can build side by side. [docs/speed.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/speed.md) covers all of it. `feature-flow config <feature>` shows the mode and every setting a run will use, and where each came from.
+Name one in the command (`/feature-flow csv-export careful`), or let Feature Flow choose one and explain why in the plan. You can change it before approving. A level 3 ticket keeps its own review in every mode. [docs/modes.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/modes.md) has what each mode sets. When the full checks run can also be set on its own, every ticket or every few tickets, and tickets that touch different files can build side by side. [docs/speed.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/speed.md) covers all of it. `feature-flow config <feature>` shows the mode and every setting a run will use, and where each came from.
 
 ## Commands
 
@@ -81,15 +74,17 @@ Name one in the command (`/feature-flow csv-export careful`), or let the session
 | Not sure what to build yet | `/feature-flow csv-export explore` | `$feature-flow csv-export explore` |
 | Another agent drives the session | `/feature-flow csv-export agent` | `$feature-flow csv-export agent` |
 
-The same command plans when `plans/csv-export/` does not exist yet and builds when it does. After your second yes it commits the plan and goes straight on to building it; say so if you want it to stop after planning. The `feature-flow` command on your PATH also has `status`, `view`, `report`, `eval`, `doctor`, `resume`, `reset`, `import` and `uninstall` ([all of them](https://github.com/hamilton-sky/feature-flow/blob/main/docs/commands-and-settings.md)).
+The same command plans when `plans/csv-export/` does not exist yet and builds when it does. Approval commits the plan and starts the build unless you ask to stop after planning. The `feature-flow` command on your PATH also has `status`, `view`, `report`, `eval`, `doctor`, `resume`, `reset`, `import` and `uninstall` ([all of them](https://github.com/hamilton-sky/feature-flow/blob/main/docs/commands-and-settings.md)).
 
 **When a run stops.** `feature-flow doctor csv-export` says where the run stands and the safe next command, and changes nothing. After an upgrade in the middle of a ticket, `feature-flow resume csv-export --dry-run` shows what carrying on would do; [docs/speed.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/speed.md#when-a-run-stops) has every case.
 
 ## What a run looks like
 
-For a clear feature, both planning decisions fit in chat. For example, if you ask to add a CSV export to an existing report, the session might say “I suggest `feature` because the export needs a download action and a CSV formatter.” You can approve the brief in that reply. When the plan is ready, you see what will run and what counts as done before you approve the build.
+For the CSV example, you might see this in chat.
 
-**The dashboard is optional.** Ask “What’s running, and do you need anything from me?” in chat. For a quick update in another terminal, run `feature-flow status csv-export` from the repo.
+> I’ll add a download button and export only the filtered rows in the current column order. I’ll use `small` because this change is local to the report and has existing tests. I’ll test the filters, column order and an empty report, then run the suite and a final review. May I commit the plan and start building?
+
+**Forkboard and the dashboard are optional.** Ask “What’s running, and do you need anything from me?” in chat. For a quick update in another terminal, run `feature-flow status csv-export` from the repo.
 
 - **Watch the tickets.** Run `feature-flow view csv-export --watch` for the live graph. Use **Now** after replay to return to the latest snapshot.
 - **Review the plan or compare designs.** Ask the agent to open the live review page for `csv-export`. Forkboard powers this page and comes with Feature Flow. For design alternatives, ask for a brainstorm before planning.
@@ -152,7 +147,7 @@ The five modes work without a `flow.json` file. To customize a plan, start with 
 - **Tripwires, not a security boundary.** The checks catch accidents and lazy shortcuts by an agent. A determined agent that controls the session could still get around them.
 - **The review verdict is relayed by the session.** The script reads `REVIEW: PASS` or `FAIL` from the reply it is handed and cannot prove it was passed on unedited.
 - **The floor guard is pattern matching.** It can miss a test made trivially true by other means, and it can raise false alarms.
-- **A plan can be wrong and still pass.** The second yes is yours.
+- **A plan can be wrong and still pass.** Check that the plan tests the outcome you care about before you approve it.
 - The offline suite runs on Linux, macOS and Windows. Field evidence includes Claude Code runs on the author's repositories, a two-ticket Codex run on a separate application, and a macOS installation of the published Claude plugin. A full Windows run with a real agent and independent operator feedback remain open. [Field trials](https://github.com/hamilton-sky/feature-flow/blob/main/docs/field-run.md)
 
 [docs/limits.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/limits.md) says what is protected during a run and what is not. [docs/contributing.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/contributing.md) has what is tested in detail.

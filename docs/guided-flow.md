@@ -1,12 +1,12 @@
 # A guided run, from your side of the chat
 
-A clear feature goes from brief approval to plan approval in chat. You can ask for the plan as a page at any point once a draft exists. This walkthrough shows the longer route for a feature that starts with a brainstorm. The rules the session follows are in [guides/brainstorm.md](../guides/brainstorm.md) and [guides/brief.md](../guides/brief.md); the [README](../README.md#what-a-run-looks-like) has the summary and [the guided flow in full](#the-guided-flow-in-full) below has every detail.
+A clear request needs one plan approval in chat. Forkboard and the dashboard are optional. You can ask for the plan as a page at any point once a draft exists. This walkthrough shows the longer route for a feature that starts with a brainstorm. The rules the session follows are in [guides/brainstorm.md](../guides/brainstorm.md) and [guides/brief.md](../guides/brief.md); the [README](../README.md#what-a-run-looks-like) has the summary and [the guided flow in full](#the-guided-flow-in-full) below has every detail.
 
 ![The guided flow: Setup, Options, Plan and Build on one page, with a stop before each of the first three steps](images/guided-flow.svg)
 
 The pictures below are the page for a sample `csv-export` feature, taken at each stop.
 
-Every stop is skippable. Say "ok" and the session takes its pick. With `auto` or `agent` the session takes the defaults. `fast` skips the brainstorm and keeps the usual brief and plan approvals. No stop has a timer, so a stop waits for you.
+This example assumes you requested a live page. You can accept the suggested design or change it. With `auto` or `agent` the session takes the defaults. `fast` skips the brainstorm and keeps the plan approval.
 
 ## Stop 1: the start card
 
@@ -45,7 +45,7 @@ The session asks its helpers, then shows two or three options on the page, each 
 
 ![Option B of three on the page at stop 2: its editable diagram (Admin, Export endpoint, Job queue, Export job, Tasks table, File store), and its pros, cons, size and risky areas, with the architect's and the skeptic's ideas tagged](images/guided-options.png)
 
-Pick one, mix two, change one (edit its diagram and copy it back as mermaid), or drop the brainstorm. The same yes approves the brief that follows. [brainstorm.md](brainstorm.md) shows how to use the page.
+Pick one, mix two, change one (edit its diagram and copy it back as mermaid), or drop the brainstorm. Your pick sets the direction for the draft. Review the scope and checks when you approve the plan. [brainstorm.md](brainstorm.md) shows how to use the page.
 
 ## Stop 3: the plan's yes
 

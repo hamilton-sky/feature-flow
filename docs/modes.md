@@ -7,8 +7,8 @@ A mode says what kind of work a run is, and sets the reviews, the gate, the lane
 | Mode | Pick it when | Before the build | Reviews | Gate | Lanes | Scouts | Tickets per session |
 |---|---|---|---|---|---|---|---|
 | `fix` | one bug with one cause ([how](fix.md)) | reproduce, diagnose, your yes, a plan of one ticket | one reviewer | each ticket | 1 | on | 4 |
-| `small` | a clear change, a few tickets, nothing risky | brief and plan, no brainstorm | one review of the whole feature at the end; level 3 keeps its own | at the end | batches of up to 5 | off | 6 |
-| `feature` | most work | brief and plan; a brainstorm when the idea is fuzzy | two reviewers side by side, and one review of the round | every 3 tickets | auto, up to 4 | on | 4 |
+| `small` | a clear change, a few tickets, nothing risky | one plan approval, no brainstorm | one review of the whole feature at the end; level 3 keeps its own | at the end | batches of up to 5 | off | 6 |
+| `feature` | most work | one plan approval, optional brainstorm for an unclear idea | two reviewers side by side, and one review of the round | every 3 tickets | auto, up to 4 | on | 4 |
 | `careful` | auth, tokens, money, data loss, shared core code | brief, a brainstorm offered, acceptance tests with an `Acceptance:` line | the full gate and two reviewers on every ticket | each ticket | auto, up to 2 | on | 3 |
 | `explore` | you are not sure what to build yet | a brainstorm that ends in Go or No-go | then built as `feature`, or `careful` if you pick it | as `feature` | as `feature` | on | 4 |
 
@@ -23,7 +23,7 @@ Three rules hold in every mode:
 ## Picking one
 
 
-You can name a mode in the command, for example `/feature-flow csv-export small`. Leave it out to get a suggestion with the brief. For one clear, low-risk change with an existing test command and up to three likely tickets, the agent suggests `small`. A request for independent acceptance tests keeps the fuller workflow. It gives one concrete reason, for example, “I suggest `small` because this change only updates the empty-state copy.” Approve the brief or correct the mode in the same reply. A bug follows the diagnosis workflow. With `auto` or `agent`, the session reports its choice and proceeds.
+You can name a mode in the command, for example `/feature-flow csv-export small`. Otherwise the agent suggests one with the plan. For a clear, low-risk change with an existing test command and up to three likely tickets, it suggests `small` and explains why. A request for independent acceptance tests keeps the fuller workflow. You can change the mode before approving the plan.
 
 The mode is written into the plan's `commands.md` as a `Mode:` line, approved and frozen with the plan. `FLOW_MODE=<mode>` on `start` overrides the line for one run.
 
@@ -39,9 +39,9 @@ The mode is first a guess from your words. Once the planner has drafted the plan
 
 `careful` is never suggested or lightened: it stays your word for risky work, and a plan's level 3 tickets keep their own reviews in every mode. `mode-fit set <mode>` writes the draft's `Mode:` line; it never changes an accepted plan. `plan-accept` logs the result as `MODE-FIT <verdict> <mode>`.
 
-## `small`: one yes
+## How `small` saves time
 
-With `small`, the session asks one yes, for the brief and the plan together: it says the brief, the mode and the reason, the planner drafts the plan straight away (no plan reviewer), and the plan's approval shows both.
+Both `small` and `feature` combine the brief and plan into one approval for a clear request. With `small`, the planner skips the separate plan review. One reviewer checks the completed feature, and sensitive tickets keep their own reviews.
 
 A `small` plan has no tester and no acceptance ticket: the planner leaves out the `Acceptance:` line, so no tests are written before the build, and the last ticket's check block runs the bar. If a small plan still has an `Acceptance:` line, `mode-fit` says so. `feature-flow mode-fit <feature>` runs the check from the command line.
 
