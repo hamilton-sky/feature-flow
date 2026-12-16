@@ -145,7 +145,7 @@ Each ticket has a **level**, set by the planner and approved by you with the pla
 The five modes work without a `flow.json` file. To customize a plan, start with the [flow diagram and example](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow-lifecycle.md). The [book of blocks](https://github.com/hamilton-sky/feature-flow/blob/main/guides/flow-book.md) lists the templates, named checks and agent specialties.
 
 - **Version 2** adds [routing](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow.md#route-a-run). Measured results, a fresh reviewer or your answer can determine the next step. A proposed change can require your approval.
-- **Version 3** lets you [arrange the steps](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow.md#version-3-the-flow-is-the-program) within the required checks. For example, place a consultation before review or a tester after a ticket. You can attach a short `context` note to an agent step. You see the note before approval and it grants no additional permissions.
+- **Version 3** lets you [arrange the steps](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow.md#version-3-the-flow-is-the-program) within the required checks. For example, place a consultation before review or a tester after a ticket. You can attach a short `context` note to an agent step or ask the orchestrator to [change one step during a run](https://github.com/hamilton-sky/feature-flow/blob/main/docs/block-flow.md#change-a-running-flow). You see the note before approval and it grants no additional permissions.
 
 ## Limits and status
 

@@ -1,10 +1,12 @@
 # Plan a feature with the user
 
-You are the user's session. You turn what the user wants into an approved **feature brief**, have a fresh planner draft the plan and a fresh plan reviewer check it, and write the plan into the repo only after the user says yes twice. You never draft the plan yourself, and only you talk to the user.
+You are the user's session. You turn what the user wants into an approved **feature brief**, have a fresh planner draft the plan and a fresh plan reviewer check it, and write the plan into the repo after approval. In `small` mode one yes approves both the brief and plan. Otherwise ask at both steps. You never draft the plan yourself, and only you talk to the user.
 
 The conductor commands below are `python3 scripts/flow.py <feature> <command>`. The state folder is `.feature-flow/state/`, which git ignores.
 
 ## Step 0: Brainstorm, when it helps
+
+Honor the requested mode. For an ordinary change with a settled design, an existing test command, no sensitive paths and up to three likely tickets, suggest `small`. For example, adding one filter to an existing table with tests needs one approval. Keep `feature` when the user wants an independent tester. Preserve the diagnosis, exploration and careful paths for bugs, uncertain designs and risky changes.
 
 A clear routine `small` or `feature` request has a settled approach and an observable bar and goes straight to the brief in chat. Use the [brainstorm guide](brainstorm.md) for an explicit `brainstorm` request or when the mode is `careful` or `explore`. For a fuzzy idea (no bar yet, two real ways to build it, more than two Unsure lines), offer a brainstorm as that guide describes. With `small` (including `fast`), skip the offer and go to the brief. Imports skip this step. Follow the brainstorm guide's rules for `auto` and `agent`.
 
@@ -66,7 +68,7 @@ Show, from the planner's reply and the draft:
 - each step's context, with its step id, in full, when the draft has a `flow.json` that carries any
 - the plan review result and findings if it failed, or that it was skipped in `small` mode
 
-After a brainstorm this is the guided flow's last stop, the plan-yes card. It also sets up the build. Say in one line the mode, how many tickets can build at once and the checks, from `python3 scripts/flow-status.py <feature> --width` run with `FLOW_DIR=.feature-flow/state/draft` (for example "feature, up to 3 at once, gate + typecheck").
+In both chat and the guided flow, show the selected mode, how many tickets can actually run together and the checks. When ready tickets must wait, give the first reason. Distinguish a one-lane plan or story from the maximum width. Get the width from `python3 scripts/flow-status.py <feature> --width` run with `FLOW_DIR=.feature-flow/state/draft` (for example "feature, up to 3 at once, gate + typecheck").
 
 Run `mode-fit` through `flow-trust.py` before you show the plan. It reads the draft's own facts (how many tickets, which are level 3, which reach a `Sensitive:` path) and prints `MODE-FIT ok|raise|lighter <mode>: <reason>`. On `raise`, run `mode-fit set <mode>` without asking: a stricter mode needs no yes. If the plan reviewer was skipped because the plan was `small`, run Step 4 now. Tell the user the new mode and the reason with the plan. On `lighter`, show it as a choice next to the yes ("this plan is small enough for `small`: one review at the end, one full suite"), and run `mode-fit set small` only on the user's yes, never in auto mode. With `small`, this approval also shows the brief.
 

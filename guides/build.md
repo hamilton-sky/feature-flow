@@ -44,6 +44,8 @@ If the plan has acceptance tests under `plans/<feature>/acceptance/`, a tester w
 
 If the conductor gave you a folder to work in (a lane: a worktree on its own branch while other tickets are built beside yours), change to it first and do everything there: read, edit, run, commit. Never touch a file outside it, never switch its branch, and never merge or rebase.
 
+On a retry, group outstanding findings by cause. Reproduce the reported failures and check for the same mistake in nearby code. Address the whole set in this attempt, within the approved scope. Keep every required check.
+
 ## Step 5: Claim
 
 Run `git rev-parse HEAD` and note the commit: it is where this ticket's work starts, and a reviewer needs it. Then set `Status: claimed` in the ticket and save it, before touching any code.

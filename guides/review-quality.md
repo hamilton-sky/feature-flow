@@ -43,6 +43,8 @@ Read the files that diff touches. For the ticket's own `Status` line, grep the h
 
 **Do not read `## Answer`.** It is the author's claim. Your job is to check the work without it. If it reaches you anyway, do not pretend it did not: say so in your report, and name any verdict you had already formed before it arrived.
 
+**Report the full set of findings in one pass.** Include a reproducible case for each blocker. Group symptoms with the same cause. On a repeat review, begin with the fixes and their affected callers, then complete the same checks over the full ticket range.
+
 ## What you must not do
 
 Edit, write, stage, commit, stash, check out or reset anything. You may run read-only commands and the commands in `Done when`. If a command leaves files behind, say so in your report and leave them.

@@ -2,7 +2,13 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
-How to make a run faster or more careful (profiles, lanes, the fast path, checkpoints, a time budget) how a long feature moves across sessions, and how to get a stopped run going again.
+## Start with the work
+
+- **One clear change with an existing test command.** Try `$feature-flow csv-export small` in Codex or `/feature-flow csv-export small` in Claude Code. Review the brief and plan together. Use `feature` when you want a separate tester to write acceptance tests before the build.
+- **Independent changes.** Ask for the primary fix first and for independent tickets to run in parallel. Before approving, check the proposed width, the first reason for any wait and whether the plan actually enables lanes. Tickets in a story share a builder and run sequentially. The single-lane `drive` command cannot run several lanes.
+- **Repeated review.** The next reviewer sees the revision of the last review and checks the fixes first. The full ticket and original scope still apply. In a version 3 flow you can [adjust a step](block-flow.md#change-a-running-flow) for upcoming prompts.
+
+In a three-ticket `feature` regression test, the batch checkpoint used to repeat the quick gate after each ticket. The run now performs three quick checks instead of six and still runs the full checkpoint. The test counts calls. Elapsed time depends on the test suite.
 
 ## Profiles
 
@@ -27,7 +33,8 @@ With `Lanes: auto` (or `2` to `4`) in the plan's `commands.md`, or `FLOW_LANES=2
 
 - **How many.** `Lanes: auto` takes the plan's width (`flow-status.py <feature> --width`), capped by the profile ([The guided flow](guided-flow.md)); `FLOW_LANES` overrides the line.
 - **Plan.** Each ticket lists the paths it changes on a `Touches:` line (a folder ends with `/`, a `*` glob crosses folders). `commands.md` may name `Shared:` paths that many tickets change, and a `Setup:` command a fresh checkout needs. The plan reviewer checks the footprints; you approve them with the plan.
-- **Schedule.** The conductor leases a ready ticket to a free lane only when its `Touches:` (read from the feature branch, never from a builder) does not overlap any running ticket's, it touches nothing on `Shared:`, and, when either ticket is level 3, the two keep to different top-level folders. A ticket with no `Touches:` line runs alone.
+- **Schedule.** The conductor leases a ready ticket to a free lane only when its `Touches:` (read from the feature branch, never from a builder) does not overlap any running ticket's, it touches nothing on `Shared:`, and, when either ticket is level 3, the two keep to different top-level folders. A ticket with no `Touches:` line runs alone. Distinct, explicitly named test files under `tests/` can share that directory at level 3. This applies to `test_*.py` and `*.test.js`, `*.test.jsx`, `*.test.ts` and `*.test.tsx` files. A wildcard, directory, shared helper, fixture, same file or shared production folder still prevents that pairing. Use `Shared: tests/` when your tests share mutable state.
+- **Review limit.** A lane that exhausts its review attempts keeps its branch, worktree and ticket. Read its final findings in `.feature-flow/state/flow-<feature>.state.lane-<k>.findings`. Other lanes can still finish and take eligible work. `WAIT` lists active lanes only. A blocked ticket never merges, unlocks its dependents or counts as complete. When no other work can proceed or a checkpoint needs the blocked lane, the run stops for a decision. Preserve the lane commits and inspect the findings before choosing how to recover. A one-lane run stops immediately at the limit.
 - **Lanes.** The lanes are worktrees in `.feature-flow/lanes/<feature>/` (git ignores the folder), created on first use, with `Setup:` run once in each. Each ticket gets a branch `ff/<feature>/<NN>` from the feature head.
 - **Footprint check.** After every build, with or without lanes, a change to a path outside the ticket's `Touches:` sends the ticket back (`FOOTPRINT-FAIL` in the log).
 - **Merge.** A ticket that passes its review is merged by the conductor, one at a time, in `.feature-flow/lanes/<feature>/integrate` with `git merge --no-ff`, so the reviewed commits land unchanged. The gate runs on the merge (Quick mid-plan, the full Test for the last ticket). Only a green merge fast-forwards the feature branch; then the ticket's branch is deleted. The conductor saves the merge it means to make before git moves anything, so a run killed part way (an unattended CI job, for example) is finished by the next `next`: the ticket is counted once, and a merge that never landed is made again. When two lanes both appended to `map.md`, `learnings.md` or `followups.md`, the conductor keeps both sides' lines; no agent ever resolves a conflict.

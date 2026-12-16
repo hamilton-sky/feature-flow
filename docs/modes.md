@@ -23,7 +23,7 @@ Three rules hold in every mode:
 ## Picking one
 
 
-You can name a mode in the command, for example `/feature-flow csv-export small`. For a clear feature, you can leave it out and the session will suggest a mode with the brief. It gives one concrete reason, for example, “I suggest `small` because this change only updates the empty-state copy.” Approve the brief or correct the mode in the same reply. A bug follows the diagnosis workflow. With `auto` or `agent`, the session reports its choice and proceeds.
+You can name a mode in the command, for example `/feature-flow csv-export small`. Leave it out to get a suggestion with the brief. For one clear, low-risk change with an existing test command and up to three likely tickets, the agent suggests `small`. A request for independent acceptance tests keeps the fuller workflow. It gives one concrete reason, for example, “I suggest `small` because this change only updates the empty-state copy.” Approve the brief or correct the mode in the same reply. A bug follows the diagnosis workflow. With `auto` or `agent`, the session reports its choice and proceeds.
 
 The mode is written into the plan's `commands.md` as a `Mode:` line, approved and frozen with the plan. `FLOW_MODE=<mode>` on `start` overrides the line for one run.
 
