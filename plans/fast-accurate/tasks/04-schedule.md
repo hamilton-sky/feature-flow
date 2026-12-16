@@ -1,7 +1,7 @@
 # Use one policy for planned and actual concurrency
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -29,3 +29,7 @@ prints OK
 - plans/fast-accurate/spec.md
 
 ## Answer
+
+The preview and live scheduler use the same lane limits, ticket headers and conflict search. The serial path still follows the first ready ticket. The plan page shows the effective starts. Explicit limits, occupied worktrees, relay, grouped stories and protected paths retain their restrictions.
+
+I also updated the lane and serial schedulers, graph headers, plan page and configuration display. The new `feature_flow/conductor/lane_policy.py` contains the shared limit calculation. Across 7,168 small-graph comparisons the chosen group and subsequent leases matched exhaustive search.

@@ -1,7 +1,7 @@
 # Capture the original scheduling choices in an offline replay
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -28,3 +28,5 @@ prints OK
 - plans/fast-accurate/spec.md
 
 ## Answer
+
+The read-only replay and real conductor fixtures agreed on all four sets of first assignments. See `plans/fast-accurate/learnings.md` for the results. The fixtures issue BUILD instructions in temporary repositories without launching agents. A separate test verified that 02 and 03 can start before a broad ticket that would have blocked them both.

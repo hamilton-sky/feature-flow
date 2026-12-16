@@ -1,7 +1,7 @@
 # Generate one response contract per role and review pass
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -29,3 +29,7 @@ prints OK
 - plans/fast-accurate/spec.md
 
 ## Answer
+
+The conductor generates one ending for each assigned role. Ticket review can ask a role for a decision. Feature review records unresolved questions as findings. The gate note can only credit an exact command at the reviewed commit on a clean tree. A plan-only skip retains the original proof revision.
+
+The first lane run exposed a prompt assembly regression. Building a second prompt without notes and splicing it by character count dropped retry and refresh evidence. `feature_flow/conductor/phases/base.py` now builds once, with script paths resolved separately from the evidence. I updated the prompt recordings, assignment-order tests and gate evidence tests. The 76 context, planner, fixture and builder tests passed.

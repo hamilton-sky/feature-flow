@@ -1,7 +1,7 @@
 # Make planner, tester and worker directions consistent
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -29,3 +29,7 @@ prints OK
 - plans/fast-accurate/spec.md
 
 ## Answer
+
+Updated the planner and plan reviewer, builder, tester and ticket reviewer. The assignment wins over global readiness. The approved spec and ticket take precedence over handoff notes. The orchestrator controls review cadence and the optional live page. Updated the Claude and Codex role copies using their respective front matter conventions.
+
+The shell suite now verifies compiled planning prompts and passed 465 checks. The role and installation checks also verify that a clean install reproduces the checked-in copies.

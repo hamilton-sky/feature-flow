@@ -1,7 +1,7 @@
 # Distinguish real failing proofs from a broken test run
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -29,3 +29,7 @@ prints OK
 - plans/fast-accurate/spec.md
 
 ## Answer
+
+The tester now distinguishes supported assertion failures from setup errors, discovery failures, timeouts and silent exits. The new `feature_flow/verify/acceptance.py` checks named outcomes before and after the build. The phase logs existing passes separately. Unrecognized runners need the named report described in `docs/commands-and-settings.md`.
+
+The initial evidence, phase and tester run passed 79 checks. The added mixed-suite integration case verified that even exit 0 cannot hide an omitted final criterion. I changed the former silent-exit fixtures to issue real assertions in the depth, gate note, golden, phase and tester suites.

@@ -6,7 +6,7 @@ Fewer avoidable waits without hiding failure. The bar is `python3 tests/shard.py
 
 ## Decisions so far
 
-- Implemented from the user-approved draft for release 0.66.0 on a separate branch.
+- The offline implementation uses 0.66.0 as its baseline on a separate branch. No release or user installation is part of this plan.
 - Use auto lanes and no grouped stories. The three opening tasks target different files. Keep shared edits explicit and re-evaluate available lanes before starting. Let the conductor enforce actual conflicts.
 - Respect explicit user limits and retain level 3 safeguards. Allow edits to the flow's own files only where listed, with review.
 - Fixtures must remain offline. Use the project test harness, no external agent calls, no new dependencies.

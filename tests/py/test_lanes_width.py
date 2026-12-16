@@ -3,11 +3,12 @@ their Touches:, Level: and Blocked by: lines the way the lanes lease them, and w
 
 import io
 import os
-from unittest.mock import patch
 import sys
 import tempfile
 import unittest
+from itertools import combinations
 from pathlib import Path
+from unittest.mock import patch
 
 import helpers
 
@@ -36,6 +37,28 @@ CSV = {1: ("model", 2, "src/model/", "", "open"), 2: ("csv-writer", 1, "src/csv/
 
 
 class Width(unittest.TestCase):
+    def test_first_and_subsequent_leases_match_exhaustive_search_on_five_tickets(self):
+        # One shared filename per edge represents every possible five-ticket conflict graph.
+        nodes = range(5)
+        pairs = list(combinations(nodes, 2))
+        for mask in range(1 << len(pairs)):
+            conflicts = {pair for i, pair in enumerate(pairs) if mask & (1 << i)}
+            info = {n: (["t%d" % n] + ["file%d_%d" % edge for edge in conflicts if n in edge], 2)
+                    for n in nodes}
+            for held in ((), (0,)):
+                ready = [n for n in nodes if n not in held]
+                running = [info[n] for n in held]
+                for free in range(1, 5 - len(held)):
+                    expected = next(list(group) for size in range(free, -1, -1)
+                                    for group in combinations(ready, size)
+                                    if all(pair not in conflicts for pair in combinations(held + group, 2)))
+                    actual = lanes.choose(ready, info, [], free, running)
+                    self.assertEqual(actual, expected, (mask, held, free))
+                    if actual:
+                        rest = [n for n in ready if n != actual[0]]
+                        following = lanes.choose(rest, info, [], free - 1, running + [info[actual[0]]])
+                        self.assertEqual(following, expected[1:], (mask, held, free))
+
     def test_level_3_tickets_in_one_folder_run_one_after_the_other(self):
         items = [(n, [t], lvl, [], False) for n, (_, lvl, t, _, _) in CSV.items()]
         wide, waits = lanes.plan_width(items)
