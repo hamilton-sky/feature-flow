@@ -163,7 +163,7 @@ class FeatureReviewPrompt(unittest.TestCase):
             elif line.startswith("BUILD"):
                 s.build(line.split()[1], {"work.txt": "w\n", "feature.txt": "done\n"})
             elif line.startswith("REVIEW"):
-                s.verdict(PASS * 2 if line.endswith(" pair") else PASS)
+                s.verdict((PASS, PASS) if line.endswith(" pair") else PASS)
         self.fail("no feature review")
 
     def test_the_feature_review_prompt_holds_the_feature_review_context(self):

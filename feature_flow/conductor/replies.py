@@ -28,12 +28,14 @@ def demote(text):
 SECOND = "=== SECOND REVIEWER ==="  # splits a pair review's prompt: the quality reviewer's, then the ticket reviewer's
 
 
-def prompt_files(state_file, feature, lane, text):
+def prompt_files(state_file, feature, lane, text, jobs=()):
     """Write each prompt in text (a pair review has two, split at SECOND) to a file beside the state file, and
     return one `PROMPT-FILE <path> <sha256>` line per file."""
     lines = []
     for k, part in enumerate(text.split("\n%s\n" % SECOND), 1):
         path = state_file.with_name("prompt-%s%s-%d.md" % (feature, "-L%s" % lane if lane else "", k))
+        if jobs:
+            path = jobs[k - 1].with_suffix(".md")
         data = (part.strip("\n") + "\n").encode("utf-8")
         path.write_bytes(data)
         lines.append("PROMPT-FILE %s %s" % (path.resolve().as_posix(), hashlib.sha256(data).hexdigest()))

@@ -4,7 +4,7 @@ reviewed once. It is no ticket's phase and has no lane; a failure becomes a fix 
 import os
 from pathlib import Path
 
-from feature_flow.conductor import fix_floor, prompts, scouts, step_context, stories
+from feature_flow.conductor import fix_floor, paired, prompts, scouts, step_context, stories
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
@@ -65,6 +65,8 @@ class Final(Phase):
         ws.all["review_attempt"] = (ws.num("review_attempt") if retry else 0) + 1  # not the last ticket's count
         ws.all["review_sha"] = git.head()
         ws.all["verdict"] = ""
+        if stories.pair(ws):
+            paired.assign(ws)
         guards.mark_relay(ws, ws.all)
         ws.save()
         return ws.emit("REVIEW %s all %s%s" % (ws.plan.as_posix(), ws.all["final_base"],

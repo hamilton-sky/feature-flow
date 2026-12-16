@@ -49,7 +49,7 @@ def played(test, flow, mode="careful"):
         if kind == "BUILD":
             s.build(first.split()[1], {"work.txt": "work\n", "feature.txt": "done\n"})
         elif kind == "REVIEW":
-            s.verdict(PASS * 2 if first.endswith(" pair") else PASS)
+            s.verdict((PASS, PASS) if first.endswith(" pair") else PASS)
         elif kind == "ASK":
             s.verdict("## Answer\n\nKeep it.\n\nANSWER: GIVEN\n")
         else:

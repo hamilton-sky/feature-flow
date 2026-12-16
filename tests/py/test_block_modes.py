@@ -98,7 +98,7 @@ class ModeEquivalence(unittest.TestCase):
                 self.assertEqual(rc, 0, prompt)
                 count = 1 + prompt.count("=== SECOND REVIEWER ===")
                 handoffs.append(("review", number, count))
-                self.assertEqual(session.verdict(PASS * count), (0, "OK"))
+                self.assertEqual(session.verdict((PASS, PASS) if count == 2 else PASS), (0, "OK"))
         self.fail(f"Conductor did not finish: {handoffs}")
 
     def check_projection(self, mode, cases, quick=False):

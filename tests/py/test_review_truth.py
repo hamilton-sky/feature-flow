@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import test_gate_note as gn
-from feature_flow.conductor import buildchecks, contract
+from feature_flow.conductor import buildchecks, contract, paired
 from feature_flow.conductor.phases import review
 from feature_flow.verify import gate
 
@@ -23,7 +23,18 @@ def reviewer(case, text, kind, level=2):
     ws = Mock(st={"review_pass": kind, "level": level}, findings_file=folder / "findings")
     ws.get = ws.st.get
     ws.num = lambda key: int(ws.st.get(key, 0))
-    case.assertEqual(review.record_verdict(ws, reply), "OK")
+    if kind == "pair":
+        ws.state_file, ws.feature = folder / "state", "f"
+        ws.st["review_sha"] = "a" * 40
+        paired.assign(ws)
+        jobs = paired.paths(ws)
+        parts = contract.split_each(text, "reviewer")
+        case.assertEqual(len(parts), 2)
+        for path, part in zip(jobs, parts):
+            path.write_text(part, encoding="utf8")
+        reply = jobs[0]
+    with patch.object(paired.git, "head", return_value="a" * 40):
+        case.assertEqual(review.record_verdict(ws, reply), "OK")
     return ws
 
 

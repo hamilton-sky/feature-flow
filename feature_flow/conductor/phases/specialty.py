@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from feature_flow.conductor import block_targets, prompts, specialty_plan
+from feature_flow.conductor import block_targets, paired, prompts, specialty_plan
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.replies import SECOND, prompt_files
 from feature_flow.infra import git
@@ -126,7 +126,17 @@ def stage(ws, phase, specialty, *, ticket=None, part=0, handoff=None):
 
 
 def deliver(ws, text, *, lane, to_file):
-    result = prompt_files(ws.state_file, ws.feature, lane, text) if to_file else text
+    jobs = []
+    if ws.get("phase") in ("review", "final") and "\n%s\n" % SECOND in text:
+        jobs = paired.paths(ws)
+        parts = text.split("\n%s\n" % SECOND)
+        if not jobs or len(parts) != 2:
+            raise Stop("invalid paired prompts. Submit a verdict to retry this review")
+        if not to_file:
+            text = ("\n%s\n" % SECOND).join(
+                part + "\nSession reply file (saved by the session): " + str(path.resolve())
+                for part, path in zip(parts, jobs))
+    result = prompt_files(ws.state_file, ws.feature, lane, text, jobs) if to_file else text
     record(ws, text, to_file=to_file)
     return result
 

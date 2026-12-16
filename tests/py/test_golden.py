@@ -196,6 +196,8 @@ class Session:
         self.note("appended to %s%s: %s" % (rel, " in lane %s" % lane if lane else "", text.strip().splitlines()[0]))
 
     def verdict(self, text, *lane):
+        if isinstance(text, tuple):
+            return self.call("verdict", self.repo.paired_replies(*text), *lane)
         self.reply.write_text(text, encoding="utf-8")
         self.note("reply: %s" % " | ".join(text.strip().splitlines()))
         return self.call("verdict", str(self.reply), *lane)
