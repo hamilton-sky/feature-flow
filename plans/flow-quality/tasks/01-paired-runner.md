@@ -1,7 +1,7 @@
 # Build the opt-in paired benchmark
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -44,11 +44,14 @@ prints fixture_digest
 
 `benchmarks/paired.py` runs the matrix and verifies measurements and the Markdown table. `benchmarks/provider.py` wraps each CLI in a temporary directory. `benchmarks/fixtures/labels.json` and `ranges.json` define the tasks. `tests/py/test_launch.py` covers offline execution. The original base was `52006d7` and the round 2 base was `f0513a0`. Failing tests landed in `9ca73aa`, `de78090` and `2573153`.
 
+Round 3 started at `ec0a49e`. Test-only commits `4a8beb7` and `ad15beb` reproduced the findings before changes to the runner and provider adapter.
+
 **Proof**
 
-- `python3 tests/shard.py only test_launch.py` ran 34 tests and printed `OK` under Python 3.13 and 3.15. Quick with `tests/py/test_launch.py` also passed all 34. Before the fixes the new tests reported 32 failures and one receipt parsing error, then the sandbox nesting test failed separately.
+- `python3 tests/shard.py only test_launch.py` ran 40 tests and printed `OK` under Python 3.13 and 3.15. Quick with `tests/py/test_launch.py` also passed all 40. Before the round 3 fixes Quick reported ten failures and one JSON decoding error.
 - `python3 benchmarks/paired.py --dry-run` printed eight distinct cells with four matching fixture digests per task, starting `068543e5` for labels and `71ceab37` for ranges. `python3 -m unittest discover -s plans/flow-quality/acceptance -p test_compare_paired_runs.py -v` passed both offline tests.
 - `python3 -B -` with synthetic measurements rejected the two timed-out role sequences, public failure without calls, mixed models, duplicate trials or tokens keys, a commented table and changed hidden answers. An interrupted receipt returned timeout. Skipped candidate tests returned public-failed. External writes and socket binding failed and drive received no API key. Two temporary fake executables completed direct label trials with 0 of 6 hidden checks failed each. Tests cover explicit opt-in, CI refusal, existing output, reply forwarding and redaction. `ruff check .` printed `All checks passed!`.
+- Round 3's `python3 -B -` probes confirmed that five offline or CI modes avoided preflight. All eight synthetic snapshots matched the report. Missing, duplicate and invalid trials were rejected, and no private strings survived in the receipt. Installed 0.65.0 returned the correct ticket, counts and status for both disposable installs. The probe returned `external file created False`, `hidden edit '' incomplete` and `retained cells 1`. Both mixed-model responses reported error and duplicate usage reported unknown.
 
 **Decisions**
 
@@ -71,11 +74,19 @@ Round 2 addressed both reviewers' findings. The reproduction probes first showed
 5. JSON decoding rejects duplicate keys. The report requires an exact standalone table outside fenced code with plain Markdown before it.
 6. The fixture digest now binds both common inputs and hidden checks, including expected answers.
 
+Round 3 addressed the five quality findings.
+
+1. Flow installs into the trial's temporary home, outside the repository. The real drive prompt and Claude's approved status commands use that install. The Python wrapper routes status requests to its fixed script with isolated imports, a cleared environment and only the three read-only argument forms. The workspace copy never ran in the probe.
+2. Scoring pins the commit, disables Git replacement objects, reads bounded regular blobs, verifies the public test against the fixture and compares all three files with the working tree. Both scoring stages use the same committed bytes. Tests covered hidden index edits, an oversized blob and a working file changed between scoring stages.
+3. Conflicting recognized model IDs in a single response fail the call. Duplicate JSON keys prevent usage from being counted. Both providers have regression cases.
+4. The runner stages and syncs each JSON snapshot in the destination directory. The first publication uses an exclusive hard link. Subsequent snapshots replace the prior file atomically. Tests proved an existing file survives a creation race and a failed second write preserves the first trial.
+5. The fake executables contain the marker path directly. The tests also assert that preflight receives no calls for forbidden modes or an existing destination.
+
 **For later tickets**
 
 Only the operator runs `python3 benchmarks/paired.py --run --output .feature-flow/state/benchmark-results.json` outside CI with a new output file and installed Feature Flow 0.65.0. No paid trials ran in this build. For ticket 05, paste the printed table as a standalone Markdown block. Avoid raw HTML before it. Regenerate it offline with `python3 -c 'import json; from benchmarks.paired import table; print(table(json.load(open(".feature-flow/state/benchmark-results.json"))))'`. Verify with `python3 benchmarks/paired.py --check-report .feature-flow/state/benchmark-results.json`.
 
-Handoff: Offline checks and the macOS benchmark runner are ready. Ticket 05 needs the operator's eight attempts using the updated fixture digests.
+Handoff: Round 3 fixed status isolation, committed scoring, conflicting receipts and interrupted saves. Ticket 05 needs the operator's eight attempts on macOS using a new output path on a filesystem that supports hard links.
 
 ## Review findings (round 1, test first)
 

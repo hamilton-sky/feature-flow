@@ -123,11 +123,19 @@ def check_python(root):
     folder.mkdir()
     shim = folder / "python3"
     check = shlex.join(["/usr/bin/env", "-i", "PATH=" + os.defpath, *sandbox(root / "repo"), "-S", "-B"])
+    status = root / "home/.feature-flow/scripts/flow-status.py"
+    trusted = shlex.join(["/usr/bin/env", "-i", "PATH=" + os.defpath, sys.executable, "-I", "-S", "-B", str(status)])
     shim.write_text(f'''#!/bin/sh
 case "$1" in
-  -m|-c|*.py) if [ "$1" != scripts/flow-status.py ]; then exec {check} "$@"; fi ;;
+  scripts/flow-status.py|{shlex.quote(str(status))})
+    shift
+    case "$*" in
+      sample|"sample --next"|"sample --counts") exec {trusted} "$@" ;;
+      *) exit 2 ;;
+    esac ;;
+  -m|-c|*.py) exec {check} "$@" ;;
 esac
-exec {shlex.quote(sys.executable)} "$@"
+exec {shlex.quote(sys.executable)} -I "$@"
 ''', encoding="utf-8")
     shim.chmod(0o700)
     return folder
@@ -152,8 +160,9 @@ def isolated(files, code, timeout, expected=None):
             return status == 0 and (expected is None or output.read(len(expected) + 1) == expected)
 
 
-def score(task, repo, timeout=2):
-    source = (repo / "solution.py").read_bytes()
+def score(task, source, timeout=2):
+    if isinstance(source, Path):
+        source = (source / "solution.py").read_bytes()
     cases = hidden(task)
     failed = 0
     for values, expected in cases:
@@ -178,7 +187,8 @@ def git(repo, env, *args):
 
 
 def install(flow, repo, env, engine):
-    command([flow, "install", ".", "--agent", engine, "--private"], repo, env)
+    home = repo.parent / "home"
+    command([flow, "install", "--user", "--agent", engine], repo, dict(env, HOME=str(home)))
 
 
 def prepare(repo, env, cell, tools):
@@ -199,18 +209,39 @@ def prepare(repo, env, cell, tools):
     return git(repo, env, "rev-parse", "HEAD")
 
 
-def deliverable(repo, env, cell, base):
-    changed = set(git(repo, env, "diff", "--name-only", "-z", base, "HEAD").rstrip("\0").split("\0"))
+def committed_files(repo, env, cell, base):
+    env = dict(env, GIT_NO_REPLACE_OBJECTS="1")
+    head = git(repo, env, "rev-parse", "--verify", "HEAD^{commit}")
+    changed = set(git(repo, env, "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, head).rstrip("\0").split("\0"))
     if cell["condition"] == "flow":
         changed -= {"plans/sample/" + name for name in ("map.md", "learnings.md", "tasks/01-solve.md")}
     if changed != {"solution.py", "test_solution.py"} or git(repo, env, "status", "--porcelain"):
-        return "incomplete"
+        return {}
+    names = {"solution.py", "test_public.py", "test_solution.py"}
+    entries = git(repo, env, "ls-tree", "-l", head, "--", *sorted(names))
     files = {}
-    for name in ("solution.py", "test_public.py", "test_solution.py"):
+    for line in entries.splitlines():
+        metadata, _, name = line.partition("\t")
+        mode, kind, oid, size = metadata.split()
+        if name not in names or mode not in ("100644", "100755") or kind != "blob" or int(size) > 1000000:
+            return {}
+        blob = subprocess.run(["git", "cat-file", "blob", oid], cwd=repo, env=env, stdin=subprocess.DEVNULL,
+                              capture_output=True, check=True, timeout=30).stdout
         path = repo / name
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > 1000000:
-            return "incomplete"
-        files[name] = path.read_bytes()
+        if path.is_symlink() or not path.is_file() or path.stat().st_size != len(blob) or path.read_bytes() != blob:
+            return {}
+        files[name] = blob
+    if files.keys() != names or files["test_public.py"] != public(cell["task"])["test_public.py"].encode():
+        return {}
+    return files
+
+
+def deliverable(repo, env, cell, base, snapshot=None):
+    files = committed_files(repo, env, cell, base)
+    if not files:
+        return "incomplete"
+    if snapshot is not None:
+        snapshot.update(files)
     code = """import contextlib, os, sys, unittest
 sys.path.insert(0, os.getcwd())
 passed = set()
@@ -236,12 +267,13 @@ def launch(root, cell, tools, env):
     receipts = root / "calls"
     receipts.mkdir()
     home = root / "home"
-    home.mkdir()
+    home.mkdir(exist_ok=True)
     env.update(PATH=os.pathsep.join((str(root), str(check_python(root)), env["PATH"])),
                HOME=str(home), BENCH_HOME=env.get("HOME", str(home)), BENCH_EXECUTABLE=tools[engine],
                BENCH_RECEIPTS=str(receipts))
     if cell["condition"] == "flow":
-        env.update(FLOW_MODE="small", FLOW_LANES="1", FLOW_SCOUTS="off", FLOW_GATE_TIMEOUT="1")
+        env.update(FLOW_MODE="small", FLOW_LANES="1", FLOW_SCOUTS="off", FLOW_GATE_TIMEOUT="1",
+                   BENCH_STATUS=str(home / ".feature-flow/scripts/flow-status.py"))
         if engine == "claude":
             env["FLOW_MODELS"] = ",".join(name + "=sonnet" for name in provider.ROLES[:-1] + ("decider",))
         return [tools["feature-flow"], "drive", "sample", "--launcher", engine, "--start", "--exit-codes"], None
@@ -283,13 +315,7 @@ def outcome(cell, code, calls):
 
 
 def read_json(path):
-    def unique(pairs):
-        result = dict(pairs)
-        if len(result) != len(pairs):
-            raise ValueError("duplicate JSON key")
-        return result
-
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=provider.unique)
 
 
 def receipts(directory, cell):
@@ -334,11 +360,12 @@ def trial(cell, tools):
         record["interventions"] = int(record["outcome"] == "ask-user")
         if record["outcome"] == "completed":
             try:
-                record["outcome"] = deliverable(repo, env, cell, base)
+                snapshot = {}
+                record["outcome"] = deliverable(repo, env, cell, base, snapshot)
                 if record["outcome"] == "incomplete" and any(c["denials"] for c in calls):
                     record["outcome"] = "permission"
                 if record["outcome"] == "completed":
-                    record["failed"], record["evaluated"] = score(cell["task"], repo)
+                    record["failed"], record["evaluated"] = score(cell["task"], snapshot["solution.py"])
             except (OSError, subprocess.SubprocessError):
                 record["outcome"] = "check-error"
         return record
@@ -468,6 +495,22 @@ def preflight():
     return tools, versions
 
 
+def publish(output, data, *, exclusive=False):
+    handle = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False)
+    staged = Path(handle.name)
+    try:
+        with handle:
+            json.dump(data, handle, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if exclusive:
+            os.link(staged, output)
+        else:
+            staged.replace(output)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 def paid(output):
     if any(key in os.environ for key in ("CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE",
                                         "JENKINS_URL", "TF_BUILD", "TEAMCITY_VERSION", "CIRCLECI", "TRAVIS")):
@@ -478,16 +521,14 @@ def paid(output):
         raise ValueError("output must be a new file")
     tools, versions = preflight()
     data = dict(version=VERSION, tools=versions, trials=[])
-    with output.open("x", encoding="utf-8") as handle:
-        for cell in matrix():
-            print(cell["engine"], cell["condition"], cell["task"], flush=True)
-            result = trial(cell, tools)
-            validate(result, cell)
-            data["trials"].append(result)
-            handle.seek(0)
-            json.dump(data, handle, indent=2)
-            handle.flush()
-            print(result["outcome"], flush=True)
+    publish(output, data, exclusive=True)
+    for cell in matrix():
+        print(cell["engine"], cell["condition"], cell["task"], flush=True)
+        result = trial(cell, tools)
+        validate(result, cell)
+        data["trials"].append(result)
+        publish(output, data)
+        print(result["outcome"], flush=True)
     print(table(data))
 
 

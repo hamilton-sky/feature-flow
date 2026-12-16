@@ -4,6 +4,7 @@
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -39,8 +40,9 @@ def restricted(engine, argv):
         tools.remove("Bash")
         commands = ["git status:*", "git log:*", "git diff:*", "git show:*", "git rev-parse HEAD",
                     "python3 -m unittest test_public test_solution", 'python3 -c "from solution import solve"']
-        if not os.environ.get("BENCH_DIRECT"):
-            commands += ["python3 scripts/flow-status.py sample" + flag for flag in ("", " --next", " --counts")]
+        if not os.environ.get("BENCH_DIRECT") and os.environ.get("BENCH_STATUS"):
+            status = shlex.quote(os.environ["BENCH_STATUS"])
+            commands += [f"python3 {status} sample" + flag for flag in ("", " --next", " --counts")]
         if "Write" in tools:
             commands += ["git add:*", "git commit -m:*"]
         tools.extend("Bash(" + command + ")" for command in commands)
@@ -80,15 +82,23 @@ def counts(usage, engine):
     return None
 
 
+def unique(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return result
+
+
 def receipt(engine, name, stdout, stderr, code):
     totals, models, denials = [], [], 0
     failed = code != 0
     try:
         if engine == "claude":
-            data = json.loads(stdout)
+            data = json.loads(stdout, object_pairs_hook=unique)
             if not isinstance(data, dict):
                 raise ValueError("missing result")
             totals.append(counts(data.get("usage"), engine))
+            models.append(data.get("model"))
             if isinstance(data.get("modelUsage"), dict):
                 models.extend(data["modelUsage"])
             if isinstance(data.get("permission_denials"), list):
@@ -98,7 +108,7 @@ def receipt(engine, name, stdout, stderr, code):
             for line in stdout.splitlines():
                 if not line.strip():
                     continue
-                event = json.loads(line)
+                event = json.loads(line, object_pairs_hook=unique)
                 if not isinstance(event, dict):
                     raise ValueError("bad event")
                 models.append(event.get("model"))
@@ -114,7 +124,10 @@ def receipt(engine, name, stdout, stderr, code):
         totals.append(None)
     if failed and not denials and DENIED.search(stderr + stdout):
         denials = 1
-    model = next((m for m in models if isinstance(m, str) and MODEL.fullmatch(m)), "default")
+    known = {m for m in models if isinstance(m, str) and MODEL.fullmatch(m)}
+    if len(known) > 1:
+        failed = True
+    model = known.pop() if len(known) == 1 else "default"
     return dict(role=name, outcome=("permission" if denials else "error") if failed else "ok",
                 model=model, tokens=sum(totals) if totals and None not in totals else None, denials=denials)
 
