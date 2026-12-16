@@ -1,7 +1,7 @@
 # Build the opt-in paired benchmark
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -57,6 +57,10 @@ Run serially, direct first for labels and Flow first for ranges. Each session ha
 **Shortcuts taken**
 
 Paid trials require POSIX for process group cleanup. Windows would need equivalent process-tree control. Hidden checks run in isolated Python processes with fresh working directories and a minimal environment. This comparison is for the fixed synthetic exercises and does not provide OS containment for hostile programs.
+
+**Review fixes**
+
+Round 1, test first. Replaying `python3 tests/shard.py only tests/py/test_launch.py` in an archive of `9ca73aa` with the verifier's ignored-file links passed all 21 tests because the link for `benchmarks/__pycache__/` exposed the current benchmark code. Removing just that link produced exit 1 with `ModuleNotFoundError: No module named 'benchmarks'`. The offline CLI test recreated the cache even with bytecode disabled in the parent. Its isolated subprocess now sets `PYTHONDONTWRITEBYTECODE=1` too. After the operator relocated the generated cache, Quick passed all 24 current tests, left no ignored files under benchmarks and failed at the original test commit as expected. The two offline acceptance tests, four targeted checks, eight-cell dry run and Ruff also passed. No change to the verifier or history was needed.
 
 **For later tickets**
 

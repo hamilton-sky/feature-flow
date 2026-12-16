@@ -172,7 +172,7 @@ class PairedRuns(unittest.TestCase):
             fake.write_text('#!/bin/sh\ntouch "$MARKER"\nexit 1\n')
             fake.chmod(0o700)
             (self.tmp / (name + ".cmd")).write_text('@echo invoked > "%MARKER%"\r\n')
-        env = {"PATH": str(self.tmp) + os.pathsep + os.defpath, "MARKER": str(marker)}
+        env = {"PATH": str(self.tmp) + os.pathsep + os.defpath, "MARKER": str(marker), "PYTHONDONTWRITEBYTECODE": "1"}
         cmd = [sys.executable, ROOT / "benchmarks/paired.py"]
         for args in ([], ["--dry-run"], ["--output", output], ["--run"], ["--ru", "--output", output],
                      ["--dry-run", "--run", "--output", output], ["--check-report", output], ["--run", "--output", output]):
