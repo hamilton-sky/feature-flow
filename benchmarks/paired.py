@@ -205,7 +205,8 @@ def prepare(repo, env, cell, tools):
     for name, body in files.items():
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body, encoding="utf-8")
+        # Keep the starter identical to the hashed fixture, including LF on Windows.
+        path.write_bytes(body.encode("utf-8"))
     git(repo, env, "add", ".")
     git(repo, env, "commit", "-qm", "Starter")
     return git(repo, env, "rev-parse", "HEAD")
@@ -230,7 +231,7 @@ def committed_files(repo, env, cell, base):
         settings = environment(cell["engine"])
         git(clean, settings, "init", "-q", "--template=")
         metadata = clean / ".git"
-        (metadata / "HEAD").write_text(ref + "\n", encoding="ascii")
+        (metadata / "HEAD").write_bytes((ref + "\n").encode("ascii"))
         settings.update(GIT_DIR=str(metadata), GIT_WORK_TREE=str(repo), GIT_INDEX_FILE=str(source / "index"),
                         GIT_OBJECT_DIRECTORY=str(source / "objects"), GIT_NO_REPLACE_OBJECTS="1", GIT_OPTIONAL_LOCKS="0")
         return inspect_tree(repo, settings, cell, base, ref)

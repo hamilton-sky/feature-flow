@@ -544,6 +544,18 @@ class PairedRuns(unittest.TestCase):
         mutated = source.replace(b"    return", b"    values.append('')\n    return")
         self.assertEqual(paired.score("labels", mutated), (6, 6))
 
+    def test_starter_checkout_matches_fixture_bytes_on_every_platform(self):
+        cell = paired.matrix()[0]
+        env = paired.environment(cell["engine"])
+        repo = self.tmp / "repo"
+        base = paired.prepare(repo, env, cell, {})
+        for name, body in paired.public(cell["task"]).items():
+            with self.subTest(name=name):
+                expected = body.encode("utf-8")
+                self.assertEqual((repo / name).read_bytes(), expected)
+                self.assertEqual(subprocess.check_output(
+                    ["git", "show", base + ":" + name], cwd=repo, env=env), expected)
+
     def test_trial_clean_checkout_commit_and_cleanup(self):
         self.trusted_fixtures()
         cell = next(t for t in paired.matrix() if t["engine"] == "codex" and t["condition"] == "direct")
