@@ -577,12 +577,18 @@ dd="$(grep -F '<script id="flow-data"' "$TMP/demo/.git/flow-demo.html" | sed 's/
 [ "$(printf '%s' "$dd" | jq -r '"\(.counts.total) \(.counts.resolved) \(.counts.claimed) \(.counts.ready)"')" = "10 5 1 2" ] && ok "the demo shows 10 tickets: 5 resolved, 1 in progress, 2 ready" || bad "the demo shows 10 tickets: 5 resolved, 1 in progress, 2 ready"
 [ "$(printf '%s' "$dd" | jq -r '.details["02"].history | length')" = "4" ] && ok "the demo has a ticket that was sent back and recovered" || bad "the demo has a ticket that was sent back and recovered"
 if command -v node > /dev/null 2>&1; then
+  vout="$(node "$ROOT/tests/viewer-logic.test.js" "$ROOT/scripts/flow-view.html" 2>&1)"; vrc=$?
+  vfails=0
   while IFS= read -r line; do
     case "$line" in
       "ok   "*) ok "viewer: ${line#ok   }" ;;
-      "FAIL "*) bad "viewer: ${line#FAIL }" ;;
+      "FAIL "*) bad "viewer: ${line#FAIL }"; vfails=$((vfails + 1)) ;;
     esac
-  done < <(node "$ROOT/tests/viewer-logic.test.js" "$ROOT/scripts/flow-view.html" 2>&1)
+  done <<< "$vout"
+  # node's own exit code counts too: an uncaught exception, or a nonzero exit with no FAIL line, fails the run
+  if [ "$vrc" -ne 0 ] && [ "$vfails" -eq 0 ]; then
+    bad "viewer: node exited $vrc without a FAIL line: $(printf '%s' "$vout" | tail -5)"
+  fi
 else
   echo "  skip  node is not installed, so the layout and replay unit tests were not run"
 fi

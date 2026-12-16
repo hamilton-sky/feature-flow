@@ -597,7 +597,8 @@ class BlockExecution(unittest.TestCase):
         subprocess.run(["git", "commit", "-qm", "build in the lane"], cwd=lane, check=True)
         self.assertIn("REVIEW %s 01" % TICKET, self.run_flow("next", "1"))
         receipt = self.progress()["checks"][0]["evidence"]
-        self.assertIn(lane.resolve().as_posix(), receipt["output"])
+        output = receipt["output"].replace("\\", "/")  # the check prints its folder the platform's way
+        self.assertIn(lane.resolve().as_posix(), output)
         self.assertEqual(receipt["checkout"], lane.resolve().as_posix())
 
     def test_explicit_takeover_recovers_interrupted_intent(self):

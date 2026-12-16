@@ -48,7 +48,7 @@ Two jobs test Forkboard ([packages/forkboard/](../packages/forkboard/)) on its o
 
 The package is [`feature-flow-cli`](https://pypi.org/project/feature-flow-cli/) (the shorter `feature-flow` is likely refused by PyPI as too close to the existing `featureflow`). Its version is `__version__` in `feature_flow/__init__.py`.
 
-To release, bump `__version__` and merge it to `main`. That is all: `.github/workflows/release.yml` runs on every push to `main` that changes `feature_flow/__init__.py`. When no tag `v<__version__>` exists yet, it builds the wheel and the sdist, runs `tests/package_smoke.py` on them, publishes them to PyPI, and then creates the tag on the merged commit. When the tag already exists, it does nothing.
+To release, bump `__version__` and merge it to `main`. That is all: `.github/workflows/release.yml` runs on every push to `main` that changes `feature_flow/__init__.py`. When no tag `v<__version__>` exists yet, it builds the wheel and the sdist, runs `tests/package_smoke.py` on them, waits for the `tests` workflow of that exact commit (the push to `main`) and requires it to pass, publishes them to PyPI, and then creates the tag on the merged commit. A failed, cancelled, skipped or missing tests run blocks the publish (`.github/scripts/release_gate.py`): re-run the tests on that commit, then re-run the release. A failed tag lookup stops the release instead of reading as a missing tag. When the tag already exists, it does nothing.
 
 Pushing a tag by hand still works, for a commit the workflow did not release:
 
