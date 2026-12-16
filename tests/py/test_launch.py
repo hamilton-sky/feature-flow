@@ -164,6 +164,53 @@ class PairedRuns(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
 
+    def trusted_fixtures(self):
+        if sys.platform != "darwin":
+            interpreter = mock.patch.object(paired, "sandbox", return_value=[sys.executable])
+            interpreter.start()
+            self.addCleanup(interpreter.stop)
+
+    def test_checks_have_no_credentials_and_fail_closed_without_isolation(self):
+        secrets = dict.fromkeys(("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"), "private")
+        with mock.patch.dict(os.environ, secrets):
+            for engine in paired.ENGINES:
+                self.assertFalse(secrets.keys() & paired.environment(engine).keys())
+        with mock.patch.object(paired, "isolated", return_value=False), mock.patch.object(paired, "command") as run:
+            with self.assertRaisesRegex(ValueError, "sandbox"):
+                paired.preflight()
+            run.assert_not_called()
+
+    def test_check_sandbox_denies_external_files_and_network_in_drive_and_scoring(self):
+        if sys.platform != "darwin":
+            with self.assertRaisesRegex(ValueError, "sandbox"):
+                paired.isolated({}, "print(1)", 2)
+            return
+        cell = paired.matrix()[1]
+        env = paired.environment("claude")
+        repo = self.tmp / "repo"
+        with mock.patch.object(paired, "install"):
+            paired.prepare(repo, env, cell, {"feature-flow": "fake"})
+        paired.launch(self.tmp, cell, {"feature-flow": "fake", "claude": "fake"}, env)
+        target = self.tmp / "private"
+        target.write_text("unchanged")
+        code = ("import os, socket\n"
+                "assert not {'BENCH_RECEIPTS','FLOW_TRUST','ANTHROPIC_API_KEY'} & os.environ.keys()\n"
+                f"for operation in (lambda: open({str(target)!r}), lambda: open({str(target)!r}, 'w'),\n"
+                "                  lambda: socket.socket().bind(('127.0.0.1', 0))):\n"
+                "    try: operation()\n"
+                "    except PermissionError: continue\n"
+                "    raise AssertionError('unconfined check')\n"
+                "def solve(values): return ['rust', 'python']\n")
+        self.assertTrue(paired.isolated({}, code, 3))
+        (repo / "solution.py").write_text(code)
+        (repo / "test_solution.py").write_text("import unittest\nclass Check(unittest.TestCase):\n"
+                                               "    def test_one(self): self.assertEqual(1, 1)\n")
+        for args in (["-c", "from solution import solve"], ["-m", "unittest", "test_public", "test_solution"]):
+            done = subprocess.run(["python3", *args], cwd=repo, env=dict(env, FLOW_TRUST="private"),
+                                  capture_output=True, timeout=5)
+            self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(target.read_text(), "unchanged")
+
     def test_offline_modes_ci_and_existing_output_never_launch(self):
         output = self.tmp / "results"
         marker = self.tmp / "called"
@@ -249,6 +296,8 @@ class PairedRuns(unittest.TestCase):
             argv = launcher.command("ticket-reviewer", PROMPT, ROOT, reply)
 
             def run(command, **kw):
+                [placeholder] = receipts.glob("*.json")
+                self.assertEqual(json.loads(placeholder.read_text())["outcome"], "timeout")
                 self.assertEqual(command[0], "fake")
                 self.assertEqual(kw["input"], prompt)
                 self.assertEqual(kw["env"], {"PATH": os.defpath})
@@ -271,6 +320,33 @@ class PairedRuns(unittest.TestCase):
             self.assertEqual(json.loads(record.read_text())["role"], "reviewer")
             self.assertNotIn("secret", record.read_text())
             self.assertNotIn("Unpublished", record.read_text())
+
+    def test_interrupted_placeholder_does_not_publish_partial_json(self):
+        env = {"BENCH_RECEIPTS": str(self.tmp), "BENCH_DIRECT": "1", "BENCH_EXECUTABLE": "fake"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(sys, "argv", ["claude", "-p"]), \
+                mock.patch.object(sys, "stdin", mock.Mock(buffer=io.BytesIO())), \
+                mock.patch.object(json, "dump", side_effect=OSError("interrupted")), \
+                mock.patch.object(subprocess, "run") as run:
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                provider.main()
+            run.assert_not_called()
+        self.assertEqual(list(self.tmp.glob("*.json")), [])
+
+    def test_timeout_with_broken_receipt_keeps_previous_call_and_no_hidden_failures(self):
+        cell = paired.matrix()[1]
+        call = provider.receipt("claude", "builder", "{}", "", 0)
+
+        def timeout(argv, repo, env, prompt, seconds):
+            receipts = Path(env["BENCH_RECEIPTS"])
+            (receipts / "builder.json").write_text(json.dumps(call))
+            (receipts / "reviewer.json").write_text(broken)
+            raise subprocess.TimeoutExpired(argv, seconds)
+
+        for broken in ("{", '{"prompt":"private"}'):
+            with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", timeout):
+                result = paired.trial(cell, {"feature-flow": "fake", "claude": "fake"})
+            self.assertEqual((result["outcome"], result["calls"], result["evaluated"]), ("timeout", [call], 0))
+            paired.validate(result, cell)
 
     def test_codex_reads_real_role_pointer_and_restricts_writable_directory(self):
         state = self.tmp / ".feature-flow/state"
@@ -308,6 +384,7 @@ class PairedRuns(unittest.TestCase):
         self.assertNotIn("secret", json.dumps(failed))
 
     def test_scoring_uses_hidden_cases_in_isolation_and_bounds_runtime(self):
+        self.trusted_fixtures()
         (self.tmp / "test_public.py").write_text("raise AssertionError()")
         solution = self.tmp / "solution.py"
         solution.write_text("import os\ndef solve(values):\n"
@@ -325,6 +402,7 @@ class PairedRuns(unittest.TestCase):
         self.assertEqual(paired.score("labels", self.tmp, timeout=0.15), (total, total))
 
     def test_trial_clean_checkout_commit_and_cleanup(self):
+        self.trusted_fixtures()
         cell = next(t for t in paired.matrix() if t["engine"] == "codex" and t["condition"] == "direct")
         repos = []
 
@@ -359,6 +437,21 @@ class PairedRuns(unittest.TestCase):
         self.assertFalse(repos[0].exists())
         self.assertNotIn("secret", json.dumps(trial))
 
+    def test_candidate_must_run_a_passing_test_and_finish(self):
+        self.trusted_fixtures()
+        repo = self.tmp / "repo"
+        cell = paired.matrix()[0]
+        env = paired.environment("claude")
+        base = paired.prepare(repo, env, cell, {})
+        (repo / "solution.py").write_text("def solve(v): return ['rust', 'python']\n")
+        for body in ("self.skipTest('unavailable')", "raise SystemExit(0)", "import os; os._exit(0)"):
+            with self.subTest(body=body):
+                (repo / "test_solution.py").write_text("import unittest\nclass Candidate(unittest.TestCase):\n"
+                                                       "    def test_values(self): " + body + "\n")
+                paired.git(repo, env, "add", ".")
+                paired.git(repo, env, "commit", "-qm", "candidate")
+                self.assertEqual(paired.deliverable(repo, env, cell, base), "public-failed")
+
     def test_flow_timeout_does_not_count_hidden_failures(self):
         cell = next(t for t in paired.matrix() if t["condition"] == "flow")
 
@@ -386,7 +479,7 @@ class PairedRuns(unittest.TestCase):
         failed = provider.receipt("codex", "builder", "", "permission denied", 1)
         self.assertEqual(paired.outcome(cell, 12, [failed]), "permission")
 
-    def test_report_requires_eight_valid_cells_and_exact_aggregates(self):
+    def measurements(self):
         data = {"version": "0.65.0", "tools": {"claude": "2.1.0", "codex": "0.99.0"}, "trials": paired.matrix()}
         for trial in data["trials"]:
             roles = ("direct",) if trial["condition"] == "direct" else ("builder", "reviewer")
@@ -394,6 +487,54 @@ class PairedRuns(unittest.TestCase):
             trial.update(outcome="completed", calls=calls, wall_seconds=1.23, interventions=0,
                          failed=0, evaluated=len(paired.hidden(trial["task"])))
         data["trials"][0]["calls"][0]["tokens"] = None
+        return data
+
+    def test_post_build_results_require_successful_roles_in_order(self):
+        direct, flow = paired.matrix()[:2]
+        builder, reviewer = self.measurements()["trials"][1]["calls"]
+        for state in ("completed", "public-failed", "check-error"):
+            for cell, calls in ((direct, []), (flow, [reviewer, builder]), (flow, [dict(reviewer, outcome="timeout"), builder]),
+                                (flow, [dict(builder, outcome="timeout"), reviewer]), (flow, [builder, reviewer, builder]),
+                                (flow, [builder, dict(reviewer, outcome="error")])):
+                trial = dict(cell, calls=calls, outcome=state, wall_seconds=1, interventions=0, failed=0,
+                             evaluated=6 if state == "completed" else 0)
+                with self.subTest(state=state, calls=calls), self.assertRaises(ValueError):
+                    paired.validate(trial, cell)
+
+    def test_known_models_must_match_within_and_across_conditions(self):
+        for index, model in ((1, "claude-opus-4-6"), (1, "claude-sonnet-4-5"), (5, "claude-sonnet-4-5"), (3, "gpt-5.4")):
+            data = self.measurements()
+            data["trials"][1]["calls"][0]["model"] = "claude-sonnet-4-6"
+            data["trials"][2]["calls"][0]["model"] = "gpt-5.3"
+            data["trials"][index]["calls"][-1]["model"] = model
+            with self.subTest(model=model), self.assertRaises(ValueError):
+                paired.table(data)
+
+    def test_same_count_different_scoring_answers_invalidates_report(self):
+        data = self.measurements()
+        cases = paired.hidden("labels")
+        cases[0][1] = ["changed"]
+        with mock.patch.object(paired, "hidden", return_value=cases), self.assertRaises(ValueError):
+            paired.table(data)
+
+    def test_duplicate_json_fields_and_invisible_tables_are_rejected(self):
+        data = self.measurements()
+        table = paired.table(data)
+        recorded, report = self.tmp / "data.json", self.tmp / "report.md"
+        report.write_text(table)
+        raw = json.dumps(data)
+        for bad in ('{"trials":[],' + raw[1:], raw.replace('"tokens":', '"tokens":10,"tokens":', 1)):
+            recorded.write_text(bad)
+            with self.subTest(bad=bad[:20]), self.assertRaises(ValueError):
+                paired.check(recorded, report)
+        recorded.write_text(raw)
+        for start, end in (("<!--", "-->"), ("~~~text", "~~~"), ("```", "```"), ("<pre>", "</pre>")):
+            report.write_text(start + "\n\n" + table + "\n\n" + end)
+            with self.subTest(start=start), self.assertRaises(ValueError):
+                paired.check(recorded, report)
+
+    def test_report_requires_eight_valid_cells_and_exact_aggregates(self):
+        data = self.measurements()
         table = paired.table(data)
         self.assertIn("partial", table)
         self.assertIn("84", table)
