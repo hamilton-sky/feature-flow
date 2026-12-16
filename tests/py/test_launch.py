@@ -734,6 +734,19 @@ class PairedRuns(unittest.TestCase):
             call["outcome"] = "ok"
             self.assertIn("| permission |", paired.table(data).splitlines()[index + 2])
 
+    def test_successful_builder_with_denials_needs_a_review_for_a_deliverable_failure(self):
+        data = self.measurements()
+        trial = data["trials"][1]
+        builder, reviewer = trial["calls"]
+        builder["denials"] = 1
+        trial.update(calls=[builder], outcome="stop", evaluated=0)
+        self.assertIn("| stop |", paired.table(data).splitlines()[3])
+        trial["outcome"] = "permission"
+        with self.assertRaises(ValueError):
+            paired.table(data)
+        trial["calls"].append(reviewer)
+        self.assertIn("| permission |", paired.table(data).splitlines()[3])
+
     def test_known_models_must_match_within_and_across_conditions(self):
         for index, model in ((1, "claude-opus-4-6"), (1, "claude-sonnet-4-5"), (5, "claude-sonnet-4-5"), (3, "gpt-5.4")):
             data = self.measurements()
