@@ -10,8 +10,8 @@ import time
 
 from feature_flow.commands import drive, drive_result, drive_session, retro, routing, run_planning
 from feature_flow.commands.run_agents import Agents, Stop
-from feature_flow.conductor import modefit
-from feature_flow.infra import git, plan_approval, plan_lock, state
+from feature_flow.conductor import modefit, settings
+from feature_flow.infra import git, plan_lock, state
 from feature_flow.plan import commands
 from feature_flow.verify import checks, direct
 
@@ -86,7 +86,7 @@ def quick(top, args, result, agents, scope):
         result["repair_attempts"] = attempt
         try:
             agents.work("ticket-builder", prompt, "builder")
-        except Stop:
+        except (Stop, OSError, ValueError, RuntimeError):
             if git.head(top) == base and direct.clean(top):
                 marker.unlink()
             raise
@@ -105,16 +105,24 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
     result.update(selected_route=mode, source="session" if resume else "plan")
     if args.route not in ("auto", mode):
         raise Stop("blocked", "a route override cannot replace the plan mode")
+    binding = top / state.STATE_DIR / ("layout-" + feature + ".json")
+    layout = routing.layout(folder)
+    if resume and binding.exists() and json.loads(binding.read_text(encoding="utf-8")) != layout:
+        raise Stop("blocked", "restore the approved FLOW_DIR and FLOW_TICKETS to resume")
+    if not resume or binding.exists():
+        if os.environ.get("FLOW_LANES") not in (None, "", "1"):
+            raise Stop("blocked", "run uses a serial driver, unset FLOW_LANES or use the interactive conductor")
+        os.environ["FLOW_LANES"] = "1"
     if not resume:
         doc = commands.optional(commands.resolve(folder))
-        if doc.errors or not doc.value("Test").strip() or doc.value("Gate").startswith("off"):
+        if doc.errors or not doc.value("Test").strip() or not settings.gate_every(doc.value("Gate"), "")[0]:
             raise Stop("blocked", "run requires approved, enabled checks with a Test fallback")
         if draft and commands.project(top).is_file() and (folder / "commands.md").exists():
             raise Stop("blocked", "remove duplicate draft commands and put Mode in spec.md")
         checked = checks.flow_status(None, feature, "--lint" if draft else "--check", root=folder.parent)
         if not checked.ok:
             raise Stop("blocked", "plan validation failed: " + checked.out[:350])
-        digest = plan_approval.digest(folder, feature)
+        digest = routing.digest(folder, feature)
         if draft:
             receipt = folder.parent.parent / ("reviewed-" + feature + ".json")
             if not receipt.is_file() or json.loads(receipt.read_text(encoding="utf-8")) != dict(digest=digest, route=mode):
@@ -133,15 +141,17 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
         if draft:
             accepted = drive_result.plan_folder(top, feature, os.environ)
             reply = run_planning.conductor(top, feature, None)("plan-accept")
-            if not reply.startswith("OK ") or plan_approval.digest(accepted, feature) != digest:
+            if not reply.startswith("OK ") or routing.digest(accepted, feature) != digest:
                 raise Stop("blocked", "accepted plan differs from the reviewed draft")
             if not git.commit_paths([accepted.relative_to(top)], "plan(%s): accept reviewed draft" % feature, top):
                 raise Stop("blocked", "could not commit accepted plan")
             folder = accepted
-        if plan_approval.digest(folder, feature) != digest:
+        if routing.digest(folder, feature) != digest:
             raise Stop("approval_required", "plan or commands changed after review", 10)
     elif args.dry_run:
         return finish(result, "preview", "continue the saved session")
+    if not resume:
+        drive_result.write_json(binding, layout)
     flags = [feature, "--from-state" if resume else "--start", "--exit-codes"]
     if args.launcher:
         flags += ["--launcher", args.launcher]
@@ -150,7 +160,10 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
         code = drive.main(flags)
     status = {0: "completed", 10: "clarification_required", 11: "escalation_required", 13: "paused",
               14: "paused", 15: "paused"}.get(code, "blocked")
-    result["driver_result"] = str(drive_result.path(state.STATE_DIR, feature))
+    path = drive_result.path(state.STATE_DIR, feature)
+    if code == 2 or not path.is_file():
+        return finish(result, status, "driver did not produce a result, check launcher and project setup", code)
+    result["driver_result"] = str(path)
     return finish(result, status, "see driver_result for the decision and next action", code)
 
 
@@ -190,11 +203,14 @@ def existing_draft(top, args, task, draft, result):
     if "What: " + json.dumps(task) not in brief.splitlines():
         raise Stop("blocked", "a different draft exists, inspect it before planning")
     receipt = folder / ("reviewed-" + feature + ".json")
+    if (not receipt.exists() and not args.approve and not args.dry_run and args.launcher
+            and all(p.is_dir() and not p.is_symlink() for p in draft.rglob("*"))):
+        return new_task(top, args, task, draft, result)
     reviewed = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else {}
     if not isinstance(reviewed, dict):
         raise ValueError("malformed review record")
     if (not args.approve and not args.dry_run and args.launcher and
-            reviewed.get("digest") != plan_approval.digest(draft, feature)):
+            reviewed.get("digest") != routing.digest(draft, feature)):
         agents = Agents(top, args.launcher, result, task)
         mode = brief.splitlines()[0].removeprefix("Mode: ")
         run_planning.review_draft(top, feature, draft, agents, mode)
@@ -275,7 +291,7 @@ def main(argv):
     result = dict(schema_version=1, requested_route=args.route, consultations=[], agent_calls=0)
     top = Path.cwd().resolve()
     start = time.monotonic()
-    changed = (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE", "FLOW_UNATTENDED")
+    changed = (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE", "FLOW_UNATTENDED", "FLOW_LANES")
     old = {key: os.environ.get(key) for key in changed}
     try:
         if git.toplevel() != top:

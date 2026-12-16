@@ -59,7 +59,7 @@ The assessor, builder or planner can ask a product owner about behavior, a desig
 
 A configured launcher prepares a draft. Feature and careful plans require a separate planner review. Small plans use the ordinary plan checks and human approval. Fix requires a diagnosis with evidence and one test-first ticket. Read the reproduction command before approving. Explore asks the product owner for options and stops for your decision. Inspect the returned draft path, commands, risk, requirements and approval digest. Repeat the same task and feature with `--approve` and the reviewed digest to accept and commit the draft, then start the driver. An incomplete or changed draft needs review again. A digest identifies content. Authorization comes from the person or protected CI job supplying it. Never automatically approve a digest from the job that drafted the plan. Approval covers exact bytes. Keep checkout line endings consistent between review and execution, including across operating systems. If they change, review the new digest.
 
-For an existing committed plan, use the configured plan directory (`plans` by default). Existing plans retain their own commands. A plan and an active session cannot be overridden by a new task.
+For an existing committed plan, use the configured plan directory (`plans` by default). Existing plans retain their own commands. The driver uses one lane even if the interactive plan allows parallel work. Leave `FLOW_LANES` unset or set it to 1. Keep `FLOW_DIR` and `FLOW_TICKETS` consistent between approval and resume. The ticket directory must be inside the plan and free of symbolic links. A plan and an active session cannot be overridden by a new task.
 
 ```sh
 feature-flow run --plan plans/export --dry-run

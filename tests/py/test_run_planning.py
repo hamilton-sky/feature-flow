@@ -105,3 +105,9 @@ Expected 1, saw 2.
         files = list(self.fx.repo.path(first["plan"]).glob("tasks/*.md"))
         self.assertEqual(len(files), 1)
         self.assertIn("Test first: yes", files[0].read_text(encoding="utf-8"))
+
+    def test_empty_scaffold_can_retry_after_planner_failure(self):
+        self.fx.script.write_text("raise SystemExit(1)")
+        self.assertEqual(self.request(16, route="small")["status"], "blocked")
+        self.fx.script.write_text(PREPARE.replace("Mode: feature", "Mode: small") + FAKE)
+        self.assertEqual(self.request(10, route="small")["status"], "approval_required")

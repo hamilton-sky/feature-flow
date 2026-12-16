@@ -49,9 +49,9 @@ class Entry(unittest.TestCase):
         (self.root / "agent.py").write_text(FAKE)
         self.repo.commit("project defaults")
 
-    def invoke(self, *args, expected=0):
+    def invoke(self, *args, expected=0, models=""):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env.update(PYTHONPATH=str(helpers.ROOT), FLOW_SESSION="never-echo-this")
+        env.update(FLOW_MODELS=models, PYTHONPATH=str(helpers.ROOT), FLOW_SESSION="never-echo-this")
         p = subprocess.run([sys.executable, "-B", "-m", "feature_flow", "run", *args, "--non-interactive"],
                            stdin=subprocess.DEVNULL, cwd=self.root, env=env, capture_output=True, timeout=35,
                            text=True, encoding="utf-8")
@@ -144,6 +144,10 @@ class Entry(unittest.TestCase):
         result = self.invoke("--task", "billing", "--assessment", "facts.json", "--dry-run")
         self.assertEqual(result["selected_route"], "careful")
 
+        request.write_text(json.dumps(dict(route="explore", scope=["billing/price"], risk="high")))
+        unclear = self.invoke("--task", "options", "--assessment", "facts.json", "--dry-run")
+        self.assertEqual(unclear["selected_route"], "explore")
+
     def test_repeated_questions_stop_the_agent_loop(self):
         (self.root / "agent.py").write_text(FAKE.replace('and "ANSWER: GIVEN" not in prompt', ""))
         self.repo.commit("repeat question")
@@ -151,3 +155,10 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["status"], "clarification_required")
         self.assertEqual(result["consultations"], ["designer"])
         self.assertEqual(result["agent_calls"], 4)
+
+    def test_invalid_launcher_settings_do_not_strand_a_clean_tree(self):
+        result = self.invoke("--task", "edit", "--route", "quick", "--scope", "label",
+                             "--launcher", "fake:agent.py", expected=12, models="bad")
+        self.assertEqual(result["status"], "blocked")
+        self.assertFalse(list((self.root / ".feature-flow/state").glob("direct-*.json")))
+        self.assertEqual(self.invoke("--task", "edit", "--launcher", "fake:agent.py")["status"], "completed")

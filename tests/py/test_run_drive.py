@@ -28,6 +28,9 @@ class RunDrive(unittest.TestCase):
 
     def test_preview_approval_handoff_and_resume(self):
         fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
+        with fx.repo.path("plans/f/commands.md").open("a") as handle:
+            handle.write("\nLanes: 2\n")
+        fx.repo.commit("interactive lanes, serial driver")
         folder = fx.repo.path(".feature-flow/state")
         plan = ("--plan", "plans/f")
         preview = self.invoke(fx, 0, *plan, "--dry-run")
@@ -40,6 +43,9 @@ class RunDrive(unittest.TestCase):
         self.assertIn("Status: resolved", fx.read(T1))
         self.assertIn("Status: open", fx.read(T2))
         calls = fx.calls()
+        fx.extra["FLOW_TICKETS"] = "changed"
+        self.assertEqual(self.invoke(fx, 12, "--resume", "f")["status"], "blocked")
+        del fx.extra["FLOW_TICKETS"]
         again = self.invoke(fx, 0, "--resume", "f", "--dry-run")
         self.assertEqual(again["source"], "session")
         self.assertEqual(fx.calls(), calls)
@@ -63,3 +69,21 @@ class RunDrive(unittest.TestCase):
         self.assertNotEqual(stale["approval_digest"], preview["approval_digest"])
         self.assertEqual(fx.calls(), [])
         self.assertFalse(fx.repo.path(".feature-flow/state/session-f").exists())
+
+    def test_plan_authority_includes_ticket_directory_and_gate(self):
+        import shutil
+        fx = Fixture(self)
+        plan = ("--plan", "plans/f", "--dry-run")
+        shutil.copytree(fx.repo.path("plans/f/tasks"), fx.repo.path("plans/f/issues"))
+        fx.repo.commit("two ticket layouts")
+        original = self.invoke(fx, 0, *plan)
+        fx.extra["FLOW_TICKETS"] = "issues"
+        self.assertNotEqual(original["approval_digest"], self.invoke(fx, 0, *plan)["approval_digest"])
+        for path in ("../g/tasks", str(fx.repo.path("plans/f/tasks"))):
+            fx.extra["FLOW_TICKETS"] = path
+            self.assertEqual(self.invoke(fx, 12, *plan)["status"], "blocked")
+        fx.extra.clear()
+        with fx.repo.path("plans/f/commands.md").open("a") as handle:
+            handle.write("\nGate: OFF   UNSAFE\n")
+        self.assertEqual(self.invoke(fx, 12, *plan)["status"], "blocked")
+        self.assertEqual(fx.calls(), [])

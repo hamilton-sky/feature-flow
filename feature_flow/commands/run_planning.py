@@ -3,10 +3,10 @@
 import json
 import os
 
-from feature_flow.commands import doctor, drive, drive_result, fixer, importer
+from feature_flow.commands import doctor, drive, drive_result, fixer, importer, routing
 from feature_flow.commands.run_agents import Stop
 from feature_flow.conductor import contract, modefit, plan_steps
-from feature_flow.infra import git, plan_approval
+from feature_flow.infra import git
 from feature_flow.plan import commands, tickets
 from feature_flow.verify import direct
 
@@ -81,12 +81,12 @@ def prepare(top, feature, draft, agents, result):
 def review_draft(top, feature, draft, agents, route):
     if modefit.plan_mode(draft) != route:
         raise Stop("planning_required", "draft mode differs from selected route")
-    digest = plan_approval.digest(draft, feature)
+    digest = routing.digest(draft, feature)
     if "STEP plan-review agent" in plan_steps.plan_steps(route):
         prompt = conductor(top, feature, agents)("plan-review-prompt")
         review = agents.call("plan-reviewer", prompt, True)
         reply = contract.parse(review, "plan-reviewer")
-        if reply.problem or reply.status != "done" or digest != plan_approval.digest(draft, feature):
+        if reply.problem or reply.status != "done" or digest != routing.digest(draft, feature):
             raise Stop("planning_required", "draft needs revision or review")
     drive_result.write_json(draft.parent.parent / ("reviewed-" + feature + ".json"),
                             dict(digest=digest, route=route))

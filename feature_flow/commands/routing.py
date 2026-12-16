@@ -5,7 +5,7 @@ import os
 from pathlib import Path, PurePosixPath
 
 from feature_flow.commands.drive_result import plan_folder
-from feature_flow.infra import state
+from feature_flow.infra import plan_approval, state
 
 from feature_flow.plan import commands, modes, tickets
 
@@ -50,10 +50,10 @@ def choose(requested, assessment, allowed, top):
     sensitive = tickets.sensitive_patterns(doc.text) + tickets.rules_paths(doc.text)
     plans = (top / (os.getenv("FLOW_DIR") or "plans")).resolve().relative_to(top)
     protected = [plans.as_posix() + "/", ".git/", ".feature-flow/", ".github/", ".agents/", ".claude/"]
+    if "explore" in (suggested, route):
+        return "explore", paths, "requirements need clarification"
     if risk == "high" or any(tickets.matches_sensitive(p, sensitive + protected) for p in paths):
         return "careful", paths, "high risk or protected project path"
-    if suggested == "explore":
-        return "explore", paths, "requirements need clarification"
     if suggested == "careful" or (route in ("small", "fix", "quick") and suggested == "feature"):
         route = suggested
     if route == "quick" and suggested != "quick":
@@ -76,4 +76,22 @@ def identity(args, top, task):
     if (not plan.resolve().is_relative_to(top) or plan.resolve() != plan or
             (args.plan and Path(args.plan).resolve() != plan)):
         raise ValueError("plan must be under the configured FLOW_DIR in this repository")
+    layout(plan)
+    layout(top / state.STATE_DIR / "draft" / feature)
     return feature, plan
+
+
+def layout(folder):
+    subdir = Path(os.environ.get("FLOW_TICKETS") or "tasks")
+    if (not subdir.parts or subdir.anchor or ".." in subdir.parts
+            or (folder / subdir).resolve() != folder / subdir):
+        raise ValueError("FLOW_TICKETS must be a relative folder inside the plan without links")
+    return {"plan": (plan_folder(Path.cwd(), folder.name, os.environ).relative_to(Path.cwd())).as_posix(),
+            "tickets": subdir.as_posix()}
+
+
+def digest(folder, feature):
+    content = plan_approval.digest(folder, feature)
+    paths = layout(folder)
+    key = "\0".join((content, paths["plan"], paths["tickets"]))
+    return hashlib.sha256(key.encode()).hexdigest()
