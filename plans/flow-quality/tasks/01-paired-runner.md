@@ -1,7 +1,7 @@
 # Build the opt-in paired benchmark
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -71,3 +71,30 @@ Handoff: The runner and offline checks are ready. Ticket 05 needs the operator's
 ## Review findings (round 1, test first)
 
 the test-only commit(s) 9ca73aa490: the Quick command passes without the production change (or timed out after 30 minutes), so it does not show a failing test before the code. Write a test that fails without the production change. If the test and the code are in one commit (or the test commit sits on top of code that is already there), recover: revert that commit, commit the test files alone, then restore the production files in a later commit (git checkout <the old commit> -- <paths>). Do not rewrite history.
+
+## Review findings (round 2, pair review)
+
+QUALITY
+1. blocker benchmarks/paired.py:82–117, 179–182, 232–240: Generated Python runs with the operator’s filesystem and network access. The temporary directory, interpreter flags and file-size limit do not confine it. Drive also inherits provider credentials for its checks. Run generated code in an OS-enforced sandbox, scope credentials to provider processes and fail closed when isolation is unavailable. (no rule)
+2. major benchmarks/paired.py:211–222, 278–300: The verifier accepted a completed Flow trial whose only reviewer timed out before the builder ran. It also accepted public-failed with zero calls and mixed Claude models. Require successful build and subsequent review for post-build outcomes, validate call order and enforce consistent known models. (no rule)
+3. major benchmarks/paired.py:179–182: With the public test passing and every candidate test skipped, deliverable returned completed. Require at least one candidate test to run successfully and verify the runner finished. (no rule)
+4. major benchmarks/provider.py:128–130 and benchmarks/paired.py:246–248: Interrupting the initial receipt write leaves malformed JSON. A simulated timeout then raised JSONDecodeError and aborted the matrix. Publish the placeholder atomically and handle missing or malformed receipts as incomplete measurements. (no rule)
+5. major benchmarks/paired.py:341–345: The checker accepted duplicate trials and tokens keys and a report whose only matching table was inside an HTML comment. Reject duplicate JSON keys and require a visible Markdown table. (no rule)
+6. major benchmarks/paired.py:72–78, 292: Changing a hidden expected answer without changing the case count left the original report valid. Bind results to a digest of the scoring fixtures as well as the public starter. (no rule)
+
+Probed CLI modes and paths, CI flags, PATH, HOME, temporary directories, credentials, Git and session settings, provider arguments, prompts, role and model selection, reply files, stdout, stderr, usage, denials, exit codes, timeouts, receipt files, Git scope, generated Python, public and hidden fixtures, tool versions, trial identity, calls, timing, interventions, scores and report text. No paid sessions launched.
+
+STATUS: fail
+EVIDENCE: python3 tests/shard.py only test_launch.py printed 24 tests OK. python3 benchmarks/paired.py --dry-run printed eight entries with fixture_digest. python3 -m unittest discover -s plans/flow-quality/acceptance -p test_compare_paired_runs.py -v printed 2 tests OK. python3 -B - with synthetic inputs printed “timed-out reviewer then builder accepted”, “all candidate tests skipped completed”, “Interrupted receipt JSONDecodeError”, “duplicate trials field accepted”, “table inside comment accepted” and “changed hidden answers accepted”. git status --short printed nothing.
+REVIEW: FAIL
+
+SPEC
+- Offline coverage: MET (conductor) - `python3 tests/shard.py only test_launch.py` exited 0 and printed `OK`.
+- Dry run: MET (conductor) - `python3 benchmarks/paired.py --dry-run` exited 0 and printed `fixture_digest`. The matrix contains eight entries.
+- Opt-in, report validation and sanitization: NOT MET - `benchmarks/paired.py:295–300` accepts `public-failed` with zero calls, although `trial()` only runs public tests after a successful launch. It also accepts a completed Flow trial whose only builder timed out. Require successful calls for the relevant roles before accepting these outcomes and add regression tests for both cases. (no rule)
+- scope: OK
+- test first: OK - `9ca73aa490` added tests importing both benchmark modules before either existed. The conductor observed Quick fail.
+
+STATUS: fail
+EVIDENCE: `python3 -B -` exercised `paired.table()` and `paired.check()` with eight synthetic trials and printed `report matches | claude | direct | 1 labels | public-failed | 1.000 | 0/0 | unknown | 0/0 | 0 | 0 |` and `report matches | claude | flow | 2 labels | completed | 1.000 | 2/2 | 20 | 0/6 | 0 | 0 |` for the invalid cases.
+REVIEW: FAIL
