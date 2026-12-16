@@ -1,7 +1,7 @@
 # Build the opt-in paired benchmark
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 3
@@ -153,3 +153,26 @@ REVIEW: PASS
 floor guard: the diff weakens the bar instead of meeting it
 trivial-assert: tests/py/test_launch.py: "    def test_values(self): self.assertTrue(True)\n")
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+## Review findings (round 5, pair review)
+
+QUALITY
+1. major benchmarks/paired.py:169–175: Hidden scoring counts diagnostic stdout as a wrong answer. The same correct label normalizer went from 0/6 to 6/6 failures when it printed the input length. Redirect stdout while loading and calling the solution, as the public check does, and compare only the emitted result. (no rule)
+2. major benchmarks/paired.py:378–387: Report verification accepts a timeout receipt with 500 tokens, five denials and a concrete model. The only timeout receipt the wrapper creates is an unfinished placeholder with unknown usage, zero denials and the default model. Require those fields for timeout calls so invented usage cannot enter the totals. (no rule)
+
+Probed CLI modes and output paths, CI and inherited environment settings, provider tools and role arguments, prompts and replies, Git snapshots, fixture inputs, solution and test behavior, receipt files, role order, models, usage, denials, trial outcomes, durations, interventions, hidden counts, digests, duplicate cells and report text. No paid sessions or leftover files.
+
+STATUS: fail
+EVIDENCE: python3 tests/shard.py only test_launch.py printed Ran 40 tests and OK. python3 benchmarks/paired.py --dry-run printed eight entries with fixture_digest. python3 -B - in-memory probes printed stripped (0, 6), log_plus_stripped (6, 6), and matched for a timeout receipt contributing 500 tokens and five denials.
+REVIEW: FAIL
+
+SPEC
+- Offline coverage: MET (conductor) - `python3 tests/shard.py only test_launch.py` printed `OK`.
+- Eight dry-run entries: MET (conductor) - `python3 benchmarks/paired.py --dry-run` printed JSON containing `fixture_digest`. The matrix contains eight entries.
+- Opt-in, validation and sanitization: NOT MET - `benchmarks/paired.py:378–417` accepts a direct `launcher` trial whose only receipt says `permission`, which `outcome()` cannot produce. It also counts 987 tokens from a `timeout` receipt even though `benchmarks/provider.py:143` always records timeout usage as missing. Both invalid trials matched their reports. (no rule)
+- scope: OK
+- test first: OK - `9ca73aa490` added tests that import the then-missing benchmark modules. The conductor observed Quick fail before implementation.
+
+STATUS: fail
+EVIDENCE: `python3 -B -c` with eight in-memory trials calling `paired.table()` and `paired.check()` printed `MATCHED | claude | direct | 1 labels | launcher | 900.000 | 1/1 | 987 | 0/0 | 1 | 0 |` and `MATCHED | claude | direct | 1 labels | timeout | 900.000 | 1/1 | 987 | 0/0 | 0 | 0 |`. The timeout increased the token total from 100 to 1087.
+REVIEW: FAIL
