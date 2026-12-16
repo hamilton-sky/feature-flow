@@ -5,7 +5,6 @@ environment, so the two cannot disagree. Without a feature it shows what a new p
 """
 
 import os
-import re
 import shutil
 import sys
 import tempfile
@@ -14,7 +13,7 @@ from pathlib import Path
 
 from feature_flow.commands import install
 from feature_flow.infra import git, state
-from feature_flow.plan import modes, tickets
+from feature_flow.plan import commands as plan_commands, modes
 from feature_flow.conductor import interpreter
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.handlers.session_steps import handoff_override
@@ -32,7 +31,7 @@ def _mode_source(environ, commands):
         if environ.get(key):
             return "%s=%s (env)" % (key, environ[key])
     for key in ("Mode", "Profile"):
-        value = tickets.commands_value(commands, key)
+        value = commands.value(key)
         if value:
             return "commands.md (%s: %s)" % (key, value)
     return "none: this plan predates modes and runs as it always did"
@@ -51,6 +50,7 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None, program=
     """[(setting, value, from)] for the settings s holds, read with the environment user; loaded is the environment
     after Settings.load filled the mode in, for the settings the conductor reads from it as it runs. driver is
     (who drives the run, where that came from), as run_driver gives it."""
+    commands = plan_commands.optional(commands)
     mode_from = "mode %s" % (s.mode or s.profile) if s.profile else "built-in"
     out = []
     if s.profile == "fast":
@@ -59,7 +59,7 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None, program=
         reviews = "two side by side" if s.reviewers == 2 else "one"
     out.append(("reviews per ticket", reviews, _source("FLOW_REVIEWERS", user, s)))
     out.append(("round review", "on" if s.round_review else "off", _source("FLOW_ROUND_REVIEW", user, s)))
-    gate_line = tickets.commands_value(commands, "Gate")
+    gate_line = commands.value("Gate")
     if not s.gate_on:
         gate, gate_from = "off (unsafe)", "commands.md (Gate: %s)" % gate_line if gate_line else "FLOW_GATE=off (env)"
     else:
@@ -69,7 +69,7 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None, program=
                      else mode_from if s.profile in GATE_DEFAULTS else "built-in")
     out.append(("full gate and review", gate, gate_from))
     out.append(("gate at the base", "on" if s.base_gate else "off", _source("FLOW_BASE_GATE", user, s)))
-    lanes_line = tickets.commands_value(commands, "Lanes")
+    lanes_line = commands.value("Lanes")
     if user.get("FLOW_LANES"):
         lanes, lanes_from = user["FLOW_LANES"], "FLOW_LANES=%s (env)" % user["FLOW_LANES"]
     elif lanes_line.strip().lower() == "auto":
@@ -92,7 +92,7 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None, program=
     codeintel = user.get("FLOW_CODEINTEL") or "auto"
     out.append(("codeintel", "off" if codeintel == "off" else "auto, when codeintel doctor passes",
                 "FLOW_CODEINTEL=%s (env)" % codeintel if user.get("FLOW_CODEINTEL") else "built-in"))
-    health = tickets.commands_value(commands, "Health").strip().lower()
+    health = commands.value("Health").strip().lower()
     out.append(("code health", "off" if health == "off" else "on, pyrepnix found" if shutil.which("pyrepnix")
                 else "on when pyrepnix is installed", "commands.md (Health: %s)" % health if health else "built-in"))
     driver, driver_from = driver or ("person", "")
@@ -158,18 +158,16 @@ def _toplevel():
 
 
 def render(feature, user, s, commands, everything=False, loaded=None, driver=None, program=None):
+    doc = plan_commands.optional(commands)
     mode = s.mode or ("fix" if s.profile == "normal" else "")
-    lines = ["%s%-12s %s" % ("Mode: ", mode or "none", _mode_source(user, commands)), ""]
-    table = [("setting", "value", "from")] + rows(user, s, commands, everything, loaded, driver, program)
+    lines = ["%s%-12s %s" % ("Mode: ", mode or "none", _mode_source(user, doc)), ""]
+    table = [("setting", "value", "from")] + rows(user, s, doc, everything, loaded, driver, program)
     w1 = max(len(r[0]) for r in table)
     w2 = max(len(r[1]) for r in table)
     lines += ["%-*s  %-*s  %s" % (w1, a, w2, b, c) for a, b, c in table]
-    present = []
-    text = commands.read_text(encoding="utf-8") if commands.is_file() else ""
-    for key in PLAN_LINES:
-        if tickets.commands_text_value(text, key):
-            present.append(key)
-    present += sorted(set(re.findall(r"^(Check [^:<]+):", text, re.M)))
+    present = [key for key in PLAN_LINES if doc.value(key)]
+    present += sorted({"Check " + pattern for pattern, _ in doc.checks})
+    lines.extend("Invalid: " + error for error in doc.errors)
     lines += ["", "Plan lines: %s" % (", ".join(present) or "none")]
     if s.ignored:
         lines.append("Ignored: %s (since 0.44.0 the mode sets these; see docs/modes.md)" % ", ".join(s.ignored))

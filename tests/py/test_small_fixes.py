@@ -204,6 +204,10 @@ class CheckpointBlame(unittest.TestCase):
         self.assertTrue(checkpoint.same_failure(red("test_400 (case.py:12, line 7, 0.5s)"),
                                                 red("test_400 (case.py:23, line 9, 1.3s)")))
 
+    def test_path_checks_with_spaces_are_distinct_failures(self):
+        self.assertFalse(checkpoint.same_failure("gate: Check apps/My App/ failed after 1s.",
+                                                 "gate: Check apps/My API/ failed after 1s."))
+
     def test_same_failure_ignores_numbers_and_needs_the_same_command(self):
         self.assertTrue(checkpoint.same_failure("gate: Test failed after 3s.\nFAIL: x (12 ms)",
                                                 "gate: Test failed after 9s.\nFAIL: x (40 ms)"))

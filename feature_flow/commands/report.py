@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from feature_flow.infra import git, state, suggest
+from feature_flow.plan import tickets
 
 USAGE = "usage: feature-flow report <feature>"
 FAILS = ("GATE-FAIL", "GUARD-FAIL", "DONEWHEN-FAIL", "ACCEPT-GATE-FAIL", "TESTFIRST-FAIL", "VERDICT-FAIL")
@@ -120,8 +121,8 @@ def main(argv, out=None, err=None):
         err.write(suggest.hint(feature, [p.name[5:-4] for p in path.parent.glob("flow-*.log")]))
         return 2
     out.write(render(feature, state.parse_log(text)))
-    plan = Path(top) / os.environ.get("FLOW_DIR", "plans") / feature
-    if (plan / "tasks").is_dir():
+    plan = Path(top) / (os.environ.get("FLOW_DIR") or "plans") / feature
+    if tickets.ticket_folder(plan).is_dir():
         from feature_flow.plan import reality  # plan vs reality, from the same log
         out.write("\n" + reality.text(*reality.collect(plan, state.parse_log(text))))
     out.write(block_flow(top, feature))

@@ -3,7 +3,9 @@
 The real commands for this project, read from its own config (package.json, Makefile,
 Taskfile, CI). Approved by a human when the plan is approved. Workers read this file and
 must not change it. Each command must run without asking anything and exit non zero on
-failure. Delete a line you do not have; a line left as a placeholder is skipped.
+failure. Delete unused lines or leave their placeholders. Give each command once.
+Use a project script for multiple suites. Repeat Check lines as needed.
+Quote paths containing spaces or commas in Rules, Sensitive, Shared and ticket Touches lists.
 
 `Mode:` says what kind of work this is and sets the reviews, the gate, the lanes and the
 scouts for you (docs/modes.md): `fix` (one bug), `small` (a clear change, one review at the

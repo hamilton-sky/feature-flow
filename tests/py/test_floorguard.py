@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+import re
 
 import helpers
 
@@ -57,6 +58,11 @@ class DiffFindingsTests(unittest.TestCase):
         out = floorguard.diff_findings(diff(("a.py", [line])), "")
         self.assertEqual(out, "suppress: a.py: " + line[:100] + "\n")
         self.assertTrue(line[:100].endswith("é"))
+
+    def test_spaced_project_path_survives_diff_headers(self):
+        diff = "+++ b/my checks/one.case\t\n@@ -0,0 +1 @@\n+disabled\n"
+        patterns = floorguard.Patterns({"SKIP": [re.compile("disabled")]})
+        self.assertEqual(floorguard.diff_findings(diff, "", patterns), "skip: my checks/one.case: disabled\n")
 
     def test_removed_lines_are_ignored(self):
         self.assertEqual(floorguard.diff_findings("+++ b/a.py\n-@pytest.mark.skip\n", ""), "")

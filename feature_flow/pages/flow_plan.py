@@ -17,7 +17,7 @@ from feature_flow.infra import plan_approval
 from feature_flow.pages import activity
 from feature_flow.verify import gate
 from feature_flow.plan import status
-from feature_flow.plan import block_progress, builders, modes, reality, specialties, tickets
+from feature_flow.plan import block_progress, builders, commands, modes, reality, specialties, tickets
 
 PLAN_KEYS = ("profile", "lanes", "gate", "full_review")
 GATE_CHOICES = ("each", "batch 2", "batch 3", "batch 5", "end")
@@ -52,13 +52,14 @@ CHECKS = ("gate", "floor guard", "footprint", "done when", "test first")
 class Plan:
     """A plan folder (the draft, or the accepted plan) read for the page."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, environ=None):
         self.folder = Path(folder)
         self.commands = self.folder / "commands.md"
-        self.graph = tickets.Graph(tickets.ticket_files(self.folder / "tasks"))
+        self.doc = commands.optional(self.commands)
+        self.graph = tickets.Graph(tickets.ticket_files(tickets.ticket_folder(self.folder, environ)))
 
     def value(self, key):
-        return tickets.commands_value(self.commands, key).strip()
+        return self.doc.value(key).strip()
 
     def mode_profile(self):
         """(mode, profile) the plan's Mode: or Profile: line names; ("", "normal") for neither or a bad name."""
@@ -126,12 +127,13 @@ def checks_text(plan):
     """The checks every ticket must pass, as markdown: the gate's commands, and what the plan relaxed or turned off."""
     from feature_flow.verify import floorguard
     gate_cmds = [k for k in gate.KEYS + ("Quick",) if plan.value(k)] + ["Check %s" % p for p, _ in
-                                                                      gate.path_checks(plan.commands)]
+                                                                      plan.doc.checks]
     cadence = plan.gate()
     off = cadence == "off unsafe"
-    cats, why, problem = floorguard.plan_allow(plan.commands.read_text(encoding="utf-8") if plan.commands.is_file() else "")
+    cats, why, problem = floorguard.plan_allow(plan.doc.text)
     out = ["- **Gate**: %s" % ("**off (unsafe)**: no command runs after a build" if off else
                                 ", ".join("`%s`" % c for c in gate_cmds) or "no commands")]
+    out.extend("- **Invalid commands.md** " + error for error in plan.doc.errors)
     if not off:
         out.append("- **When**: `Gate: %s`, %s" % (cadence, gate_note(cadence)))
     out.append("- **Floor guard**: %s" % (problem if problem else "relaxed for %s, because %s" % (cats, why) if cats
@@ -192,7 +194,7 @@ def specialty_section(graph, registry, defaults, fields, draft):
 
 def sections(folder, draft, environ=None):
     """(the Plan step's summary, its sections) for the plan in folder; draft says whether its picks can be written."""
-    plan = Plan(folder)
+    plan = Plan(folder, environ)
     g = plan.graph
     profile, mode = plan.profile(), plan.mode()
     wide, waits = plan.width()
@@ -235,7 +237,7 @@ def sections(folder, draft, environ=None):
                                                   for t in g.order]},
     ]
     registry = specialties.load_specialties(plan.folder)
-    commands_text = plan.commands.read_text(encoding="utf-8") if plan.commands.is_file() else ""
+    commands_text = plan.doc.text
     defaults = specialties.feature_defaults(commands_text)
     fields = {t: specialties.ticket_fields(Path(g.path[t]).read_text(encoding="utf-8")) for t in g.order}
     for t in g.order:
@@ -264,9 +266,9 @@ def sections(folder, draft, environ=None):
     return "%d tickets, %s, %s" % (len(g.order), mode, lanes_said), out
 
 
-def build_section(folder, top, feature):
+def build_section(folder, top, feature, environ=None):
     """The Build step state, summary, ticket statuses and saved run evidence for an accepted plan."""
-    g = Plan(folder).graph
+    g = Plan(folder, environ).graph
     done = sum(1 for t in g.order if g.stat[t] in ("resolved", "parked"))
     state = "done" if g.order and done == len(g.order) else "current"
     summary = "%d of %d tickets done" % (done, len(g.order))
@@ -279,7 +281,7 @@ def build_section(folder, top, feature):
         rows.append("| %s %s | %s |" % (g.lab[t], g.title[t].replace("|", "/"), current))
     out = [{"title": "Build", "kind": "text", "markdown": "\n".join(rows), "items": [], "step": "Build",
             "activity": info}]
-    items, run = reality.for_plan(folder, feature, top=top)
+    items, run = reality.for_plan(folder, feature, top=top, environ=environ)
     if any(item["changed"] is not None for item in items):
         out.append({"title": "Plan vs reality", "kind": "text", "markdown": reality.markdown(items, run), "items": [],
                     "step": "Build"})
@@ -429,7 +431,7 @@ def apply_picks(folder, picks, *, approval=None):
     plan = Plan(folder)
     g = plan.graph
     writes = {}
-    text = plan.commands.read_text(encoding="utf-8") if plan.commands.is_file() else ""
+    text = plan.doc.text
     said = []
     new_profile = plan.profile()
     if "profile" in picks:  # the Mode pick; the key keeps its old name in the page's state

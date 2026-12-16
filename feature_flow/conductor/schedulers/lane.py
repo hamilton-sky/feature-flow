@@ -1,13 +1,12 @@
 """Lanes: tickets side by side in their own worktrees. A passed ticket waits in the merge phase and is merged into
 the feature branch, in the integration worktree, before a new ticket is leased."""
 
-import os
 
 from feature_flow.conductor import lanes
 from feature_flow.verify import checks, gate
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
-from feature_flow.conductor import checkpoint, guards
+from feature_flow.conductor import checkpoint, guards, store
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import REGISTRY
 from feature_flow.conductor.phases.build import Build
@@ -17,13 +16,13 @@ from feature_flow.conductor.phases.review import Review
 from feature_flow.conductor.schedulers import lane_git
 from feature_flow.conductor.schedulers.serial import SerialScheduler
 from feature_flow.conductor.settings import MAX_LANES, mode_ok
-from feature_flow.conductor.store import NOTE_SEP
+from feature_flow.conductor.store import NOTE_SEP, TicketState
 from feature_flow.conductor.workspace import INTEGRATION, LANE, Workspace
 
 
 def ticket_numbers(c):
     """The plan's ticket numbers, the only names a lane's ticket branch ff/<feature>/<NN> can have."""
-    folder = c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+    folder = tickets.ticket_folder(c.plan)
     return {tickets.number(p) for p in tickets.ticket_files(str(folder))}
 
 
@@ -66,12 +65,17 @@ class LaneScheduler(SerialScheduler):
             raise Stop("no lane %s: this run has lanes 1 to %d" % (lane, c.num("lanes")))
         return int(lane)
 
+    def lane_state(self, lane):
+        if not 1 <= lane <= MAX_LANES:
+            raise Stop("no lane %s" % lane)
+        return TicketState(self.c.all, lane)
+
     def lane_key(self, lane, key):
-        return self.c.all.get("L%d.%s" % (lane, key), "")
+        return self.lane_state(lane).get(key, "")
 
     def busy_lanes(self):
         """The lanes that hold a ticket: built, in review, or passed and waiting for their merge."""
-        return [k for k in range(1, MAX_LANES + 1) if self.lane_key(k, "phase") in ("build", "review", "ask", "merge")]
+        return store.busy_lanes(self.c.all, MAX_LANES)
 
     def blocked_reason(self, k):
         return ("lane %d blocked on ticket %s at its review limit. Inspect %s.lane-%d.findings "
@@ -230,7 +234,7 @@ class LaneScheduler(SerialScheduler):
                 problem, report = checkpoint.lane_gate(ws, head, "MERGE")
         if problem is not None:
             return self.rebuild(k, problem, report)
-        c.all.update({"L%d.merge_from" % k: head, "L%d.merge_to" % k: merged})
+        self.lane_state(k).update({"merge_from": head, "merge_to": merged})
         c.save()
         return self.advance(k, head, merged)
 
@@ -262,8 +266,7 @@ class LaneScheduler(SerialScheduler):
         if name == self.lane_key(k, "owned_branch") and tip and git.is_ancestor(tip, merged):
             if not lanes.delete_owned(c.top, name, tip):
                 state.log(c.log_file, num, "BRANCH-RETAINED " + name)
-        for key in [key for key in c.all if key.startswith("L%d." % k)]:
-            del c.all[key]
+        self.lane_state(k).clear()
         c.all["done"] = c.num("done") + 1
         c.all["session_done"] = c.num("session_done") + 1
         c.save()

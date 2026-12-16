@@ -23,9 +23,9 @@ def log_rows(top, feature):
     return state.parse_log(text) if text else []
 
 
-def collect(plan_folder, rows):
+def collect(plan_folder, rows, environ=None):
     """([per ticket dict] in plan order, {"replan": n, "repair": n}) for a plan folder and its log rows."""
-    g = tickets.Graph(tickets.ticket_files(Path(plan_folder) / "tasks"))
+    g = tickets.Graph(tickets.ticket_files(tickets.ticket_folder(plan_folder, environ)))
     seen = {}
     run = {"replan": 0, "repair": 0}
     for num, event, detail in rows:
@@ -139,10 +139,10 @@ def markdown(items, run):
             "Read only: the plan files stay the source of truth.\n\n" + "\n".join(rows) + "\n\n" + run_line(run))
 
 
-def for_plan(plan_folder, feature, top=None):
+def for_plan(plan_folder, feature, top=None, environ=None):
     """(items, run) for an accepted plan folder, reading the log under top (the folder's repo by default)."""
     top = top or _top_of(plan_folder)
-    return collect(plan_folder, log_rows(top, feature) if top else [])
+    return collect(plan_folder, log_rows(top, feature) if top else [], environ)
 
 
 def _top_of(plan_folder):

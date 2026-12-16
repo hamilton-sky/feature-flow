@@ -17,25 +17,37 @@ def _quote(path):
     return subprocess.list2cmdline([path]) if os.name == "nt" else shlex.quote(path)
 
 
-def _paths(match, changed, root):
-    from feature_flow.plan import tickets  # here, so the gate script stays quick to load
-    glob = match.group(1)
-    return [p for p in changed or ()
-            if os.path.exists(os.path.join(root or "", p)) and (glob is None or tickets.matches_sensitive(p, [glob]))]
+def expand(command, changed, root=None):
+    """Match repository-relative names but pass paths relative to the command's working directory.
+    Return (command, None) or ("", first unmatched placeholder)."""
+    if not has(command):
+        return command, None
+    from feature_flow.infra import git
+    from feature_flow.plan import tickets
+
+    cwd = os.path.realpath(root or ".")
+    top = git.toplevel(cwd=cwd) or cwd
+    paths = []
+    for name in changed or ():
+        path = os.path.join(top, name)
+        if os.path.exists(path):
+            paths.append((name, _quote(os.path.relpath(path, cwd).replace(os.sep, "/"))))
+    replacements = {}
+    for match in PLACEHOLDER.finditer(command):
+        glob = match.group(1)
+        args = [arg for name, arg in paths if glob is None or tickets.matches_sensitive(name, [glob])]
+        if not args:
+            return "", match.group(0)
+        replacements[match.group(0)] = " ".join(args)
+    return PLACEHOLDER.sub(lambda m: replacements[m.group(0)], command), None
 
 
 def unmatched(command, changed, root=None):
     """The first placeholder in the command that matches no existing changed path, or None."""
-    for match in PLACEHOLDER.finditer(command):
-        if not _paths(match, changed, root):
-            return match.group(0)
-    return None
+    return expand(command, changed, root)[1]
 
 
 def fill(command, changed, root=None):
-    """The command with each placeholder replaced by the changed paths that exist under root (None: the working
-    folder), space separated and quoted for the host shell. A command with no placeholder comes back unchanged;
-    None when a placeholder matches nothing (changed may be None: nothing known)."""
-    if not has(command) or unmatched(command, changed, root) is not None:
-        return None if has(command) else command
-    return PLACEHOLDER.sub(lambda m: " ".join(_quote(p) for p in _paths(m, changed, root)), command)
+    """Substitute changed files, or return None if any placeholder matches nothing."""
+    result, missing = expand(command, changed, root)
+    return None if missing else result

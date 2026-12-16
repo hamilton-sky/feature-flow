@@ -110,6 +110,16 @@ class AfterChecks(unittest.TestCase):
             self.assertEqual((decision, review_pass, list(notes), list(events)), want, args)
 
 
+    def test_notes_agree_with_decision_for_paired_and_full_reviews(self):
+        for mode, pair, passed_spec in (("auto", True, ""), ("full", False, ""), ("full", False, "1")):
+            for level in (1, 2, 3):
+                for turn in (0, 2):
+                    _, stage, notes, _ = review.after_checks(level, False, True, True, "", mode, passed_spec,
+                                                            turn, NOTE, pair=pair)
+                    defer = review.on_fail(level, turn, stage, MAJOR) == "followups"
+                    self.assertEqual(defer, any("followups.md" in note for note in notes))
+                    self.assertEqual(review.on_fail(level, turn, stage, BLOCKER), "send_back")
+
     def test_a_level_3_ticket_of_a_story_defers_like_a_level_2_one(self):
         self.assertEqual(review.after_checks(3, False, True, True, "", "auto", "", 0, NOTE, checkpoint=True,
                                              story=True), ("defer", "", [], []))

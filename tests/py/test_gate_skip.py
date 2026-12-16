@@ -99,12 +99,23 @@ class GateSkip(unittest.TestCase):
         commit, _, digest = self.c.st["gate_green"].partition(" ")
         self.assertEqual(commit, self.repo.head())
         self.assertRegex(digest, r"^[0-9a-f]{64}$")
-        self.assertEqual(self.c.st["gate_green"], gateskip.key(self.c, []))
+        self.assertEqual(self.c.st["gate_green"], gateskip.key(self.c, None))
         self.assertNotEqual(gateskip.key(self.c, ["a.txt"]), gateskip.key(self.c, []))
         self.assertEqual(gateskip.key(self.c, ["b", "a"]), gateskip.key(self.c, ["a", "b"]))
-        self.assertEqual(gateskip.key(self.c, None), gateskip.key(self.c, []))
+        self.assertNotEqual(gateskip.key(self.c, None), gateskip.key(self.c, []))
+        self.assertNotEqual(gateskip.key(self.c, ["a\nb"]), gateskip.key(self.c, ["a", "b"]))
         self.commands("exit(0)")  # other commands.md text at the same commit
-        self.assertNotEqual(self.c.st["gate_green"], gateskip.key(self.c, []))
+        self.assertNotEqual(self.c.st["gate_green"], gateskip.key(self.c, None))
+
+    def test_empty_diff_cannot_skip_required_checks_when_range_is_unknown(self):
+        with self.c.commands.open("a", encoding="utf-8") as commands:
+            commands.write('Check app/: "%s" -c "raise SystemExit(1)"\n' % sys.executable)
+        self.repo.commit("require app check")
+        self.c.st["base"] = self.repo.head()
+        self.assertIsNone(self.full()[0])
+        self.c.st["base"] = ""
+        self.assertEqual(self.full()[0], "gate (full)")
+        self.assertEqual(self.runs(), 2)
 
     def test_a_new_commit_runs_again(self):
         self.full()

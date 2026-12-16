@@ -18,12 +18,12 @@ def ticket(index, header):
 
 
 class BatchDrive(unittest.TestCase):
-    def setup(self, headers, **env):
+    def setup(self, headers, commands=COMMANDS, **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
-        repo.path("plans/f/commands.md").write_text(COMMANDS, encoding="utf-8")
+        repo.path("plans/f/commands.md").write_text(commands, encoding="utf-8")
         self.paths = []
         for index, header in enumerate(headers, 1):
             path = "plans/f/tasks/%02d-t%d.md" % (index, index)
@@ -81,6 +81,19 @@ class BatchDrive(unittest.TestCase):
         self.assertIn("Status: open", text)
         self.assertIn("## Review findings (round 1, footprint check)", text)
         self.assertEqual(self.repo.log().count("REVIEW-DEFERRED"), 2)
+
+    def test_quick_uses_cumulative_batch_changes_for_failure_attribution(self):
+        quick = '%s -c "import sys; sys.exit(int(len(sys.argv) > 2))" {changed}' % PYTHON
+        self.setup([["Level: 1", "Touches: a/"], ["Level: 1", "Touches: b/"], ["Level: 1", "Touches: c/"]],
+                   commands=COMMANDS + "Quick: `%s`\nGate: `end`\n" % quick)
+        self.flow("next")
+        self.assertIn("BATCH 3", self.repo.log())
+        self.build(1, "a/x.txt")
+        self.build(2, "b/y.txt")
+        self.build(3, "c/z.txt")
+        rc, out = self.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[1]), out)
+        self.assertIn("## Review findings (round 1, gate)", self.repo.path(self.paths[1]).read_text(encoding="utf-8"))
 
     def test_the_gate_blames_the_first_ticket_that_broke_it(self):
         self.setup([["Level: 1", "Touches: a/"], ["Level: 1", "Touches: bad.txt"], ["Level: 1", "Touches: c/"]])

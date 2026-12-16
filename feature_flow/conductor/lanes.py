@@ -17,6 +17,7 @@ from feature_flow.conductor.policy import levels
 from feature_flow.conductor.settings import MAX_LANES
 from feature_flow.conductor.store import RUN_KEYS, Scoped  # re-exported under their old names
 from feature_flow.infra.state import STATE_DIR
+from feature_flow.plan.commands import paths
 
 LANES_DIR = Path(".feature-flow") / "lanes"
 INTEGRATE = "integrate"
@@ -46,13 +47,13 @@ def integrate_path(top, feature):
 
 def touches(text):
     """The path patterns on the ticket's `Touches:` header line (before its first `## `), split on commas
-    and spaces, backticks dropped. None when the ticket has no such line."""
+    and spaces, respecting quoted paths. Backticks are dropped. None when the ticket has no such line."""
     for line in text.split("\n"):
         if line.startswith("## "):
             break
         if line.startswith("Touches:"):
             value = line[len("Touches:"):].replace("`", "")
-            return [p[2:] if p.startswith("./") else p for p in re.split(r"[,\s]+", value) if p and p != "—"]
+            return [p[2:] if p.startswith("./") else p for p in paths(value) if p != "—"]
     return None
 
 

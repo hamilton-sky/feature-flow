@@ -87,9 +87,9 @@ python3 scripts/floor-guard.py <feature> <NN> [base] [plan]   check a ticket's d
 
 `next`, `prompt` and `verdict` run directly stop with `STOP run the conductor through scripts/flow-trust.py, as the skill says`. Pass `FLOW_TRUST=new` on a first call, then the digest from the last `TRUST` line. Run by hand like this, nothing checks `flow-trust.py` itself, so it is for trying things out, not a protected run. The skills never run it this way: they start it through a loader line that first checks the file against the sha256 the skill pins, and stops with `flow-trust.py does not match this skill` if it differs (see `## Calling the conductor` in the skill). For a `--user` install the scripts are in `~/.feature-flow/scripts/` (or `$FEATURE_FLOW_HOME/scripts/`).
 
-The commands in `commands.md` run through `bash -c` on Linux and macOS and through the system shell (`cmd.exe`) on Windows, so write them for the platform your team uses, or call `python` as in the examples.
+The gate runs commands through `bash -o pipefail -c` on Linux and macOS. Any failing stage of a pipeline fails the pipeline. On Windows the gate uses `cmd.exe`. Choose a command that returns a nonzero exit code when any required check fails.
 
-`flow-status.py` also understands the `.scratch/<feature>/issues/` layout and the statuses `done`, `ready-for-agent`, `ready-for-human` and `closed`: `FLOW_DIR=.scratch FLOW_TICKETS=issues`.
+For the `.scratch/<feature>/issues/` layout set `FLOW_DIR=.scratch` and `FLOW_TICKETS=issues` for every invocation, including the plan page and CI. `flow-status.py` also understands the statuses `done`, `ready-for-agent`, `ready-for-human` and `closed`.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -136,6 +136,16 @@ The commands in `commands.md` run through `bash -c` on Linux and macOS and throu
 ## Project lines in commands.md
 
 A project that vendors feature-flow sets these lines in the plan's `commands.md` instead of editing the engine's files. Without a line, the run behaves as before.
+
+Use one line each for `Build`, `Test`, `Lint`, `Typecheck`, `Security`, `Quick`, `Smoke`, `Setup`, `Run` and `Acceptance` when needed. Lint and the gate reject duplicate commands. To run multiple test suites, use a project command that checks all their exit codes. The parser removes the outer Markdown backticks and keeps backticks inside commands.
+
+You can repeat `Check` for different commands, including several for the same path. In `Rules`, `Sensitive`, `Shared` and ticket `Touches` lists, commas and spaces separate entries. Quote paths containing either character.
+
+```text
+Rules: "docs/engineering standards.md", CONTRIBUTING.md
+Sensitive: "shared components/", accounts/
+Check shared components/: ./scripts/check-components
+```
 
 | Line | Example | Meaning |
 |---|---|---|

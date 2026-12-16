@@ -94,6 +94,11 @@ class TicketView(Folder):
             self.assertEqual(one.key(key), key)
         self.assertEqual(one.key("phase"), "L1.phase")
 
+    def test_busy_lanes_ignore_serial_and_incomplete_leases(self):
+        run = {"phase": "build", "L1.phase": "ask", "L2.owned_branch": "temp",
+               "L3.phase": "merge", "L4.phase": "review", "L5.phase": "build"}
+        self.assertEqual(store.busy_lanes(run, 4), [1, 3, 4])
+
     def test_clear_drops_only_the_lanes_keys(self):
         run = RunState(self.path, {"owner": "o", "L1.phase": "build", "L1.round": "2", "L12.phase": "x",
                                    "L2.phase": "review", "done": "5"})

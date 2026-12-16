@@ -41,7 +41,7 @@ def plan_folder(top, feature, environ):
 
 def ticket_list(top, feature, environ):
     """[{num, title, status, story?, level?}] of the feature's tickets, in number order; [] when none can be read."""
-    folder = plan_folder(top, feature, environ) / "tasks"
+    folder = plan_tickets.ticket_folder(plan_folder(top, feature, environ), environ)
     try:
         graph = plan_tickets.Graph(plan_tickets.ticket_files(folder))
     except (OSError, ValueError):

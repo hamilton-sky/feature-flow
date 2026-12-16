@@ -13,7 +13,7 @@ move on one Approve at a time. The session publishes the page to the same link a
 
 import os
 
-from feature_flow.plan import brainstorm_mode
+from feature_flow.plan import brainstorm_mode, tickets
 
 STEPS = ("Style", "Team", "Options", "Plan", "Build")
 STYLE_SECTIONS = ("idea", "sketch")  # the brainstorm's sections that belong to Style; the rest are Options
@@ -143,7 +143,7 @@ def folders(top, feature, environ=None):
     from pathlib import Path
     draft = Path(top) / ".feature-flow" / "state" / "draft" / feature
     plan = Path(top) / (environ.get("FLOW_DIR") or "plans") / feature
-    return (draft if (draft / "tasks").is_dir() else None), (plan if (plan / "tasks").is_dir() else None)
+    return tuple(folder if tickets.ticket_folder(folder, environ).is_dir() else None for folder in (draft, plan))
 
 
 def document(base, text, environ=None, top=None, feature=None, approved=None):
@@ -193,7 +193,7 @@ def document(base, text, environ=None, top=None, feature=None, approved=None):
         said, extra = flow_plan.sections(plan or draft, draft=plan is None, environ=environ)
         steps[3].update(state="done" if plan else "current", summary=("approved: " if plan else "") + said)
         if plan:
-            state_, summary_, found = flow_plan.build_section(plan, top, feature)
+            state_, summary_, found = flow_plan.build_section(plan, top, feature, environ)
             steps[4].update(state=state_, summary=summary_)
             extra.extend(found)
         for step in steps[:3]:

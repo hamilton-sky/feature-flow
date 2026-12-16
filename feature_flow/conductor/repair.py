@@ -2,7 +2,6 @@
 whose tree replan-prompt recorded as repair_plan), the `repair-check` command, and consults on the existing plan while a
 repair is pending. The comparison itself is feature_flow/plan/repaircheck.py."""
 
-import os
 
 from feature_flow.verify import proof
 from feature_flow.plan import repaircheck, tickets
@@ -62,12 +61,20 @@ def repair_check(c):
     return "\n".join([head] + report)
 
 
-def resolved_changed(c, sha, worktree=False):
+def ticket_changes(c, sha, worktree=False):
+    """Whole repository paths for the configured ticket folder, including both sides of moves."""
+    folder = tickets.ticket_folder(c.plan).as_posix()
+    args = ("diff", "--name-only", "-z", "--no-relative", "--no-renames", sha)
+    revisions = () if worktree else ("HEAD",)
+    return git._git(*args, *revisions, "--", ":(literal)" + folder).stdout.split("\0")[:-1]
+
+
+def resolved_changed(c, sha, worktree=False, *, changes=None):
     """The first ticket file that was resolved at sha and differs now (in HEAD, or with worktree the working tree),
     or None."""
-    folder = (c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")).as_posix()
-    args = ("diff", "--name-only", sha) + (() if worktree else ("HEAD",)) + ("--", folder)
-    for path in git._git(*args, check=False).stdout.split():
+    if changes is None:
+        changes = ticket_changes(c, sha, worktree)
+    for path in changes:
         try:
             before = git.show_text("%s:%s" % (sha, path))
         except RuntimeError:
@@ -116,7 +123,7 @@ def pending_ticket(c):
 
 
 def _graph(c):
-    folder = c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+    folder = tickets.ticket_folder(c.plan)
     return tickets.Graph(tickets.ticket_files(folder.as_posix()))
 
 

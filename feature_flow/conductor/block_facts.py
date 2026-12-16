@@ -8,6 +8,7 @@ the tickets."""
 import re
 
 from feature_flow.conductor import budget
+from feature_flow.conductor.revisions import changed_files
 from feature_flow.infra import git
 
 # the failure source a build check reports (conductor/buildchecks.py), by the id a `check` condition names
@@ -57,7 +58,7 @@ def measure(ws, boundary, data, source=""):
     facts = {"mode": data["mode"], "budget_spent": _percent(c)}
     plan = c.plan.as_posix()
     if boundary == "after_tickets":
-        facts["diff_lines"] = git.diff_size(data["initial_revision"], "HEAD", plan, cwd=c.top)[1]
+        facts["diff_lines"] = git.diff_size(data["initial_revision"], "HEAD", plan, cwd=c.folder)[1]
         return facts
     num = ws.get("num")
     facts.update(
@@ -67,7 +68,7 @@ def measure(ws, boundary, data, source=""):
         attempt=ws.num("attempt") + (1 if boundary == "before_build" else 0),
         decisions=_chosen(data, num, ("decide", "ask_human")), reviews={}, consults={})
     if boundary != "before_build":
-        facts["touches"] = git.diff_names(ws.get("base"), "HEAD", plan, cwd=ws.folder)
+        facts["touches"] = changed_files(ws, ws.get("base"))
         facts["diff_lines"] = git.diff_size(ws.get("base"), "HEAD", plan, cwd=ws.folder)[1]
         facts["checks"] = _results(ws, data, boundary, source)
     return facts

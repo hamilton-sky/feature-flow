@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 
+from feature_flow.infra import git
 from feature_flow.plan import floor_patterns, tickets
 
 USAGE = "usage: python3 scripts/floor-guard.py <feature> <NN> [base-commit] [plan-commit]"
@@ -61,7 +62,6 @@ PACKAGE_KEYS = ("jest", "scripts", "eslintConfig", "nyc", "c8", "mocha", "ava")
 CONFTEST_WORDS = ("collect_ignore", "pytest_collection_modifyitems", "deselect", "skip")
 MAKE_COMMAND = re.compile(r"^\s*(Build|Test|Lint|Smoke):\s*`?make\b", re.M)
 ASSERT_LINE = re.compile(r"assert|expect\(")
-FIELDS = re.compile(r"[ \t\n]+")
 SPACE_CHARS = " \t\n\v\f\r"
 
 
@@ -76,6 +76,9 @@ class Patterns:
         self.tests = [DELETED_TEST] + extra.get("DELETED_TEST", [])
         own = [re.compile("^%s$" % re.escape(own_file))] if own_file else []
         self.config = [CONFIG] + extra.get("CONFIG", []) + own
+
+    def is_test(self, path):
+        return _hit(self.tests, path)
 
 
 BUILT_IN = Patterns()
@@ -149,14 +152,11 @@ def diff_findings(diff, allow, patterns=BUILT_IN):
 
     for record in _records(diff):
         if record.startswith("+++ "):
-            fields = FIELDS.split(record.strip(" \t\n"))
-            file = fields[1] if len(fields) > 1 else ""
-            if file.startswith("b/"):
-                file = file[2:]
+            file = record[4:].rstrip("\t").removeprefix("b/")
             continue
         if record.startswith("+"):
             line = record[1:]
-            if _hit(patterns.skip, line) or (FOCUSED.search(line) and _hit(patterns.tests, file)):
+            if _hit(patterns.skip, line) or (FOCUSED.search(line) and patterns.is_test(file)):
                 report("skip", line)
             if _hit(patterns.suppress, line):
                 report("suppress", line)
@@ -164,7 +164,7 @@ def diff_findings(diff, allow, patterns=BUILT_IN):
                 report("empty-catch", line)
             if _hit(patterns.threshold, line):
                 report("threshold", line)
-            if _hit(patterns.tests, file) and any(r.search(line) for r in TRIVIAL):
+            if patterns.is_test(file) and any(r.search(line) for r in TRIVIAL):
                 report("trivial-assert", line)
     return "".join(out)
 
@@ -201,9 +201,9 @@ def count_assertions(diff, patterns=BUILT_IN):
     old = new = False
     for line in _records(diff):
         if line.startswith("--- "):
-            old = _hit(patterns.tests, line[4:].strip(" \t").removeprefix("a/"))
+            old = patterns.is_test(line[4:].strip(" \t").removeprefix("a/"))
         elif line.startswith("+++ "):
-            new = _hit(patterns.tests, line[4:].strip(" \t").removeprefix("b/"))
+            new = patterns.is_test(line[4:].strip(" \t").removeprefix("b/"))
         elif line.startswith("-") and old and ASSERT_LINE.search(line):
             removed += 1
         elif line.startswith("+") and new and ASSERT_LINE.search(line):
@@ -258,7 +258,7 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
         return 2
 
     root = environ.get("FLOW_DIR") or "plans"
-    dir_ = "%s/%s/%s" % (root, feature, environ.get("FLOW_TICKETS") or "tasks")
+    dir_ = tickets.ticket_folder(os.path.join(root, feature), environ).as_posix()
     ticket = _find_ticket(dir_, num, cwd)
     if ticket is None or not os.path.exists(_under(cwd, ticket)):
         err("no ticket %s in %s\n" % (num, dir_))
@@ -292,29 +292,33 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
     def allows(cat):
         return (" %s " % cat) in allow_words
 
-    outside = ["--", ".", ":(exclude)%s" % root]
-    rc, diff = g.git("diff", "--no-color", "--unified=0", base, "HEAD", *outside)
+    outside = ["--", *git.diff_scope(root)]
+    rc, diff = g.git("-c", "core.quotePath=false", "diff", "--no-relative", "--no-color", "--unified=0", base, "HEAD", *outside)
     if rc != 0:
         return rc
     findings = _strip_newlines(diff_findings(diff, allow, patterns))
 
-    deleted = _git_lines(g, patterns.tests, "diff", "--name-only", "--diff-filter=D", base, "HEAD", *outside)
+    rc, data = g.git("diff", "--no-relative", "--name-status", "-z", "--no-renames", base, "HEAD", *outside)
+    if rc:
+        return rc
+    changes = _name_status(data)
+    deleted = [path for status, path in changes if status == "D" and patterns.is_test(path)]
     if deleted and not allows("test-delete"):
         findings += "\n" + "\n".join("test-delete: " + p for p in deleted)
 
-    touched = _git_lines(g, patterns.config, "diff", "--name-only", base, "HEAD", *outside)
-    touched += _content_config(g, base, _under(cwd, "%s/%s/commands.md" % (root, feature)), outside)
+    touched = [path for _, path in changes if _hit(patterns.config, path)]
+    touched += _content_config(g, base, _under(cwd, c_path), changes)
     if touched and not allows("config"):
         findings += "\n" + "\n".join("config: " + p for p in touched)
 
     def rel(path):
-        p = _records(g.git("ls-files", "--full-name", "--", path, quiet=True)[1])
+        p = g.git("ls-files", "--full-name", "-z", "--", path, quiet=True)[1].split("\0")
         if p and p[0]:
             return p[0]
         return path[2:] if path.startswith("./") else path
 
     def show(rev, path):
-        return g.git("show", "%s:./%s" % (rev, path), quiet=True)[1]
+        return g.git("show", "%s:%s" % (rev, path), quiet=True)[1]
 
     t_rel = rel(ticket)
     m_rel = rel("%s/%s/map.md" % (root, feature))
@@ -328,7 +332,10 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
     def add_finding(cat, path, text):
         added.append("%s: %s: %s" % (cat, path, text))
 
-    for st, path in _name_status(g.git("diff", "--name-status", "--no-renames", plan, "HEAD", "--", root)[1]):
+    rc, data = g.git("diff", "--no-relative", "--name-status", "-z", "--no-renames", plan, "HEAD", "--", root)
+    if rc:
+        return rc
+    for st, path in _name_status(data):
         if approved_flow and path == approved_flow:
             continue
         if path == t_rel:
@@ -375,12 +382,17 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
 
 def _file_diff(g, base, path):
     """The zero-context diff of one file."""
-    return g.git("diff", "--no-color", "--unified=0", base, "HEAD", "--", path)[1]
+    return g.git("diff", "--no-relative", "--no-color", "--unified=0", base, "HEAD", "--", ":(top,literal)" + path)[1]
 
 
-def _git_lines(g, patterns, *args):
-    """git ... | grep -E for any of patterns, as a list of lines."""
-    return [line for line in _records(g.git(*args)[1]) if _hit(patterns, line)]
+def test_patterns(plan, commands, cwd=None):
+    """Use the same approved pattern file as the floor guard during historical test discovery."""
+    guard = _Guard(lambda _: None, cwd)
+    _, text = guard.git("show", "%s:%s" % (plan, commands), quiet=True)
+    patterns, problem = _project_patterns(guard, plan, text, cwd)
+    if problem:
+        raise ValueError(problem)
+    return patterns
 
 
 def _project_patterns(g, plan, plan_text, cwd):
@@ -449,11 +461,10 @@ def _package_json_changed(g, base, path):
     return any(old_json.get(k) != new_json.get(k) for k in PACKAGE_KEYS)
 
 
-def _content_config(g, base, commands, outside):
+def _content_config(g, base, commands, changes):
     """config findings for files judged by what changed in them, not by their name."""
     found = []
-    changed = _records(g.git("diff", "--name-only", base, "HEAD", *outside)[1])
-    for path in changed:
+    for _, path in changes:
         name = path.rsplit("/", 1)[-1]
         if name == "pyproject.toml" and _guarded_toml(g, base, path, PYPROJECT_SECTIONS):
             found.append("config: " + path)
@@ -477,15 +488,9 @@ def _content_config(g, base, commands, outside):
 
 
 def _name_status(data):
-    """`while IFS=$'\\t' read -r st path`: the first field and the rest, outer tabs trimmed."""
-    rows = []
-    for record in _records(data):
-        line = record.strip("\t")
-        st, _, path = line.partition("\t")
-        path = path.lstrip("\t")
-        if path:
-            rows.append((st, path))
-    return rows
+    """Pairs from git diff --name-status -z --no-renames, including whitespace in names."""
+    fields = iter(data.split("\0"))
+    return list(zip(fields, fields))
 
 
 def main(argv=None):

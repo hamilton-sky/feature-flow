@@ -5,6 +5,8 @@ import os
 import re
 from pathlib import Path
 
+from feature_flow.plan import commands
+
 DONE = ("resolved", "done", "closed")
 RESET = ("claimed", "in-progress")
 
@@ -64,30 +66,26 @@ def append_section(path, heading, body):
 
 def commands_value(path, key):
     """A command from commands.md, or "" when it is missing or a placeholder in angle brackets."""
-    path = Path(path)
-    if not path.is_file():
-        return ""
-    return commands_text_value(path.read_text(encoding="utf-8"), key)
+    return commands.optional(path).value(key)
 
 
 def commands_text_value(text, key):
     """commands_value over the text of a commands.md, for a copy read from git."""
-    for line in text.splitlines():
-        if re.match(r"^%s:" % re.escape(key), line):
-            value = re.sub(r"^%s:[ \t]*" % re.escape(key), "", line).replace("`", "")
-            return "" if value.startswith("<") else value
-    return ""
+    return commands.parse(text).value(key)
 
 
 def sensitive_patterns(text):
-    """The path patterns on the `Sensitive:` line of a commands.md text, split on commas and spaces."""
-    return [p for p in re.split(r"[,\s]+", commands_text_value(text, "Sensitive")) if p]
+    return commands.paths(commands_text_value(text, "Sensitive"))
 
 
 def rules_paths(text):
-    """The repo files on the `Rules:` line of a commands.md text (the project's standards and architecture rules
-    that the builder and the reviewer read), split on commas and spaces."""
-    return [p for p in re.split(r"[,\s]+", commands_text_value(text, "Rules")) if p]
+    return commands.paths(commands_text_value(text, "Rules"))
+
+
+def ticket_folder(plan_dir, environ=None):
+    """The project's ticket location within either a draft or an accepted plan."""
+    env = os.environ if environ is None else environ
+    return Path(plan_dir) / (env.get("FLOW_TICKETS") or "tasks")
 
 
 def matches_sensitive(path, patterns):
@@ -221,8 +219,8 @@ class Graph:
                 self.story[cur] = re.sub(r"[ \t].*$", "", line[len("Story:"):].strip().replace("`", ""), flags=re.S)
             if head and line.startswith("Touches:") and cur not in self.hastouches:
                 self.hastouches.add(cur)
-                self.touches[cur] = [w for w in re.split(r"[,\s]+", line[len("Touches:"):].replace("`", ""))
-                                     if w and w != "—"]
+                value = line[len("Touches:"):]
+                self.touches[cur] = [w for w in commands.paths(value) if w != "—"]
             if line.startswith("# ") and cur not in self.hastitle:
                 self.hastitle.add(cur)
                 self.title[cur] = line[2:]

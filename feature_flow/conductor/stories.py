@@ -2,7 +2,6 @@
 read by feature_flow.plan.stories): which story a ticket belongs to, which tickets one builder takes with it, when
 a story is complete and due for its full run, and the settings a plan with stories refuses."""
 
-import os
 import re
 
 from feature_flow.infra import git
@@ -14,7 +13,7 @@ from feature_flow.conductor.settings import mode_ok
 
 def _read(c):
     """(the ticket graph, the plan's stories), read from the plan folder and commands.md at HEAD."""
-    graph = tickets.Graph(tickets.ticket_files(c.at(c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")).as_posix()))
+    graph = tickets.Graph(tickets.ticket_files(c.at(tickets.ticket_folder(c.plan)).as_posix()))
     return graph, stories.read(graph, c.show_head(c.commands))
 
 

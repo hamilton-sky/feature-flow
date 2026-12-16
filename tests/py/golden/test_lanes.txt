@@ -210,6 +210,7 @@ DONE f is complete: 3 ticket(s) resolved in this run
 === state keys ===
 done
 findings_for
+gate_at
 lanes
 limit
 owner

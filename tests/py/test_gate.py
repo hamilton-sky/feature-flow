@@ -52,6 +52,22 @@ class GateTests(unittest.TestCase):
         self.assertEqual(out, "gate: Build: echo b\ngate: Test: echo t\ngate: Lint: echo l\n"
                               "gate: 3 command(s) passed in Ns (Build Ns, Test Ns, Lint Ns)\n")
 
+    def test_duplicate_commands_stop_before_any_execution(self):
+        self.commands(b"Build: touch marker\nTest: true\nTest: false\n")
+        code, _, err = self.run_gate()
+        self.assertEqual(code, 2)
+        self.assertIn("duplicate Test", err)
+        self.assertFalse((self.dir / "marker").exists())
+
+    def test_pipeline_failure_survives_a_successful_output_filter(self):
+        self.commands(b"Test: `exit 7 | cat`\nLint: `echo should-not-run`\n")
+        result = checks.gate("scripts", "f")
+        self.assertFalse(result.ok)
+        self.assertEqual(len(result.outcomes), 1)
+        self.assertEqual(result.outcomes[0][:4], ("Test", "exit 7 | cat", 7, False))
+        self.assertTrue(result.ran("Test"))
+        self.assertFalse(result.ran("Lint"))
+
     def test_a_failure_stops_and_shows_the_output(self):
         self.commands(b"Build: `echo b`\nTest: `echo it broke >&2; exit 3`\nLint: `echo l`\n")
         code, out, _ = self.run_gate()
@@ -121,10 +137,10 @@ class GateTests(unittest.TestCase):
             del os.environ["FLOW_DIR"]
         self.assertEqual((code, out), (0, "gate: Test: echo moved\ngate: 1 command(s) passed in Ns (Test Ns)\n"))
 
-    def test_the_value_is_the_first_matching_line_without_backticks(self):
+    def test_command_preserves_backticks_inside_markdown_wrappers(self):
         path = self.dir / "commands.md"
-        path.write_bytes(b" Build: no\nBuild:\t \t`a`b`\r\nBuild: second\n")
-        self.assertEqual(gate.command(path, "Build"), "ab")
+        path.write_bytes(b" Build: no\nBuild:\t \t`a`b`c`\r\nBuild: second\n")
+        self.assertEqual(gate.command(path, "Build"), "a`b`c")
         self.assertEqual(gate.command(path, "Test"), "")
 
     def test_tail_keeps_the_last_lines(self):

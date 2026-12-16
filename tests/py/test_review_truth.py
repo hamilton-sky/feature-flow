@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from feature_flow.conductor import buildchecks, contract, paired
 from feature_flow.conductor.phases import review
-from feature_flow.verify import gate
+from feature_flow.verify import checks, gate
 
 
 def reviewer(case, text, kind, level=2):
@@ -121,18 +121,16 @@ class NoTestCommand(unittest.TestCase):
 
     def test_a_full_gate_that_ran_no_test_command_is_recorded_as_build_only(self):
         c = Mock(st={})
-        buildchecks.record_gate(c, True, False, "abc", test_ran=False)
+        build = gate.Outcome("Build", "build", 0, False, 1)
+        test = gate.Outcome("Test", "test", 0, False, 2)
+        buildchecks.record_gate(c, checks.GateResult(0, "gate: Test: misleading", [build]), False, "abc")
         self.assertEqual(c.st["gate_at"], "build abc")
-        buildchecks.record_gate(c, True, False, "abc")
+        buildchecks.record_gate(c, checks.GateResult(0, "", [build, test]), False, "abc")
         self.assertEqual(c.st["gate_at"], "full abc")
-        buildchecks.record_gate(c, False, False, "abc")
+        buildchecks.record_gate(c, checks.GateResult(1, "", [test]), False, "abc")
         self.assertEqual(c.st["gate_at"], "")
-
-    def test_gate_ran_reads_the_command_lines(self):
-        out = "gate: Build: make\nok\ngate: Test: pytest\n"
-        self.assertTrue(gate.ran(out, "Test"))
-        self.assertFalse(gate.ran("gate: Build: make\n", "Test"))
-        self.assertFalse(gate.ran("gate: Quick: pytest -k x\n", "Test"))
+        buildchecks.record_gate(c, None, False, "abc")
+        self.assertEqual(c.st["gate_at"], "")
 
 
 if __name__ == "__main__":

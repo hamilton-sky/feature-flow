@@ -52,7 +52,7 @@ def export(rev, plan_rel, into, cwd=None):
 
 def footprints(plan_dir):
     """{label: (status, [Touches paths])} of the plan's tickets."""
-    folder = os.path.join(plan_dir, os.environ.get("FLOW_TICKETS") or "tasks")
+    folder = tickets.ticket_folder(plan_dir)
     if not os.path.isdir(folder):
         return {}
     g = tickets.Graph(tickets.ticket_files(folder))

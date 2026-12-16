@@ -40,7 +40,7 @@ def facts(folder):
     commands = folder / "commands.md"
     text = commands.read_text(encoding="utf-8") if commands.is_file() else ""
     sensitive = tickets.sensitive_patterns(text)
-    level3, unknown, paths = [], [], tickets.ticket_files(folder / "tasks")
+    level3, unknown, paths = [], [], tickets.ticket_files(tickets.ticket_folder(folder))
     for path in paths:
         body = Path(path).read_text(encoding="utf-8")
         num = tickets.number(path)

@@ -34,6 +34,18 @@ class DiffSizeTests(unittest.TestCase):
         self.repo.commit("change")
         self.assertEqual(git.diff_names(self.base, "HEAD", "plans/f/"), ["web/文件.py"])
 
+    def test_nested_project_sees_siblings_and_excludes_only_its_own_plan(self):
+        self.repo.git("config", "diff.relative", "true")
+        self.write("app/main", "one")
+        self.write("app/plans/f/task", "plan")
+        self.write("plans/f/other", "another plan")
+        self.write("service/data", "two")
+        self.repo.commit("change")
+        cwd = self.repo.path("app")
+        self.assertEqual(git.diff_names(self.base, "HEAD", "plans/f", cwd=cwd),
+                         ["app/main", "plans/f/other", "service/data"])
+        self.assertEqual(git.diff_size(self.base, "HEAD", "plans/f", cwd=cwd), (3, 3, False))
+
     def size(self):
         return git.diff_size(self.base, self.repo.head(), "plans/f/")
 

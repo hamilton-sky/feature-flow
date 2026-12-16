@@ -3,6 +3,7 @@ from pathlib import Path
 
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.settings import MAX_LANES, Settings, _env_int, mode_ok
+from feature_flow.conductor.store import TicketState, busy_lanes
 from feature_flow.infra import git, state
 from feature_flow.plan import modes, tickets
 
@@ -47,8 +48,7 @@ def preview(commands, cwd, env, width, has_story):
     here = Path(cwd or ".").resolve()
     top = Path(git.toplevel(cwd=here) or here).resolve()
     data = state.load(state.state_path(top / state.STATE_DIR, feature))
-    held = [int(data.get("L%d.num" % k) or 0) for k in range(1, MAX_LANES + 1)
-            if data.get("L%d.phase" % k) in ("build", "review", "ask", "merge")]
+    held = [int(TicketState(data, lane).get("num") or 0) for lane in busy_lanes(data, MAX_LANES)]
     busy = int(data.get("lanes") or 0) if held else 0
     story = settings.gate_on and has_story
     serial = serial_reason(env, data.get("fast") == "1", settings.relay, here == top, story)

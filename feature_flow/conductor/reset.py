@@ -24,7 +24,7 @@ def reset(c, num=None):
                    % (c.feature, owner[:8]))
     block_runtime.verify_before_reset_or_resume(c)
     repair.check_recovery(c)
-    paths = tickets.ticket_files(str(c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")))
+    paths = tickets.ticket_files(str(tickets.ticket_folder(c.plan)))
     bases = run_resume.ticket_bases(c)  # where the tickets in progress started, before the state goes
     if num is not None:
         chosen = [p for p in paths if tickets.number(p) == num.zfill(2)]

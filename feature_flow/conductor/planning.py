@@ -10,7 +10,7 @@ from pathlib import Path
 
 from feature_flow.conductor import contract, modefit, prompts, scouts, step_context
 from feature_flow.verify import checks
-from feature_flow.plan import brainstorm_mode
+from feature_flow.plan import brainstorm_mode, tickets
 from feature_flow.infra import git, plan_approval, plan_lock, state
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import specialty
@@ -226,7 +226,7 @@ class Planner:
             shutil.rmtree(str(self.draft))
         if not findings:
             plan_approval.receipt(self.draft).unlink(missing_ok=True)
-        (self.draft / (os.environ.get("FLOW_TICKETS") or "tasks")).mkdir(parents=True, exist_ok=True)
+        tickets.ticket_folder(self.draft).mkdir(parents=True, exist_ok=True)
         brainstorm = self.brainstorm_for(text)
         if brainstorm:
             shutil.copyfile(str(self.brainstorm_file), str(self.draft / BRAINSTORM))  # again on a findings round

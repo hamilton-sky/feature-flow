@@ -272,7 +272,7 @@ def _run(argv, out, err, here):
         else:
             usage()
 
-    folder = "%s/%s/%s" % (os.environ.get("FLOW_DIR") or "plans", feature, os.environ.get("FLOW_TICKETS") or "tasks")
+    folder = tickets.ticket_folder("%s/%s" % (os.environ.get("FLOW_DIR") or "plans", feature)).as_posix()
     if not os.path.isdir(folder):
         err.write("no ticket folder: %s\n" % folder)
         return 2

@@ -8,7 +8,6 @@ the user names, else the one the run (or the last reset) remembered, else the pa
 `test(<feature>): NN failing test` commit. Nothing is skipped: the next `next` runs every check from there.
 """
 
-import os
 import re
 
 from feature_flow.conductor import block_runtime, codehash, repair
@@ -136,7 +135,7 @@ def resume(c, num=None, chosen=None, accept_code=False, dry=False):
                    "show the user `%s`, and on their yes run `%s`"
                    % (", ".join(changed[:8]) + (" and %d more" % (len(changed) - 8) if len(changed) > 8 else ""),
                       command_line(c, num, chosen, dry=True), again))
-    paths = tickets.ticket_files(str(c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")))
+    paths = tickets.ticket_files(str(tickets.ticket_folder(c.plan)))
     path = _pick_ticket(c, paths, num)
     done = []
     if changed:

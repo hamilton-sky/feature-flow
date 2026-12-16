@@ -4,7 +4,7 @@ next ticket may take others with it; whether it does is decided per ticket, sinc
 
 from feature_flow.conductor import lanes
 from feature_flow.verify import checks, proof
-from feature_flow.verify import gate as gate_mod
+from feature_flow.conductor.revisions import changed_files
 from feature_flow.plan import tickets
 from feature_flow.infra import git
 from feature_flow.conductor import block_runtime, buildchecks, depth, escalate, repair, stories, storychecks, storylevel
@@ -58,8 +58,9 @@ class BatchScheduler(SerialScheduler):
         standalone_checks = block_runtime.ticket_numbers(c)
         if tickets.number(first) in standalone_checks:
             return []
-        sensitive = tickets.sensitive_patterns(c.show_head(c.commands))
-        shared = lanes.touches("Touches: " + tickets.commands_text_value(c.show_head(c.commands), "Shared")) or []
+        text = c.show_head(c.commands)
+        sensitive = tickets.sensitive_patterns(text)
+        shared = lanes.touches("Touches: " + tickets.commands_text_value(text, "Shared")) or []
         chosen = []
         alone = set(c.all.get("no_batch", "").split()) | repair.suspended(c).keys()
         for path in [first] + [p for p in checks.flow_status(c.scripts, c.feature, "--ready").out.split()
@@ -138,15 +139,16 @@ class BatchScheduler(SerialScheduler):
         quick = True if c.checkpointing() else c.gate_quick()
         story = stories.active(c)  # a story's tickets each run Quick on their own commits, nothing runs at HEAD
         gated = built and (c.has_quick() or not c.checkpointing()) and not story
-        gate = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, log=c.log) if gated else None
+        batch_base = c.get("base")
+        head = git.head()
+        gate = buildchecks.run_gate(c, quick, changed_files(c, batch_base, head)) if gated else None
         if gated:
             c.log("GATE-PASS" if gate.ok else "GATE-FAIL")
             escalate.after_gate(c, gate.ok, quick)
-        buildchecks.record_gate(c, bool(gated) and gate.ok, quick, git.head(),
-                                test_ran=bool(gated) and gate_mod.ran(gate.out, "Test"))
+        buildchecks.record_gate(c, gate, quick, head)
         broke = None
         results = []
-        start = c.get("base")
+        start = batch_base
         c.st["batch_restore"] = home
         c.save()
         try:
@@ -157,9 +159,10 @@ class BatchScheduler(SerialScheduler):
                 c.st["level"] = c.base_level()
                 failure = None
                 if gate is not None and not gate.ok and broke is None:
-                    result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick)
+                    # Replay the same cumulative checks up to this ticket, before moving the ticket base.
+                    result = buildchecks.run_gate(c, quick, changed_files(c, batch_base, end), log=False)
                     if not result.ok:
-                        buildchecks.record_gate(c, False, quick, "")
+                        buildchecks.record_gate(c, result, quick, end)
                         broke, failure = path, ("gate", result.out)
                 if failure is None:
                     source, report, _ = buildchecks.run(c, storychecks.ticket_checks(c) if story
@@ -200,9 +203,7 @@ class BatchScheduler(SerialScheduler):
                     raise Stop("cannot commit %s. this session must be allowed to run git commit" % path)
                 continue
             c.write_due("%s (left for later)" % c.ticket_name())
-            items = [i for i in c.all.get("deferred", "").split() if not i.startswith(c.get("num") + ":")]
-            c.all["deferred"] = " ".join(items + ["%s:%s" % (c.get("num"), base)])
-            c.log("REVIEW-DEFERRED")
+            c.record_deferred()
             c.st["done"] = c.num("done") + 1
             c.st["session_done"] = c.num("session_done") + 1
         left = [path for path, end in ends if not end]  # the builder stopped before these: each is built alone

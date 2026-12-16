@@ -99,7 +99,7 @@ def lanes_wanted(c, busy):
     """Resolve the plan and environment once. Read the graph only when auto needs a fresh width."""
     value = "" if os.environ.get("FLOW_LANES") else tickets.commands_text_value(c.show_head(c.commands), "Lanes")
     fresh = value.strip().lower() == "auto" and not busy
-    folder = c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+    folder = tickets.ticket_folder(c.plan)
     graph = tickets.Graph(tickets.ticket_files(folder)) if fresh else None
     story = graph is not None and c.gate_on and bool(graph.story)
     serial = lane_policy.serial_reason(os.environ, c.fast(), c.relay, Path.cwd().resolve() == c.top, story)
@@ -162,7 +162,7 @@ def replan_prompt(c, mode=None, consulted=None):
     if c.all.get("phase"):
         raise Stop("a ticket is in progress. run replan-prompt between tickets, when next would start a new one, "
                    "or replan-prompt repair to repair the plan around it")
-    folder = c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+    folder = tickets.ticket_folder(c.plan)
     paths = tickets.ticket_files(str(folder))
     open_ones = [p for p in paths if tickets.status(p) not in tickets.DONE + ("parked", "wontfix")]
     if len(open_ones) < 2:
@@ -183,9 +183,8 @@ def check_replan(c, key="replan_sha"):
     sha = c.all.get(key)
     if not sha:
         return
-    folder = (c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")).as_posix()
-    changed = git._git("diff", "--name-only", sha, "HEAD", "--", folder, check=False).stdout.split()
-    path = repair.resolved_changed(c, sha)
+    changed = repair.ticket_changes(c, sha)
+    path = repair.resolved_changed(c, sha, changes=changed)
     if path:
         raise Stop("the re-plan changed %s, which was resolved before it. put it back with `git checkout %s "
                    "-- %s` and commit" % (path, sha[:12], path))

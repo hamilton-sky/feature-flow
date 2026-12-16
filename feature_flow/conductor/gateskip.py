@@ -3,6 +3,7 @@ The key covers the commit, commands.md and the changed paths supplied to the gat
 """
 
 import hashlib
+import json
 
 from feature_flow.infra import git
 
@@ -11,8 +12,10 @@ def key(c, changed):
     """`<commit> <digest>` for the folder c works in, now."""
     folder = getattr(c, "folder", None)
     path = c.at(c.commands)
-    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-    digest = hashlib.sha256(("v2\0" + text + "\n\0\n" + "\n".join(sorted(changed or ()))).encode("utf-8")).hexdigest()
+    text = path.read_text(encoding="utf-8", errors="surrogateescape") if path.is_file() else ""
+    # None runs all path checks. An empty list runs none. Keep filename boundaries, even for newlines.
+    inputs = ["v3", text, None if changed is None else sorted(changed)]
+    digest = hashlib.sha256(json.dumps(inputs, ensure_ascii=True).encode("ascii")).hexdigest()
     head = git.head(cwd=folder)
     return "%s %s" % (head, digest) if head else ""
 

@@ -1,7 +1,6 @@
 """The feature review: every ticket is resolved but some skipped their own review, so the whole feature is
 reviewed once. It is no ticket's phase and has no lane; a failure becomes a fix ticket."""
 
-import os
 from pathlib import Path
 
 from feature_flow.conductor import fix_floor, paired, prompts, scouts, step_context, stories
@@ -124,7 +123,7 @@ class Final(Phase):
     @classmethod
     def fix_ticket(cls, ws, round_no, findings):
         """Write the feature review's findings as a new open ticket, numbered after the last one."""
-        folder = ws.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+        folder = tickets.ticket_folder(ws.plan)
         nums = [int(tickets.number(p)) for p in tickets.ticket_files(str(folder)) if tickets.number(p).isdigit()]
         num = "%02d" % (max(nums or [0]) + 1)
         path = folder / ("%s-feature-review-fixes-%d.md" % (num, round_no))
@@ -146,7 +145,7 @@ class Final(Phase):
     @classmethod
     def prompt(cls, ws):
         nums = [num for num, _ in stories.review_items(ws)]
-        tasks = os.environ.get("FLOW_TICKETS") or "tasks"
+        tasks = tickets.ticket_folder(".").as_posix()
         selected = specialty.select(ws, "reviewer", baseline=ws.all["final_base"])
         deferred = specialty.deferred_reviewers(ws, ws.plan / tasks, nums)
         word = "review-checkpoint" if ws.checkpointing() else "review-feature"
@@ -173,7 +172,7 @@ class Final(Phase):
     @classmethod
     def tickets_left(cls, ws):
         """True when some ticket of the plan is not resolved yet: the review is a checkpoint, not the last one."""
-        folder = ws.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+        folder = tickets.ticket_folder(ws.plan)
         return any(tickets.status(p) not in tickets.DONE + ("parked", "wontfix")
                    for p in tickets.ticket_files(str(folder)))
 
@@ -215,7 +214,7 @@ class Final(Phase):
         if not ws.scouts_on:
             return []
         first = ws.num("review_attempt") == 1 and not ws.num("final_round")
-        tasks = "%s/%s" % (ws.plan.as_posix(), os.environ.get("FLOW_TICKETS") or "tasks")
+        tasks = tickets.ticket_folder(ws.plan).as_posix()
         return scouts.review(ws.get("final_base"), tasks) if first else []
 
     @classmethod

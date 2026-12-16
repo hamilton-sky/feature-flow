@@ -28,7 +28,7 @@ exit 0
 Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit.
-The conductor notes: the conductor's gate did not pass the whole Test command at commit <sha> with verified current inputs. Check uncovered bullets yourself where this pass permits commands.
+The conductor notes: the conductor's gate ran the whole Test command (`"<python>" -c "pass"`) at commit <sha> and it passed. Count only this exact command and exit 0 as MET (conductor). Verify subsets, other flags, additional output requirements or changed inputs separately.
 
 ---
 
@@ -111,6 +111,7 @@ fast
 final_base
 final_round
 findings_for
+gate_at
 lanes
 limit
 num

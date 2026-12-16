@@ -240,7 +240,7 @@ def driver(rows, run_state):
 def settled_at_plan(plan_dir, built):
     """The tickets resolved without ever being built in a run: settled when the plan was approved."""
     found = []
-    for path in tickets.ticket_files(str(plan_dir / (os.environ.get("FLOW_TICKETS") or "tasks"))):
+    for path in tickets.ticket_files(tickets.ticket_folder(plan_dir)):
         num = tickets.number(path)
         if num not in built and tickets.status(path) in tickets.DONE + ("wontfix",):
             found.append(num)
@@ -418,7 +418,7 @@ def later(plan_dir, end):
         return None
     since = end.strftime("%Y-%m-%dT%H:%M:%SZ")
     found = {}
-    for path in tickets.ticket_files(plan_dir / "tasks"):
+    for path in tickets.ticket_files(tickets.ticket_folder(plan_dir)):
         patterns = lanes.touches(Path(path).read_text(encoding="utf-8", errors="replace")) or []
         paths = [":(glob)" + (p + "**" if p.endswith("/") else p) for p in patterns]
         if not paths:

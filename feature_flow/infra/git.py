@@ -54,8 +54,8 @@ def is_ancestor(older, newer, cwd=None):
 
 def binary_diff(before, after, exclude, cwd=None):
     """A patch representing the full tree difference outside one repo-relative path."""
-    result = subprocess.run(["git", "diff", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv",
-                             before, after, "--", ".", ":(top,exclude,literal)%s" % exclude],
+    result = subprocess.run(["git", "diff", "--binary", "--no-relative", "--no-renames", "--no-ext-diff", "--no-textconv",
+                             before, after, "--", ":/", ":(top,exclude,literal)%s" % exclude],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
     if result.returncode:
         raise RuntimeError(result.stderr.decode("utf-8", "replace").strip())
@@ -84,11 +84,16 @@ def commit_patch(parent, patch, message, cwd=None):
         return run("commit-tree", tree, "-p", parent, "-F", "-", data=message.encode("utf-8"))
 
 
+def diff_scope(exclude):
+    """Include siblings from a nested working directory. Only the plan is relative to cwd."""
+    return [":/", ":(exclude,literal)%s" % exclude]
+
+
 def diff_size(base, head, exclude, cwd=None):
     """(files, lines, binary) of the diff base..head outside the exclude path: the changed paths, the
     added plus removed lines of the text files, and whether any file is binary (`-` counts in numstat).
     Renames are off so a renamed file is one delete plus one add whatever `diff.renames` says."""
-    out = _git("diff", "--numstat", "--no-renames", base, head, "--", ".", ":(exclude)%s" % exclude,
+    out = _git("diff", "--numstat", "--no-relative", "--no-renames", base, head, "--", *diff_scope(exclude),
                cwd=cwd).stdout
     files, lines, binary = 0, 0, False
     for line in out.splitlines():
@@ -105,9 +110,9 @@ def diff_size(base, head, exclude, cwd=None):
 
 def changed_paths(base, head, cwd=None, *, exclude=None):
     """Optionally filtered, repository-relative paths. A move contributes both names, including all whitespace."""
-    args = ["git", "diff", "--name-only", "-z", "--no-renames", base, head, "--"]
+    args = ["git", "diff", "--name-only", "-z", "--no-relative", "--no-renames", base, head, "--"]
     if exclude is not None:
-        args.extend([".", ":(exclude)%s" % exclude])
+        args.extend(diff_scope(exclude))
     result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
     if result.returncode:
         raise RuntimeError("git diff failed: " + result.stderr.decode("utf-8", "replace").strip())

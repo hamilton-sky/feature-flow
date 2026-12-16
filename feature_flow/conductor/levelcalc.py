@@ -7,6 +7,7 @@ from feature_flow.infra import git
 from feature_flow.plan import tickets
 from feature_flow.verify import floorguard
 from feature_flow.conductor.policy import levels
+from feature_flow.conductor.revisions import changed_files
 
 
 def flow_edit_allowed(w):
@@ -35,7 +36,7 @@ def measure_level(w):
     hit = []
     patterns = tickets.sensitive_patterns(w.commands_at_base())
     if patterns and level < 3:
-        hit = [p for p in git.diff_names(w.get("base"), "HEAD", w.plan.as_posix(), cwd=w.folder)
+        hit = [p for p in changed_files(w, w.get("base"))
                if tickets.matches_sensitive(p, patterns)]
     files, lines, binary = 0, 0, False
     if level == 1 and not hit:  # the size only matters to a level 1 diff that no Sensitive path raised

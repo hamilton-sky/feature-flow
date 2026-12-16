@@ -7,7 +7,7 @@ import re
 import shlex
 import shutil
 
-from feature_flow.plan import floor_patterns, specialties, stories, tickets
+from feature_flow.plan import commands as plan_commands, floor_patterns, specialties, stories, tickets
 
 
 def _env(name, default):
@@ -77,9 +77,10 @@ def lint(g, plan_dir, cwd=None):
             for ref in re.findall(r"`([A-Za-z0-9_./-]+/[A-Za-z0-9_.-]+\.[A-Za-z0-9]+)`", line):
                 if "new" not in line.lower() and "plans/" not in ref and not os.path.exists(_under(cwd, ref)):
                     warnings.append("%s: names `%s`, which does not exist here (say `new` if it will be created)" % (lab, ref))
-    commands = "%s/commands.md" % plan_dir
-    test = tickets.commands_value(_under(cwd, commands), "Test")
-    if not os.path.isfile(_under(cwd, commands)):
+    path = _under(cwd, "%s/commands.md" % plan_dir)
+    doc = plan_commands.read(path) if os.path.isfile(path) else None
+    test = doc.value("Test").strip() if doc else ""
+    if doc is None:
         errors.append("commands.md is missing")
     elif not test:
         errors.append("commands.md has no Test command (a placeholder in angle brackets does not count)")
@@ -90,13 +91,14 @@ def lint(g, plan_dir, cwd=None):
             first = test.split()[0]
         if "=" not in first and shutil.which(first) is None and first not in ("cd", "set", "export"):
             warnings.append("commands.md Test starts with `%s`, which is not on PATH here" % first)
-    if os.path.isfile(_under(cwd, commands)):
-        text = "\n".join(tickets.records(_under(cwd, commands)))
-        for rule in tickets.rules_paths(text):
+    if doc:
+        errors.extend(doc.errors)
+        text = doc.text
+        for rule in plan_commands.paths(doc.value("Rules")):
             if not os.path.isfile(_under(cwd, rule)):
                 warnings.append("commands.md Rules: names `%s`, which does not exist here" % rule)
         errors += floorguard_problems(text, cwd)
-        if tickets.commands_text_value(text, "Health").strip().lower() not in ("", "on", "off"):
+        if doc.value("Health").strip().lower() not in ("", "on", "off"):
             errors.append("commands.md Health: must be on or off (off turns pyrepnix's code health report off)")
         errors += stories.problems(g, text)
     flow_errors, flow_warnings = flow_problems(plan_dir, cwd)
@@ -220,7 +222,7 @@ def readiness(g):
 def plan_problems(plan_dir, cwd=None, strict=True):
     """(errors, warnings) of `--lint` (strict) or `--check` for the plan in plan_dir, as lists, in the order the
     command prints them; files the tickets name are looked up under cwd (None: the working folder)."""
-    folder = os.path.join(plan_dir, _env("FLOW_TICKETS", "tasks"))
+    folder = tickets.ticket_folder(plan_dir)
     paths = tickets.ticket_files(_under(cwd, folder)) if os.path.isdir(_under(cwd, folder)) else []
     if not paths:
         return ["no tickets in %s" % folder], []

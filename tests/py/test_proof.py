@@ -375,7 +375,7 @@ class TestFirst(unittest.TestCase):
         self.write("tests/t.txt", "test")
         self.resolve_with("code.txt")
         real = proof.test_first
-        quick = mock.patch.object(proof, "test_first", lambda b, c, d, t, r: real(b, c, d, 0.02, r))
+        quick = mock.patch.object(proof, "test_first", lambda b, c, d, t, r, **kw: real(b, c, d, 0.02, r, **kw))
         rc, out = self.inproc("next", patches=[quick])
         self.assertSentBack(out)
         self.assertIn("timed out after 0.02 minutes", self.findings())
@@ -495,6 +495,70 @@ class ReviewFixes(unittest.TestCase):
 
     def tearDown(self):
         self.repo.close()
+
+    def test_project_test_patterns_and_unicode_use_the_approved_revision(self):
+        self.repo.git("config", "core.quotePath", "true")
+        self.repo.path("plans/f/commands.md").write_text("Floorguard: patterns.json\n", encoding="utf-8")
+        patterns = self.repo.path("patterns.json")
+        patterns.write_text('{"DELETED_TEST": ["[.]check$"]}', encoding="utf-8")
+        self.repo.commit("project conventions")
+        base = self.repo.head()
+        test = self.repo.path("café.check")
+        test.write_text("expect feature", encoding="utf-8")
+        self.repo.commit("test")
+        sha = self.repo.head()
+        patterns.write_text("{}", encoding="utf-8")
+        self.assertEqual(proof._candidates(base, "plans/f", self.repo.dir), [sha])
+        test.unlink()
+        self.repo.commit("remove test")
+        lines = []
+        code = proof.floorguard.run(["f", "01", sha], lines.append, lines.append, cwd=self.repo.dir)
+        self.assertEqual(code, 1)
+        self.assertIn("test-delete:", "".join(lines))
+
+    def test_same_test_through_a_wrapper_with_nonstandard_failure_status(self):
+        self.repo.path("tests").mkdir()
+        self.repo.path("tests/example.txt").write_text("require output", encoding="utf-8")
+        self.repo.commit("test")
+        self.repo.path("output").touch()
+        self.repo.commit("implementation")
+        command = py("import os,sys; sys.exit(0 if os.path.exists('output') else 2)")
+        ok, text = proof.test_first(self.base, command, self.repo.path("plans/f"), 1, lambda _: None)
+        self.assertTrue(ok, text)
+
+    def test_correcting_the_test_itself_is_not_a_green_control(self):
+        self.repo.path("tests").mkdir()
+        case = self.repo.path("tests/example.txt")
+        case.write_text("broken", encoding="utf-8")
+        self.repo.commit("invalid test")
+        case.write_text("fixed", encoding="utf-8")
+        self.repo.path("readme.txt").touch()
+        self.repo.commit("correct the test")
+        for command in (py("import sys; sys.exit(0 if open('tests/example.txt').read() == 'fixed' else 1)"),
+                        py("assert open('tests/example.txt').read() == 'fixed'")):
+            with self.subTest(command=command):
+                ok, text = proof.test_first(self.base, command, self.repo.path("plans/f"), 1, lambda _: None)
+                self.assertFalse(ok, text)
+                self.assertIn("inconclusive", text)
+
+    def test_nested_replay_uses_its_project_directory_and_private_dependencies(self):
+        project = self.repo.path("nested")
+        project.mkdir()
+        (project / ".gitignore").write_text("vendor/\n", encoding="utf-8")
+        self.repo.commit("nested project")
+        base = self.repo.head()
+        (project / "tests").mkdir()
+        (project / "tests" / "sample").touch()
+        self.repo.commit("test")
+        (project / "output").touch()
+        self.repo.commit("implementation")
+        (project / "vendor").mkdir()
+        dep = project / "vendor" / "dependency"
+        dep.write_text("original", encoding="utf-8")
+        cmd = py("import os,sys; open('vendor/dependency','r+').write('copy'); sys.exit(0 if os.path.isfile('output') else 2)")
+        ok, text = proof.test_first(base, cmd, "plans/f", 1, lambda _: None, cwd=project)
+        self.assertTrue(ok, text)
+        self.assertEqual(dep.read_text(encoding="utf-8"), "original")
 
     def test_an_absolute_plan_dir_still_filters_the_plan_files(self):
         self.repo.path("tests").mkdir()

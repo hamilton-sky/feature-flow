@@ -1,7 +1,6 @@
 """The end of a run, shared by every scheduler: acceptance tests due (the tester), the acceptance run, the
 feature review for deferred tickets, and the DONE line."""
 
-import os
 
 from feature_flow.conductor import lanes
 from feature_flow.verify import acceptance, checks, gate, proof
@@ -104,7 +103,7 @@ class EndOfRun:
     def acceptance_ticket(self, round_no, result):
         """Write the failing acceptance run as a new open ticket, numbered after the last one."""
         c = self.c
-        folder = c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+        folder = tickets.ticket_folder(c.plan)
         nums = [int(tickets.number(p)) for p in tickets.ticket_files(str(folder)) if tickets.number(p).isdigit()]
         path = folder / ("%02d-acceptance-fixes-%d.md" % (max(nums or [0]) + 1, round_no))
         out = gate.tail(result.out + ("\nthe Acceptance command timed out after %d minutes\n" % c.gate_timeout

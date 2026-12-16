@@ -8,10 +8,10 @@ ticket at whose last commit the gate fails. Only that ticket is reopened, with t
 of HEAD; the others stay deferred for the next checkpoint.
 """
 
-import os
 import re
 
-from feature_flow.verify import checks, gate, proof
+from feature_flow.verify import proof
+from feature_flow.conductor.revisions import changed_files
 from feature_flow.plan import tickets
 from feature_flow.infra import git
 from feature_flow.conductor import buildchecks, depth, stories
@@ -32,13 +32,11 @@ def lane_gate(ws, base, phase):
     else:
         quick = ws.gate_quick()
     head = git.head(cwd=ws.folder)
-    changed = git.diff_names(base, head, ws.plan.as_posix(), cwd=ws.folder)
-    result = checks.gate(ws.scripts, ws.feature, ws.gate_timeout, quick=quick, cwd=ws.folder, changed=changed,
-                         log=ws.log, archive_cwd=ws.top)
+    result = buildchecks.run_gate(ws, quick, changed_files(ws, base, head))
     if git.head(cwd=ws.folder) != head or not git.is_clean(cwd=ws.folder):
         raise Stop("the %s gate changed the checkout at %s. Inspect %s before retrying" %
                    (phase.lower(), head, ws.folder))
-    buildchecks.record_gate(ws, result.ok, quick, head, test_ran=gate.ran(result.out, "Test"))
+    buildchecks.record_gate(ws, result, quick, head)
     ws.log("%s-GATE-%s-%s" % (phase, "QUICK" if quick else "FULL", "PASS" if result.ok else "FAIL"))
     if result.ok:
         return None, ""
@@ -79,7 +77,7 @@ def due(c, at_end=False):
 
 
 def ticket_path(c, num):
-    folder = c.plan / (os.environ.get("FLOW_TICKETS") or "tasks")
+    folder = tickets.ticket_folder(c.plan)
     for path in tickets.ticket_files(str(folder)):
         if tickets.number(path) == num:
             return path
@@ -108,7 +106,7 @@ def ticket_ends(c, items, base):
             rel = proof.repo_relative(path)
             # the file only changes at the commits that touch it (against their first parent), so only the first
             # commit and those can be the first resolved one: one git log a ticket, not one git show a commit
-            touched = set(git._git("log", "--first-parent", "--format=%H", "%s..HEAD" % base, "--", rel,
+            touched = set(git._git("log", "--first-parent", "--format=%H", "%s..HEAD" % base, "--", ":(top,literal)" + rel,
                                    check=False).stdout.split())
             for sha in [sha for sha in commits if sha == commits[0] or sha in touched]:
                 if resolved_at(sha, rel):
@@ -127,7 +125,7 @@ def gate_at(c, sha, base):
     return source, report
 
 
-FAILED_LINE = re.compile(r"^gate: (\S+(?: \S+)?) (?:failed|timed out)|^\s*(?:FAIL|ERROR|FAILED)\b[: ]")
+FAILED_LINE = re.compile(r"^gate: (?:Check [^:]+|\w+) (?:failed|timed out)|^\s*(?:FAIL|ERROR|FAILED)\b[: ]")
 
 
 def failure(report):

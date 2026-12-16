@@ -22,6 +22,14 @@ class Fill(unittest.TestCase):
         os.chdir(self.tmp.name)
         self.addCleanup(os.chdir, self.here)
 
+    def test_nested_commands_get_local_paths_and_globs_use_repo_paths(self):
+        subprocess.run(["git", "init", "-q"], check=True)
+        self.files("app/a", "service/b")
+        changed = ["app/a", "service/b", "app/deleted"]
+        self.assertEqual(quick.fill("check {changed:app/*} {changed:service/*}", changed, root="app"),
+                         "check a ../service/b")
+        self.assertEqual(quick.fill("check {changed}", changed, root="app"), "check a ../service/b")
+
     def files(self, *names):
         for name in names:
             Path(name).parent.mkdir(parents=True, exist_ok=True)

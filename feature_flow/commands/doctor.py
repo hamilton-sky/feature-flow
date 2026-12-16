@@ -130,7 +130,7 @@ def diagnose(feature, top, digest=None, root=None):
     if not plan.is_dir():
         out.append(("plan", "missing: no %s/%s" % (root.as_posix(), feature)))
         nexts.append(("/feature-flow %s" % feature, "plan it first"))
-    paths = tickets.ticket_files(str(plan / (os.environ.get("FLOW_TICKETS") or "tasks"))) if plan.is_dir() else []
+    paths = tickets.ticket_files(tickets.ticket_folder(plan)) if plan.is_dir() else []
     if plan.is_dir():
         counts = {}
         for p in paths:

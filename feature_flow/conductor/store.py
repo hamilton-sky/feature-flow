@@ -49,6 +49,12 @@ class Scoped:
             del self.root[key]
 
 
+def busy_lanes(data, limit):
+    """Lane numbers holding unfinished work, including tickets awaiting integration."""
+    return [k for k in range(1, limit + 1)
+            if Scoped(data, k).get("phase") in ("build", "review", "ask", "merge")]
+
+
 def number(value, key, path):
     """value as a whole number, empty as 0; a Stop naming the state file and the key when it is not one."""
     try:

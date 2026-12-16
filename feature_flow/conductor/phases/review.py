@@ -1,10 +1,10 @@
 """The review of a ticket, in its spec, quality or single pass: handed out, its verdict recorded, then judged."""
 
-import os
 
 from feature_flow.conductor.gatenote import gate_note
 from feature_flow.conductor import block_routes, block_targets, contract, paired, scouts, stories
 from feature_flow.infra import git, state
+from feature_flow.plan import tickets
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import ask as ask_phase
@@ -178,6 +178,6 @@ class Review(Phase):
         if not ticket_agents.scouts_on(ws, "review") or ws.num("round") or ws.num("asks"):
             return []
         if ws.num("level") == 3 and ws.get("review_pass") in ("spec", "single", "pair") and ws.num("review_attempt") == 1:
-            tasks = "%s/%s" % (ws.plan.as_posix(), os.environ.get("FLOW_TICKETS") or "tasks")
+            tasks = tickets.ticket_folder(ws.plan).as_posix()
             return scouts.review(ws.get("base"), tasks)
         return []

@@ -24,6 +24,18 @@ class Result:
         return self.code == 0
 
 
+class GateResult(Result):
+    """Evidence comes from the commands executed, independent of display text."""
+
+    def __init__(self, code, out, outcomes):
+        super().__init__(code, out)
+        self.outcomes = tuple(outcomes)
+        self.timings = [(item.key, item.seconds) for item in outcomes]
+
+    def ran(self, key):
+        return any(item.key == key for item in self.outcomes)
+
+
 class _Collect:
     """stdout and stderr of an in-process port, folded together in the order they were written."""
 
@@ -73,15 +85,14 @@ def gate(scripts, feature, timeout=None, quick=False, cwd=None, changed=None, lo
     writer: it gets a `GATE-TIME` line with the seconds each command took (`GATE-TIME Test=182 Lint=4`).
     Result.timings is the [(command, seconds)] list."""
     chunks = []
-    timings = []
+    outcomes = []
     code = gate_module.run(str(feature), chunks.append, chunks.append, timeout, quick, cwd=cwd, changed=changed,
-                           progress=_stderr, timings=timings, announce=True, archive_cwd=archive_cwd)
+                           progress=_stderr, outcomes=outcomes, announce=True, archive_cwd=archive_cwd)
     out = "".join(chunks).encode("utf-8", "surrogateescape").decode("utf-8", "replace")
     out = out.replace("\r\n", "\n").replace("\r", "\n")
-    if log is not None and timings:
-        log("GATE-TIME " + " ".join("%s=%d" % (key.replace(" ", "_"), round(seconds)) for key, seconds in timings))
-    result = Result(code, out)
-    result.timings = timings
+    result = GateResult(code, out, outcomes)
+    if log is not None and result.timings:
+        log("GATE-TIME " + " ".join("%s=%d" % (key.replace(" ", "_"), round(seconds)) for key, seconds in result.timings))
     return result
 
 

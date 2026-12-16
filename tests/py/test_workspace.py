@@ -23,6 +23,29 @@ from test_schedulers import Run
 T = "plans/f/tasks/01-a.md"
 
 
+class NestedProject(unittest.TestCase):
+    def test_sibling_change_runs_its_required_check_during_a_nested_build(self):
+        repo = helpers.Repo()
+        self.addCleanup(repo.close)
+        web = repo.path("web")
+        web.mkdir()
+        repo.path("plans").rename(web / "plans")
+        repo.dir, repo.script = web, "../scripts/flow.py"
+        ticket = repo.path(T)
+        ticket.write_text(ticket.read_text(encoding="utf-8").replace(
+            "Type: task", "Type: task\nTouches: web/\nLevel: 2"), encoding="utf-8")
+        repo.path("plans/f/commands.md").write_text(
+            'Test: "%s" -c "pass"\nCheck backend/: "%s" -c "raise SystemExit(2)"\n'
+            % (sys.executable, sys.executable), encoding="utf-8")
+        repo.commit("nested plan")
+        self.assertTrue(repo.flow("next")[1].startswith("BUILD "))
+        repo.path("../backend").mkdir()
+        repo.path("../backend/service").write_text("sibling change", encoding="utf-8")
+        repo.resolve(T)
+        self.assertTrue(repo.flow("next")[1].startswith("BUILD "))
+        self.assertIn("Check backend/ failed", ticket.read_text(encoding="utf-8"))
+
+
 class Kinds(unittest.TestCase):
     def test_the_conductor_is_the_main_worktree(self):
         run = Run(self, {"01-a": ()})

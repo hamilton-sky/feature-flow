@@ -4,6 +4,13 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.68.0 — Project-defined checks and safer verification
+
+- Keep using `commands.md` for project commands and coding rules. Give each command once, use a project script for multiple suites and repeat `Check` lines for path-specific checks. Quote paths containing spaces or commas. Malformed path quotes stop validation.
+- Parallel scheduling and plan previews use the same project paths. Teams can work in nested directories and share files across components.
+- When the changed files are unknown, the gate can no longer reuse a result for an empty change. Test-first verification also checks that the failing test stayed unchanged during the fix.
+- Reviewers check maintainability against the project's conventions. Custom review prompts retain their existing format.
+
 ## 0.67.1 — Protect work and verify approvals
 
 - On Windows, concurrent live-page writers retry brief access errors while acquiring the state lock. A persistent error still stops the write.

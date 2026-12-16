@@ -267,12 +267,15 @@ class Workspace:
         self.log("PASS-FOLLOWUPS")
         return self.pass_ticket()
 
-    def defer_review(self):
-        """Fast mode: the ticket passed the gate, the floor guard and its checks, so it passes now and the
-        feature review at the end covers it."""
+    def record_deferred(self):
+        """Record the latest base once per ticket, including when passing several tickets in a batch."""
         items = [i for i in self.all.get("deferred", "").split() if not i.startswith(self.get("num") + ":")]
         self.all["deferred"] = " ".join(items + ["%s:%s" % (self.get("num"), self.get("base"))])
         self.log("REVIEW-DEFERRED")
+
+    def defer_review(self):
+        """Pass this ticket now and have the feature review cover it later."""
+        self.record_deferred()
         self.st["deferring"] = "1"
         try:
             return self.pass_ticket()
@@ -332,7 +335,7 @@ class Workspace:
     def ticket_at_base(self):
         """The ticket text as it was at the base commit (or plan_sha), so a builder cannot change what is checked."""
         rel = proof.repo_relative(self.ticket(), cwd=self.folder)
-        listed = git._git("ls-tree", "--name-only", self.plan_rev(), "--", rel, check=False, cwd=self.folder)
+        listed = git._git("ls-tree", "--full-tree", "--name-only", self.plan_rev(), "--", ":(literal)" + rel, check=False, cwd=self.folder)
         if listed.returncode != 0:
             raise Stop("cannot read %s at the base commit: %s" % (rel, listed.stderr.strip()))
         if listed.stdout.strip():

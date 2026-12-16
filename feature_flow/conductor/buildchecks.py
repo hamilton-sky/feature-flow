@@ -14,9 +14,10 @@ import shlex
 
 from feature_flow.conductor import block_runtime, escalate, gateskip, lanes, ruledchecks
 from feature_flow.verify import checks, gate, proof
-from feature_flow.plan import tickets
+from feature_flow.plan import commands, tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.revisions import changed_files
 from feature_flow.conductor.store import NOTE_SEP
 
 
@@ -30,9 +31,20 @@ def _at(c, path):
     return path if _folder(c) is None or path.is_absolute() else _folder(c) / path
 
 
-def record_gate(c, ok, quick, sha, test_ran=True):
+def run_gate(c, quick, changed, *, log=True):
+    """Run the selected checks in this worktree. Keep all lane attempt logs in the main tree."""
+    folder = _folder(c)
+    return checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=folder, changed=changed,
+                       log=c.log if log else None, archive_cwd=c.top if folder is not None else None)
+
+
+def record_gate(c, result, quick, sha):
     """The gate's pass in the run state, `<full|quick|build> <sha>` (build: a full gate with no Test command run)."""
-    c.st["gate_at"] = "%s %s" % ("quick" if quick else "full" if test_ran else "build", sha) if ok else ""
+    if result is None or not result.ok:
+        c.st["gate_at"] = ""
+        return
+    kind = "quick" if quick else "full" if result.ran("Test") else "build"
+    c.st["gate_at"] = "%s %s" % (kind, sha)
 
 
 class Gate:
@@ -41,7 +53,7 @@ class Gate:
 
     def run(self, c):
         quick = c.gate_quick() if self.quick is None else self.quick
-        changed = git.diff_names(c.get("base"), "HEAD", c.plan.as_posix(), cwd=_folder(c)) if c.get("base") else None
+        changed = changed_files(c, c.get("base"))
         key = "" if quick else gateskip.candidate(c, changed)
         green = gateskip.unchanged(c, key)
         if green:
@@ -51,11 +63,10 @@ class Gate:
         if c.get("gate_reused"):
             c.st["gate_reused"] = ""
         start = git.head(cwd=_folder(c))
-        result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=_folder(c), changed=changed,
-                             log=c.log, archive_cwd=c.top if _folder(c) is not None else None)
+        result = run_gate(c, quick, changed)
         c.log("GATE-QUICK" if quick else "GATE-FULL")
         c.log("GATE-PASS" if result.ok else "GATE-FAIL")
-        record_gate(c, result.ok, quick, start, test_ran=gate.ran(result.out, "Test"))
+        record_gate(c, result, quick, start)
         escalate.after_gate(c, result.ok, quick)
         if not quick and result.ok:
             c.st["gate_green"] = key if key and gateskip.candidate(c, changed) == key else ""
@@ -64,7 +75,7 @@ class Gate:
         if not result.ok:
             return "gate (quick)" if quick else "gate (full)", result.out, []
         # what passed, so a Done when check that only runs one of these again is not run a second time
-        c.gate_passed = (git.head(cwd=_folder(c)), set(re.findall(r"^gate: \w+: (.+)$", result.out, re.MULTILINE)))
+        c.gate_passed = (start, {item.command for item in result.outcomes if item.key in gate.KEYS or item.key == "Quick"})
         return None, "", []
 
 
@@ -90,7 +101,7 @@ class Footprint:
 
     def run(self, c):
         patterns = lanes.touches(c.ticket_at_base())
-        changed = git.diff_names(c.get("base"), "HEAD", c.plan.as_posix(), cwd=_folder(c))
+        changed = changed_files(c, c.get("base"))
         c.log("CHANGED %s" % json.dumps(sorted(changed)[:200]))  # plan vs reality (feature_flow/plan/reality.py) reads it
         if patterns is None:
             return None, "", []
@@ -260,7 +271,8 @@ class TestFirst:
             return None, "", []
         if kept(c):
             return None, "", []
-        test = tickets.commands_value(_at(c, c.commands), "Test")
+        document = commands.optional(_at(c, c.commands))
+        test = document.value("Test")
         if not test:
             c.log("TESTFIRST-SKIP")
             return None, "", ["the conductor did not check test first: commands.md has no Test command"]
@@ -268,16 +280,17 @@ class TestFirst:
         def remember(value):
             c.st["restore"] = value
             c.save()
-        quick = tickets.commands_value(_at(c, c.commands), "Quick")
+        quick = document.value("Quick")
         began = time.monotonic()
         try:
+            options = dict(plan_revision=c.get("plan_sha") or None, cwd=_folder(c))
             ok, text = False, ""
             if quick:
-                fill = proof.quick_filler(quick, _at(c, c.plan)) if proof.quick.has(quick) else None
-                ok, text = proof.test_first(c.get("base"), quick, _at(c, c.plan), c.gate_timeout, remember, fill=fill)
+                fill = proof.quick_filler(quick, _at(c, c.plan), cwd=_folder(c)) if proof.quick.has(quick) else None
+                ok, text = proof.test_first(c.get("base"), quick, _at(c, c.plan), c.gate_timeout, remember, fill=fill, **options)
                 text = text.replace("the Test command", "the Quick command")
             if not ok and not (quick and fill and text != proof.SKIPPED):
-                ok, text = proof.test_first(c.get("base"), test, _at(c, c.plan), c.gate_timeout, remember)
+                ok, text = proof.test_first(c.get("base"), test, _at(c, c.plan), c.gate_timeout, remember, **options)
         except proof.GitError as err:
             raise Stop("test first check of %s: %s" % (c.ticket_name(), err))
         c.log("TESTFIRST-TIME %d" % round(time.monotonic() - began))  # eval: how long proving test first takes

@@ -143,6 +143,9 @@ class Command(unittest.TestCase):
             saved.write_text(held)
             self.assertIn("5 ready, 4 compatible, 1 starting: 02 (resuming occupied lanes, 1 occupied)", preview())
             self.assertEqual(saved.read_text(), held)
+            # Lane 1 can hold ticket 2. The preview must exclude that ticket, not the lane number.
+            saved.write_text(held.replace("num=01", "num=02"))
+            self.assertIn("1 starting: 01 (resuming occupied lanes, 1 occupied)", preview())
 
     def test_review_and_conversion_raise_footprints_just_like_the_lease(self):
         for header in ("Review: full", "Type: convert"):

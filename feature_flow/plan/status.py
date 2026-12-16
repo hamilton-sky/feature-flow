@@ -43,7 +43,7 @@ def run(argv, out, err, cwd=None):
         err.write(USAGE + "\n")
         return 2
     root = _env("FLOW_DIR", "plans")
-    folder = "%s/%s/%s" % (root, feature, _env("FLOW_TICKETS", "tasks"))
+    folder = tickets.ticket_folder("%s/%s" % (root, feature)).as_posix()
     if not os.path.isdir(_under(cwd, folder)):
         err.write("no ticket folder: %s\n" % folder)
         err.write(suggest.hint(feature, suggest.features(_under(cwd, root))))

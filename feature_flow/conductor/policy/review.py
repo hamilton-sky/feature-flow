@@ -25,6 +25,13 @@ def followups_only(findings):
     return bool(severities) and "blocker" not in severities
 
 
+def may_defer_findings(level, round_no, review_pass):
+    """The same threshold drives both the review instructions and verdict handling."""
+    if review_pass == "pair":
+        return level in (1, 2)
+    return level == 2 and round_no >= FULL_ROUNDS and review_pass != "spec"
+
+
 def after_checks(level, fast, gate_on, checks_ran, small_note, review_mode, spec_ok, round_no, level_note, pair=False,
                  checkpoint=False, story=False):
     """(decision, review_pass, notes, events) for a build whose checks passed. decision is "defer" (fast mode or a
@@ -47,9 +54,6 @@ def after_checks(level, fast, gate_on, checks_ran, small_note, review_mode, spec
         if review_mode != "full" and pair:
             review_pass = "pair"
             events.append("REVIEW-PAIR")
-            if level < 3:
-                notes.append("from the first round, only a blocker or a NOT MET bullet sends the ticket back: majors "
-                             "and minors go to the plan's followups.md and the ticket passes")
         elif review_mode != "full":  # `Review: full` asks for both passes
             # at level 3 too: in the field a separate spec pass never caught what the conductor's checks had not
             review_pass = "single"
@@ -60,17 +64,19 @@ def after_checks(level, fast, gate_on, checks_ran, small_note, review_mode, spec
     if review_pass == "spec" and spec_ok:
         review_pass = "quality"
         notes.append("the spec review passed in an earlier round, so this round has the quality review only")
-    if level == 2 and round_no >= FULL_ROUNDS:
+    if not may_defer_findings(level, round_no, review_pass):
+        return "review", review_pass, notes, events
+    if review_pass == "pair":
+        notes.append("from the first round, only a blocker or a NOT MET bullet sends the ticket back: majors "
+                     "and minors go to the plan's followups.md and the ticket passes")
+    else:
         notes.append("this is round %d: from now on only a blocker finding sends the ticket back. majors and "
                      "minors go to the plan's followups.md and the ticket passes" % (round_no + 1))
     return "review", review_pass, notes, events
 
 
 def on_fail(level, round_no, review_pass, findings):
-    """"followups" when a failed review lets the ticket pass with follow-ups (level 2, past FULL_ROUNDS, outside
-    the spec pass, only major or minor findings; or a level 1 or 2 pair review with only those), else "send_back"."""
-    if level == 2 and round_no >= FULL_ROUNDS and review_pass != "spec" and followups_only(findings):
-        return "followups"
-    if review_pass == "pair" and level in (1, 2) and followups_only(findings):  # two reviewers: blockers only
+    """Defer eligible findings only when the checklist, scope and required proof are complete."""
+    if may_defer_findings(level, round_no, review_pass) and followups_only(findings):
         return "followups"
     return "send_back"

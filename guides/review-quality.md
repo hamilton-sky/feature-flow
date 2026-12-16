@@ -55,7 +55,7 @@ Look for, in this order:
 
 - bugs and missing handling at boundaries (input, files, network, empty and error cases)
 - checks made weaker instead of being met: skipped or deleted tests, silenced linters, empty catches, lowered thresholds, tests that cannot fail
-- code that need not exist: something the standard library, the platform or the codebase already provides; a feature nobody asked for; a longer way of doing a shorter thing
+- code that need not exist: something the standard library, the platform or the codebase already provides; a feature nobody asked for; duplicated logic that can drift
 - anything a later ticket will trip over
 
 If the conductor's notes say the ticket is **level 3** (boundary), also probe the change as a hostile caller. For every input it adds or touches (each field, argument, file, environment value and route), ask what a caller who controls that input can make it do: skip a check, act as someone else, read or print a secret, go past a cost or run limit, win a race, or lose data. Name each input you probed, and report each way through as a `blocker` or `major` finding.
@@ -64,7 +64,7 @@ Rate each finding `blocker`, `major` or `minor`, name the file, and say what to 
 
 When `commands.md` has a `Rules:` line, read every file it lists before you judge. End each finding with the rule behind it, `(rule: <file>: <the rule>)`, or `(no rule)` when it is a general correctness issue. Never drop a real finding because no rule covers it.
 
-Rate honestly: a `blocker` is a bug, a hole or lost data; a `major` is something that should be fixed before the feature ships; a `minor` is a nicety. From a level 2 ticket's third round, the conductor sends the ticket back only for a `blocker`, and writes the majors to the plan's `followups.md`.
+Rate honestly: a `blocker` is a bug, a hole or lost data; a `major` is something that should be fixed before the feature ships; a `minor` is a nicety. The conductor applies the rework policy for the active review mode. Report every finding regardless of whether it can be deferred.
 
 ## Asking instead of judging
 

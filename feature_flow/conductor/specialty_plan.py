@@ -6,7 +6,7 @@ from pathlib import Path
 from feature_flow.conductor.block_admission import _git_blobs
 from feature_flow.conductor.errors import Stop
 from feature_flow.infra import git
-from feature_flow.plan import specialties
+from feature_flow.plan import specialties, tickets
 
 
 def relative_path(top, cwd, path):
@@ -92,7 +92,7 @@ def validate(c, revision):
     if plan is None or commands is None:
         return
     registry_path = plan + "/" + specialties.REGISTRY_FILE
-    folder = plan + "/" + (os.environ.get("FLOW_TICKETS") or "tasks")
+    folder = tickets.ticket_folder(plan).as_posix()
     labels = "|".join(specialties.LABELS.values())
     # Find candidates in one Git call. A legacy plan usually needs no ticket blob reads.
     result = git._git("--no-replace-objects", "grep", "-l", "-z", "-a", "--no-textconv", "-E",

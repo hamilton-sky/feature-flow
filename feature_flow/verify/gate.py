@@ -17,59 +17,50 @@ Text is str (UTF-8 with errors="surrogateescape", so any byte comes back out unc
 """
 
 import os
-import re
 import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import NamedTuple, Optional
 
 from feature_flow.infra import proc
+from feature_flow.plan import commands
 
 KEYS = ("Build", "Test", "Lint", "Typecheck", "Security")
-PATH_CHECK = re.compile(r"^Check[ \t]+([^:\s]+):[ \t]*(.*)$")
 TAIL = 40
 DEFAULT_TIMEOUT = 30
 EVERY = 60  # seconds between the "still running" lines
 
 
 def shell(cmd):
-    """How to run a command from commands.md: bash -c on Linux and macOS, the system shell (cmd.exe)
+    """How to run a command from commands.md: bash -o pipefail -c on Linux and macOS, the system shell (cmd.exe)
     on Windows, where `bash` on PATH may be the Windows Subsystem for Linux stub and git-bash is not
     a requirement. Returns (args, use_shell) for subprocess."""
     if sys.platform == "win32":
         return cmd, True
-    return ["bash", "-c", cmd], False
+    return ["bash", "-o", "pipefail", "-c", cmd], False
+
+
+class Outcome(NamedTuple):
+    key: str
+    command: str
+    code: Optional[int]
+    timed_out: bool
+    seconds: float
 
 
 def command(path, key):
-    """The value of the first `<key>:` line of commands.md, without backticks, or ""."""
     try:
-        text = Path(path).read_text(encoding="utf-8", errors="surrogateescape")
+        return commands.read(path).raw(key)
     except OSError:
         return ""
-    for line in text.split("\n"):
-        if line.startswith(key + ":"):
-            return line[len(key) + 1:].lstrip(" \t").rstrip("\r").replace("`", "")
-    return ""
 
 
 def path_checks(path):
-    """[(path pattern, command)] of the `Check <path>:` lines of commands.md, placeholders left out."""
     try:
-        text = Path(path).read_text(encoding="utf-8", errors="surrogateescape")
+        return commands.read(path).checks
     except OSError:
         return []
-    found = []
-    for line in text.split("\n"):
-        m = PATH_CHECK.match(line.rstrip("\r"))
-        if m and m.group(2).replace("`", "").strip() and not m.group(2).replace("`", "").strip().startswith("<"):
-            found.append((m.group(1).replace("`", ""), m.group(2).replace("`", "").strip()))
-    return found
-
-
-def ran(out, key):
-    """True when a gate run's output says it ran the command of key (`gate: <key>: <command>`)."""
-    return any(line.startswith("gate: %s: " % key) for line in (out or "").splitlines())
 
 
 def tail(text, n=TAIL):
@@ -154,7 +145,7 @@ def timeout_minutes():
 
 
 def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, progress=None, timings=None,
-        every=EVERY, announce=False, *, archive_cwd=None):
+        every=EVERY, announce=False, *, archive_cwd=None, outcomes=None):
     """Run the gate for feature. out and err take text. timeout is minutes (a float is fine), 0 for none;
     None reads FLOW_GATE_TIMEOUT. With quick, a usable Quick: value runs in the place of Test (its {changed} placeholders are filled from changed;
     when one matches nothing, Quick is skipped and Test does not take its place). cwd is the folder
@@ -163,7 +154,8 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
     "still running" line every `every` seconds while a command runs, and with announce also each command as it
     starts (for a caller whose out is read only at the end). timings, when given, is a list that gets a
     (name, seconds) pair for each command that ran, the failed one included. archive_cwd optionally selects the
-    worktree holding the attempt history while cwd still selects the latest log. Returns the exit code."""
+    worktree holding the attempt history while cwd still selects the latest log. outcomes, when supplied,
+    receives one Outcome for each command actually executed. Returns the exit code."""
     if not feature:
         err("usage: python3 scripts/gate.py <feature>\n")
         return 2
@@ -176,29 +168,34 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
     path = Path(os.environ.get("FLOW_DIR") or "plans") / feature / "commands.md"
     if cwd is not None:
         path = Path(cwd) / path
-    if not path.is_file():
+    try:
+        document = commands.read(path)
+    except FileNotFoundError:
         out("gate: no commands.md for " + feature + ", nothing to run\n")
         return 0
-    from feature_flow.plan import tickets  # here, so scripts/gate.py stays quick to load
+    except OSError as problem:
+        err("gate: cannot read %s: %s\n" % (path, problem))
+        return 2
+    if document.errors:
+        for problem in document.errors:
+            err("gate: %s\n" % problem)
+        return 2
+    from feature_flow.plan import tickets
     from feature_flow.verify import quick as quickfill
-    quick_cmd = command(path, "Quick") if quick else ""
-    skipped = quickfill.unmatched(quick_cmd, changed, cwd) if quickfill.has(quick_cmd) else None
+    quick_cmd, skipped = quickfill.expand(document.value("Quick") if quick else "", changed, cwd)
     if skipped is not None:
         out("gate: Quick skipped: no changed file matches %s\n" % skipped)
-    elif quickfill.has(quick_cmd):
-        quick_cmd = quickfill.fill(quick_cmd, changed, cwd)
     todo = []
     for key in KEYS:
-        cmd = command(path, key)
         if key == "Test" and skipped is not None:
             continue
-        if key == "Test" and quick_cmd != "" and not quick_cmd.startswith("<"):
-            key, cmd = "Quick", quick_cmd
-        todo.append((key, cmd))
-    for pattern, cmd in path_checks(path):
+        if key == "Test" and quick_cmd:
+            todo.append(("Quick", quick_cmd))
+        elif document.value(key):
+            todo.append((key, document.value(key)))
+    for pattern, cmd in document.checks:
         if changed is None or any(tickets.matches_sensitive(p, [pattern]) for p in changed):
             todo.append(("Check " + pattern, cmd))
-    todo = [(key, cmd) for key, cmd in todo if cmd != "" and not cmd.startswith("<")]
     if not todo:
         out("gate: no commands defined, nothing to run\n")
         return 0
@@ -228,6 +225,8 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
                                        tick=tick if progress is not None else None, every=every)
             seconds = time.monotonic() - began
             took.append((key, seconds))
+            if outcomes is not None:
+                outcomes.append(Outcome(key, cmd, code, timed_out, seconds))
             if timings is not None:
                 timings.append((key, seconds))
             if timed_out:

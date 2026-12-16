@@ -18,6 +18,11 @@ class Touches(unittest.TestCase):
         text = "# T\n\nStatus: open\nTouches: `src/api/`, tests/test_api.py  ./docs/*.md\n\n## Touches: later/\n"
         self.assertEqual(lanes.touches(text), ["src/api/", "tests/test_api.py", "docs/*.md"])
 
+    def test_quoted_footprints_preserve_spaces_and_commas(self):
+        paths = lanes.touches('Touches: "./my app/", "a,b", src/')
+        self.assertEqual(paths, ["my app/", "a,b", "src/"])
+        self.assertTrue(lanes.touches_shared(paths, ["my app/files/"]))
+
     def test_no_line_is_none_and_a_line_below_a_heading_does_not_count(self):
         self.assertIsNone(lanes.touches("# T\n\nStatus: open\n\n## Notes\n\nTouches: a/\n"))
         self.assertEqual(lanes.touches("# T\nTouches: —\n"), [])
