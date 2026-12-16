@@ -150,8 +150,8 @@ class EndOfRun:
         if self.lanes:
             try:
                 lanes.remove_all(c.top, c.feature)
-            except RuntimeError:  # a lane git cannot remove stays; reset names it
-                pass
+            except RuntimeError as err:
+                raise Stop("lane cleanup stopped: %s. Run next again after saving the files" % err)
         done = c.num("done")
         followups = c.num("followups")
         if self.lanes:
