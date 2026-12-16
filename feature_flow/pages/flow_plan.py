@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 from feature_flow.conductor import lanes
+from feature_flow.pages import activity
 from feature_flow.verify import gate
 from feature_flow.plan import status
 from feature_flow.plan import block_progress, builders, modes, reality, specialties, tickets
@@ -265,15 +266,20 @@ def build_section(folder, top, feature):
     done = sum(1 for t in g.order if g.stat[t] in ("resolved", "parked"))
     state = "done" if g.order and done == len(g.order) else "current"
     summary = "%d of %d tickets done" % (done, len(g.order))
-    rows = ["| Ticket | Status |", "|---|---|"] + ["| %s %s | %s |" % (g.lab[t], g.title[t].replace("|", "/"), g.stat[t])
-                                                   for t in g.order]
-    out = [{"title": "Build", "kind": "text", "markdown": "\n".join(rows), "items": [], "step": "Build"}]
+    flow = block_progress.collect(top, feature, plan_folder=folder)
+    info = activity.summary(flow, {g.lab[t]: g.title[t] for t in g.order}, len(g.order) - done,
+                            (Path(folder) / "flow.json").is_file())
+    rows = ["| Ticket | Status |", "|---|---|"]
+    for t in g.order:
+        current = info["assignments"].get(g.lab[t], g.stat[t])
+        rows.append("| %s %s | %s |" % (g.lab[t], g.title[t].replace("|", "/"), current))
+    out = [{"title": "Build", "kind": "text", "markdown": "\n".join(rows), "items": [], "step": "Build",
+            "activity": info}]
     items, run = reality.for_plan(folder, feature, top=top)
     if any(item["changed"] is not None for item in items):
         out.append({"title": "Plan vs reality", "kind": "text", "markdown": reality.markdown(items, run), "items": [],
                     "step": "Build"})
-    flow = block_progress.collect(top, feature, plan_folder=folder)
-    if flow["conductor"] or flow.get("pending", {}).get("decisions") or flow.get("pending", {}).get("change"):
+    if info["watch"]:
         state = "current"
     if any(check["status"] != "passed" for check in flow["checks"]):
         state = "current"

@@ -10,6 +10,7 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
+from feature_flow.infra import state
 from feature_flow.pages import view  # the package under test, from this checkout
 
 SCRIPTS = str(helpers.ROOT / "scripts")
@@ -192,6 +193,29 @@ class RunTests(unittest.TestCase):
             self.assertEqual((code, out), (0, "wrote %s/flow-f.html\n" % tmp))
             self.assertEqual(data_of(os.path.join(tmp, "flow-f.html"))["details"]["01"]["history"], [])
             os.chdir(str(self.repo.dir))
+
+    def test_watch_waits_for_review_and_uses_the_same_snapshot_for_the_last_frame(self):
+        for ticket in ("01-a", "02-b"):
+            self.repo.resolve("plans/f/tasks/" + ticket + ".md")
+        path = self.repo.path(".feature-flow/state/flow-f.state")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        state.save(path, {"phase": "final", "owner": "secret-owner"})
+        seen = []
+
+        def finish(_seconds):
+            info = data_of("w.html")["activity"]
+            seen.append(info["now"])
+            self.assertEqual(len(seen), 1)
+            self.assertIn("Unverified", info["why"])
+            self.assertNotIn("secret-owner", str(info))
+            self.assertIn("http-equiv", Path("w.html").read_text(encoding="utf-8"))
+            path.unlink()
+
+        with mock.patch.object(view.time, "sleep", finish):
+            self.assertEqual(self.run_view("f", "--watch", "--out", "w.html")[0], 0)
+        self.assertEqual(seen, ["Final review"])
+        self.assertFalse(data_of("w.html")["activity"]["watch"])
+        self.assertNotIn("http-equiv", Path("w.html").read_text(encoding="utf-8"))
 
     def test_watching_a_finished_feature_ends_at_once(self):
         self.repo.resolve("plans/f/tasks/01-a.md")

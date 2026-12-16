@@ -14,6 +14,7 @@ the ticket text as characters (gawk in a UTF-8 locale: a cut never splits a char
 a line of spaces, tabs, carriage returns, vertical tabs and form feeds as blank (mawk).
 """
 
+import json
 import os
 import re
 import shutil
@@ -22,6 +23,7 @@ import sys
 import tempfile
 import time
 
+from feature_flow.pages import activity
 from feature_flow.plan import status
 from feature_flow.plan import tickets
 
@@ -48,11 +50,6 @@ class _Text:
 
     def write(self, text):
         self.text += text
-
-
-class _Null:
-    def write(self, text):
-        pass
 
 
 def _lower(s):
@@ -132,13 +129,14 @@ def history(path, gitdir):
     return "[%s]" % ",".join(out)
 
 
-def build_json(feature, folder, gitdir, err):
-    """The page data, as text; raises Stop when the status reader fails (the bash set -e exit)."""
+def _page_data(feature, folder, gitdir, err):
+    """Return the JSON and watch decision from the same snapshot."""
     core_out = _Text()
     rc = status.run([feature, "--json"], core_out, err)
     if rc != 0:
         raise Stop(rc)
     core = core_out.text.rstrip("\n")
+    info = activity.for_graph(os.getcwd(), feature, folder, json.loads(core)["tickets"])
     if core.endswith("}"):
         core = core[:-1]
     details = []
@@ -149,7 +147,8 @@ def build_json(feature, folder, gitdir, err):
         label = name.split("-", 1)[0]
         details.append('"%s":%s,"history":%s}' % (label, extras(path), history(path, gitdir)))
     generated = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    return '%s,"generated":"%s","details":{%s}}' % (core, generated, ",".join(details))
+    return '%s,"generated":"%s","activity":%s,"details":{%s}}' % (
+        core, generated, json.dumps(info, separators=(",", ":")), ",".join(details)), info["watch"]
 
 
 def page(template, data, refresh):
@@ -180,7 +179,8 @@ class View:
     def render(self, watch):
         fd, tmp = tempfile.mkstemp()  # like mktemp: on a failure below it is left behind, as in bash
         os.close(fd)
-        data = build_json(self.feature, self.folder, self.gitdir, self.err)
+        data, unfinished = _page_data(self.feature, self.folder, self.gitdir, self.err)
+        watch = watch and unfinished
         data = data.encode("utf-8", "surrogateescape").replace(b"<", b"\\u003c")
         with open(tmp, "wb") as handle:
             handle.write(data)
@@ -201,6 +201,7 @@ class View:
             self.err.write("flow-view: %s\n" % e)
             raise Stop(1)
         os.remove(tmp)
+        return watch
 
     def open_page(self, opening):
         if not opening or os.environ.get("FLOW_NO_OPEN", "") == "1":
@@ -286,20 +287,16 @@ def _run(argv, out, err, here):
         out_path = "%s/flow-%s.html" % (base, feature)
 
     view = View(feature, folder, template, out_path, gitdir, out, err)
-    view.render(watch)
+    refreshing = view.render(watch)
     out.write("wrote %s\n" % out_path)
     view.open_page(opening)
 
     if watch:
         out.write("watching, press Ctrl-C to stop\n")
-        while True:
-            rc = status.run([feature, "--next"], _Null(), _Null())
-            if rc == 10:
-                view.render(False)
-                out.write("feature complete, final page written\n")
-                break
-            view.render(True)
+        while refreshing:
             pause(os.environ.get("FLOW_WATCH_SECONDS") or "3", err)
+            refreshing = view.render(True)
+        out.write("feature complete, final page written\n")
     return 0
 
 

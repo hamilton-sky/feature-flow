@@ -96,6 +96,10 @@ def _active_conductor(run):
             reason = "The reply has been recorded and is awaiting the conductor."
             status = "waiting_for_conductor"
             next_action = "Advance the conductor to process the recorded reply."
+        if phase in ("review", "final") and verdict == "fail":
+            status = "review_failed"
+            reason = "The recorded review requested changes."
+            next_action = "Inspect the findings and check the run status."
         if run.get(prefix + "block_wait_user") == "1":
             role, status = "user", "waiting_for_human"
             reason = "The ticket has an open question for the user."
