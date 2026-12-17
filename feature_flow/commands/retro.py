@@ -60,6 +60,7 @@ ACTIONS = {
                          "Local run result or driver handoff"),
     "engineering_approval": ("Review the local engineering decision and approve the revised plan before a fresh run.", "feature-flow doctor <feature>"),
     "engineering_prerequisite": ("Resolve the local engineering prerequisite before a fresh run.", "feature-flow doctor <feature>"),
+    "interrupted_builder": ("Inspect and preserve the unfinished work before resuming.", "feature-flow doctor <feature>"),
     "worker_pending": ("Wait for the active worker to return, then check the conductor again.", "feature-flow doctor <feature>"),
     "stale_evidence": ("Inspect the current local run state for the next verified outcome.", "feature-flow doctor <feature>"),
     "paused": ("Check the local result for the pause reason and resume when ready.", "Local run result or driver handoff"),
@@ -108,15 +109,17 @@ def _drive_outcome(folder, feature, result):
             "operation": "drive", "tickets": len(tickets),
             "resolved": sum(t.get("status") in plan_tickets.DONE for t in tickets),
             "plan_repairs": len(items("repairs")), "assumptions": len(items("assumptions"))}
+    wake_text = result.get("text")
+    if reason in ("stop", "ask-user") and isinstance(wake_text, str) and wake_text.startswith(engineering.APPROVAL):
+        data.update(status="approval_required", terminal_reason="engineering_approval")
     if reason == "stop":
-        wake_text = result.get("text")
         if isinstance(wake_text, str) and wake_text.startswith("the tester of ") and "did not finish after" in wake_text:
             data["terminal_reason"] = ("acceptance_startup" if "during application startup" in wake_text
                                        else "acceptance_inconclusive")
-        if isinstance(wake_text, str) and wake_text.startswith(engineering.APPROVAL):
-            data["terminal_reason"] = "engineering_approval"
-        elif isinstance(wake_text, str) and wake_text.startswith(engineering.BLOCKED):
+        if isinstance(wake_text, str) and wake_text.startswith(engineering.BLOCKED):
             data["terminal_reason"] = "engineering_prerequisite"
+        if isinstance(wake_text, str) and wake_text.startswith(("unfinished story ticket ", "working tree is dirty after ")):
+            data["terminal_reason"] = "interrupted_builder"
         story_stop = retro_events.story_review_stop(wake_text)
         if story_stop:
             data.update(terminal_reason="story_review_limit", review_scope="story",
