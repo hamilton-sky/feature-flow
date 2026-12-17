@@ -43,6 +43,8 @@ def verify(feature, base, scope, *, cwd=None):
         if commands.read(config).text != text:
             return stop("Project commands differ from the approved baseline.")
         document = commands.parse(text)
+        if document.errors:
+            return stop(document.errors[0])
         if document.value("Acceptance"):
             return stop("Independent acceptance requires a planned run.", 3)
         protected = (tickets.sensitive_patterns(text) + tickets.rules_paths(text)

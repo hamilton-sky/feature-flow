@@ -96,16 +96,20 @@ def codex_header(data):
     out = []
     fm = False
     for nr, line in enumerate(_lines(data), 1):
-        if nr == 1 and line == b"---":
+        bare = line.rstrip(b"\r")
+        if nr == 1 and bare == b"---":
             fm = True
             out.append(line)
-        elif fm and line == b"---":
+        elif fm and bare == b"---":
             fm = False
             out.append(line)
         elif fm and line.startswith(b"name:"):
             out.append(line)
         elif fm and line.startswith(b"description:"):
-            d = re.sub(rb"[ \t]+$", b"", re.sub(rb"^[ \t]+", b"", line[12:], count=1), count=1)
+            d = bare[12:].strip(b" \t")
+            if len(d) >= 2 and d.startswith(b'"') and d.endswith(b'"'):
+                out.append(b"description: " + d)
+                continue
             e = d.replace(b"\\", b"\\\\").replace(b'"', b'\\"')
             out.append(b'description: "' + e + b'"')
         elif fm:

@@ -26,6 +26,12 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(install.codex_header(b"text\n---\nlast"), b"text\n---\nlast\n")
         self.assertEqual(install.codex_header(b""), b"")
 
+    def test_windows_header_converts_and_preserves_quoted_descriptions(self):
+        for desc in (b"one: two", b'"one: two"'):
+            src = b"---\r\nname: q\r\ndescription: " + desc + b"\r\ntools: x\r\n---\r\nbody\r\n"
+            self.assertEqual(install.codex_header(src).splitlines(),
+                             [b"---", b"name: q", b'description: "one: two"', b"---", b"body"])
+
     def test_codex_header_keeps_a_carriage_return(self):
         self.assertEqual(install.codex_header(b"---\r\nname: q\r\n"), b"---\r\nname: q\r\n")
 

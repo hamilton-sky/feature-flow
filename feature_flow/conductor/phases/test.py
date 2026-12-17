@@ -1,14 +1,33 @@
 """The tester: writes the acceptance tests from spec.md before the build, or fixes the ones the product owner
 ruled wrong. It is no ticket's phase and has no lane; the conductor judges its tests itself."""
 
+from pathlib import Path
+import tempfile
+
 from feature_flow.conductor import buildchecks, prompts, step_context
-from feature_flow.verify import acceptance, checks, gate
-from feature_flow.infra import git
+from feature_flow.verify import acceptance, checks
+from feature_flow.infra import git, state
 from feature_flow.conductor import guards
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase
 from feature_flow.conductor.store import NOTE_SEP
+
+
+def _attempt_log(output):
+    """Save bounded runner evidence for the next tester outside committed or exported records."""
+    if not output.strip():
+        return ""
+    folder = state.STATE_DIR / "acceptance-attempts"
+    if folder.absolute() != folder.resolve():
+        return ""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder, suffix=".log", delete=False) as log:
+            log.write(output if len(output) <= 8192 else output[:4096] + "\n... output omitted ...\n" + output[-4096:])
+            return Path(log.name).relative_to(Path.cwd()).as_posix()
+    except OSError:
+        return ""
 
 
 class Test(Phase):
@@ -48,6 +67,7 @@ class Test(Phase):
                        "commits out with `git reset --hard %s` and run next to hand the tests out again"
                        % (ws.feature, ", ".join(outside[:5]), folder, base[:12]))
         note = ""
+        output = ""
         if not changed:
             note = "the last tester committed nothing under %s" % folder
         elif ws.gate_on:
@@ -55,8 +75,8 @@ class Test(Phase):
             ws.log("TEST-GATE-FAIL" if source else "TEST-GATE-PASS")
             if source:
                 note = ("with the acceptance tests committed, the gate fails. keep them where only the Acceptance "
-                        "command runs them, never in what commands.md's Test command runs. the last lines: %s"
-                        % " ".join(gate.tail(out, 15).split())[:1200])
+                        "command runs them, never in what commands.md's Test command runs")
+                output = out
         if not note and ws.all.get("test_mode") != "fix":
             result = ws.scheduler().end.run_acceptance()
             if checks.flow_status(ws.scripts, ws.feature, "--next").code != 10:  # waived after the last ticket
@@ -64,15 +84,16 @@ class Test(Phase):
                 note = acceptance.initial_problem(result, commands)
                 if not note and (outcomes := acceptance.observed(commands)):
                     ws.log("TEST-CRITERIA " + outcomes)
-                if note and result.out.strip() and not result.ok:
-                    note += ". the last lines: " + " ".join(result.out.splitlines()[-6:])[-600:]
+                if note:
+                    output = result.out
         if note:
+            attempt_log = _attempt_log(output)
             specialty.judged(ws, "rework", note)
-            ws.log("TEST-REWORK " + note.partition(". the last lines:")[0])
+            ws.log("TEST-REWORK " + note)
             if ws.num_all("test_attempt") >= ws.max_retries:
                 raise Stop("the tester of %s did not finish after %d attempt(s): %s"
                            % (ws.feature, ws.num_all("test_attempt"), note))
-            ws.all["test_note"] = note
+            ws.all["test_note"] = note + ("\nRead the private command output in %s" % attempt_log if attempt_log else "")
             return Outcome(cls.hand_out(ws, retry=True))
         specialty.judged(ws, "tests_accepted", "Conductor accepted the test changes in " + folder)
         ws.log("TEST-FIXED" if ws.all.get("test_mode") == "fix" else "TEST-WRITTEN")

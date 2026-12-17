@@ -1,6 +1,6 @@
 ---
 name: ticket-reviewer
-description: Independently reviews one finished ticket by following the review guide in its prompt. Read only: it cannot edit, write or commit. Use it in a fresh session so the reviewer never saw the author's reasoning.
+description: "Independently reviews one finished ticket by following the review guide in its prompt. Read only: it cannot edit, write or commit. Use it in a fresh session so the reviewer never saw the author's reasoning."
 tools:
 - Read
 - Glob

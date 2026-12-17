@@ -21,7 +21,7 @@ T1 = "plans/f/tasks/01-t.md"
 TEST_FILE = "plans/f/acceptance/check.py"
 # passes once feature.txt says done, as a builder's work makes it
 PASSES_WHEN_BUILT = ("import sys\ntry:\n    text = open('feature.txt').read().strip()\nexcept OSError:\n"
-                     "    text = ''\nassert text == 'done', 'expected the completed feature'\n")
+                     "    text = ''\nassert text == 'done', 'expected the completed feature'\nprint('FLOW-ACCEPTANCE: PASS')\n")
 # the test of round 2: it asks for 'done!', which the product owner rules wrong
 ASKS_TOO_MUCH = PASSES_WHEN_BUILT.replace("== 'done'", "== 'done!'")
 
@@ -126,6 +126,24 @@ raise SystemExit(0 if built else 1)
         rc, out = self.flow("next")
         self.assertEqual(rc, 1)
         self.assertIn("STOP the tester of f did not finish after 2 attempt(s)", out)
+
+    def test_startup_failure_links_private_output_for_tester_retry(self):
+        repo = self.setup(criteria="Acceptance criteria: new\n")
+        self.flow("next")
+        self.write_tests(
+            "print('Startup timeout: private diagnostics')\n"
+            "print('FLOW-ACCEPTANCE {\"passed\":[],\"failed\":[],\"errors\":[\"startup\"]}')\n"
+            "raise SystemExit(1)\n"
+        )
+        self.assertTrue(self.flow("next")[1].startswith("TEST plans/f "))
+        prompt = self.flow("prompt")[1]
+        self.assertIn("harness timed out during application startup", prompt)
+        self.assertIn("Read the private command output in .feature-flow/state/acceptance-attempts/", prompt)
+        self.assertNotIn("private diagnostics", prompt)
+        self.assertNotIn("private diagnostics", repo.log())
+        logs = list(repo.path(".feature-flow/state/acceptance-attempts").glob("*.log"))
+        self.assertEqual(len(logs), 1)
+        self.assertIn("private diagnostics", logs[0].read_text(encoding="utf-8"))
 
     def test_tests_the_gate_runs_go_back_to_the_tester(self):
         test = "%s -c \"import os,sys; sys.exit(1 if os.path.exists('plans/f/acceptance/check.py') else 0)\"" % PYTHON

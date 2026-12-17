@@ -64,7 +64,7 @@ class SerialScheduler:
         if dirty:
             raise Stop("working tree is not clean, commit or stash first: %s%s"
                        % (" ".join(dirty[:5]), " and %d more" % (len(dirty) - 5) if len(dirty) > 5 else ""))
-        if checkpoint.due(c) and checkpoint.run(c) == checkpoint.PASSED:  # every N tickets: gate and review them
+        if self.end.checkpoint_before_end() and checkpoint.run(c) == checkpoint.PASSED:  # every N tickets: gate and review them
             if stories.begin_review(c):  # not a `none` story: its review is next
                 return Final.hand_out(c)
         nxt = checks.flow_status(c.scripts, c.feature, "--next")

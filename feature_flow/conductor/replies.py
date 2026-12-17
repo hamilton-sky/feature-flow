@@ -3,6 +3,7 @@
 import hashlib
 import re
 
+from feature_flow.infra import state
 from feature_flow.conductor.contract import ANSWER, CONTRACT_LINE, VERDICT
 
 
@@ -33,7 +34,8 @@ def prompt_files(state_file, feature, lane, text, jobs=()):
     return one `PROMPT-FILE <path> <sha256>` line per file."""
     lines = []
     for k, part in enumerate(text.split("\n%s\n" % SECOND), 1):
-        path = state_file.with_name("prompt-%s%s-%d.md" % (feature, "-L%s" % lane if lane else "", k))
+        folder = state.handoffs(state_file.parent, feature) if lane else state_file.parent
+        path = folder / ("prompt-%s%s-%d.md" % (feature, "-L%s" % lane if lane else "", k))
         if jobs:
             path = jobs[k - 1].with_suffix(".md")
         data = (part.strip("\n") + "\n").encode("utf-8")

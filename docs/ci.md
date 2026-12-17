@@ -4,7 +4,7 @@
 
 A CI job has nobody to answer a question, and its machine is thrown away when the job ends. This page shows how to build a feature in GitHub Actions with `drive`, carry the run across jobs, and read what happened. Every setting here is opt-in: an interactive run behaves as before.
 
-For task or ticket input, use [the entry router](routing.md). For a job summary and shareable metrics see [retrospectives](retro.md). The following guide covers the lower-level driver and its saved state.
+For task or ticket input, use [the entry router](routing.md) with `feature-flow run --ticket request.md --launcher codex --ci`. Require exit code 0 and JSON status `completed` before reporting success. For a job summary and shareable metrics see [retrospectives](retro.md). The following guide covers the lower-level driver and its saved state.
 
 ## The shape of a run
 

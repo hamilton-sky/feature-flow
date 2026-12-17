@@ -117,6 +117,26 @@ class GateSkip(unittest.TestCase):
         self.assertEqual(self.full()[0], "gate (full)")
         self.assertEqual(self.runs(), 2)
 
+    def test_ignored_file_limit_and_literal_name_are_preserved(self):
+        self.repo.path(".gitignore").write_text("ignored/\n", encoding="utf-8")
+        self.repo.commit("ignore generated files")
+        folder = self.repo.path("ignored")
+        folder.mkdir()
+        for index in range(511):
+            (folder / str(index)).touch()
+        renamed = folder / ("local config" if os.name == "nt" else "local\rconfig")
+        renamed.write_text("one", encoding="utf-8")
+        first = gateskip.fingerprint(self.repo.dir)
+        self.assertTrue(first)
+        renamed.write_text("two", encoding="utf-8")
+        second = gateskip.fingerprint(self.repo.dir)
+        self.assertNotEqual(second, first)
+        extra = folder / "extra"
+        extra.touch()
+        self.assertIsNone(gateskip.fingerprint(self.repo.dir))
+        extra.unlink()
+        self.assertEqual(gateskip.fingerprint(self.repo.dir), second)
+
     def test_a_new_commit_runs_again(self):
         self.full()
         self.repo.path("a.txt").write_text("a\n", encoding="utf-8")

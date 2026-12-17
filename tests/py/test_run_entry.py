@@ -49,10 +49,10 @@ class Entry(unittest.TestCase):
         (self.root / "agent.py").write_text(FAKE)
         self.repo.commit("project defaults")
 
-    def invoke(self, *args, expected=0, models=""):
+    def invoke(self, *args, expected=0, models="", mode="--non-interactive"):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
         env.update(FLOW_MODELS=models, PYTHONPATH=str(helpers.ROOT), FLOW_SESSION="never-echo-this")
-        p = subprocess.run([sys.executable, "-B", "-m", "feature_flow", "run", *args, "--non-interactive"],
+        p = subprocess.run([sys.executable, "-B", "-m", "feature_flow", "run", *args, mode],
                            stdin=subprocess.DEVNULL, cwd=self.root, env=env, capture_output=True, timeout=35,
                            text=True, encoding="utf-8")
         self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
@@ -60,6 +60,13 @@ class Entry(unittest.TestCase):
         result = json.loads(p.stdout)
         self.assertEqual(result["exit_code"], expected)
         return result
+
+    def test_ci_alias_and_question_survive_without_launcher(self):
+        path = self.root / "decision.json"
+        path.write_text(json.dumps(dict(route="feature", consult="user", question="Which API version?")))
+        result = self.invoke("--task", "export", "--assessment", str(path), "--dry-run", mode="--ci", expected=10)
+        self.assertEqual(result["execution_mode"], "ci")
+        self.assertEqual(result["reason"], "Which API version?")
 
     def test_auto_consults_designer_and_reuses_verification(self):
         result = self.invoke("--task", "need design", "--launcher", "fake:agent.py")
@@ -119,6 +126,8 @@ class Entry(unittest.TestCase):
         self.assertEqual(first["gate_failures"], 2)
         (self.root / "ui/button label").write_text("verified\n")
         self.repo.commit("resolve issue")
+        wrong = self.invoke("--resume", first["feature"], mode="--dry-run", expected=12)
+        self.assertIn("original execution mode", wrong["reason"])
         final = self.invoke("--resume", first["feature"])
         self.assertEqual(final["status"], "completed")
         self.assertEqual(final["base"], first["base"])
@@ -162,3 +171,36 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["status"], "blocked")
         self.assertFalse(list((self.root / ".feature-flow/state").glob("direct-*.json")))
         self.assertEqual(self.invoke("--task", "edit", "--launcher", "fake:agent.py")["status"], "completed")
+
+    def test_failed_preflight_stops_before_assessment(self):
+        self.config.write_text(f'Test: echo ok\nPreflight: "{sys.executable}" -c "raise SystemExit(7)"\n')
+        self.repo.commit("project readiness")
+        result = self.invoke("--task", "edit", "--launcher", "fake:agent.py", expected=12)
+        self.assertEqual((result["preflight"], result["agent_calls"]), ("failed", 0))
+        self.assertIn("exited 7", result["reason"])
+        report = self.root / ".feature-flow/state/reports" / (result["feature"] + ".json")
+        self.assertEqual(json.loads(report.read_text())["terminal_reason"], "preflight_failed")
+
+    def test_preflight_never_executes_in_preview_or_from_dirty_config(self):
+        self.config.write_text(f'Test: echo ok\nPreflight: "{sys.executable}" -c "open(\'probe\', \'w\').close()"\n')
+        args = ("--task", "edit", "--route", "quick", "--scope", "x", "--launcher", "fake:agent.py")
+        self.invoke(*args, expected=12)
+        self.assertFalse((self.root / "probe").exists())
+        self.repo.commit("non-readonly probe")
+        self.invoke(*args, "--dry-run")
+        self.assertFalse((self.root / "probe").exists())
+        failure = self.invoke(*args, expected=12)
+        self.assertIn("changed the checkout", failure["reason"])
+        self.assertEqual(failure["agent_calls"], 0)
+
+    def test_declared_requirement_never_uses_quick(self):
+        result = self.invoke("--task", "Requirement: city Display city", "--route", "quick",
+                             "--scope", "x", "--dry-run", expected=11)
+        self.assertEqual(result["selected_route"], "feature")
+
+    def test_missing_project_executable_blocks_before_routing(self):
+        self.config.write_text("Test: no-such-runner-ff-927 check\n")
+        self.repo.commit("unavailable test runner")
+        result = self.invoke("--task", "edit", "--launcher", "fake:agent.py", expected=12)
+        self.assertEqual(result["agent_calls"], 0)
+        self.assertIn("Test executable unavailable", result["reason"])

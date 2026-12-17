@@ -130,7 +130,16 @@ def parse(text, role):
     indented lines and fenced lines are ignored."""
     if role not in ROLES:
         raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
-    return _read(_live(text), role)
+    lines = _live(text)
+    reply = _read(lines, role)
+    if role == "plan-reviewer" and reply.status != "blocked":
+        live = [line for line in lines if line.strip()]
+        verdicts = [line for line in live if line.startswith("PLAN-REVIEW:")]
+        statuses = [line for line in live if line.startswith("STATUS:")]
+        if (len(verdicts) != 1 or verdicts[0] != live[-1] or len(statuses) > 1
+                or (statuses and not _STATUS.match(statuses[0]))):
+            return reply._replace(status=None, problem="expected exactly one final PLAN-REVIEW verdict")
+    return reply
 
 
 def review_problem(text):

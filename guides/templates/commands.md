@@ -30,6 +30,8 @@ Run: `<command, if the feature has something to start>`
 Setup: `<what a fresh checkout needs before Build and Test run, such as npm ci. run once in each lane worktree>`
 Shared: `<paths many tickets change, comma separated, such as a changelog or a version file. a ticket touching one is never built beside another>`
 Sensitive: `<paths that make any ticket touching them level 3, comma separated. a folder ends with /, a * glob crosses folders. e.g. src/auth/, *token*>`
+Preflight: `<optional read-only project readiness command, run from the repository root before planning>`
+Requirements: `<optional committed file with Requirement lines for this plan>`
 Acceptance: `<the command that runs only the tests in plans/<feature>/acceptance/, which a tester writes from spec.md before the build. never part of Test>`
 Acceptance criteria: `<optional new criterion IDs for a mixed or custom suite, comma separated>`
 Acceptance existing: `<optional IDs for existing behavior that passes before and after implementation>`

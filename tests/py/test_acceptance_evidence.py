@@ -1,14 +1,44 @@
 """Pre-build evidence must distinguish a product failure from a failed test command."""
 import sys
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from zipfile import ZipFile
 
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
 from feature_flow.verify import acceptance, checks
+from feature_flow.conductor.phases import test as tester
 
 
 class AcceptanceProof(unittest.TestCase):
+    def test_named_harness_errors_have_sanitized_diagnostics(self):
+        output = ('The operation was aborted due to timeout: private detail\n'
+                  'FLOW-ACCEPTANCE {"passed":[],"failed":[],"errors":["startup","private detail"]}')
+        commands = "Acceptance criteria: export"
+        for code in (0, 1, 2):
+            problem = acceptance.initial_problem(checks.Result(code, output), commands)
+            self.assertIn("timed out during application startup", problem)
+            self.assertNotIn("private detail", problem)
+        self.assertIn("timed out during application startup",
+                      acceptance.report_problem(checks.Result(0, output), commands, before=False))
+        green = 'FLOW-ACCEPTANCE {"passed":["export"],"failed":[],"errors":[]}'
+        self.assertFalse(acceptance.report_problem(checks.Result(0, green), commands, before=False))
+
+    def test_private_attempt_log_preserves_head_and_tail_with_restricted_permissions(self):
+        with TemporaryDirectory(dir=Path.cwd()) as folder, patch.object(
+                tester.state, "STATE_DIR", Path(folder).relative_to(Path.cwd())):
+            path = Path(tester._attempt_log("initial failure\n" + "x" * 9000 + "\nlast line"))
+            text = path.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("initial failure"))
+            self.assertTrue(text.endswith("last line"))
+            self.assertIn("output omitted", text)
+            self.assertEqual(path.parent.name, "acceptance-attempts")
+            if sys.platform != "win32":
+                self.assertEqual(path.stat().st_mode & 0o077, 0)
+
     def test_only_supported_failures_advance(self):
         for text in ("", "not found", "Traceback (most recent call last):\nSyntaxError: bad test",
                      "ImportError: module not found", "Ran 0 tests in 0s\nOK",
@@ -27,11 +57,77 @@ class AcceptanceProof(unittest.TestCase):
                 result.timed_out = True
                 self.assertIn("timed out", acceptance.initial_problem(result, ""))
 
+    def test_final_requires_positive_evidence_and_rejects_masked_failures(self):
+        def problem(text):
+            return acceptance.report_problem(checks.Result(0, text), "", before=False)
+        for output in ("", "0 passing (1ms)", "1 failed in 0.03s", "Ran 1 test in 0.02s\nFAILED (failures=1)",
+                       "Ran 1 test in 0.02s\nOK (expected failures=1)", "1 passed, 1 failed in 0.03s"):
+            self.assertTrue(problem(output), output)
+        for output in ("ERROR Expected validation failure\nRan 1 test in 0.02s\nOK", "1 passed in 0.03s",
+                       "FLOW-ACCEPTANCE: PASS"):
+            self.assertFalse(problem(output), output)
+
     def test_missing_product_must_be_declared(self):
         result = checks.Result(1, "Traceback (most recent call last):\nModuleNotFoundError: No module named 'csv_export'")
         self.assertTrue(acceptance.initial_problem(result, ""))
         self.assertTrue(acceptance.initial_problem(result, "Acceptance missing: csv"))
         self.assertFalse(acceptance.initial_problem(result, "Acceptance missing: csv_export"))
+
+    def test_generic_verification_reports_prove_both_phases(self):
+        red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
+               '"executed":8,"passed":0,"failed":8,"skipped":0,"errors":0}')
+        green = ('FLOW-VERIFICATION {"status":"passed","failure_type":null,'
+                 '"executed":8,"passed":8,"failed":0,"skipped":0,"errors":0}')
+        self.assertFalse(acceptance.initial_problem(checks.Result(1, red), ""))
+        self.assertFalse(acceptance.report_problem(checks.Result(0, green), "", before=False))
+        for bad in (red.replace('"product"', '"harness"'), red.replace('"executed":8', '"executed":9'),
+                    red.replace('"passed":0', '"passed":false'), red.replace('"skipped":0', '"skipped":1'),
+                    red.replace('"errors":0', '"errors":1'), red.replace('"errors":0', '"errors":0,"errors":0'),
+                    red.replace('"executed":8', '"executed":0').replace('"failed":8', '"failed":0'),
+                    red + "\n" + red, red + "\nFLOW-ACCEPTANCE: PASS", green):
+            self.assertTrue(acceptance.initial_problem(checks.Result(1, bad), ""), bad)
+        for bad in (red, green + "\nFLOW-ACCEPTANCE: FAIL", green + "\n1 passing, 1 failing",
+                    green + '\nFLOW-ACCEPTANCE {"passed":[],"failed":["old"]}',
+                    green.replace('"executed":8', '"executed":0').replace('"passed":8', '"passed":0')):
+            self.assertTrue(acceptance.report_problem(checks.Result(0, bad), "", before=False), bad)
+        self.assertTrue(acceptance.initial_problem(checks.Result(0, red), ""))
+        self.assertTrue(acceptance.report_problem(checks.Result(1, green), "", before=False))
+        for summary in ("Ran 8 tests in 0.3s\nOK", "8 passed in 0.13s",
+                        "8 failed, 1 passed in 0.3s", "8 failed, 1 xfailed in 0.3s",
+                        "Ran 7 tests in 0.3s\nFAILED (failures=7)", "7 failed in 0.3s"):
+            result = checks.Result(1, summary + "\n" + red)
+            self.assertTrue(acceptance.initial_problem(result, ""), summary)
+        for summary in ("=== 1 error during collection ===", "ERROR: No tests found",
+                        "7 passed in 0.3s", "[city-search] AssertionError: GET / returned HTTP 500"):
+            result = checks.Result(0, summary + "\n" + green)
+            self.assertTrue(acceptance.report_problem(result, "", before=False), summary)
+        for summary in ("8 passed in 0.3s", "Ran 8 tests in 0.3s\nOK",
+                        "expect HTTP 500 for malformed payload"):
+            result = checks.Result(0, summary + "\n" + green)
+            self.assertFalse(acceptance.report_problem(result, "", before=False), summary)
+
+    def test_generic_and_named_evidence_work_together(self):
+        red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
+               '"executed":2,"passed":1,"failed":1,"skipped":0,"errors":0}')
+        criteria = '\nFLOW-ACCEPTANCE {"passed":["filters"],"failed":["export"]}'
+        commands = "Acceptance criteria: export\nAcceptance existing: filters"
+        self.assertFalse(acceptance.initial_problem(checks.Result(1, red + criteria), commands))
+        self.assertTrue(acceptance.initial_problem(checks.Result(1, red), commands))
+        self.assertTrue(acceptance.initial_problem(checks.Result(1, red + criteria), ""))
+
+    def test_reported_pass_cannot_hide_other_outcomes(self):
+        for summary in ("1 passing, 1 pending", "1 passing, 1 failing",
+                        "  1 passing (5ms)\n  1 pending", "FLOW-ACCEPTANCE: FAIL"):
+            output = "FLOW-ACCEPTANCE: PASS\n" + summary
+            self.assertTrue(acceptance.report_problem(checks.Result(0, output), "", before=False), output)
+
+    def test_real_red_default_log_rejects_http_500_harness_failures(self):
+        archive = ROOT / "docs/benchmarks/0.69.0/baatra/readiness.zip"
+        with ZipFile(archive) as evidence:
+            output = evidence.read("evidence/red-default.log").decode()
+        commands = ("Acceptance criteria: city-search data-city approved-only visual economic "
+                    "open-now friday empty-invalid")
+        self.assertIn("harness", acceptance.initial_problem(checks.Result(1, output), commands))
 
     def test_declared_criteria_need_exactly_one_complete_report(self):
         commands = "Acceptance criteria: export, empty\nAcceptance existing: filters\n"

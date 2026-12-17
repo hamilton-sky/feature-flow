@@ -424,6 +424,10 @@ class Runs(unittest.TestCase):
             self.assertIn("Status: resolved", fx.read(ticket))
         self.assertEqual(fx.counts().get("ticket-builder"), 2, fx.counts())
         self.assertGreaterEqual(fx.counts().get("ticket-reviewer", 0), 2, fx.counts())
+        reply = fx.repo.path(".feature-flow/state/flow-review-f.txt")
+        self.assertIn("REVIEW: PASS", reply.read_text(encoding="utf-8"))
+        if os.name != "nt":
+            self.assertEqual(reply.stat().st_mode & 0o077, 0)
 
     def test_a_reviewer_fail_is_rebuilt_and_still_one_wake(self):
         fx, done = self.run_drive({"review_fails": [1]})

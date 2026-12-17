@@ -1,11 +1,12 @@
 """Choose an execution strategy from agent facts, then enforce repository constraints."""
 
 import hashlib
+import json
 import os
 from pathlib import Path, PurePosixPath
 
 from feature_flow.commands.drive_result import plan_folder
-from feature_flow.infra import plan_approval, state
+from feature_flow.infra import git, plan_approval, state
 
 from feature_flow.plan import commands, modes, tickets
 
@@ -18,6 +19,44 @@ Use fix for diagnosis, small for bounded changes, feature for multi-part work,
 careful for sensitive or high-risk changes, explore when requirements are unclear.
 If a decision is missing, include consult (po, architect, designer, tester or user)
 and question. Do not invent requirements or commands."""
+
+
+def assessment(text):
+    """Accept exactly one assessment and reject duplicate keys at every depth."""
+    def unique(items):
+        obj = dict(items)
+        if len(obj) != len(items):
+            raise ValueError("duplicate routing field")
+        return obj
+
+    facts = json.loads(text, object_pairs_hook=unique)
+    if not isinstance(facts, dict) or not facts.get("route"):
+        raise ValueError("assessment must include a route")
+    return facts
+
+
+def reconcile(previous, current, top):
+    """A consultation can raise risk, but cannot silently change an established scope."""
+    old, paths, _ = choose("auto", previous, [], top)
+    new, updated, _ = choose("auto", current, paths, top)
+    if paths and set(updated) != set(paths):
+        raise ValueError("consultation changed the assessed scope")
+    levels = ("low", "normal", "high")
+    risk = max(previous.get("risk", "normal"), current.get("risk", "normal"), key=levels.index)
+    # Discovery and stronger review take precedence. A fix diagnosis and a feature
+    # plan have different obligations, so ask for a fresh assessment if they conflict.
+    # A resolved discovery question is not a permanent veto on implementation.
+    routes = {new} if old == "explore" and previous.get("consult") else {old, new}
+    routes.discard("quick")
+    if "explore" in routes:
+        route = "explore"
+    elif "careful" in routes:
+        route = "careful"
+    elif len(routes) > 1:
+        raise ValueError("consultation returned incompatible planning routes")
+    else:
+        route = next(iter(routes), "quick")
+    return dict(current, route=route, risk=risk, scope=updated)
 
 
 def choose(requested, assessment, allowed, top):
@@ -90,8 +129,8 @@ def layout(folder):
             "tickets": subdir.as_posix()}
 
 
-def digest(folder, feature):
+def digest(folder, feature, *, revision=None):
     content = plan_approval.digest(folder, feature)
     paths = layout(folder)
-    key = "\0".join((content, paths["plan"], paths["tickets"]))
+    key = "\0".join((revision or git.head(), content, paths["plan"], paths["tickets"]))
     return hashlib.sha256(key.encode()).hexdigest()

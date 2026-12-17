@@ -18,7 +18,7 @@ exit 0
 ASK architect plans/f/tasks/01-a.md 01 <sha> 1
 $ scouts 1
 exit 0
-SCOUT 1 flow-scout <repo>/.feature-flow/state/scout-f-L1-1.txt
+SCOUT 1 flow-scout <repo>/.feature-flow/state/handoffs/f/scout-f-L1-1.txt
 $ scout-prompt 1 1
 exit 0
 You are the flow-scout (fixture role).

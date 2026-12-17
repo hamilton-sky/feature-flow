@@ -42,6 +42,10 @@ class RunDrive(unittest.TestCase):
         self.assertIn("HANDOFF", drive_session.read(folder, "f"))
         self.assertIn("Status: resolved", fx.read(T1))
         self.assertIn("Status: open", fx.read(T2))
+        wrong = subprocess.run([sys.executable, "-m", "feature_flow", "run", "--resume", "f", "--dry-run"],
+                               cwd=fx.repo.dir, env=fx.env(), stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        self.assertEqual(wrong.returncode, 12, wrong.stdout)
+        self.assertIn("original execution mode", json.loads(wrong.stdout)["reason"])
         calls = fx.calls()
         fx.extra["FLOW_TICKETS"] = "changed"
         self.assertEqual(self.invoke(fx, 12, "--resume", "f")["status"], "blocked")
@@ -86,4 +90,41 @@ class RunDrive(unittest.TestCase):
         with fx.repo.path("plans/f/commands.md").open("a") as handle:
             handle.write("\nGate: OFF   UNSAFE\n")
         self.assertEqual(self.invoke(fx, 12, *plan)["status"], "blocked")
+        self.assertEqual(fx.calls(), [])
+
+    def test_revision_drift_invalidates_approval_before_workers(self):
+        fx = Fixture(self)
+        target = fx.repo.path("app.txt")
+        target.write_text("v1")
+        fx.repo.commit("v1")
+        plan = ("--plan", "plans/f")
+        preview = self.invoke(fx, 0, *plan, "--dry-run")
+        target.write_text("v2")
+        fx.repo.commit("v2")
+        stale = self.invoke(fx, 10, *plan, "--approve", preview["approval_digest"])
+        self.assertNotEqual(stale["reviewed_revision"], preview["reviewed_revision"])
+        self.assertNotEqual(stale["approval_digest"], preview["approval_digest"])
+        self.assertEqual(fx.calls(), [])
+
+    def test_supplied_plan_requirement_coverage(self):
+        fx = Fixture(self)
+        plan = ("--plan", "plans/f", "--dry-run")
+        source = "Requirement: table Exactly five columns\n"
+        fx.repo.path("requirements.md").write_text(source)
+        spec = fx.repo.path("plans/f/spec.md")
+        original = spec.read_text() if spec.exists() else ""
+        spec.write_text(original + "\n" + source.replace("five", "six"))
+        config = fx.repo.path("plans/f/commands.md")
+        config.write_text(config.read_text() + "\nRequirements: requirements.md\nAcceptance: echo evidence\n"
+                          "Acceptance criteria: other\nAcceptance existing: table\n")
+        fx.repo.commit("changed requirement")
+        mismatch = self.invoke(fx, 12, *plan)
+        self.assertIn("restore missing or changed requirements", mismatch["reason"])
+        spec.write_text(original + "\n" + source)
+        fx.repo.commit("restore the declared requirement")
+        self.assertEqual(self.invoke(fx, 12, *plan)["coverage"], "failed")
+        config.write_text(config.read_text().replace("other\nAcceptance existing: table", "other, table"))
+        fx.repo.commit("map the new requirement")
+        result = self.invoke(fx, 0, *plan)
+        self.assertEqual((result["coverage"], result["requirement_count"]), ("mapped", 1))
         self.assertEqual(fx.calls(), [])
