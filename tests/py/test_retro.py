@@ -68,6 +68,38 @@ class Retrospective(unittest.TestCase):
         self.assertEqual(data, json.loads(self.cli("f", "--format", "json")))
         self.assertNotIn("SECRET", self.cli("f", "--format", "markdown"))
 
+    def test_resume_preserves_failed_attempt_and_direct_totals(self):
+        retro.record(self.top, "f", {"status": "failed", "operation": "run", "selected_route": "quick",
+                                    "gate_failures": 2, "agent_calls": 2, "repair_attempts": 1,
+                                    "reason": "PRIVATE"})
+        retro.record(self.top, "f", {"status": "completed", "operation": "resume", "selected_route": "quick",
+                                    "agent_calls": 0, "verification": {"passed": 1}})
+        data = json.loads(self.cli("f", "--format", "json"))
+        self.assertEqual(data["status"], "completed")
+        self.assertEqual([item["operation"] for item in data["attempts"]], ["run", "resume"])
+        self.assertEqual(data["attempts"][0]["terminal_reason"], "verification_failed")
+        self.assertEqual(data["direct_attempt_totals"], {"agent_calls": 2, "gate_failures": 2, "repair_attempts": 1})
+        self.assertNotIn("PRIVATE", self.cli("f", "--format", "markdown"))
+
+    def test_review_limit_reports_blocker_even_when_all_tickets_resolved(self):
+        result = {"schema": 1, "feature": "f", "reason": "stop",
+                  "text": "the feature review of f still fails after 5 round(s). PRIVATE",
+                  "tickets": [{"num": f"0{i}", "status": "resolved", "title": "PRIVATE"} for i in range(1, 6)]}
+        drive_result.write(self.folder, "f", result)
+        data = json.loads(self.cli("f", "--format", "json"))
+        self.assertEqual(data["status"], "blocked")
+        self.assertEqual(data["resolved"], 5)
+        self.assertFalse(data["feature_accepted"])
+        self.assertEqual(data["terminal_reason"], "review_limit")
+        self.assertEqual(data["review_round_limit"], 5)
+        self.assertIn("review findings", data["next_action"]["action"])
+        self.assertNotIn("PRIVATE", self.cli("f", "--format", "json"))
+        result["text"] = "02-private-title still fails the pair review after 3 round(s) at level 2"
+        snapshot = retro.drive_summary(self.top, "f", result)
+        self.assertEqual(snapshot["affected_ticket"], "02")
+        self.assertEqual(snapshot["review_round_limit"], 3)
+        self.assertNotIn("private-title", json.dumps(snapshot))
+
     def test_missing_or_malformed_data_never_claims_success(self):
         self.assertIsNone(json.loads(self.cli("f", "--format", "json")))
         self.path.parent.mkdir()

@@ -83,6 +83,11 @@ def review_draft(top, feature, draft, agents, route):
         review = agents.call("plan-reviewer", prompt, True)
         reply = contract.parse(review, "plan-reviewer")
         if reply.problem or reply.status != "done" or digest != routing.digest(draft, feature):
-            raise Stop("planning_required", "draft needs revision or review")
+            findings = draft.parent.parent / ("plan-review-" + feature + ".json")
+            drive_result.write_json(findings, {"reply": review, "contract_problem": reply.problem or None,
+                                               "reviewed_digest": digest, "route": route})
+            agents.result.update(terminal_reason="plan_review_failed",
+                                 review_findings=str(findings.relative_to(top)), selected_route=route)
+            raise Stop("planning_required", "revise the draft using findings in " + str(findings.relative_to(top)))
     drive_result.write_json(draft.parent.parent / ("reviewed-" + feature + ".json"),
                             dict(digest=digest, route=route))

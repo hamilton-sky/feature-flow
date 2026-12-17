@@ -1,6 +1,7 @@
 """A planless CI job prepares and independently reviews a draft before seeking authorization."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -52,12 +53,29 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertEqual(self.request(10, "--approve", "old")["status"], "approval_required")
         final = self.request(0, "--approve", first["approval_digest"])
         self.assertEqual(final["status"], "completed")
+        self.assertTrue(final["feature_accepted"])
         self.assertFalse(self.fx.repo.path("plans/f/commands.md").exists())
+        report = json.loads(self.fx.repo.path(".feature-flow/state/reports/f.json").read_text())
+        self.assertEqual([item["status"] for item in report["attempts"]],
+                         ["approval_required", "approval_required", "completed"])
+        self.assertEqual(report["run_agent_calls_total"], 2)
+        self.assertEqual(report["requested_route"], "feature")
 
     def test_failed_review_cannot_be_skipped_on_retry(self):
-        self.fx.script.write_text(PREPARE.replace("REVIEW: PASS", "REVIEW: FAIL") + FAKE)
+        self.fx.script.write_text(PREPARE.replace("PLAN-REVIEW: PASS", r"Missing constraint PRIVATE\nPLAN-REVIEW: FAIL") + FAKE)
+        first = self.request(12)
+        self.assertEqual(first["status"], "planning_required")
+        self.assertEqual(first["terminal_reason"], "plan_review_failed")
+        findings = self.fx.repo.path(first["review_findings"])
+        self.assertIn("Missing constraint PRIVATE", json.loads(findings.read_text())["reply"])
+        if os.name != "nt":
+            self.assertEqual(findings.stat().st_mode & 0o077, 0)
         self.assertEqual(self.request(12)["status"], "planning_required")
-        self.assertEqual(self.request(12)["status"], "planning_required")
+        report = self.fx.repo.path(".feature-flow/state/reports/f.json").read_text()
+        self.assertNotIn("PRIVATE", report)
+        public = json.loads(report)
+        self.assertEqual(public["terminal_reason"], "plan_review_failed")
+        self.assertEqual(len(public["attempts"]), 2)
 
     def test_planner_consults_architect_then_requests_approval(self):
         ask = r'''
