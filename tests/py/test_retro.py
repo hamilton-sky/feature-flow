@@ -159,3 +159,11 @@ class Retrospective(unittest.TestCase):
         self.assertNotIn("SECRET", text)
         self.assertNotIn("<div>", text)
         self.assertIn("unknown", text)
+
+    def test_tester_failure_suggests_startup_fix_without_exposing_logs(self):
+        wake = dict(reason="stop", text="the tester of f did not finish after 2 attempt(s): "
+                     "acceptance harness timed out during application startup. PRIVATE")
+        result = retro.drive_summary(self.top, "f", wake)
+        self.assertEqual(result["terminal_reason"], "acceptance_startup")
+        self.assertIn("acceptance-attempts", result["next_action"]["evidence"])
+        self.assertNotIn("PRIVATE", json.dumps(result))

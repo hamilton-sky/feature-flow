@@ -48,4 +48,6 @@ JSON schema 1 includes the feature identifier, status, recommendations and avail
 - Consultations are grouped by role. Planned runs count recorded consultant answers, including referrals to the user. Direct runs count requested consultations.
 - Missing fields mean the measurement was unavailable. A completed run can have earlier failures. The recommendations flag repeated gate failures or repairs, escalations, questions referred to a person and at least five minutes of measured gate work.
 
+For an inconclusive tester run, check the private logs in `.feature-flow/state/acceptance-attempts/`. They may contain project output. Keep them out of public CI artifacts.
+
 Reports are informational. They do not change project settings or serve as approval evidence.

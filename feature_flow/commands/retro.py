@@ -29,6 +29,10 @@ METRICS = ("duration_seconds", "tickets", "resolved", "agent_calls", "builds", "
 
 
 ACTIONS = {
+    "acceptance_startup": ("Check application startup, dependencies and timeouts before retrying acceptance.",
+                           ".feature-flow/state/acceptance-attempts/"),
+    "acceptance_inconclusive": ("Inspect the private tester logs and fix the runner or the missing assertion evidence.",
+                                ".feature-flow/state/acceptance-attempts/"),
     "preflight_failed": ("Fix the project check or runner setup reported by preflight before restarting.",
                          "Local run result"),
     "coverage_failed": ("Correct the missing requirement-to-check links and rerun coverage validation.",
@@ -94,6 +98,9 @@ def _drive_outcome(folder, feature, result):
             "plan_repairs": len(items("repairs")), "assumptions": len(items("assumptions"))}
     if reason == "stop":
         wake_text = result.get("text")
+        if isinstance(wake_text, str) and wake_text.startswith("the tester of ") and "did not finish after" in wake_text:
+            data["terminal_reason"] = ("acceptance_startup" if "during application startup" in wake_text
+                                       else "acceptance_inconclusive")
         match = _review_limit(wake_text)
         if match or (isinstance(wake_text, str) and "at its review limit" in wake_text):
             data["terminal_reason"] = "review_limit"
