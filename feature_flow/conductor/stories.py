@@ -205,6 +205,7 @@ def _leave(ws):
 def passed(ws):
     """The story's review passed: its tickets leave the deferred list, its review state is cleared."""
     nums = {num for num, _ in review_items(ws)}
+    ws.all.pop("story_review_base." + review(ws)[0], None)
     ws.all.pop("story_round." + review(ws)[0], None)
     ws.all.pop("story_lane." + review(ws)[0], None)
     ws.all.pop("review_failed." + review(ws)[0], None)

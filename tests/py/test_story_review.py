@@ -179,6 +179,23 @@ class StoryReview(unittest.TestCase):
         self.assertIn("Status: resolved", self.repo.path(self.paths[2]).read_text(encoding="utf-8"))
         self.assertIn("Status: claimed", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
 
+    def test_first_ticket_repair_keeps_original_story_diff_for_both_reviewers(self):
+        first = self.to_review("strict", [("s1", []), ("s1", [])], names=("s1",))
+        original = first.split()[3]
+        self.answer(FAIL_02.replace("ticket 02", "ticket 01") + "\n%s\n\n" % SECOND + base.PASS)
+        for number in (1, 2):
+            self.advance(number)
+            self.finish(number)
+        code, second = self.flow("next")
+        self.assertEqual((code, second), (0, first))
+        parts = self.flow("prompt")[1].split(SECOND)
+        self.assertEqual(len(parts), 2)
+        for part in parts:
+            self.assertIn(f"from commit `{original}` to HEAD", part)
+        self.answer(base.PASS + "\n%s\n\n" % SECOND + base.PASS)
+        self.assertTrue(self.flow("next")[1].startswith("DONE"))
+        self.assertNotIn("story_review_base.s1", self.repo.state())
+
     def test_story_repair_scouts_when_orientation_is_missing_or_scope_changes(self):
         for returned, repaired_file in ((True, "x.txt"), (True, "added.txt"), (False, "x.txt")):
             with self.subTest(returned=returned, repaired_file=repaired_file):

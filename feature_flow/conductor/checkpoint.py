@@ -225,6 +225,9 @@ def run(c, only=None):
         only = [tickets.number(p) for p in stories.members(c, story.name)]
     items = [item for item in c.deferred() if only is None or item[0] in only]
     base = stories.oldest_base(items) if only else Final.feature_base(c)
+    if story and story.depth != "none":
+        # A rebuild replaces ticket bases for failure attribution. Review still covers the original story.
+        c.all.setdefault("story_review_base." + story.name, base)
     c.all.update({"num": "all", "ticket": "", "due_checks": ""})
     c.log("CHECKPOINT %d" % len(items))
     c.st["base"] = base

@@ -34,8 +34,8 @@ class Final(Phase):
     def feature_base(cls, ws):
         """The oldest base of the deferred tickets and the round's reviewed ones: the review covers from there to
         HEAD."""
-        if stories.review(ws):
-            return stories.oldest_base(stories.review_items(ws))
+        if story := stories.review(ws):
+            return ws.all.get("story_review_base." + story[0]) or stories.oldest_base(stories.review_items(ws))
         bases = sorted({base for _, base in ws.deferred() + cls.round_tickets(ws)})
         if len(bases) == 1:
             return bases[0]

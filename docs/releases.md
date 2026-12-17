@@ -8,6 +8,7 @@ Upgrade between features, not in the middle of a run (see [Upgrading](install.md
 
 - A planned run checks the reviewed source revision and plan inputs before it starts. Completion checks earlier ticket behavior against the integrated revision. An interrupted builder keeps its changes for inspection.
 - [Verification](verification-contract.md) rejects contradictory results and infrastructure failures. Projects can identify nested child summaries explicitly. Unattended gates rerun by default unless the worker declares its external inputs.
+- After a story repair, both reviewers compare the integrated result with the original story base, including work from earlier attempts.
 - Paired reviews keep the original findings when a negative reply loses its final verdict line. Repeated conflicting API requirements can trigger a single architect comparison within the story repair limit.
 - [Retrospectives](retro.md) distinguish project checks, review failures and external assignments. Use `--strict` to detect missing or stale evidence. [Unattended workers](ci.md) can return 18 while waiting for an existing job.
 - Finish active runs before upgrading. Review the plan and use a fresh approval digest on the new version.
