@@ -9,6 +9,15 @@ _EMPTY = re.compile(
     r"^(?:Ran 0 tests? in [^\n]+|(?:=+[ \t]*)?no tests ran in [\d.]+s(?:[ \t]*=+)?|"
     r"(?:=+[ \t]*)?(?:\d+ (?:skipped|deselected)(?:, )?)+ in [\d.]+s(?:[ \t]*=+)?)$",
 )
+# A process summary cannot override a diagnostic showing that the check could not run.
+_INTERRUPTED = re.compile(
+    r"^(?:HTTP/\d(?:\.\d)?\s+5\d\d\b|HTTP(?: status)?\s+5\d\d\b|"
+    r"(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\s+\S+\s+(?:HTTP/\d(?:\.\d)?['\"]?\s+)?5\d\d\b|"
+    r"[1-9]\d*\s+(?:tests?|checks?)\s+(?:skipped|pending)\b|"
+    r"(?:error:\s*)?(?:no tests (?:were )?found|cannot find module|the operation was aborted due to timeout)\b|"
+    r"(?:error:\s*)?(?:timed out\b|timeout(?:error)?[: ]|(?:connect |listen |page\.goto: (?:net::)?)?"
+    r"(?:EADDRINUSE|ECONNREFUSED|ERR_CONNECTION_REFUSED)\b))", re.I,
+)
 _UNITTEST_RAN = re.compile(r"Ran (\d+) tests? in .+")
 _UNITTEST_SKIPS = re.compile(r"OK \(skipped=(\d+)\)")
 _TAP_VERSION = re.compile(r"TAP version (?:13|14)")
@@ -52,7 +61,7 @@ def _parse(lines):
 def _read(lines):
     """Read one command's structured report and recognizable zero-execution results."""
     reports = []
-    empty = False
+    empty = interrupted = False
     total = None
     tap_version = tap_skip_plan = False
     tap_plan = None
@@ -63,6 +72,8 @@ def _read(lines):
             reports.append(line)
         if not line.strip():
             continue
+        if not interrupted and _INTERRUPTED.match(line.lstrip()):
+            interrupted = True
         skipped = _UNITTEST_SKIPS.fullmatch(line)
         if _EMPTY.fullmatch(line) or (skipped and skipped[1] == total):
             empty = True
@@ -82,6 +93,8 @@ def _read(lines):
     data, issue = _parse(reports)
     if issue:
         return None, issue
+    if interrupted:
+        return None, "verification output shows an unavailable service, failed request, timeout or missing checks"
     if empty or empty_tap:
         if data and data["executed"]:
             return None, "FLOW-VERIFICATION counts conflict with the runner summary reporting no checks executed"
@@ -96,15 +109,20 @@ def problem(text, *, success=True):
 
 def problem_lines(lines, *, success=True):
     """Read one command's output incrementally so large successful logs stay on disk."""
+    return evidence_lines(lines, success=success)[1]
+
+
+def evidence_lines(lines, *, success):
+    """Return checked structured evidence, when supplied, and any execution issue."""
     data, issue = _read(lines)
     if issue:
-        return issue
+        return None, issue
     if data is not None:
         if not data["executed"]:
-            return "no checks executed (FLOW-VERIFICATION)"
-        if data["errors"] or (success and (data["status"] != "passed" or data["failure_type"] is not None
+            return None, "no checks executed (FLOW-VERIFICATION)"
+        if data["errors"] or data["skipped"] or (success and (data["status"] != "passed" or data["failure_type"] is not None
                                            or data["failed"])):
-            return "FLOW-VERIFICATION does not establish successful verification"
+            return None, "FLOW-VERIFICATION does not establish successful verification"
         if not success and (data["status"] != "failed" or data["failure_type"] != "product" or not data["failed"]):
-            return "FLOW-VERIFICATION does not establish a product failure"
-    return ""
+            return None, "FLOW-VERIFICATION does not establish a product failure"
+    return data, ""

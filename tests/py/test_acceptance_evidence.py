@@ -107,6 +107,31 @@ class AcceptanceProof(unittest.TestCase):
             result = checks.Result(0, summary + "\n" + green)
             self.assertFalse(acceptance.report_problem(result, "", before=False), summary)
 
+    def test_contradictions_override_both_named_and_generic_evidence(self):
+        for before in (True, False):
+            counts = ('"status":"failed","failure_type":"product","passed":0,"failed":1' if before else
+                      '"status":"passed","failure_type":null,"passed":1,"failed":0')
+            report = 'FLOW-VERIFICATION {' + counts + ',"executed":1,"skipped":0,"errors":0}'
+            named = ('FLOW-ACCEPTANCE {"passed":[],"failed":["search"]}' if before else
+                     'FLOW-ACCEPTANCE {"passed":["search"],"failed":[]}')
+            for commands, text in (("", report), ("Acceptance criteria: search", report + "\n" + named)):
+                def problem(output):
+                    result = checks.Result(int(before), output)
+                    if before:
+                        return acceptance.initial_problem(result, commands)
+                    return acceptance.report_problem(result, commands, before=False)
+
+                self.assertFalse(problem(text))
+                for error in ("GET /api/search 500 Internal Server Error", "Error: Cannot find module 'runtime'",
+                              "Error: listen EADDRINUSE: address already in use",
+                              "The operation was aborted due to timeout", "Error: No tests found",
+                              "1 test skipped", "Error: connect ECONNREFUSED 127.0.0.1:4010",
+                              "Error: page.goto: net::ERR_CONNECTION_REFUSED", "HTTP/1.1 503 Unavailable"):
+                    with self.subTest(before=before, commands=commands, error=error):
+                        self.assertTrue(problem(error + "\n" + text))
+                if not before:
+                    self.assertFalse(problem("asserted injected 503, retry recovered\n" + text))
+
     def test_generic_and_named_evidence_work_together(self):
         red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
                '"executed":2,"passed":1,"failed":1,"skipped":0,"errors":0}')
