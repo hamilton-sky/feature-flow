@@ -102,7 +102,7 @@ def prompt(role_text, role, question, workdir=None, codeintel=False, top=".", *,
     return "%s\n\n---\n\n%s\n" % (role_text, task)
 
 
-def section(folder, feature, slot, count):
+def section(folder, feature, slot, count, *, on_reply=None):
     """The findings section for the next prompt, from the replies the session saved, or ""."""
     parts = []
     for k in range(1, count + 1):
@@ -117,6 +117,8 @@ def section(folder, feature, slot, count):
         if len(lines) > LINES:
             lines = lines[:LINES] + ["(cut after %d lines)" % LINES]
         parts.append("### Scout %d\n\n%s" % (k, "\n".join(lines)))
+        if on_reply is not None:
+            on_reply(k)
     if not parts:
         return ""
     return ("\n## Scout findings (unverified)\n\nCheap helper agents read the code before you started. Use what "

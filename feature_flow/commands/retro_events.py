@@ -73,15 +73,19 @@ def _role_counts(rows):
         key, _, disposition = detail.partition(" ")
         if not re.fullmatch(r"[0-9a-f]{64}", key):
             continue
-        if event == "ROLE-ASSIGNED" and disposition in ("initial", "retry"):
+        if event == "ROLE-ASSIGNED" and disposition in ("initial", "retry", "scout"):
             proofs.setdefault(key, disposition)
         elif key in proofs and disposition in ("received", "rejected"):
             returned.add(key)
             if disposition == "rejected":
                 rejected.add(key)
-    return ({"external_assignments": len(proofs), "external_returns": len(returned),
-             "external_retries": sum(kind == "retry" for kind in proofs.values()),
-             "external_rejections": len(rejected)} if proofs else {})
+    if not proofs:
+        return {}
+    scouts = {key for key, kind in proofs.items() if kind == "scout"}
+    return {"external_assignments": len(proofs), "external_returns": len(returned),
+            "external_retries": sum(kind == "retry" for kind in proofs.values()),
+            "external_rejections": len(rejected), "external_scout_assignments": len(scouts),
+            "external_scout_returns": len(scouts & returned)}
 
 
 def metrics(rows, routes):

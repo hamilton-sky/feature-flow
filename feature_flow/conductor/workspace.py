@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 
 from feature_flow.infra import redaction
-from feature_flow.conductor import codehash, codeintel, levelcalc, scouts, stories
+from feature_flow.conductor import codehash, codeintel, levelcalc, role_events, scouts, stories
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
@@ -185,7 +185,8 @@ class Workspace:
         """The scout replies saved for the phase handed out last, as a section for its prompt, or ""."""
         if self.get("scout_key") != self.phase_key():
             return ""
-        text = scouts.section(self.state_file.parent, self.feature, self.scout_slot(), self.num("scout_n"))
+        text = scouts.section(self.state_file.parent, self.feature, self.scout_slot(), self.num("scout_n"),
+                              on_reply=lambda k: role_events.scout(self, k, returned=True))
         codeintel.keep_lines(state.file_path(self.state_file.parent, self.feature, "codeintel"), self.phase_key(), text)
         return text
 

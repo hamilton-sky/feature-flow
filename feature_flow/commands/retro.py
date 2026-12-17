@@ -31,7 +31,8 @@ WAKE = {"done": "completed", "ask-user": "clarification_required", "replan": "pl
 METRICS = ("duration_seconds", "tickets", "resolved", "agent_calls", "builds", "reviews", "gate_passes", "repair_attempts",
            "plan_repairs", "assumptions", "catches", "gate_failures", "quality_guard_failures", "gate_seconds", "escalations",
            "questions_to_user", "handoffs", "takeovers", "consultation_requests", "stops", "review_failures",
-           "external_assignments", "external_returns", "external_retries", "external_rejections")
+           "external_assignments", "external_returns", "external_retries", "external_rejections",
+           "external_scout_assignments", "external_scout_returns")
 
 
 ACTIONS = {

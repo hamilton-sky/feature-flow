@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 from helpers import ROOT, Repo
@@ -66,6 +67,30 @@ class NativeRetrospective(unittest.TestCase):
             self.assertNotIn("private project prompt", output)
         self.repo.path("work-01-a.txt").write_text("dirty interruption after verified revision")
         self.assertEqual(self.retro("--strict").returncode, 2)
+
+    def test_scout_prompt_and_consumed_reply_are_separate_from_the_builder_assignment(self):
+        for name in ("agents", "guides"):
+            shutil.copytree(ROOT / name, self.repo.dir / name)
+        self.repo.commit("local prompt material")
+        self.assertTrue(self.repo.flow("next")[1].startswith("BUILD "))
+        code, listing = self.repo.flow("scouts", FLOW_SCOUTS="normal")
+        self.assertEqual(code, 0, listing)
+        self.assertEqual(len(listing.splitlines()), 1)
+        _, number, _, path = listing.split(" ", 3)
+        for _ in range(2):
+            self.assertEqual(self.repo.flow("scout-prompt", number, FLOW_SCOUTS="normal")[0], 0)
+        Path(path).write_text("## Findings\n- private-scout-content\n")
+        for _ in range(2):
+            code, prompt = self.repo.flow("prompt", FLOW_SCOUTS="normal")
+            self.assertEqual(code, 0, prompt)
+            self.assertIn("private-scout-content", prompt)
+        output = self.retro().stdout
+        report = json.loads(output)
+        self.assertEqual(report["external_assignments"], 2)
+        self.assertEqual(report["external_returns"], 1)
+        self.assertEqual(report["external_scout_assignments"], 1)
+        self.assertEqual(report["external_scout_returns"], 1)
+        self.assertNotIn("private-scout-content", output)
 
     def test_live_wait_is_distinct_from_owner_policy_stop(self):
         flags = {"FLOW_LANES": "2", "FLOW_MODE": "feature"}

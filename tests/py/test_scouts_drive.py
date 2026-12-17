@@ -15,6 +15,8 @@ import unittest
 
 from helpers import ROOT, Repo
 from test_lanes_drive import Drive
+from feature_flow.commands import retro
+from feature_flow.infra import state
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -186,6 +188,9 @@ class PlanScouts(unittest.TestCase):
         self.assertEqual(rc, 0, prompt)
         self.assertIn("## Scout findings (unverified)", prompt)
         self.assertIn("plan scout 2", prompt)
+        metrics = retro._read(repo.dir / state.STATE_DIR, "x")
+        self.assertEqual(metrics["external_scout_assignments"], 1)  # only the web prompt was fetched
+        self.assertEqual(metrics["external_scout_returns"], 1)
         brief.write_text("What: something else\nThe bar: `make test` passes\n", encoding="utf-8")
         rc, prompt = flow("plan-prompt", str(brief))
         self.assertNotIn("Scout findings", prompt)  # the replies were for the other brief

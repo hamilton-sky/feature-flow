@@ -25,3 +25,12 @@ def assigned(ws, count):
 def returned(ws, *, rejected=False, part=0):
     if os.environ.get("FLOW_ROLE_DISPATCH") != "local":
         ws.log("ROLE-RETURNED %s %s" % (identity(ws, part), "rejected" if rejected else "received"))
+
+
+def scout(owner, slot, *, returned=False, plan_key=None):
+    """Scout slots belong to the pending role or planning brief, outside its main role slots."""
+    if os.environ.get("FLOW_ROLE_DISPATCH") == "local":
+        return
+    parent = plan_key if plan_key is not None else identity(owner)
+    key = hashlib.sha256(repr(("scout", parent, int(slot))).encode("utf-8")).hexdigest()
+    owner.log("ROLE-RETURNED %s received" % key if returned else "ROLE-ASSIGNED %s scout" % key)
