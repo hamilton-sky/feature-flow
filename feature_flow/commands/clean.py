@@ -8,8 +8,11 @@ only when the user confirms it.
 """
 
 import os
-import shutil
+import re
 from pathlib import Path
+
+from feature_flow.infra.state import plain_feature
+from feature_flow.plan.brainstorm_mode import HELPER_NAMES
 
 USAGE = "usage: python3 scripts/flow-status.py <feature> --clean [--yes]"
 
@@ -17,20 +20,20 @@ USAGE = "usage: python3 scripts/flow-status.py <feature> --clean [--yes]"
 def leftovers(state, feature):
     """[paths] of the feature's spent brainstorm files in the state folder, in name order."""
     state = Path(state)
-    live = state / ("brainstorm-%s-live" % feature)
-    found = []
-    for path in sorted(state.glob("brainstorm-%s-*.txt" % feature)) + sorted(state.glob("ask-%s-*.md" % feature)):
-        found.append(path)
-    for name in ("brainstorm-%s.helpers" % feature, "brainstorm-%s.html" % feature if live.is_dir() else None):
-        if name and (state / name).is_file():
-            found.append(state / name)
-    return found
+    if not plain_feature(feature) or not state.is_dir() or state.resolve() != state.absolute():
+        return []
+    helpers = "|".join(map(re.escape, HELPER_NAMES))
+    reply = re.compile(rf"brainstorm-{re.escape(feature)}-(?:{helpers})-[0-9]+\.txt")
+    names = {f"ask-{feature}-brainstorm.md", f"brainstorm-{feature}.helpers"}
+    if (state / f"brainstorm-{feature}-live").is_dir():
+        names.add(f"brainstorm-{feature}.html")
+    return [p for p in sorted(state.iterdir()) if (p.name in names or reply.fullmatch(p.name)) and p.is_file()]
 
 
 def main(argv, out, err):
     feature = argv[0] if argv else ""
     rest = argv[1:]
-    if not feature or rest not in ([], ["--yes"]):
+    if not plain_feature(feature) or rest not in ([], ["--yes"]):
         err.write(USAGE + "\n")
         return 2
     plan = Path(os.environ.get("FLOW_DIR") or "plans") / feature
@@ -44,7 +47,7 @@ def main(argv, out, err):
     for path in found:
         out.write(("deleted %s\n" if rest else "would delete %s\n") % path.as_posix())
         if rest:
-            shutil.rmtree(str(path)) if path.is_dir() else path.unlink()
+            path.unlink()
     if not rest:
         out.write("run again with --yes to delete them. the final page and the brainstorm stay\n")
     return 0

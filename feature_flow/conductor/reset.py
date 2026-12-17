@@ -40,6 +40,11 @@ def reset(c, num=None):
                    % (c.feature, "; ".join(problems)))
     reopened = [path for path in chosen if tickets.status(path) != "open"]
     if reopened:
+        if any(Path(p).resolve() != Path(p).absolute() or not Path(p).is_file() for p in reopened):
+            raise Stop("reset requires regular ticket files inside the checkout")
+        if (git._git("--literal-pathspecs", "ls-files", "--error-unmatch", "--", *reopened, check=False).returncode
+                or git._git("--literal-pathspecs", "status", "--porcelain", "--", *reopened).stdout):
+            raise Stop("selected tickets have uncommitted changes. Save or commit them before reset")
         nums = ", ".join(tickets.number(p) for p in reopened)
         # A path-only commit does not stage files first. Preserve pre-existing index entries on failure.
         original = {Path(path): Path(path).read_bytes() for path in reopened}
@@ -47,7 +52,7 @@ def reset(c, num=None):
             for path in reopened:
                 tickets.set_open(path)
             message = "chore(%s): reset %s to open" % (c.feature, nums)
-            if git._git("commit", "--only", "-q", "-m", message, "--", *reopened, check=False).returncode:
+            if git._git("--literal-pathspecs", "commit", "--only", "-q", "-m", message, "--", *reopened, check=False).returncode:
                 raise Stop("could not commit reset of %s. Check Git hooks and permissions before retrying" % nums)
         except Exception:
             for path, data in original.items():

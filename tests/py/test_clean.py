@@ -33,6 +33,21 @@ class Clean(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         return clean.main(["csv"] + list(args), out, err), out.getvalue(), err.getvalue()
 
+    def test_cleanup_respects_exact_feature_and_only_removes_known_files(self):
+        Path("plans/csv").mkdir(parents=True)
+        others = ("brainstorm-csv-login-scout-1.txt", "ask-csv-login-brainstorm.md", "brainstorm-csv-notes.txt")
+        for name in (*others, "brainstorm-csv-open-minded-2.txt"):
+            (self.state / name).write_text("keep", encoding="utf-8")
+        (self.state / "brainstorm-csv-web-2.txt").mkdir()
+        for args in ((), ("--yes",)):
+            rc, out, _ = self.run_clean(*args)
+            self.assertEqual(rc, 0)
+            self.assertIn("brainstorm-csv-open-minded-2.txt", out)
+            for name in others:
+                self.assertNotIn(name, out)
+                self.assertEqual((self.state / name).read_text(), "keep")
+            self.assertTrue((self.state / "brainstorm-csv-web-2.txt").is_dir())
+
     def test_it_waits_for_the_plan_then_lists_then_deletes(self):
         rc, _, err = self.run_clean()
         self.assertEqual(rc, 1)

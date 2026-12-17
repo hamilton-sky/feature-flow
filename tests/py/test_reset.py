@@ -62,6 +62,30 @@ class Reset(unittest.TestCase):
         self.assertIn("no ticket 07", out)
         self.assertTrue(self.repo.path(".feature-flow/state/flow-f.state").exists())
 
+    def test_selected_dirty_ticket_refused_before_any_reopen(self):
+        repo = self.repo
+        for path in (T1, T2):
+            repo.set_status(path, "claimed")
+        repo.commit("claims")
+        head = repo.head()
+        original = repo.path(T2).read_text(encoding="utf-8")
+        for stage in ("unstaged", "staged", "both"):
+            with self.subTest(stage=stage):
+                repo.path(T2).write_text(original + stage, encoding="utf-8")
+                if stage != "unstaged":
+                    repo.git("add", "--", T2)
+                if stage == "both":
+                    repo.path(T2).write_text(original + "separate change", encoding="utf-8")
+                def snapshot():
+                    return repo.git("show", ":" + T2), repo.path(T2).read_bytes(), repo.porcelain()
+                before = snapshot()
+                code, message = repo.flow("reset")
+                self.assertEqual(code, 1, message)
+                self.assertIn("uncommitted", message)
+                self.assertEqual(repo.head(), head)
+                self.assertEqual(snapshot(), before)
+                self.assertIn("Status: claimed", repo.path(T1).read_text())
+
     def test_reset_commits_only_the_ticket(self):
         self.repo.set_status(T1, "claimed")
         self.repo.commit("claim")
