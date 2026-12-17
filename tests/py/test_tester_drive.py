@@ -118,6 +118,39 @@ raise SystemExit(0 if built else 1)
         self.assertIn("criterion mismatch", reason)
         self.assertFalse(repo.path("plans/f/tasks/02-acceptance-fixes-1.md").exists())
 
+    def test_native_acceptance_keeps_child_summary_separate_from_outer_red_and_green(self):
+        repo = self.setup(criteria="Acceptance criteria: new\nAcceptance existing: old\n")
+        self.assertTrue(self.flow("next")[1].startswith("TEST "))
+        self.write_tests("""from pathlib import Path
+import json
+import subprocess
+import sys
+
+child_code = (
+    "import unittest\\n"
+    "class Child(unittest.TestCase):\\n"
+    "    def test_value(self): self.assertEqual(2 + 2, 4)\\n"
+    "unittest.main()"
+)
+child = subprocess.run([sys.executable, "-c", child_code],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+print("FLOW-VERIFICATION-CHILD " + json.dumps(dict(exit=child.returncode, output=child.stdout)))
+built = Path('feature.txt').is_file()
+print("FLOW-VERIFICATION " + json.dumps(dict(status="passed" if built else "failed",
+      failure_type=None if built else "product", executed=2, passed=2 if built else 1,
+      failed=0 if built else 1, skipped=0, errors=0)))
+print("FLOW-ACCEPTANCE " + json.dumps(dict(passed=["new", "old"] if built else ["old"],
+      failed=[] if built else ["new"])))
+raise SystemExit(0 if built else 1)
+""")
+        self.assertTrue(self.flow("next")[1].startswith("BUILD "))
+        self.assertIn("TEST-CRITERIA failed [new], passed [old]", repo.log())
+        self.assertTrue(self.build(T1)[1].startswith("REVIEW "))
+        rc, out = self.review_passes()
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(out.startswith("DONE f is complete"), out)
+        self.assertIn("ACCEPT-PASS", repo.log())
+
     def test_the_tester_writes_the_tests_first_and_they_run_once_every_ticket_is_resolved(self):
         repo = self.setup()
         base = repo.head()

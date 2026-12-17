@@ -27,3 +27,19 @@ FLOW-ACCEPTANCE {"passed":["filters"],"failed":["export"]}
 ```
 
 The conductor also accepts supported legacy runner summaries and the `FLOW-ACCEPTANCE: PASS` completion marker. Command status, structured reports, and recognized runner output must agree. Conflicting outcomes, a timed-out or truncated run, and recognized harness failures invalidate the evidence.
+
+### Acceptance commands that run nested checks
+
+An acceptance wrapper can emit one `FLOW-VERIFICATION-CHILD ` JSON line for each successful child check. Capture the child's combined output and actual process exit, then serialize them as `output` and `exit`. JSON escapes newlines so lines printed by the child stay inside its record. Emit the record in place of printing the child output directly, and keep runner-specific adapters in the project. Forward harness failures as failed evidence. Preserve timeout, truncation, errors and skips in the result the wrapper reports.
+
+For example, a child may pass a supporting check while the outer process deliberately exits 1 after asserting that a new criterion fails.
+
+```text
+FLOW-VERIFICATION-CHILD {"exit":0,"output":"Ran 1 test in 0.01s\n\nOK\n"}
+FLOW-VERIFICATION {"status":"failed","failure_type":"product","executed":2,"passed":1,"failed":1,"skipped":0,"errors":0}
+FLOW-ACCEPTANCE {"passed":["filters"],"failed":["export"]}
+```
+
+With child records, the outer process must emit both outer reports. Its exit code must match the phase, and its counts must match the exact criterion IDs declared in the plan. Before implementation, every ID under `Acceptance criteria:` must fail and every ID under `Acceptance existing:` must pass. At completion, all declared IDs must pass. Child outcomes do not contribute to the outer counts. A child must exit 0 and produce a supported passing summary or a consistent passing `FLOW-VERIFICATION` report. Nested child records, child criterion-ID reports, errors, skips, and conflicting summaries invalidate the run.
+
+Existing acceptance reports without child records keep their current format and checks. Use child records only in the plan's acceptance command. Quick, Test, and other verification commands reject the child record format.

@@ -1,4 +1,5 @@
 """Pre-build evidence must distinguish a product failure from a failed test command."""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -9,7 +10,7 @@ from zipfile import ZipFile
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.verify import acceptance, checks
+from feature_flow.verify import acceptance, checks, execution
 from feature_flow.conductor.phases import test as tester
 
 
@@ -140,6 +141,62 @@ class AcceptanceProof(unittest.TestCase):
         self.assertFalse(acceptance.initial_problem(checks.Result(1, red + criteria), commands))
         self.assertTrue(acceptance.initial_problem(checks.Result(1, red), commands))
         self.assertTrue(acceptance.initial_problem(checks.Result(1, red + criteria), ""))
+
+    def test_passing_child_output_requires_explicit_boundary_and_exact_outer_evidence(self):
+        commands = "Acceptance criteria: export\nAcceptance existing: filters"
+        child = "Ran 1 test in 0.02s\nOK"
+        frame = "FLOW-VERIFICATION-CHILD " + json.dumps({"exit": 0, "output": child})
+        red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product","executed":2,'
+               '"passed":1,"failed":1,"skipped":0,"errors":0}\n'
+               'FLOW-ACCEPTANCE {"passed":["filters"],"failed":["export"]}')
+
+        def problem(output, code=1, plan=commands):
+            return acceptance.initial_problem(checks.Result(code, output), plan)
+
+        self.assertTrue(problem(child + "\n" + red))
+        self.assertFalse(problem(frame + "\n" + red))
+        tap = "FLOW-VERIFICATION-CHILD " + json.dumps({"exit": 0, "output": "TAP version 13\n1..1\nok 1"})
+        self.assertFalse(problem(tap + "\n" + red))
+        for outer in (red.replace('"export"', '"unknown"'), red.replace('["export"]', '[]'),
+                      red.replace('"executed":2', '"executed":3').replace('"passed":1', '"passed":2'),
+                      red.replace('"skipped":0', '"skipped":1'), red.replace('"errors":0', '"errors":1'),
+                      red.replace('"failed"', '"passed"', 1), red.splitlines()[0], red.splitlines()[1],
+                      child + "\n" + red, "GET /export 503 Unavailable\n" + red,
+                      "1 failed in 0.1s\n1 failed in 0.2s\n" + red):
+            with self.subTest(outer=outer):
+                self.assertTrue(problem(frame + "\n" + outer))
+        for output, exit_code in ((child, 1), ("Ran 0 tests in 0.02s\nOK", 0),
+                                  ("1 passed, 1 skipped in 0.08s", 0), ("Cannot find module package\n" + child, 0),
+                                  ("GET /export 503 Unavailable\n" + child, 0), ("1 failed in 0.1s", 0),
+                                  ("TAP version 13\n1..2\nok 1\nok 2 # SKIP flaky", 0),
+                                  ("TAP version 13\n1..1\nnot ok 1", 0), (frame, 0)):
+            nested = "FLOW-VERIFICATION-CHILD " + json.dumps({"exit": exit_code, "output": output})
+            self.assertTrue(problem(nested + "\n" + red))
+        for malformed in ('FLOW-VERIFICATION-CHILD {}', 'FLOW-VERIFICATION-CHILD {"exit":0,"exit":1,"output":""}',
+                          'FLOW-VERIFICATION-CHILD: ' + child):
+            self.assertTrue(problem(malformed + "\n" + red))
+        self.assertTrue(problem(frame + "\n" + red, code=0))
+        self.assertTrue(problem(frame + "\n" + red, plan=""))
+
+    def test_nested_final_result_cannot_hide_failed_or_truncated_children(self):
+        commands = "Acceptance criteria: export"
+        green = ('FLOW-VERIFICATION {"status":"passed","failure_type":null,"executed":1,'
+                 '"passed":1,"failed":0,"skipped":0,"errors":0}\n'
+                 'FLOW-ACCEPTANCE {"passed":["export"],"failed":[]}')
+        child = "FLOW-VERIFICATION-CHILD " + json.dumps({"exit": 0, "output": "1 passed in 0.1s"})
+        self.assertTrue(execution.problem(child + "\n" + green))
+        closed = checks.Result(0, child + "\n" + green)
+        self.assertFalse(acceptance.report_problem(closed, commands, before=False))
+        closed.output_truncated = True
+        self.assertIn("truncated", acceptance.report_problem(closed, commands, before=False))
+        detail = "private-prompt-or-token"
+        failed = "FLOW-VERIFICATION-CHILD " + json.dumps({"exit": 2, "output": detail})
+        result = checks.Result(0, failed + "\n" + green)
+        problem = acceptance.report_problem(result, commands, before=False)
+        self.assertIn("nested acceptance child", problem)
+        self.assertNotIn(detail, problem)
+        contradictory = checks.Result(0, child + "\n" + green + "\n1 failed in 0.1s")
+        self.assertTrue(acceptance.report_problem(contradictory, commands, before=False))
 
     def test_reported_pass_cannot_hide_other_outcomes(self):
         for summary in ("1 passing, 1 pending", "1 passing, 1 failing",

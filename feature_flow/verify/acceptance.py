@@ -124,7 +124,7 @@ def _red_summary_conflict(text, mixed):
     return False
 
 
-def _summary_count_conflict(text, report):
+def _summary_count_conflict(text, report, *, strict=False):
     """Compare check totals when the output includes one complete runner summary."""
     summaries = []
     for row in PYTEST_SUMMARY.findall(text):
@@ -138,7 +138,26 @@ def _summary_count_conflict(text, report):
         counts = {key: int(value) for value, key in re.findall(r"(\d+) (passing|failing)\b", row)}
         if counts:
             summaries.append((counts.get("passing", 0), counts.get("failing", 0)))
-    return len(summaries) == 1 and summaries[0] != (report["passed"], report["failed"])
+    expected = report["passed"], report["failed"]
+    if strict:
+        tap, incomplete = execution.tap_outcomes(text)
+        return incomplete or (tap is not None and tap != expected) or any(
+            summary != expected for summary in summaries)
+    return len(summaries) == 1 and summaries[0] != expected
+
+
+def _child_problem(child):
+    """A child may contribute diagnostics only after a complete, successful run."""
+    output = child["output"]
+    verification, issue = _verification(output, before=False)
+    tap, incomplete = execution.tap_outcomes(output)
+    if (child["exit"] != 0 or issue or incomplete or (tap and tap[1]) or _reported_harness_problem(output)
+            or _broken_run(output, set()) or HTTP_ERROR.search(output)
+            or any(line.startswith(PREFIX) for line in output.splitlines())
+            or _final_problem(output, verification or tap)
+            or (verification and _summary_count_conflict(output, verification, strict=True))):
+        return "nested acceptance child has a failed, incomplete or contradictory result"
+    return ""
 
 
 def observed(commands):
@@ -154,16 +173,28 @@ def report_problem(result, commands, *, before, repair=False):
     existing = _names(commands, "Acceptance existing")
     if getattr(result, "timed_out", False) or getattr(result, "output_truncated", False):
         return "acceptance report incomplete after timeout or truncated output"
-    text = result.out
+    text, children, problem = execution.acceptance_output(result.out)
+    if problem:
+        return problem
     if problem := _reported_harness_problem(text):
         return problem
+    declared = set() if repair else _names(commands, "Acceptance missing")
+    if (before or children) and _broken_run(text, declared if before else set()):
+        return "acceptance setup, discovery or import failed. Fix the harness before testing the feature"
+    for child in children:
+        if problem := _child_problem(child):
+            return problem
+    if children and (not required or result.code != int(before)):
+        return "nested acceptance requires approved criterion IDs and the outer exit must match the run phase"
     if before and (PASS_MARKER.search(text) or HTTP_ERROR.search(text) or COLLECTION_ERROR.search(text)
                    or _red_summary_conflict(text, repair or bool(required and existing))):
         return "acceptance output contains conflicting outcomes or a harness failure"
     verification, problem = _verification(text, before=before)
     if problem:
         return problem
-    if verification and _summary_count_conflict(text, verification):
+    if children and verification is None:
+        return "nested acceptance requires an outer FLOW-VERIFICATION report"
+    if verification and _summary_count_conflict(text, verification, strict=bool(children)):
         return "FLOW-VERIFICATION counts conflict with the runner summary"
     if before and not repair and verification and verification["passed"] and not (required or existing):
         return "declare Acceptance criteria and Acceptance existing for a mixed red run"
@@ -190,13 +221,16 @@ def report_problem(result, commands, *, before, repair=False):
             return "FLOW-ACCEPTANCE criterion outcomes conflict with the run phase"
         return ""
     expected_fail = required if before else set()
-    if repair:
+    if repair and not children:
         expected_fail = set(report["failed"])
         if not expected_fail or not expected_fail <= (required | existing):
             return "expected a failure against an approved acceptance criterion"
     if set(report["failed"]) != expected_fail or set(report["passed"]) != (existing | required) - expected_fail:
         return "criterion mismatch: expected failed [%s], passed [%s]" % (
             ", ".join(sorted(expected_fail)), ", ".join(sorted((existing | required) - expected_fail)))
+    if children and (verification["failed"], verification["passed"]) != (
+            len(report["failed"]), len(report["passed"])):
+        return "outer FLOW-VERIFICATION counts must match the reported acceptance IDs exactly"
     if verification and (verification["failed"] < len(report["failed"])
                          or verification["passed"] < len(report["passed"])):
         return "FLOW-VERIFICATION counts conflict with the reported acceptance criteria"
@@ -218,9 +252,6 @@ def initial_problem(result, commands, *, repair=False):
         return "acceptance exited %s. Check the runner and test discovery" % result.code
     text = result.out.rstrip()
     missing = MISSING.findall(text)
-    declared = set() if repair else _names(commands, "Acceptance missing")
-    if _broken_run(text, declared):
-        return "acceptance setup, discovery or import failed. Fix the harness before testing the feature"
     problem = report_problem(result, commands, before=True, repair=repair)
     if problem:
         return problem

@@ -4,6 +4,8 @@ import json
 import re
 
 VERIFICATION_PREFIX = "FLOW-VERIFICATION"
+CHILD_PREFIX = "FLOW-VERIFICATION-CHILD"
+_CHILD_REPORT = re.compile(r"^FLOW-VERIFICATION-CHILD(?:\s|:|$)")
 _REPORT = re.compile(r"^FLOW-VERIFICATION(?:\s|:|$)")
 _EMPTY = re.compile(
     r"^(?:Ran 0 tests? in [^\n]+|(?:=+[ \t]*)?no tests ran in [\d.]+s(?:[ \t]*=+)?|"
@@ -31,6 +33,41 @@ def _unique(pairs):
     if len(fields) != len(pairs):
         raise ValueError("duplicate result field")
     return fields
+
+
+def acceptance_output(text):
+    """Parse line-framed child records without letting their payload create outer report lines."""
+    outer, children = [], []
+    for line in text.splitlines():
+        if not _CHILD_REPORT.match(line.strip()):
+            outer.append(line)
+            continue
+        try:
+            if not line.startswith(CHILD_PREFIX + " "):
+                raise ValueError
+            child = json.loads(line[len(CHILD_PREFIX):], object_pairs_hook=_unique)
+            if (not isinstance(child, dict) or set(child) != {"exit", "output"}
+                    or type(child["exit"]) is not int or not 0 <= child["exit"] <= 255
+                    or not isinstance(child["output"], str)):
+                raise ValueError
+        except (ValueError, RecursionError):
+            return "", [], "expected a valid FLOW-VERIFICATION-CHILD JSON record"
+        children.append(child)
+    return "\n".join(outer) if children else text, children, ""
+
+
+def tap_outcomes(text):
+    """Return top-level TAP passed/failed counts, or flag an incomplete TAP transcript."""
+    lines = text.splitlines()
+    plans = [match for line in lines if (match := _TAP_PLAN.fullmatch(line))]
+    if not plans and not any(_TAP_VERSION.fullmatch(line) for line in lines):
+        return None, False
+    points = [line for line in lines if _TAP_POINT.fullmatch(line)]
+    incomplete = (len(plans) != 1 or plans[0][1] != str(len(points)) or not points
+                  or any(re.search(r"[ \t]#[ \t]*(?:SKIP|TODO)\b", line, re.I) for line in points)
+                  or any(line.startswith("Bail out!") for line in lines))
+    failed = sum(line.startswith("not ok") for line in points)
+    return (len(points) - failed, failed), incomplete
 
 
 def report(text):
@@ -68,6 +105,8 @@ def _read(lines):
     tap_points = tap_skips = 0
     for line in lines:
         line = line.rstrip("\r\n")
+        if _CHILD_REPORT.match(line.strip()):
+            return None, "FLOW-VERIFICATION-CHILD is supported only in acceptance evidence"
         if _REPORT.match(line) and len(reports) < 2:
             reports.append(line)
         if not line.strip():
