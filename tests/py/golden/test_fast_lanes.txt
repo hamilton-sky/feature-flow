@@ -102,6 +102,8 @@ all,VERDICT-PASS
 all,FEATURE-PASS
 all,GATE-FULL
 all,GATE-PASS
+01,DONEWHEN-PASS
+02,DONEWHEN-PASS
 all,DONE
 === state keys ===
 code_files

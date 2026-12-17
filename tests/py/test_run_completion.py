@@ -105,6 +105,17 @@ class RunCompletion(unittest.TestCase):
         self.assertFalse(resumed.get("feature_accepted"), resumed)
         self.assertIn("ticket 01-a failed done when", fx.read(".feature-flow/state/result-f.json"))
 
+    def test_first_completion_rechecks_earlier_ticket_on_integrated_revision(self):
+        fx = Fixture(self)
+        path = fx.repo.path(T1)
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "## Answer", '```check\n$ "%s" -c "from pathlib import Path; assert not Path(\'work-02-b.txt\').exists()"\n'
+            "```\n\n## Answer" % sys.executable), encoding="utf-8")
+        result = self.start(fx, "each")
+        self.assertFalse(result.get("feature_accepted"), result)
+        self.assertNotEqual(result["exit_code"], 0)
+        self.assertIn("ticket 01-a failed done when", fx.read(".feature-flow/state/result-f.json"))
+
     def test_a_manual_resolution_during_handoff_cannot_skip_a_ticket(self):
         for cadence in ("each", "end"):
             with self.subTest(cadence=cadence):

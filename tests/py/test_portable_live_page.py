@@ -265,6 +265,7 @@ class PortablePage(unittest.TestCase):
             planner = planning.Planner.__new__(planning.Planner)
             planner.feature, planner.plan, planner.draft = 'demo', plan, draft
             planner.scripts, planner.draft_root, planner.log = 'scripts', draft.parent, lambda *args: None
+            planner.state_file = planner.draft_root.parent / "flow-demo.state"
             def serve(folder, port, out, refresh, prepare, guard):
                 before = fb.storage.read(Path(folder) / 'state.json')
                 server = fb.server.create(folder, 0, refresh, prepare, guard)
@@ -463,6 +464,7 @@ class LiveReview(unittest.TestCase):
         planner = planning.Planner.__new__(planning.Planner)
         planner.feature, planner.plan, planner.draft = 'demo', self.root / 'plans/demo', self.draft
         planner.scripts, planner.draft_root, planner.log = 'scripts', self.draft.parent, lambda *args: None
+        planner.state_file = planner.draft_root.parent / "flow-demo.state"
         original = self.ticket.read_bytes()
 
         def changed_copy(src, dst):

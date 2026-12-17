@@ -53,13 +53,12 @@ def record_gate(c, result, quick, sha):
 
 
 class Gate:
-    def __init__(self, quick=None, *, all_paths=False):
+    def __init__(self, quick=None):
         self.quick = quick  # None: as c.gate_quick() says; True or False: always that
-        self.all_paths = all_paths
 
     def run(self, c):
         quick = c.gate_quick() if self.quick is None else self.quick
-        changed = None if self.all_paths else changed_files(c, c.get("base"))
+        changed = changed_files(c, c.get("base"))
         before = gateskip.candidate(c, changed)
         key, stamp = before
         reusable = stamp is not None
@@ -393,30 +392,6 @@ def run(c, found):
     return None, "", notes
 
 
-BUILT_IN = ("floor-guard", "footprint", "done-when", "ticket-acceptance", "test-first")
-FLOOR = ("floor-guard", "footprint", "test-first")
-
-
 def walk(c, gate=True):
-    """The checks of a build as the program's ticket steps run them, in the document's order: (source, report,
-    notes) as `run` returns them. gate=False leaves the gate out, as `pipeline` does. A ticket that would end
-    without reaching the floor steps stops, whatever the document says."""
-    from feature_flow.conductor import interpreter
-
-    program = interpreter.program_for(c)
-    if not program.ticket_steps:  # explore has no ticket loop: its built-in checks run as before
-        return run(c, pipeline(c, gate))
-    due = required(c, gate)
-    explicit = {step["inputs"].get("check_id") for step in program.ticket_steps if step["type"] == "run_check"}
-    missing = [name for name in ("done-when", "ticket-acceptance") if name in due and name not in explicit]
-    ctx = {"stage": "judge", "due": due, "missing_behavior": missing, "notes": [], "approved": program.approved,
-           "has_ticket_gate": any(s["type"] == "gate" and s["id"] == "quick-gate" for s in program.ticket_steps)}
-    interpreter.walk(c, "ticket", ctx, program=program)
-    if "failed" in ctx:
-        return ctx["failed"][0], ctx["failed"][1], []
-    for name in FLOOR:
-        if name not in ctx.get("reached", ()):
-            raise Stop("Block Flow ticket step %s was not reached" % name)
-    if "gate" in due:
-        raise Stop("Block Flow required ticket gate was not reached")
-    return None, "", ctx["notes"]
+    from feature_flow.conductor.handlers import ticket_steps
+    return ticket_steps.judge(c, gate)

@@ -260,6 +260,8 @@ def run(c, only=None):
             reopen(c, item, failed, "the acceptance tests its `Acceptance:` line maps to it fail at the checkpoint, "
                    "with every ticket since the last one built.\n\n" + report)
             return REOPENED
+        if "ticket_pass." + num in c.all:
+            c.all["ticket_pass." + num] = git.head()
         acceptance_notes.extend("Ticket %s: %s" % (num, note) for note in notes)
         c.write_due("%s (left for later)" % tickets.name(path))
     if acceptance_notes:

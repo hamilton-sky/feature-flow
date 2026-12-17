@@ -25,7 +25,7 @@ Use [PROCEED, INFORM, ASK, DEFER and BLOCK](routing.md) for engineering decision
 [Edit the resume diagram](diagrams/resume.dot)
 
 - A ticket status records progress. A new digest-approved run requires conductor evidence for each completed ticket. A legacy stand-alone run can retain unchanged historical tickets already complete at its original baseline. Newly resolved tickets must have passed through the conductor. Reopen a ticket that was marked complete manually.
-- Ticket checks follow the effective gate cadence, including when an older workflow omits checks that its default cadence would have deferred. A deferred review remains due until it passes. Story review stays at the story boundary.
+- Ticket checks follow the effective gate cadence, including when an older workflow omits checks that its default cadence would have deferred. Earlier ticket behavior is rechecked on the integrated revision when later work changes it. A deferred review remains due until it passes. Story review stays at the story boundary.
 - Reuse of a full gate requires matching clean revision and inputs. Inputs include the effective commands, relevant path selection, a digest of the inherited environment excluding transient session values, and a bounded fingerprint of ignored files. When local inputs exceed the cache budget the engine verifies again. External services cannot be fingerprinted from Git.
 - Configured acceptance runs again at the completion boundary. A timeout, startup error, malformed result or missing execution evidence stops the run. A confirmed product assertion can justify a correction. See the [verification contract](verification-contract.md).
 - Retries within the same approved ticket keep its original limits. An exact approval excludes adding tickets, including acceptance and feature-review fixes. Review a revised plan before starting new work. Stand-alone conductor workflows without an exact approval can still create bounded fix tickets under their existing rules.
@@ -33,7 +33,7 @@ Use [PROCEED, INFORM, ASK, DEFER and BLOCK](routing.md) for engineering decision
 
 ## Protecting local work
 
-Reset checks selected ticket files for uncommitted changes before rewriting them. Save staged and unstaged changes separately if both matter. Cleanup only removes recognized, feature-owned brainstorm files. Preview it without `--yes`.
+Reset checks selected ticket files for uncommitted changes before rewriting them. Reset also refuses tickets marked assume-unchanged or skip-worktree. It preserves the approval binding and mandatory engineering decisions. Cleanup only removes recognized, feature-owned brainstorm files. Preview it without `--yes`.
 
 Keep the entire `.feature-flow/state/` directory private. It can contain raw local diagnostics, prompts and resume credentials. Share the result or retrospective after checking its contents. Masking recognizes common token formats and credential assignments. It cannot identify every project-specific secret or sanitize arbitrary agent commits.
 

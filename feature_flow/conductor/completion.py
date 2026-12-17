@@ -24,6 +24,8 @@ def record(c, number, revision):
 
 def finished(c):
     """Check resolved tickets against the conductor's evidence before using their status."""
+    if not c.state_file.exists():  # legacy first invocation through next, without start
+        start(c)
     managed = []
     approved = "approved_inputs" in c.all
     baseline = "" if approved else c.all.get("completion_base", "")
@@ -85,13 +87,15 @@ def verify(c, paths):
             source, _, _ = buildchecks.Gate(quick=False).run(c)
             if source:
                 raise Stop("the full gate failed at completion on revision %s. Inspect the gate log" % head[:12])
-        if previous:
-            for path in paths:
-                c.st.update({"ticket": path, "num": tickets.number(path), "base": head,
-                             "plan_sha": "", "due_checks": ""})
-                source, _, _ = buildchecks.run(c, buildchecks.ticket_behavior().values())
-                if source:
-                    raise Stop("ticket %s failed %s on the current revision" % (tickets.name(path), source))
+        for path in paths:
+            if (not previous and current and not c.scheduler().lanes
+                    and c.all.get("ticket_pass." + tickets.number(path)) == head):
+                continue
+            c.st.update({"ticket": path, "num": tickets.number(path), "base": head,
+                         "plan_sha": "", "due_checks": ""})
+            source, _, _ = buildchecks.run(c, buildchecks.ticket_behavior().values())
+            if source:
+                raise Stop("ticket %s failed %s on the current revision" % (tickets.name(path), source))
         c.st["base"] = base
         if gateskip.candidate(c, changed) != before:
             raise Stop("the completion checks changed the revision or their inputs. Inspect the checkout before retrying")

@@ -212,6 +212,9 @@ DONE f is complete: 3 ticket(s) resolved in this run
 03,MERGED-1
 all,GATE-FULL
 all,GATE-PASS
+01,DONEWHEN-PASS
+02,DONEWHEN-PASS
+03,DONEWHEN-PASS
 -,DONE
 === state keys ===
 completion_base

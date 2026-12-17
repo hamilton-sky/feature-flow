@@ -59,7 +59,7 @@ def _gate(c, step, ctx):
 
 
 def _check(c, step, ctx):
-    if ctx.get("stage") != "judge" or step["inputs"].get("check_id") not in buildchecks.BUILT_IN:
+    if ctx.get("stage") != "judge" or step["inputs"].get("check_id") not in BUILT_IN:
         return None
     kind = step["inputs"]["check_id"]
     due = ctx["due"]
@@ -82,3 +82,32 @@ def _boundary(c, step, ctx):
 
 
 HANDLES = {("ticket", "when"): _boundary, ("ticket", "command"): _smoke, ("ticket", "gate"): _gate, ("ticket", "run_check"): _check}
+
+
+BUILT_IN = ("floor-guard", "footprint", "done-when", "ticket-acceptance", "test-first")
+FLOOR = ("floor-guard", "footprint", "test-first")
+
+
+def judge(c, gate):
+    """The checks of a build as the program's ticket steps run them, in the document's order: (source, report,
+    notes) as `run` returns them. gate=False leaves the gate out, as `pipeline` does. A ticket that would end
+    without reaching the floor steps stops, whatever the document says."""
+    from feature_flow.conductor import interpreter
+
+    program = interpreter.program_for(c)
+    if not program.ticket_steps:  # explore has no ticket loop: its built-in checks run as before
+        return buildchecks.run(c, buildchecks.pipeline(c, gate))
+    due = buildchecks.required(c, gate)
+    explicit = {step["inputs"].get("check_id") for step in program.ticket_steps if step["type"] == "run_check"}
+    missing = [name for name in ("done-when", "ticket-acceptance") if name in due and name not in explicit]
+    ctx = {"stage": "judge", "due": due, "missing_behavior": missing, "notes": [], "approved": program.approved,
+           "has_ticket_gate": any(s["type"] == "gate" and s["id"] == "quick-gate" for s in program.ticket_steps)}
+    interpreter.walk(c, "ticket", ctx, program=program)
+    if "failed" in ctx:
+        return ctx["failed"][0], ctx["failed"][1], []
+    for name in FLOOR:
+        if name not in ctx.get("reached", ()):
+            raise Stop("Block Flow ticket step %s was not reached" % name)
+    if due:
+        raise Stop("Block Flow required ticket step %s was not reached" % next(iter(due)))
+    return None, "", ctx["notes"]

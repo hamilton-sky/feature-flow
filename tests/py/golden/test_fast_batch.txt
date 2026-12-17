@@ -75,6 +75,7 @@ DONE f is complete: 2 ticket(s) resolved in this run
 all,REVIEW
 all,VERDICT-PASS
 all,FEATURE-PASS
+01,DONEWHEN-PASS
 all,DONE
 === state keys ===
 ask_from

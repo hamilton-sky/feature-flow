@@ -106,7 +106,7 @@ class CheckpointDrive(unittest.TestCase):
         self.assertEqual(len(self.events("CHECKPOINT-PASS")), 2)
         self.assertEqual(len(self.events("REVIEW-DEFERRED")), 4)
         self.assertEqual(self.events("GATE-FULL"), ["all", "all"])  # no full gate after a ticket, one per checkpoint
-        self.assertEqual(self.events("DONEWHEN-PASS"), ["01", "02", "03", "04"])  # each ticket's, at its checkpoint
+        self.assertEqual(self.events("DONEWHEN-PASS"), ["01", "02", "03", "04", "01", "02"])  # earlier checkpoint rechecked at HEAD
 
     def test_the_checkpoint_review_is_told_it_is_a_checkpoint(self):
         self.setup([("01-a", ["Level: 2", "Acceptance: `python missing.py`"], None),
@@ -191,7 +191,7 @@ class CheckpointDrive(unittest.TestCase):
         seen = self.drive()
         self.assertEqual(seen, [("BUILD", "01"), ("REVIEW", "01"), ("BUILD", "02"), ("REVIEW", "all")])
         self.assertEqual(self.events("GATE-FULL"), ["01", "all"])  # with its own review, its own full gate too
-        self.assertEqual(self.events("DONEWHEN-PASS"), ["01", "02"])
+        self.assertEqual(self.events("DONEWHEN-PASS"), ["01", "02", "01"])  # ticket 02 changed HEAD
 
     def test_each_keeps_a_review_and_the_full_gate_per_ticket(self):
         self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], gate="each")

@@ -117,6 +117,8 @@ accept,MERGE-GATE-FULL-PASS
 accept,ACCEPT-PASS "<python>" plans/f/acceptance/check.py
 all,GATE-FULL
 all,GATE-PASS
+01,DONEWHEN-PASS
+02,DONEWHEN-PASS
 accept,DONE
 === state keys ===
 accept_rulings
