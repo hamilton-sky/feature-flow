@@ -134,6 +134,11 @@ class EndOfRun:
 
     # ---- no ticket left -------------------------------------------------
 
+    def checkpoint_before_end(self):
+        """A repaired feature enters the end flow so acceptance runs before the next feature review."""
+        c = self.c
+        return checkpoint.due(c) and not (c.num_all("final_round") and not Final.tickets_left(c))
+
     def finish(self):
         """Every ticket is resolved (and, with lanes, merged): the run steps after the tickets (the last checkpoint of
         a checkpointed gate, the acceptance run, the feature review for the deferred tickets), then DONE. Serial runs

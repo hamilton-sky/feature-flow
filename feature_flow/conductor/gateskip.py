@@ -4,6 +4,9 @@ The key covers the commit, commands.md and the changed paths supplied to the gat
 
 import hashlib
 import json
+import os
+import stat
+import subprocess
 from pathlib import Path
 
 from feature_flow.infra import git
@@ -26,24 +29,39 @@ def key(c, changed):
 def fingerprint(folder):
     """Bound the cost of hashing ignored inputs. None means verify again, never reuse."""
     root = Path(folder or ".")
-    names = git._git("ls-files", "--others", "--ignored", "--exclude-standard", "-z",
-                     "--", ".", ":(exclude).feature-flow/state", ":(exclude).feature-flow/lanes",
-                     ":(exclude)**/__pycache__", cwd=root).stdout.split("\0")
-    if len(names) > 513:
+    args = ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "-z",
+            "--", ".", ":(exclude).feature-flow/state", ":(exclude).feature-flow/lanes",
+            ":(exclude)**/__pycache__"]
+    chunks = []
+    count = 0
+    try:
+        with subprocess.Popen(args, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as listing:
+            for chunk in iter(lambda: listing.stdout.read1(65536), b""):
+                count += chunk.count(b"\0")
+                if count > 512:
+                    if listing.poll() is None:
+                        listing.kill()
+                    return None
+                chunks.append(chunk)
+            if listing.wait() != 0:
+                return None
+    except OSError:
         return None
+    names = b"".join(chunks).split(b"\0")
     budget = 8 * 1024 * 1024
     digest = hashlib.sha256()
     try:
         for name in filter(None, names):
-            path = root / name
-            if path.is_symlink() or not path.is_file() or path.stat().st_size > budget:
+            path = root / os.fsdecode(name)
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size > budget:
                 return None
             with path.open("rb") as stream:
                 data = stream.read(budget + 1)
             budget -= len(data)
             if budget < 0:
                 return None
-            digest.update(name.encode("utf-8") + b"\0" + hashlib.sha256(data).digest())
+            digest.update(name + b"\0" + hashlib.sha256(data).digest())
     except OSError:
         return None
     return digest.hexdigest() if names[0] else ""

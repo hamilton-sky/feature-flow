@@ -137,7 +137,7 @@ class LaneScheduler(SerialScheduler):
             raise Stop("the main worktree is not clean, and only merges may change it while lanes run: %s"
                        % " ".join(dirty[:5]))
         busy = self.busy_lanes()
-        if checkpoint.due(c):  # every N tickets: no new lease until the busy lanes are merged, then the checkpoint
+        if self.end.checkpoint_before_end():  # every N tickets: no new lease until the busy lanes are merged, then the checkpoint
             if busy:
                 return self.wait(busy)
             if checkpoint.run(c) == checkpoint.PASSED:

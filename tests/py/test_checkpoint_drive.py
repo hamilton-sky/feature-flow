@@ -32,7 +32,7 @@ def ticket(index, header, exists=None):
 
 
 class CheckpointDrive(unittest.TestCase):
-    def setup(self, plan, gate="batch 2", quick=False, **env):
+    def setup(self, plan, gate="batch 2", quick=False, acceptance=False, **env):
         """plan: [(slug, header lines, file a Done when check waits for or None)]."""
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
@@ -43,6 +43,12 @@ class CheckpointDrive(unittest.TestCase):
             "# Commands: f\n\nSmoke: `%s -c \"pass\"`\nTest: `%s`\n%s%s" % (
                 PYTHON, TEST, "Quick: `%s -c \"pass\"`\n" % PYTHON if quick else "",
                 "Gate: `%s`\n" % gate if gate else ""), encoding="utf-8")
+        if acceptance:
+            folder = repo.path("plans/f/acceptance")
+            folder.mkdir()
+            (folder / "check.py").write_text('print("FLOW-ACCEPTANCE: PASS")\n', encoding="utf-8")
+            with repo.path("plans/f/commands.md").open("a", encoding="utf-8") as commands:
+                commands.write("Acceptance: `%s plans/f/acceptance/check.py`\n" % PYTHON)
         for index, (slug, header, exists) in enumerate(plan, 1):
             repo.path("plans/f/tasks/%s.md" % slug).write_text(ticket(index, header, exists), encoding="utf-8")
         repo.commit("plan")
@@ -54,7 +60,7 @@ class CheckpointDrive(unittest.TestCase):
         self.repo, self.env, self.reply = repo, env, reply
         return repo
 
-    def drive(self, build=None, verdicts=()):
+    def drive(self, build=None, verdicts=(), review=None):
         """Run to DONE. build(num, times built) may change files before the build is committed. Every review
         passes, the feature reviews take verdicts in turn. Returns [(word, num)] in order."""
         repo, env = self.repo, self.env
@@ -78,6 +84,8 @@ class CheckpointDrive(unittest.TestCase):
                 continue
             self.assertEqual(fields[0], "REVIEW", out)
             seen.append(("REVIEW", fields[2]))
+            if review:
+                review(fields[2])
             verdict = verdicts.pop(0) if fields[2] == "all" and verdicts else "PASS"
             self.reply.write_text("FEATURE\n1. major x.py (ticket 01): wrong - fix it\n\nREVIEW: FAIL\n"
                                   if verdict == "FAIL" else "fine\nREVIEW: PASS\n", encoding="utf-8")
@@ -162,6 +170,21 @@ class CheckpointDrive(unittest.TestCase):
         # with 3 deferred the checkpoint waits for the fix ticket (04), then reviews all four
         self.assertEqual(seen, [("BUILD", "01"), ("BUILD", "02"), ("REVIEW", "all"), ("BUILD", "03"),
                                 ("BUILD", "04"), ("REVIEW", "all")])
+
+    def test_repaired_feature_runs_current_acceptance_before_the_next_review(self):
+        repo = self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)],
+                          acceptance=True)
+        review_heads = []
+
+        def review(num):
+            self.assertEqual(num, "all")
+            review_heads.append(repo.head())
+            if len(review_heads) == 2:
+                self.assertEqual(repo.state().get("accept_sha"), review_heads[-1])
+
+        seen = self.drive(verdicts=["FAIL"], review=review)
+        self.assertEqual(seen, [("BUILD", "01"), ("BUILD", "02"), ("REVIEW", "all"),
+                                ("BUILD", "03"), ("REVIEW", "all")])
 
     def test_a_level_3_ticket_keeps_its_own_review(self):
         self.setup([("01-a", ["Level: 3"], None), ("02-b", ["Level: 2"], None)], gate="end")
