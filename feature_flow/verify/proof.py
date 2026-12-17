@@ -8,8 +8,8 @@ import tempfile
 from pathlib import Path
 from dataclasses import dataclass
 
-from feature_flow.verify import floorguard, gate, quick
-from feature_flow.infra import git, proc
+from feature_flow.verify import execution, floorguard, gate, quick
+from feature_flow.infra import git, proc, redaction
 
 FENCE = "```"
 OPEN = FENCE + "check"
@@ -27,6 +27,10 @@ class Check:
 
 class ParseError(ValueError):
     """A check block the parser cannot read. The message quotes the line."""
+
+
+class Inconclusive(ValueError):
+    """A check did not supply conclusive execution evidence."""
 
 
 def _done_when(text):
@@ -126,6 +130,8 @@ def _run_checks(checks, timeout, failures, deferred, where):
         if timed_out:
             got = "timed out after %s minutes" % format(timeout, "g")
         else:
+            if reason := execution.problem(output, success=code == 0):
+                raise Inconclusive(reason)
             code_ok = code != 0 if check.exit == "nonzero" else code == check.exit
             if code_ok and all(text in output for text in check.prints):
                 continue
@@ -134,7 +140,8 @@ def _run_checks(checks, timeout, failures, deferred, where):
             deferred.append((check, got))
             continue
         failures.append("$ %s\n  wanted: %s\n  got: %s\n  the last lines of its output:\n%s"
-                        % (check.command, _wanted(check), got, gate.tail(output)))
+                        % (redaction.text(check.command), redaction.text(_wanted(check)), got,
+                           gate.tail(redaction.text(output))))
     return not failures, "\n".join(failures)
 
 

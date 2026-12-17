@@ -109,6 +109,32 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["repair_attempts"], 1)
         self.assertEqual(result["agent_calls"], 3)
 
+    def test_all_skipped_quick_suite_blocks_without_product_repair(self):
+        (self.root / "suite.py").write_text(
+            "import unittest\n"
+            "class Suite(unittest.TestCase):\n"
+            "    @unittest.skip('disabled')\n"
+            "    def test_behavior(self): pass\n"
+            "unittest.main()\n"
+        )
+        self.config.write_text(f'Quick: "{sys.executable}" -B suite.py\nTest: exit 1\n')
+        self.repo.commit("approved check")
+        result = self.invoke("--task", "fix", "--launcher", "fake:agent.py", expected=12)
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("no checks executed", result["reason"])
+        self.assertEqual(result["repair_attempts"], 0)
+        self.assertEqual(result["verification"]["passed"], 0)
+        self.assertEqual(result["verification"]["inconclusive"], 1)
+
+    def test_structured_zero_execution_in_test_fallback_blocks(self):
+        evidence = dict(status="passed", failure_type=None, executed=0, passed=0, failed=0, skipped=1, errors=0)
+        self.config.write_text("Test: printf '%s\\n' 'FLOW-VERIFICATION " + json.dumps(evidence) + "'\n")
+        self.repo.commit("approved check")
+        result = self.invoke("--task", "fix", "--launcher", "fake:agent.py", expected=12)
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("no checks executed", result["reason"])
+        self.assertEqual(result["repair_attempts"], 0)
+
     def test_scope_expansion_preserves_work(self):
         result = self.invoke("--task", "too large", "--launcher", "fake:agent.py", expected=11)
         self.assertEqual(result["status"], "escalation_required")
@@ -164,6 +190,19 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["status"], "clarification_required")
         self.assertEqual(result["consultations"], ["designer"])
         self.assertEqual(result["agent_calls"], 4)
+
+    def test_review_obligation_survives_assessment_pausing_for_user(self):
+        agent = self.root / "agent.py"
+        agent.write_text(FAKE.replace('route="quick", scope=["ui/button label"], risk="low", reason="local copy"',
+                                      'route="careful", scope=["ui/button label"], risk="low", '
+                                      'consult="user", question="Which alignment?"'))
+        self.repo.commit("assessment requires clarification")
+        first = self.invoke("--task", "edit", "--launcher", "fake:agent.py", expected=10)
+        self.assertEqual(first["status"], "clarification_required")
+        facts = self.root / "facts.json"
+        facts.write_text(json.dumps(dict(route="quick", risk="low")))
+        resumed = self.invoke("--task", "edit", "--assessment", str(facts), "--dry-run")
+        self.assertEqual((resumed["selected_route"], resumed["scope"]), ("careful", ["ui/button label"]))
 
     def test_invalid_launcher_settings_do_not_strand_a_clean_tree(self):
         result = self.invoke("--task", "edit", "--route", "quick", "--scope", "label",

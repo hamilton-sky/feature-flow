@@ -1,7 +1,6 @@
 """The ticket steps that run a script: the smoke, the gate and the built-in checks.
 
-Each handler calls the check `buildchecks` already has for its step and applies the same conditions its
-`pipeline` does (the gate on, a checkpointed gate), so a flow in the template's order runs exactly as before.
+The ticket steps run the checks selected by the build policy for the effective gate cadence.
 `ctx["stage"]` says when the walk runs: "start" (the smoke, before the ticket is handed out) or "judge" (the
 gate and the checks, after the build). A failure is stored in `ctx["failed"]` as (source, report) and returned
 as a `Result`, which ends the walk; a pass adds its notes to `ctx["notes"]` and goes on. A `run_check` with a
@@ -55,31 +54,24 @@ def _gate(c, step, ctx):
     # same ticket gate twice. Keep the fallback for a flow without a quick-gate.
     if step["id"] == "checkpoint" and ctx.get("has_ticket_gate"):
         return None
-    if c.checkpointing():
-        check = buildchecks.Gate(quick=True) if c.has_quick() else None
-    else:
-        check = buildchecks.Gate() if c.gate_on else None
-    return _run(c, step, ctx, check if ctx.get("gate", True) else None)
-
-
-def _built_in(c, step, ctx):
-    """The check of a built-in id, or None when it does not apply to this ticket; the id's own condition."""
-    kind = step["inputs"].get("check_id")
-    if kind == "floor-guard":
-        return buildchecks.FloorGuard()
-    if kind == "footprint":
-        return buildchecks.Footprint()
-    if kind == "test-first":
-        return buildchecks.TestFirst() if c.checkpointing() or c.gate_on else None
-    if c.checkpointing() or not c.gate_on:  # done-when and ticket-acceptance: the checkpoint runs them
-        return None
-    return {"done-when": buildchecks.DoneWhen, "ticket-acceptance": buildchecks.TicketAcceptance}[kind]()
+    return _run(c, step, ctx, ctx["due"].pop("gate", None))
 
 
 def _check(c, step, ctx):
     if ctx.get("stage") != "judge" or step["inputs"].get("check_id") not in buildchecks.BUILT_IN:
         return None
-    return _run(c, step, ctx, _built_in(c, step, ctx))
+    kind = step["inputs"]["check_id"]
+    due = ctx["due"]
+    if kind == "test-first":
+        # Older mode projections omit these checks when their default cadence defers them.
+        # Run checks newly due at this cadence before test-first, preserving explicit step order.
+        for name in ctx["missing_behavior"]:
+            source, report, notes = due.pop(name).run(c)
+            if source:
+                ctx["failed"] = (source, report)
+                return Result(source)
+            ctx["notes"].extend(notes)
+    return _run(c, step, ctx, due.pop(kind, None))
 
 
 HANDLES = {("ticket", "command"): _smoke, ("ticket", "gate"): _gate, ("ticket", "run_check"): _check}

@@ -13,7 +13,7 @@ import re
 import shlex
 
 from feature_flow.conductor import block_runtime, escalate, gateskip, lanes, ruledchecks
-from feature_flow.verify import checks, gate, proof
+from feature_flow.verify import checks, execution, gate, proof
 from feature_flow.plan import commands, tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor.errors import Stop
@@ -35,8 +35,12 @@ def _at(c, path):
 def run_gate(c, quick, changed, *, log=True, base=None):
     """Run the selected checks in this worktree. Keep all lane attempt logs in the main tree."""
     folder = _folder(c)
-    return checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=folder, changed=changed,
-                       log=c.log if log else None, base=base, archive_cwd=c.top if folder is not None else None)
+    result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=folder, changed=changed,
+                         log=c.log if log else None, base=base, archive_cwd=c.top if folder is not None else None)
+    for item in result.outcomes:
+        if item.inconclusive:
+            raise Stop("%s verification inconclusive: %s" % (item.key, item.inconclusive))
+    return result
 
 
 def record_gate(c, result, quick, sha):
@@ -49,12 +53,13 @@ def record_gate(c, result, quick, sha):
 
 
 class Gate:
-    def __init__(self, quick=None):
+    def __init__(self, quick=None, *, all_paths=False):
         self.quick = quick  # None: as c.gate_quick() says; True or False: always that
+        self.all_paths = all_paths
 
     def run(self, c):
         quick = c.gate_quick() if self.quick is None else self.quick
-        changed = changed_files(c, c.get("base"))
+        changed = None if self.all_paths else changed_files(c, c.get("base"))
         before = gateskip.candidate(c, changed)
         key, stamp = before
         reusable = stamp is not None
@@ -153,11 +158,14 @@ class DoneWhen:
                 "them again: %s. count them as MET (conductor)" % (len(same), "; ".join("`%s`" % x.command for x in same))]
                if same else [])
         found, ruled = ruledchecks.split(c, found)
-        met += ruledchecks.run(c, ruled, cwd=_folder(c))
-        if not found:
-            return None, "", met
         deferred = []
-        ok, report = proof.run_checks(found, c.gate_timeout, deferred, cwd=_folder(c))
+        try:
+            met += ruledchecks.run(c, ruled, cwd=_folder(c))
+            if not found:
+                return None, "", met
+            ok, report = proof.run_checks(found, c.gate_timeout, deferred, cwd=_folder(c))
+        except proof.Inconclusive as issue:
+            raise Stop("Done when verification of %s inconclusive: %s" % (c.ticket_name(), issue)) from issue
         dirty = git.changes(cwd=_folder(c))
         if dirty:
             raise Stop("a Done when check of %s changed the working tree: %s. a check command must not change it"
@@ -225,6 +233,8 @@ class TicketAcceptance:
         if dirty:
             raise Stop("the Acceptance line of %s changed the working tree: %s. it must not change it"
                        % (c.ticket_name(), " ".join(dirty[:5])))
+        if not result.timed_out and (issue := execution.problem(result.out, success=result.ok)):
+            raise Stop("Acceptance verification of %s inconclusive: %s" % (c.ticket_name(), issue))
         if result.ok:
             c.log("ACCEPT-GATE-PASS " + command)
             return None, "", ["the conductor ran this ticket's acceptance tests (`%s`) and they pass" % command]
@@ -347,19 +357,28 @@ def same_again(c, text):
                % (c.ticket_name(), " ".join(text.split())[:300], c.feature, c.get("num")))
 
 
-def pipeline(c, gate=True):
-    """The checks of a build, in order. gate=False leaves the gate out, as a batch does. At a checkpointed gate
-    (`Gate: batch N` or `end`) a ticket gets only the cheap ones: the gate with Quick in the place of Test (none
-    without a Quick command), the floor guard, the footprint and test first. The full gate and the Done when checks
-    run at the checkpoint."""
-    if c.checkpointing():
-        found = [Gate(quick=True)] if gate and c.has_quick() else []
-        return found + [FloorGuard(), Footprint(), TestFirst()]
-    found = [Gate()] if gate and c.gate_on else []
-    found += [FloorGuard(), Footprint()]
+def ticket_behavior():
+    """Checks owed by a ticket, which may run on its build or at the full checkpoint."""
+    return {"done-when": DoneWhen(), "ticket-acceptance": TicketAcceptance()}
+
+
+def required(c, gate=True):
+    """Ordered build checks due at the effective cadence, regardless of scheduler or flow template."""
+    checkpoint = c.checkpointing()
+    found = {}
+    if gate and c.gate_on and (not checkpoint or c.has_quick()):
+        found["gate"] = Gate(quick=True) if checkpoint else Gate()
+    found.update({"floor-guard": FloorGuard(), "footprint": Footprint()})
     if c.gate_on:
-        found += [DoneWhen(), TicketAcceptance(), TestFirst()]
+        if not checkpoint:
+            found.update(ticket_behavior())
+        found["test-first"] = TestFirst()
     return found
+
+
+def pipeline(c, gate=True):
+    """The checks of a build in their default order. A batch runs the gate separately."""
+    return list(required(c, gate).values())
 
 
 def run(c, found):
@@ -387,7 +406,10 @@ def walk(c, gate=True):
     program = interpreter.program_for(c)
     if not program.ticket_steps:  # explore has no ticket loop: its built-in checks run as before
         return run(c, pipeline(c, gate))
-    ctx = {"stage": "judge", "gate": gate, "notes": [], "approved": program.approved,
+    due = required(c, gate)
+    explicit = {step["inputs"].get("check_id") for step in program.ticket_steps if step["type"] == "run_check"}
+    missing = [name for name in ("done-when", "ticket-acceptance") if name in due and name not in explicit]
+    ctx = {"stage": "judge", "due": due, "missing_behavior": missing, "notes": [], "approved": program.approved,
            "has_ticket_gate": any(s["type"] == "gate" and s["id"] == "quick-gate" for s in program.ticket_steps)}
     interpreter.walk(c, "ticket", ctx, program=program)
     if "failed" in ctx:
@@ -395,4 +417,6 @@ def walk(c, gate=True):
     for name in FLOOR:
         if name not in ctx.get("reached", ()):
             raise Stop("Block Flow ticket step %s was not reached" % name)
+    if "gate" in due:
+        raise Stop("Block Flow required ticket gate was not reached")
     return None, "", ctx["notes"]

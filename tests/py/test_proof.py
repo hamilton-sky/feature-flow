@@ -124,6 +124,11 @@ def py(code):
 
 
 class RunChecks(unittest.TestCase):
+    def test_a_zero_execution_check_is_inconclusive(self):
+        check = proof.Check(py("print('Ran 0 tests in 0.001s')"))
+        with self.assertRaisesRegex(ValueError, "no checks executed"):
+            proof.run_checks([check], 1)
+
     def test_a_check_that_sleeps_past_the_timeout_is_reported_as_timed_out(self):
         ok, report = proof.run_checks([proof.Check(py("import time; time.sleep(30)"))], 0.02)
         self.assertFalse(ok)
