@@ -9,7 +9,7 @@ def identity(ws, part=0):
     subject = ws.get("ticket") or ws.get("num")
     base = ws.get("test_base") if phase == "test" else ws.get("base")
     key = (ws.all.get("role_generation", "0"), ws.phase_key(), subject, base,
-           ws.get("test_attempt"), ws.get("final_round"), ws.lane, part)
+           ws.get("test_attempt"), ws.get("final_round"), ws.get("story_review"), ws.lane, part)
     return hashlib.sha256(repr(key).encode("utf-8")).hexdigest()
 
 

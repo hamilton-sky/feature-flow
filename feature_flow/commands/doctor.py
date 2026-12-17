@@ -24,7 +24,7 @@ from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 
 USAGE = "usage: feature-flow doctor <feature> [--trust <digest> | --portable]"
-MOVED_NOT = ("STOP",)  # log events that are not a step of the run (nor are failed checks: -FAIL, -BLOCKED, -SAME)
+MOVED_NOT = ("STOP", "ROLE-ASSIGNED", "ROLE-RETURNED")  # log events that are not a step of the run (nor are failed checks: -FAIL, -BLOCKED, -SAME)
 
 
 def _git(top, *args):
