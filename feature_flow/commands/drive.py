@@ -32,9 +32,9 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch
+from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch, model_metrics, model_policy
 from feature_flow.infra import proc as processes
-from feature_flow.infra import state, usage
+from feature_flow.infra import state
 from feature_flow.conductor.policy import engineering
 
 USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] [--start | --from-state] | feature-flow drive <feature> --print-timeout"
@@ -146,6 +146,7 @@ class Driver:
         self.digest = "new" if start else environ["FLOW_TRUST"]
         self.trusted = True  # false once the runner printed something other than TRUST first
         self.edits = []
+        self.model_usage = []
         self.state = state.state_dir(top)
         self.handoff = self.state / ("handoff-%s.md" % feature)
         self.progress_log = self.state / ("progress-%s.log" % feature)
@@ -266,6 +267,7 @@ class Driver:
         """Start every (agent, prompt) at once, wait for all; the replies come back in order. Each agent runs as its
         own process with its prompt and its output in files, so none waits on another's pipe. With the subagent
         launcher nothing starts: the step is handed back as WAKE spawn."""
+        calls = [model_metrics.start(self.model_usage, self.launcher, agent, self.ticket) for agent, _ in jobs]
         if self.launcher.name == "subagent":
             raise Wake("spawn", drive_spawn.hand_out(self.state, self.feature, self.digest, self.step, self.line, jobs,
                                                      self.launcher, targets), self.line)
@@ -290,20 +292,18 @@ class Driver:
             for proc in procs:
                 self.patient(proc.wait, max(0.0, deadline - time.monotonic()))
             replies = []
-            for (agent, prompt), reply, proc, (_, stdout, stderr) in zip(jobs, files, procs, streams):
+            for (agent, prompt), reply, proc, (_, stdout, stderr), call in zip(jobs, files, procs, streams, calls):
                 stdout.seek(0)
                 said = stdout.read().decode("utf-8", errors="replace")
                 stderr.seek(0)
                 done = subprocess.CompletedProcess(proc.args, proc.returncode, said,
                                                    stderr.read().decode("utf-8", errors="replace"))
+                model_metrics.finish(call, self.launcher, agent, done, self.top, self.feature, "drive")
                 self.limited(agent, done)
                 if launch.failed(self.launcher, done):
                     raise Wake("launcher", "%s through %s failed (exit %s)" %
                                (agent, self.launcher.name, done.returncode), "")
                 text = self.launcher.reply(done, reply)
-                used = getattr(self.launcher, "usage", lambda done: None)(done)
-                if used:
-                    usage.record(self.top, self.feature, agent, used[0], used[1], "drive", ticket=self.ticket)
                 if reply.is_file():  # a launcher that writes its reply to the file it was given (codex -o)
                     text = reply.read_text(encoding="utf-8", errors="replace")
                 replies.append(text or "")
@@ -515,7 +515,7 @@ class Driver:
         """A pending spawn file: carry its step on with the saved replies, before any conductor call."""
         try:
             self.feed = drive_spawn.pick_up(self.state, self.top, self.feature, self.digest,
-                                            lambda line: wake_for(line, self.feature))
+                                            lambda line: wake_for(line, self.feature), self.launcher)
         except drive_spawn.Handback as err:
             raise Wake(err.reason, err.text, err.line)
         self.pending = self.feed is not None
@@ -592,9 +592,12 @@ class Driver:
             line += " (progress log not written: %s)" % " ".join(str(err).split())
         code = drive_result.exit_code(wake.reason) if self.exit_codes else 0
         try:
-            drive_result.write(self.state, self.feature, drive_result.record(
-                self.top, self.feature, self.environ, wake, code, _utc_now(),
-                evaluate=drive_result.unattended(self.environ)))
+            result = drive_result.record(self.top, self.feature, self.environ, wake, code, _utc_now(),
+                                         evaluate=drive_result.unattended(self.environ))
+            if getattr(self.launcher, "router", None):
+                result.update(model_policy=self.launcher.router.policy, model_usage=model_metrics.safe(self.model_usage),
+                              model_binding=self.launcher.router.fingerprint())
+            drive_result.write(self.state, self.feature, result)
         except (Exception, KeyboardInterrupt) as err:
             line += " (result file not written: %s)" % " ".join(str(err).split())
         if self.trusted:
@@ -676,8 +679,9 @@ def main(argv):
         try:
             name = name or os.environ.get("FLOW_LAUNCHER") or "claude"
             launcher = launch.get(name)
-            launch.models(launcher.name, os.environ)
-        except ValueError as err:
+            launcher.router = model_policy.for_feature(launcher.name, top, feature, environ)
+            model_policy.check_binding(launcher.router, top, feature, "--from-state" in flags)
+        except (ValueError, OSError) as err:
             raise Usage(str(err))
         runner = doctor.scripts_folder(top, require_package=True) / "flow-trust.py"
         if not runner.is_file():

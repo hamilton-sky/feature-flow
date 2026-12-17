@@ -46,7 +46,9 @@ def parse(text):
         if not colon or not key or key[0].isspace():
             continue
         value = _unwrap(body)
-        policy = key in ("Sensitive", "Shared", "Rules", "Requirements", "Acceptance criteria", "Acceptance existing", "Acceptance missing")
+        if key == "Model policy" and value.strip().lower() not in ("economy", "balanced", "quality"):
+            doc.errors.append("commands.md line %d: invalid Model policy" % number)
+        policy = key in ("Model policy", "Sensitive", "Shared", "Rules", "Requirements", "Acceptance criteria", "Acceptance existing", "Acceptance missing")
         if policy and any("'" in token or '"' in token for _, _, token in _PATH.findall(value.replace("`", ""))):
             doc.errors.append("commands.md line %d: unmatched quote in %s" % (number, key))
         if (key in SINGLE or policy) and key in doc.fields:

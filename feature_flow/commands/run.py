@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import time
 
-from feature_flow.commands import decisions, drive, drive_result, drive_session, preflight, retro, routing, run_planning
+from feature_flow.commands import decisions, drive, drive_result, drive_session, model_metrics, model_policy, preflight, retro, routing, run_planning
 from feature_flow.commands.run_agents import Agents, Stop, check_pending
 from feature_flow.conductor.policy import engineering
 from feature_flow.conductor import modefit, settings
@@ -113,6 +113,9 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
         raise Stop("blocked", "a route override cannot replace the plan mode")
     binding = top / state.STATE_DIR / ("layout-" + feature + ".json")
     layout = routing.layout(folder)
+    name = (args.launcher or "claude").partition(":")[0]
+    router = model_policy.for_feature(name, top, feature, os.environ, commands.optional(commands.resolve(folder)))
+    result["model_policy"] = router.policy
     mode_key = result["execution_mode"]
     if resume:
         saved = state.load(state.state_path(binding.parent, feature)).get("driver")
@@ -124,6 +127,8 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
                 raise Stop("blocked", "invalid saved layout")
             mode_key.require_match(stored.pop("execution_mode", mode_key))
             engineering.merge(result, stored.pop(engineering.KEY, []))
+            if stored.pop("model_binding", router.fingerprint()) != router.fingerprint():
+                raise Stop("blocked", "restore the approved model policy, launcher and model assignments to resume")
             approved = stored.pop("approved_inputs", None)
             stored.pop("approved_acceptance", None)
             if stored != layout:
@@ -187,7 +192,8 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     elif args.dry_run:
         return finish(result, "preview", "continue the saved session")
     if not resume:
-        drive_result.write_json(binding, dict(layout, execution_mode=mode_key, approved_inputs=engineering.plan_key(folder),
+        drive_result.write_json(binding, dict(layout, execution_mode=mode_key, model_binding=router.fingerprint(),
+                                             approved_inputs=engineering.plan_key(folder),
                                              approved_acceptance=engineering.acceptance_key(folder),
                                              engineering_decisions=result.get(engineering.KEY, [])))
     flags = [feature, "--from-state" if resume else "--start", "--exit-codes"]
@@ -205,6 +211,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     result["driver_result"] = str(path)
     wake = json.loads(path.read_text(encoding="utf-8"))
     result.update(retro.drive_summary(top, feature, wake))
+    result.setdefault("model_usage", []).extend(model_metrics.safe(wake.get("model_usage")))
     engineering.merge(result, wake.get(engineering.KEY, []))
     check_pending(result)
     message = result.get("next_action", {}).get("action", "see driver_result for the decision and next action")

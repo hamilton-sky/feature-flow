@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import sys
 
-from feature_flow.commands import drive_result, evaluate
+from feature_flow.commands import drive_result, evaluate, model_metrics
 from feature_flow.conductor import contract
 from feature_flow.infra import plan_lock, state
 from feature_flow.plan import modes, tickets as plan_tickets
@@ -135,6 +135,7 @@ def _story_counts(rows):
 
 def _drive_data(folder, feature, result):
     data = _drive_outcome(folder, feature, result)
+    data.update(model_policy=result.get("model_policy"), model_usage=result.get("model_usage"))
     log = state.log_path(folder, feature)
     if not log.is_file() or log.is_symlink():
         return data
@@ -177,6 +178,11 @@ def _snapshot(feature, result):
         report["operation"] = result["operation"]
     if report.get("operation") == "drive":
         report["feature_accepted"] = status == "completed"
+    if result.get("model_policy") in ("balanced", "economy", "quality"):
+        report["model_policy"] = result["model_policy"]
+    assignments = model_metrics.safe(result.get("model_usage"))
+    if assignments:
+        report["model_usage"] = assignments
     for key in METRICS:
         if _count(result.get(key)):
             report[key] = result[key]
@@ -300,6 +306,8 @@ def _with_wrapper(feature, data, outer):
     for key in ("requested_route", "agent_calls"):
         if key in extra:
             report[key] = extra[key]
+    if extra.get("model_usage"):
+        report["model_usage"] = extra["model_usage"] + report.get("model_usage", [])
     for role, count in extra.get("consultations", {}).items():
         roles = report.setdefault("consultations", {})
         roles[role] = roles.get(role, 0) + count
@@ -355,7 +363,7 @@ def render(report, fmt):
     title = "Feature Flow retrospective — " + name
     lines = ["### " + title, "", "| Metric | Value |", "|---|---|"] if fmt == "markdown" else [title]
     for key, value in report.items():
-        if key in ("schema", "feature", "recommendations", "attempts", "next_action"):
+        if key in ("schema", "feature", "recommendations", "attempts", "next_action", "model_usage"):
             continue
         if key == "stories":
             for story, counts in value.items():
@@ -366,6 +374,8 @@ def render(report, fmt):
             value = ", ".join("%s %s" % pair for pair in sorted(value.items())) or "none"
         label = key.replace("_", " ").capitalize()
         lines.append("| %s | %s |" % (label, value) if fmt == "markdown" else "%-24s %s" % (label, value))
+    if report.get("model_usage"):
+        lines += model_metrics.lines(report["model_usage"], fmt == "markdown")
     if report.get("attempts"):
         lines += ["", "Run attempts", ""]
         for number, attempt in enumerate(report["attempts"], 1):

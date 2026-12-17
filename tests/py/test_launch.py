@@ -77,7 +77,8 @@ class Launchers(unittest.TestCase):
                              ("flow-scout", "haiku"), ("flow-web", "haiku")):
             self.assertEqual(after(self.claude(agent), "--model"), model, agent)
         for agent in ("flow-po", "flow-architect", "plan-reviewer"):
-            self.assertNotIn("--model", self.claude(agent), agent)
+            self.assertEqual(after(self.claude(agent), "--model"), "sonnet", agent)
+            self.assertEqual(after(self.claude(agent), "--effort"), "high", agent)
 
     def test_flow_models_changes_one_role_and_default_drops_one(self):
         with mock.patch.dict(os.environ, {"FLOW_MODELS": "reviewer=opus, scout=default"}):
@@ -98,7 +99,8 @@ class Launchers(unittest.TestCase):
         self.assertEqual(after(reader, "--sandbox"), "read-only")
         self.assertNotIn("--add-dir", reader)
         self.assertEqual(after(reader, "-o"), str(self.reply))
-        self.assertNotIn("-m", reader)
+        self.assertEqual(after(reader, "-m"), "gpt-6.2-sol")
+        self.assertIn('model_reasoning_effort="medium"', reader)
         writer = codex.command("ticket-builder", PROMPT, ROOT, self.reply)
         self.assertEqual(after(writer, "--sandbox"), "workspace-write")
         self.assertTrue(Path(after(writer, "--add-dir")).name == ".git" or "git" in after(writer, "--add-dir"))
@@ -128,7 +130,7 @@ class Launchers(unittest.TestCase):
         env = {"FLOW_SESSION": "s", "FLOW_TRUST": "t"}
         with mock.patch.dict(os.environ, env):
             out = launch.get("fake:%s" % script).run("flow-po", "hi", self.tmp, self.reply)
-            self.assertEqual(out.split(), ["flow-po", "default", "False", "False", "hi"])
+            self.assertEqual(out.split(), ["flow-po", "sonnet", "False", "False", "hi"])
             self.assertIn("FLOW_SESSION", os.environ)
 
     def test_a_command_that_does_not_exist_raises_os_error(self):
@@ -374,7 +376,8 @@ class PairedRuns(unittest.TestCase):
                 else:
                     self.assertTrue({"--json", "--ephemeral", "--ignore-user-config"} <= set(adapted))
                     self.assertEqual(after(adapted, "-o"), str(reply))
-                    self.assertNotIn("-m", adapted)
+                    self.assertEqual(after(adapted, "-m"), "gpt-6.2-sol")
+                    self.assertEqual(adapted.count("--json"), 1)
                     if agent == "ticket-reviewer":
                         self.assertEqual(after(adapted, "--sandbox"), "read-only")
                         self.assertNotIn("--add-dir", adapted)

@@ -99,6 +99,7 @@ feature-flow report <feature>                             what a run did, from i
 feature-flow import <spec-kit or openspec folder> <feature>   start plans/<feature>/ from their task list
 python3 scripts/flow-status.py <feature> --fix <diagnosis.md>   start plans/<feature>/ as one Type: fix ticket from the session's diagnosis (docs/fix.md)
 feature-flow eval <feature> [--later]                     record the run in plans/<feature>/eval.json, with your verdict (also: flow-status.py <feature> --eval)
+feature-flow models [feature] [--launcher claude|codex|subagent] [--role ROLE]   preview assignments
 feature-flow usage <feature> <role> <tokens> [<model>]    record the tokens one subagent used, for eval where no Claude Code transcript can be read (drive records its own agents)
 feature-flow usage <feature>                              what the run recorded: tokens by role, model and ticket
 feature-flow mode-fit <feature> [set <mode>]              the drafted plan's MODE-FIT line; set rewrites its Mode: line
@@ -128,7 +129,12 @@ For the `.scratch/<feature>/issues/` layout set `FLOW_DIR=.scratch` and `FLOW_TI
 | `FLOW_AUTO` | unset | read by `start`: `1` marks a version 2 Block Flow run as unattended, recorded as `BLOCK-AUTO`: an `ask_human` takes its default and a looser change is refused. `FLOW_DRIVER=agent` has the same effect |
 | `FLOW_DRIVER` | `person` | read by `start`: `agent` when another agent drives the run: no handoffs (unless `FLOW_TICKETS_PER_SESSION` is set), and the eval says so |
 | `FLOW_LAUNCHER` | `claude` | read by `drive`: how it starts each agent: `claude` (headless Claude Code), `codex` (`codex exec`) or `subagent` (it starts nothing and wakes the orchestrator with `WAKE spawn`, for a host without an agent CLI). `--launcher NAME` on the command line wins |
-| `FLOW_MODELS` | the table below | read by `drive`: `<role>=<model>,...` changes the model of a role for one run (`default` drops the table's entry). Roles: `builder`, `tester`, `reviewer`, `scout`, `web`, `architect`, `designer`, `po`, `advisor`, `decider`. Defaults for `claude` and `subagent`: `builder`, `tester` and `reviewer` `sonnet`, `scout` and `web` `haiku`, the rest the role file's own model; for `codex`: none, so Codex's own default |
+| `FLOW_MODEL_POLICY` | `balanced` | Select `economy`, `balanced` or `quality` for this invocation. Overrides `Model policy` in commands.md. |
+| `FLOW_MODELS` | role policy | Override an individual role, for example `builder=sonnet,reviewer=sonnet`. |
+| `FLOW_MODEL_TIERS` | provider mapping | Set model IDs for one or more tiers. |
+| `FLOW_MODEL_PROVIDER` | `claude` | Provider of the orchestrator’s native agents with `--launcher subagent`. |
+| `FLOW_AVAILABLE_MODELS` | auto | Comma-separated inventory of allowed model IDs. Unavailable assignments stop the run. |
+| `FLOW_MODEL_ESCALATION` | `off` | Use `advisor` for bounded, read-only consultation after a second failed check. See [model routing](model-routing.md). |
 | `FLOW_UNATTENDED` | off | read by `drive`: `1` for a run nobody watches ([CI](ci.md)): exit codes on as with `--exit-codes`, and a `done` run is evaluated so `result-<feature>.json` names its `eval.json` |
 | `FLOW_DRIVE_MINUTES` | no limit | read by `drive`: after this many minutes it hands back with `WAKE time` between steps, stopping an agent still running (its step is repeated). Set it below a CI job's time limit, leaving room for one gate run, so the job never cuts a conductor call in half |
 | `FLOW_ON_ASK_USER` | `stop` | read by `drive` with `FLOW_UNATTENDED=1`: `po` lets the product owner give the final answer when a ticket asks you. drive writes it under `## Consulted (user)` marked as an assumption, commits it, logs `ASSUMPTION <ticket> <answer>` and carries on; a PO that still says USER stops the run |
