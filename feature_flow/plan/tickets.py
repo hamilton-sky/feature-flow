@@ -5,6 +5,7 @@ import os
 import re
 from pathlib import Path
 
+from feature_flow.infra import redaction
 from feature_flow.plan import commands
 
 DONE = ("resolved", "done", "closed")
@@ -65,7 +66,7 @@ def append_findings(path, round_no, source, findings):
 def append_section(path, heading, body):
     text = "\n## %s\n\n%s\n" % (heading, body.rstrip("\n"))
     with open(path, "a", encoding="utf-8") as handle:
-        handle.write(text)
+        handle.write(redaction.text(text))
 
 
 def commands_value(path, key):

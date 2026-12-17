@@ -12,6 +12,7 @@ import contextlib
 import os
 from pathlib import Path
 
+from feature_flow.infra import redaction
 from feature_flow.conductor import codehash, codeintel, levelcalc, scouts, stories
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
@@ -257,7 +258,7 @@ class Workspace:
             "Each is a candidate for a cleanup ticket.\n" % (self.feature, FULL_ROUNDS))
         text += "\n## %s\n\n%s\n" % (title, "\n".join("- " + item for item in items))
         with open(str(self.at(path)), "a", encoding="utf-8") as handle:
-            handle.write(text)
+            handle.write(redaction.text(text))
         if not git.commit_file(path, message, cwd=self.folder):
             raise Stop("cannot commit %s. this session must be allowed to run git commit" % path.as_posix())
 

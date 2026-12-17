@@ -3,6 +3,7 @@ reviewed once. It is no ticket's phase and has no lane; a failure becomes a fix 
 
 from pathlib import Path
 
+from feature_flow.infra import redaction
 from feature_flow.conductor import fix_floor, paired, prompts, scouts, step_context, stories
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
@@ -127,7 +128,7 @@ class Final(Phase):
         nums = [int(tickets.number(p)) for p in tickets.ticket_files(str(folder)) if tickets.number(p).isdigit()]
         num = "%02d" % (max(nums or [0]) + 1)
         path = folder / ("%s-feature-review-fixes-%d.md" % (num, round_no))
-        quoted = "\n".join("> " + line if line else ">" for line in findings.strip("\n").splitlines()) or "> (none)"
+        quoted = "\n".join("> " + line if line else ">" for line in redaction.text(findings).strip("\n").splitlines()) or "> (none)"
         floor, allows = fix_floor.lines(folder)
         path.write_text(
             "# Fix the findings of the feature review, round %d\n\n"

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+from feature_flow.infra import redaction
 from feature_flow.conductor import contract
 from feature_flow.conductor.errors import Stop
 from feature_flow.plan import commands, tickets
@@ -30,8 +31,7 @@ BLOCKED = ("Engineering prerequisite missing. Preserve this checkout. Resolve th
            "a fresh verified run in a clean worktree.")
 INVALID = "Invalid engineering report. Inspect the reply and preserve existing work."
 _MARK = re.compile(r"^\s*ENGINEERING\s*:", re.I)
-_SECRET = re.compile(r"(?i)\b(?:bearer\s+\S+|(?:[\w-]*(?:secret|password|token|api[_-]?key)|FLOW_TRUST|FLOW_SESSION)"
-                     r"\s*[:=]\s*\S+|[a-f0-9]{16}(?:\.[a-f0-9]{16})?|[a-f0-9]{32,}|gh[pousr]_\w+|sk-[\w-]+)\b")
+_IDENTIFIER = re.compile(r"(?i)\b(?:[a-f0-9]{16}|[a-f0-9]{32,})\b")
 
 
 def marked(text):
@@ -67,7 +67,7 @@ def _validate(row, phase):
     for key, value in row.items():
         if not isinstance(value, str) or not value.strip() or not value.isprintable() or len(value) > 400:
             raise ValueError
-        row[key] = _SECRET.sub("[redacted]", " ".join(value.split()))
+        row[key] = _IDENTIFIER.sub("[redacted]", redaction.text(" ".join(value.split())))
     return dict(row, phase=phase)
 
 

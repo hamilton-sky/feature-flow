@@ -32,6 +32,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from feature_flow.infra import redaction
 from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch, model_metrics, model_policy
 from feature_flow.infra import proc as processes
 from feature_flow.infra import state
@@ -165,7 +166,7 @@ class Driver:
 
     def log(self, text):
         with open(str(self.progress_log), "a", encoding="utf-8") as out:
-            out.write("%s %s\n" % (_utc_now(), text))
+            out.write("%s %s\n" % (_utc_now(), redaction.text(text)))
 
     def tick(self):
         now = time.monotonic()
@@ -219,7 +220,7 @@ class Driver:
             self.trusted = False
             text = done.stdout.strip() or done.stderr.strip() or "flow-trust.py printed no TRUST line"
             for line in text.splitlines():
-                print(line)
+                print(redaction.text(line))
             raise Wake("stop", text, text)
         self.trusted = True
         self.digest = found.group(1)
@@ -238,11 +239,11 @@ class Driver:
         for line in lines:
             if line.startswith("FLOW-EDIT"):
                 self.edits.append(line)
-                print(line)
+                print(redaction.text(line))
             elif line.strip():
                 rest.append(line)
         line = rest[0] if rest else ""
-        print(line)
+        print(redaction.text(line))
         found = wake_for(line, self.feature)
         if found:
             raise Wake(found[0], found[1], line)
@@ -252,7 +253,7 @@ class Driver:
         """The lines of a call that must not stop the run: a STOP among them is a wake."""
         for line in lines:
             if line.startswith("STOP"):
-                print(line)
+                print(redaction.text(line))
                 found = wake_for(line, self.feature)
                 raise Wake(found[0], found[1], line)
         return lines
@@ -581,9 +582,9 @@ class Driver:
 
     def finish(self, wake):
         self.interval = 0  # no PROGRESS line comes after the WAKE line
-        line = "WAKE %s: %s" % (wake.reason, wake.text)
+        line = redaction.text("WAKE %s: %s" % (wake.reason, wake.text), self.environ.get("FLOW_SESSION"))
         try:
-            self.write_handoff(line, wake.line)
+            self.write_handoff(line, redaction.text(wake.line))
         except (Exception, KeyboardInterrupt) as err:
             line += " (handoff not written: %s)" % " ".join(str(err).split())
         try:

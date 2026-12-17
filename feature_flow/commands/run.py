@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import time
 
+from feature_flow.infra import redaction
 from feature_flow.commands import decisions, drive, drive_result, drive_session, model_metrics, model_policy, preflight, retro, routing, run_planning
 from feature_flow.commands.run_agents import Agents, Stop, check_pending
 from feature_flow.conductor.policy import engineering
@@ -416,6 +417,7 @@ def main(argv):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+    result = redaction.public(result, old.get("FLOW_SESSION"))
     result.update(exit_code=code, duration_seconds=round(time.monotonic()-start, 3))
     if not args.dry_run and "feature" in result and "driver_result" not in result:
         retro.record(top, result["feature"], result)

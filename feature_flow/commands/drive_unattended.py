@@ -20,6 +20,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from feature_flow.infra import redaction
 from feature_flow.infra import state as run_state
 from feature_flow.conductor.policy import engineering
 
@@ -96,7 +97,7 @@ class Unattended:
         self.path.write_text(json.dumps(self.record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     def note(self, line):
-        print(line, flush=True)
+        print(redaction.text(line), flush=True)
         self.d.log(line)
 
     def git(self, *args):
@@ -139,7 +140,7 @@ class Unattended:
         lines = [line for line in answer.splitlines() if line.strip()]
         if not lines or lines[-1].strip() != "ANSWER: GIVEN":
             return False
-        text = " ".join(" ".join(lines[:-1]).split())
+        text = redaction.text(" ".join(" ".join(lines[:-1]).split()))
         if not text:
             return False
         with open(str(path), "a", encoding="utf-8") as out:

@@ -1,0 +1,29 @@
+"""Remove credentials from shared diagnostics while preserving revision and approval digests."""
+
+import re
+
+_ASSIGNMENT = re.compile(
+    r"""(?ix)(?P<key>["']?\b(?:[\w-]*(?:secret|password|passwd|token|api[_-]?key)|FLOW_TRUST|FLOW_SESSION)"""
+    r"""["']?[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\\r\n])*(?:"|$)|'(?:\\.|[^'\\\r\n])*(?:'|$)|[^\s,;]+)""",
+    re.M,
+)
+_SECRET = re.compile(r"(?i)\b(?:bearer[ \t]+[^\s,;]+|github_pat_[\w-]+|gh[pousr]_[\w-]+|sk-[\w-]+|"
+                     r"[0-9a-f]{16}\.[0-9a-f]{16}\b)")
+
+
+def text(value, token=None):
+    value = _SECRET.sub("[redacted]", value)
+    value = _ASSIGNMENT.sub(r"\g<key>[redacted]", value)
+    if token:
+        value = re.sub(r"(?<!\w)" + re.escape(token) + r"(?!\w)", "[redacted]", value)
+    return value
+
+
+def public(value, token=None):
+    if isinstance(value, str):
+        return text(value, token)
+    if isinstance(value, dict):
+        return {key: public(item, token) for key, item in value.items()}
+    if isinstance(value, list):
+        return [public(item, token) for item in value]
+    return value

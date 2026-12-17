@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 
+from feature_flow.infra import redaction
 from feature_flow.commands import drive_result, evaluate, model_metrics
 from feature_flow.conductor import contract
 from feature_flow.infra import plan_lock, state
@@ -332,7 +333,7 @@ def record(top, feature, result, *, drive=False):
             report = _snapshot(feature, data)
             history = _history(target, feature)
             report["attempts"] = history + [_attempt(feature, data)]
-            drive_result.write_json(target, summary(feature, report))
+            drive_result.write_json(target, redaction.public(summary(feature, report)))
     except Exception:
         print("feature-flow: retrospective unavailable", file=sys.stderr)
 
@@ -357,6 +358,7 @@ def _read(folder, feature):
 
 
 def render(report, fmt):
+    report = redaction.public(report)
     if fmt == "json":
         return json.dumps(report, indent=2, sort_keys=True)
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", report["feature"])

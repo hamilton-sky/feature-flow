@@ -7,13 +7,13 @@ with FLOW_UNATTENDED=1 or `drive --exit-codes`, since an orchestrating session r
 
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 import feature_flow
+from feature_flow.infra import redaction
 from feature_flow.plan import tickets as plan_tickets
 from feature_flow.conductor.policy import engineering
 from feature_flow.infra import state
@@ -100,21 +100,7 @@ def record(top, feature, environ, wake, code, when, evaluate=False):
 
     result["assumptions"], result["repairs"] = drive_unattended.listed(top / ".feature-flow" / "state", feature)
     engineering.merge(result, engineering.saved(state.load(state.state_path(top / state.STATE_DIR, feature))))
-    token = environ.get("FLOW_SESSION")
-
-    def redact(value):
-        if isinstance(value, str):
-            value = re.sub(r"[0-9a-f]{16}\.[0-9a-f]{16}", "[redacted]", value)
-            if token:
-                value = re.sub(r"(?<!\w)" + re.escape(token) + r"(?!\w)", "[redacted]", value)
-            return value
-        if isinstance(value, dict):
-            return {key: redact(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [redact(item) for item in value]
-        return value
-
-    return redact(result)
+    return redaction.public(result, environ.get("FLOW_SESSION"))
 
 
 def _inside(found, top):
