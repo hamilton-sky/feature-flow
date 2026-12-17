@@ -2,8 +2,14 @@
 links only to absolute addresses whose files are in this repository."""
 
 import importlib.util
+import os
 import re
+import shutil
+import subprocess
+import tempfile
+import textwrap
 import unittest
+from pathlib import Path
 
 from helpers import ROOT
 
@@ -75,6 +81,25 @@ class ReleaseGate(unittest.TestCase):
         text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("needs: [build, tests]", text)
         self.assertIn("release_gate.py", text)
+
+
+class WorkflowChanges(unittest.TestCase):
+    @unittest.skipUnless(os.name != "nt" and shutil.which("bash"), "requires the workflow's Bash shell")
+    def test_git_diff_failure_never_reports_a_docs_only_change(self):
+        workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+        step = workflow.split("id: diff\n", 1)[1].split("\n\n", 1)[0]
+        script = textwrap.dedent(step.split("run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "output"
+            env = dict(os.environ, GITHUB_EVENT_NAME="pull_request", GITHUB_OUTPUT=str(output), HEAD="HEAD")
+            result = subprocess.run(["bash", "-e", "-c", script], cwd=ROOT,
+                                    env=dict(env, BASE="missing-diff-base-for-test"), capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(output.exists())
+            result = subprocess.run(["bash", "-e", "-c", script], cwd=ROOT,
+                                    env=dict(env, BASE="HEAD"), capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(output.read_text(encoding="utf-8"), "code=false\n")
 
 
 class ReadmeLinks(unittest.TestCase):

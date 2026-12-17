@@ -5,6 +5,17 @@ import subprocess
 import sys
 import time
 
+
+def windows_shell():
+    """Return the absolute cmd.exe path used by subprocess, if it can be identified."""
+    shell = os.environ.get("ComSpec")
+    if not shell:
+        system_root = os.environ.get("SystemRoot")
+        if system_root:
+            shell = os.path.join(system_root, "System32", "cmd.exe")
+    return shell if shell and os.path.isabs(shell) else None
+
+
 def kill_tree(proc):
     """End proc and everything it started. POSIX: the child leads its own session, kill the group.
     Windows: taskkill /T walks the tree."""
@@ -25,6 +36,8 @@ def run(args, use_shell, log, minutes, cwd=None, tick=None, every=60, env=None):
     seconds so far every `every` seconds while the command runs. Returns (exit code, False), or
     (None, True) when the limit ran out and the tree was killed."""
     extra = {} if sys.platform == "win32" else {"start_new_session": True}
+    if use_shell and sys.platform == "win32":
+        extra["executable"] = windows_shell()
     if (os.environ if env is None else env).get("FLOW_UNATTENDED") == "1":
         extra["stdin"] = subprocess.DEVNULL
     proc = subprocess.Popen(args, shell=use_shell, stdout=log, stderr=subprocess.STDOUT, cwd=cwd, env=env, **extra)

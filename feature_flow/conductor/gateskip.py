@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from feature_flow.infra import git
+from feature_flow.infra import git, proc
 from feature_flow.plan import commands
 from feature_flow.verify import gate
 
@@ -92,9 +92,14 @@ def _external(folder, checks):
         if not isinstance(names, list) or len(names) > 128 or any(not isinstance(n, str) or not n for n in names):
             return None
         files = {root / n for n in names}
-        if checks and sys.platform != "win32":
-            # The shell is itself a verification executable.
-            checks = ("bash", *checks)
+        if any(checks):
+            if sys.platform == "win32":
+                shell = proc.windows_shell()
+                if shell is None:
+                    return None
+                files.add(Path(shell))
+            else:
+                checks = ("bash", *checks)
         search_path = os.get_exec_path()
         for cmd in checks:
             if not cmd:

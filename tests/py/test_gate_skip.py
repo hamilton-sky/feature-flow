@@ -13,6 +13,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.conductor import buildchecks, gatenote, gateskip
+from feature_flow.infra import proc
 
 
 class Handle:
@@ -73,6 +74,26 @@ class GateSkip(unittest.TestCase):
 
     def full(self, c=None):
         return buildchecks.Gate(quick=False).run(c or self.c)
+
+    def test_windows_shell_contents_are_a_reuse_input(self):
+        shell = self.counter.parent / "cmd.exe"
+        shell.write_bytes(b"original shell")
+        checks = ('"%s" -c "pass"' % sys.executable,)
+        with mock.patch.object(gateskip.sys, "platform", "win32"), mock.patch.dict(
+            os.environ, {"ComSpec": str(shell)}
+        ):
+            with mock.patch.object(proc.subprocess, "Popen") as popen:
+                popen.return_value.wait.return_value = 0
+                self.assertEqual(proc.run(checks[0], True, None, None), (0, False))
+                self.assertEqual(popen.call_args.kwargs["executable"], str(shell))
+            before = gateskip._external(self.repo.dir, checks)
+            self.assertIsNotNone(before)
+            shell.write_bytes(b"replacement shell")
+            after = gateskip._external(self.repo.dir, checks)
+            self.assertIsNotNone(after)
+            self.assertNotEqual(after, before)
+            shell.unlink()
+            self.assertIsNone(gateskip._external(self.repo.dir, checks))
 
     def test_a_second_full_run_at_the_same_commit_is_skipped_and_logged(self):
         self.assertEqual(self.full(), (None, "", []))

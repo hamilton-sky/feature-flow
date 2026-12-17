@@ -32,8 +32,9 @@ jobs:
         run: |
           # a push to main always runs everything; a pull request that changes only docs/, README.md,
           # CONTRIBUTING.md or LICENSE runs the docs check alone. guides/ and skills/ are code: agents read them
-          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          other="$(git diff --name-only "$BASE...$HEAD" | grep -vE '^(docs/|README\.md$|CONTRIBUTING\.md$|LICENSE$)' || true)"
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          changed="$(git diff --name-only "$BASE...$HEAD")" || exit $?
+          other="$(printf '%s\n' "$changed" | grep -vE '^(docs/|README\.md$|CONTRIBUTING\.md$|LICENSE$)' || true)"
           if [ -n "$other" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
           echo "files outside the docs: ${other:-none}"
 
