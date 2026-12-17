@@ -46,6 +46,8 @@ The optional [engineering decisions](routing.md#engineering-decisions) in `engin
 
 The result file holds `reason`, `text`, `tickets` (number, title, status, story, level), `eval`, `limit_reset`, `assumptions` and `repairs`. Session credentials are redacted. Keep agent text private and review any excerpts before publication.
 
+`driver_agent_calls` counts agent launcher processes started during this driver invocation. In `run --ci` output, `agent_calls` is the sum of `direct_agent_calls` started by `run` and `driver_agent_calls` started by `drive`. A resume counts new launches only. The counters exclude external handoffs and provider requests made within a launcher process.
+
 ## What the next job needs
 
 - All of `.feature-flow/state/`. It holds `session-<feature>` (mode 0600) with the token, so keep it in a cache or artifact of a private repo, never in a commit or a public artifact.

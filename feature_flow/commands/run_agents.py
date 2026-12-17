@@ -61,7 +61,6 @@ class Agents:
                            "preserve verification and return the requested evidence.")
         before = git.head(self.top)
         prompt += "\nTask data: " + json.dumps(self.task) + "\nPrior decisions: " + json.dumps(self.answers)
-        self.result["agent_calls"] += 1
         with tempfile.TemporaryDirectory() as folder:
             reply = Path(folder) / "answer"
             argv = agent.command(role, prompt, self.top, reply, role_prompt=role_prompt)
@@ -72,6 +71,7 @@ class Agents:
                                          encoding="utf-8", errors="replace", start_new_session=sys.platform != "win32")
             except OSError:
                 raise Stop("blocked", "agent launcher unavailable", 16)
+            self.result["direct_agent_calls"] += 1
             try:
                 stdout, stderr = child.communicate(prompt, timeout=self.timeout)
             except BaseException as error:

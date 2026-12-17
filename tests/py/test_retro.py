@@ -181,19 +181,24 @@ class Retrospective(unittest.TestCase):
         self.assertNotIn("private-title", json.dumps(snapshot))
 
     def test_driver_snapshot_includes_only_its_own_wrapper_metrics(self):
-        result = {"schema": 1, "feature": "f", "reason": "done",
+        result = {"schema": 1, "feature": "f", "reason": "done", "driver_agent_calls": 3,
                   "tickets": [{"status": status} for status in ("done", "closed", "resolved", "open")]}
-        with retro.wrapper({"agent_calls": 2, "requested_route": "feature", "consultations": ["po"]}):
+        with retro.wrapper({"direct_agent_calls": 2, "requested_route": "feature", "consultations": ["po"]}):
             drive_result.write(self.folder, "f", result)
-        drive_result.write(self.folder, "f", result)
+        drive_result.write(self.folder, "f", {**result, "driver_agent_calls": 1})
         data = json.loads(self.cli("f", "--format", "json"))
         first, second = data["attempts"]
-        self.assertEqual(first["agent_calls"], 2)
+        self.assertEqual(first["agent_calls"], 5)
+        self.assertEqual(first["direct_agent_calls"], 2)
+        self.assertEqual(first["driver_agent_calls"], 3)
         self.assertEqual(first["requested_route"], "feature")
         self.assertEqual(first["consultations"], {"po": 1})
-        self.assertEqual(data["run_agent_calls_total"], 2)
+        self.assertEqual(data["run_agent_calls_total"], 6)
+        self.assertEqual(data["direct_agent_calls_total"], 2)
+        self.assertEqual(data["driver_agent_calls_total"], 4)
         self.assertEqual(second["resolved"], 3)
-        self.assertNotIn("agent_calls", second)
+        self.assertEqual(second["agent_calls"], 1)
+        self.assertNotIn("direct_agent_calls", second)
 
     def test_review_evidence_keeps_placeholder_for_sanitized_feature(self):
         report = retro.summary("café export", {"status": "planning_required", "terminal_reason": "plan_review_failed"})

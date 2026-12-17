@@ -150,7 +150,7 @@ class Driver:
         self.digest = "new" if start else environ["FLOW_TRUST"]
         self.trusted = True  # false once the runner printed something other than TRUST first
         self.edits = []
-        self.model_usage = []
+        self.model_usage, self.driver_agent_calls = [], 0
         self.state = state.state_dir(top)
         self.handoff = self.state / ("handoff-%s.md" % feature)
         self.progress_log = self.state / ("progress-%s.log" % feature)
@@ -273,9 +273,8 @@ class Driver:
         return self.state / ("reply-%s-%d.txt" % (self.feature, self.replies))
 
     def start_all(self, jobs, targets=None):
-        """Start every (agent, prompt) at once, wait for all; the replies come back in order. Each agent runs as its
-        own process with its prompt and its output in files, so none waits on another's pipe. With the subagent
-        launcher nothing starts: the step is handed back as WAKE spawn."""
+        """Run agents concurrently with file-backed I/O and return replies in order.
+        The subagent launcher hands off the step as WAKE spawn without starting a process."""
         calls = [model_metrics.start(self.model_usage, self.launcher, agent, self.ticket) for agent, _ in jobs]
         if self.launcher.name == "subagent":
             raise Wake("spawn", drive_spawn.hand_out(self.state, self.feature, self.digest, self.step, self.line, jobs,
@@ -295,6 +294,7 @@ class Driver:
                 stdin.seek(0)
                 procs.append(subprocess.Popen(launch.resolved(argv), stdin=stdin, stdout=stdout, stderr=stderr,
                                               cwd=str(self.top), env=env, start_new_session=sys.platform != "win32"))
+                self.driver_agent_calls += 1
             deadline = time.monotonic() + AGENT_TIMEOUT
             cut = self.deadline is not None and self.deadline < deadline  # FLOW_DRIVE_MINUTES ends first
             deadline = min(deadline, self.deadline) if cut else deadline
@@ -602,7 +602,7 @@ class Driver:
             if getattr(self.launcher, "router", None):
                 result.update(model_policy=self.launcher.router.policy, model_usage=model_metrics.safe(self.model_usage),
                               model_binding=self.launcher.router.fingerprint())
-            drive_result.write(self.state, self.feature, result)
+            drive_result.write(self.state, self.feature, dict(result, driver_agent_calls=self.driver_agent_calls))
         except (Exception, KeyboardInterrupt) as err:
             line += " (result file not written: %s)" % " ".join(str(err).split())
         if self.trusted:

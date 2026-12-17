@@ -76,6 +76,8 @@ class Spawn(unittest.TestCase):
         self.assertIn(".feature-flow/state/", found[0]["reply"])
         self.assertFalse(self.fx.repo.path(found[0]["reply"]).exists())
         self.assertEqual(self.fx.calls(), [])
+        result = json.loads(self.fx.read(".feature-flow/state/result-f.json"))
+        self.assertEqual(result["driver_agent_calls"], 0)
         self.assertIn(wakes(done)[0], self.fx.read(".feature-flow/state/handoff-f.md"))
         pending = json.loads(self.fx.read(PENDING))
         self.assertEqual((pending["digest"], pending["step"]), (self.fx.digest, "build"))

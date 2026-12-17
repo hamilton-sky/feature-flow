@@ -432,7 +432,7 @@ def explain(result):
 def main(argv):
     args = options(argv)
     result = dict(execution_mode=decisions.Mode.CI if args.ci else decisions.Mode.INTERACTIVE, schema_version=1,
-                  requested_route=args.route, consultations=[], agent_calls=0)
+                  requested_route=args.route, consultations=[], direct_agent_calls=0, driver_agent_calls=0)
     result["operation"] = "resume" if args.resume else "run"
     top = Path.cwd().resolve()
     start = time.monotonic()
@@ -474,6 +474,7 @@ def main(argv):
             else:
                 os.environ[key] = value
     result = redaction.public(result, old.get("FLOW_SESSION"))
+    result["agent_calls"] = result["direct_agent_calls"] + result["driver_agent_calls"]
     result.update(exit_code=code, duration_seconds=round(time.monotonic()-start, 3))
     if not args.dry_run and "feature" in result and "driver_result" not in result:
         retro.record(top, result["feature"], result)

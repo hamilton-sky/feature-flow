@@ -29,6 +29,7 @@ STATUSES = ("stale", "waiting", "completed", "failed", "blocked", "paused", "pla
 WAKE = {"done": "completed", "ask-user": "clarification_required", "replan": "planning_required",
         "time": "paused", "limit": "paused", "handoff": "paused", "waiting": "waiting"}
 METRICS = ("duration_seconds", "tickets", "resolved", "agent_calls", "builds", "reviews", "gate_passes", "repair_attempts",
+           "direct_agent_calls", "driver_agent_calls",
            "plan_repairs", "assumptions", "catches", "gate_failures", "quality_guard_failures", "gate_seconds", "escalations",
            "questions_to_user", "handoffs", "takeovers", "consultation_requests", "stops", "review_failures",
            "external_assignments", "external_returns", "external_retries", "external_rejections",
@@ -145,6 +146,8 @@ def _drive_outcome(folder, feature, result):
 def _drive_data(folder, feature, result, current=None):
     data = _drive_outcome(folder, feature, result)
     data.update(model_policy=result.get("model_policy"), model_usage=result.get("model_usage"))
+    if _count(result.get("driver_agent_calls")):
+        data.update(agent_calls=result["driver_agent_calls"], driver_agent_calls=result["driver_agent_calls"])
     rows, metadata = event_evidence(folder, feature) if current is None else current
     data.update({key: result.get(key, value) for key, value in metadata.items()})
     data["revision"] = result.get("revision")
@@ -257,6 +260,10 @@ def summary(feature, result):
         commands = [item["agent_calls"] for item in history if "agent_calls" in item]
         if commands:
             report["run_agent_calls_total"] = sum(commands)
+        for key in ("direct_agent_calls", "driver_agent_calls"):
+            counts = [item[key] for item in history if key in item]
+            if counts:
+                report[key + "_total"] = sum(counts)
     return report
 
 
@@ -270,7 +277,7 @@ def drive_summary(top, feature, result):
     return {key: report[key] for key in
             ("terminal_reason", "review_round_limit", "affected_ticket", "affected_story",
              "operator_decision_required", "next_action", "feature_accepted",
-             "reviews", "review_failures", "gate_passes", "gate_failures", "resolved", "stops")
+             "reviews", "review_failures", "gate_passes", "gate_failures", "resolved", "stops", "driver_agent_calls")
             if key in report}
 
 
@@ -307,9 +314,12 @@ def wrapper(result):
 def _with_wrapper(feature, data, outer):
     report = _snapshot(feature, data)
     extra = _snapshot(feature, outer)
-    for key in ("requested_route", "agent_calls"):
-        if key in extra:
-            report[key] = extra[key]
+    if "requested_route" in extra:
+        report["requested_route"] = extra["requested_route"]
+    direct = extra.get("direct_agent_calls", extra.get("agent_calls"))
+    if direct is not None:
+        report["direct_agent_calls"] = direct
+        report["agent_calls"] = direct + report.get("driver_agent_calls", 0)
     if extra.get("model_usage"):
         report["model_usage"] = extra["model_usage"] + report.get("model_usage", [])
     for role, count in extra.get("consultations", {}).items():
