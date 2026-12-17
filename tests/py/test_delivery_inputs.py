@@ -71,6 +71,6 @@ class DeliveryInputs(unittest.TestCase):
         config = Path(".feature-flow/commands.md")
         config.parent.mkdir(exist_ok=True)
         config.write_text("Acceptance: verify\n")
-        route, _, why = routing.choose("quick", {}, ["app.txt"], Path.cwd())
+        route, _, why = routing.choose("quick", {}, ["app.txt"], Path.cwd().resolve())
         self.assertEqual(route, "feature")
         self.assertIn("Acceptance", why)
