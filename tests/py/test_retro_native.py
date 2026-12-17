@@ -6,10 +6,12 @@ import shutil
 import subprocess
 import sys
 import unittest
+from types import SimpleNamespace
 
 from helpers import ROOT, Repo
 
-from feature_flow.commands import doctor, drive, drive_result
+from feature_flow.commands import doctor, drive, drive_result, retro_events
+from feature_flow.conductor import role_events
 from unittest.mock import patch
 from feature_flow.infra import state
 
@@ -86,6 +88,25 @@ class NativeRetrospective(unittest.TestCase):
         report = json.loads(self.retro("--strict").stdout)
         self.assertEqual(report["status"], "blocked")
         self.assertEqual(report["stops"], 1)
+
+    def test_pair_assignments_distinguish_four_story_repairs_with_an_unchanged_baseline(self):
+        values = {"phase": "final", "num": "all", "story_review": "example-story strict"}
+        log = []
+        workspace = SimpleNamespace(all=values, get=lambda name: values.get(name, ""), num=lambda name: 1, lane=0,
+                                    phase_key=lambda: "final:same-base:0:1",
+                                    log=lambda event: log.append((None, "all", *event.split(" ", 1))))
+        with patch.dict(os.environ, {"FLOW_ROLE_DISPATCH": "external"}):
+            for round_number in range(4):
+                values["story_round.example-story"] = str(round_number)
+                values["review_sha"] = str(round_number).zfill(40)
+                role_events.assigned(workspace, 2)
+                role_events.assigned(workspace, 2)
+                for part in (0, 1):
+                    role_events.returned(workspace, part=part)
+        metrics = retro_events.metrics(log, ())
+        self.assertEqual(metrics["external_assignments"], 8)
+        self.assertEqual(metrics["external_returns"], 8)
+        self.assertEqual(metrics["external_retries"], 0)
 
     def test_exhausted_story_counts_the_terminal_verdict_and_requires_a_decision(self):
         state.state_dir(self.repo.dir)
