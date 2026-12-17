@@ -14,7 +14,7 @@ from feature_flow.commands.run_agents import Agents, Stop, check_pending
 from feature_flow.conductor.policy import engineering
 from feature_flow.conductor import modefit, settings
 from feature_flow.infra import git, plan_lock, state
-from feature_flow.plan import commands
+from feature_flow.plan import commands, proof
 from feature_flow.verify import checks, direct
 
 
@@ -145,6 +145,10 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
                 raise Stop("blocked", "restore the approved FLOW_DIR and FLOW_TICKETS to resume")
             if approved and approved != engineering.plan_key(folder):
                 raise Stop("approval_required", "Approved plan inputs changed. " + engineering.APPROVAL, 10)
+    problems = proof.plan_issues(folder)
+    if problems:
+        result.update(terminal_reason="answer_only_proof", plan_issues=problems)
+        raise Stop("blocked", proof.describe(problems[0]))
     if not resume or binding.exists():
         if os.environ.get("FLOW_LANES") not in (None, "", "1"):
             raise Stop("blocked", "run uses a serial driver, unset FLOW_LANES or use the interactive conductor")

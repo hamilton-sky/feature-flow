@@ -42,6 +42,21 @@ class LintTests(unittest.TestCase):
                 % (kind, extra_header, "body", body))
         (self.plan / "tasks" / ("%s.md" % slug)).write_text(text, encoding="utf-8")
 
+    def test_lint_requires_reviewable_proof(self):
+        self.ticket("01-example", body=CHECKED +
+                    "\n- The `## Answer` must include the exact browser output.\n")
+        code, output = self.lint()
+        self.assertEqual(code, 1)
+        self.assertIn("tasks/01-example.md", output)
+        self.assertIn("reviewers cannot read", output)
+
+    def test_lint_allows_runnable_proof_and_answer_handoff(self):
+        self.ticket("01-example", body="\n- The approved browser check exits 0."
+                    "\n- Optionally record notes in Answer.\n" + CHECKED +
+                    "\n## Answer\n- Answer contains the exact browser output.\n")
+        code, output = self.lint()
+        self.assertEqual(code, 0, output)
+
     def lint(self, mode="--lint"):
         out, err = Out(), Out()
         code = status.run(["f", mode], out, err)

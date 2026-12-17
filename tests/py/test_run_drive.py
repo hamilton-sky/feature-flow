@@ -59,6 +59,25 @@ class RunDrive(unittest.TestCase):
         self.assertIn("Status: resolved", fx.read(T2))
         self.assertEqual(fx.counts()["ticket-builder"], 2)
 
+    def test_review_inaccessible_plan_stops_before_build(self):
+        fx = Fixture(self)
+        ticket = fx.repo.path(T1)
+        original = ticket.read_text()
+        hidden = original.replace("## Done when", "## Done when\n\n- Answer contains the observed gate evidence.")
+        ticket.write_text(hidden)
+        fx.repo.commit("approval evidence is private")
+        plan = ("--plan", "plans/f")
+        result = self.invoke(fx, 12, *plan, "--approve", "0" * 64)
+        self.assertEqual(result["terminal_reason"], "answer_only_proof")
+        self.assertEqual(result["plan_issues"][0]["ticket"], "tasks/01-a.md")
+        self.assertIn("independently runnable", result["plan_issues"][0]["correction"])
+        self.assertFalse(fx.repo.path(".feature-flow/state/session-f").exists())
+        self.assertEqual(fx.calls(), [])
+        ticket.write_text(hidden.replace("Answer contains the observed gate evidence.",
+                                         "The approved Test command exits 0."))
+        fx.repo.commit("make proof runnable by review")
+        self.assertEqual(self.invoke(fx, 0, *plan, "--dry-run")["status"], "preview")
+
     def test_project_command_change_invalidates_plan_approval(self):
         fx = Fixture(self)
         fx.repo.path("plans/f/commands.md").rename(fx.repo.path(".feature-flow/commands.md"))

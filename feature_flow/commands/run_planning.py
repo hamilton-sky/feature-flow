@@ -8,7 +8,7 @@ from feature_flow.commands.run_agents import Stop
 from feature_flow.conductor import contract, modefit, plan_steps
 from feature_flow.conductor.policy import engineering
 from feature_flow.infra import git
-from feature_flow.plan import commands, stories, tickets
+from feature_flow.plan import commands, proof, stories, tickets
 from feature_flow.verify import direct
 
 
@@ -85,6 +85,10 @@ def review_draft(top, feature, draft, agents, route):
     problem = stories.grouping_problem(draft)
     if problem:
         raise Stop("planning_required", problem)
+    problems = proof.plan_issues(draft)
+    if problems:
+        agents.result.update(terminal_reason="answer_only_proof", plan_issues=problems)
+        raise Stop("planning_required", proof.describe(problems[0]))
     digest = routing.digest(draft, feature)
     if "STEP plan-review agent" in plan_steps.plan_steps(route):
         prompt = conductor(top, feature, agents)("plan-review-prompt")
