@@ -2,6 +2,8 @@
 
 import json
 import os
+import shlex
+import shutil
 import unittest
 from pathlib import Path
 
@@ -51,6 +53,19 @@ class DeliveryInputs(unittest.TestCase):
         self.assertIsNone(g.full()[0])
         tool.write_text("#!/bin/sh\nexit 1\n")
         self.assertEqual(g.full()[0], "gate (full)")
+
+    @unittest.skipIf(os.name == "nt", "POSIX shell")
+    def test_replaced_gate_shell_forces_gate(self):
+        g = self.g
+        bash = shutil.which("bash")
+        shell = g.counter.parent / "bash"
+        shell.write_text("#!/bin/sh\nexec %s \"$@\"\n" % shlex.quote(bash), encoding="utf-8")
+        shell.chmod(0o755)
+        os.environ["PATH"] = str(shell.parent) + os.pathsep + os.environ["PATH"]
+        self.assertIsNone(g.full()[0])
+        shell.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        self.assertEqual(g.full()[0], "gate (full)")
+        self.assertIn("GATE-RERUN inputs-changed", g.c.events)
 
     def test_quick_promotion_explains_acceptance(self):
         config = Path(".feature-flow/commands.md")
