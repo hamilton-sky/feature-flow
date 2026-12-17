@@ -122,6 +122,7 @@ class NativeRetrospective(unittest.TestCase):
         self.assertEqual(report["terminal_reason"], "story_review_limit")
         self.assertEqual(report["affected_story"], "example-story")
         self.assertEqual(report["review_failures"], 4)
+        self.assertEqual(report["stops"], 1)
         self.assertEqual(report["stories"]["example-story"]["review_failures"], 4)
         self.assertEqual(report["review_round_limit"], 3)
         self.assertTrue(report["operator_decision_required"])

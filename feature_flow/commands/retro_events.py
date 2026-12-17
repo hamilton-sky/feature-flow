@@ -88,7 +88,7 @@ def metrics(rows, routes):
     data = {}
     data["consultation_requests"] = sum(event in ("CONSULT", "ASK", "ASK-USER", "ASK-HUMAN")
                                         for _, _, event, _ in rows)
-    data["stops"] = sum(event == "STOP" for _, _, event, _ in rows)
+    data["stops"] = 0
     data["stories"] = story_counts(rows)
     per, totals, human, _ = evaluate.run_summary(rows)
     events = [event for _, _, event, _ in rows]
@@ -107,11 +107,14 @@ def metrics(rows, routes):
     meaningful = []
     previous = None
     for stamp, ticket, event, detail in rows:
-        if stamp is None or event in OBSERVATION_EVENTS:
+        if event in OBSERVATION_EVENTS:
             continue
         identity = (ticket, event, detail)
         if identity != previous or event not in ("DONE", "STOP"):
-            meaningful.append(stamp)
+            if stamp is not None:
+                meaningful.append(stamp)
+            if event == "STOP":
+                data["stops"] += 1
         previous = identity
     if meaningful:
         data["duration_seconds"] = int((max(meaningful) - min(meaningful)).total_seconds())
