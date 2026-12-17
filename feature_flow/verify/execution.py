@@ -4,13 +4,13 @@ import json
 import re
 
 VERIFICATION_PREFIX = "FLOW-VERIFICATION"
-_REPORT = re.compile(r"^FLOW-VERIFICATION(?:[ \t:]|$)")
+_REPORT = re.compile(r"^FLOW-VERIFICATION(?:\s|:|$)")
 _EMPTY = re.compile(
     r"^(?:Ran 0 tests? in [^\n]+|(?:=+[ \t]*)?no tests ran in [\d.]+s(?:[ \t]*=+)?|"
     r"(?:=+[ \t]*)?(?:\d+ (?:skipped|deselected)(?:, )?)+ in [\d.]+s(?:[ \t]*=+)?)$",
-    re.M,
 )
-_UNITTEST_SKIPS = re.compile(r"^Ran (\d+) tests? in [^\n]+\n\s*OK \(skipped=(\d+)\)$", re.M)
+_UNITTEST_RAN = re.compile(r"Ran (\d+) tests? in .+")
+_UNITTEST_SKIPS = re.compile(r"OK \(skipped=(\d+)\)")
 
 
 def _unique(pairs):
@@ -22,7 +22,10 @@ def _unique(pairs):
 
 def report(text):
     """Return the optional structured result or a static reason its counts cannot be used."""
-    lines = [line for line in text.splitlines() if _REPORT.match(line)]
+    return _parse([line for line in text.splitlines() if _REPORT.match(line)])
+
+
+def _parse(lines):
     if not lines:
         return None, ""
     try:
@@ -44,8 +47,26 @@ def report(text):
 
 def problem(text, *, success=True):
     """Return a blocking reason for inconclusive execution, or empty when ordinary exit rules apply."""
-    text = text.replace("\r\n", "\n")
-    data, issue = report(text)
+    return problem_lines(text.splitlines(), success=success)
+
+
+def problem_lines(lines, *, success=True):
+    """Read one command's output incrementally so large successful logs stay on disk."""
+    reports = []
+    empty = False
+    total = None
+    for line in lines:
+        line = line.rstrip("\r\n")
+        if _REPORT.match(line) and len(reports) < 2:
+            reports.append(line)
+        if not line.strip():
+            continue
+        skipped = _UNITTEST_SKIPS.fullmatch(line)
+        if _EMPTY.fullmatch(line) or (skipped and skipped[1] == total):
+            empty = True
+        ran = _UNITTEST_RAN.fullmatch(line)
+        total = ran[1] if ran else None
+    data, issue = _parse(reports)
     if issue:
         return issue
     if data is not None:
@@ -57,6 +78,6 @@ def problem(text, *, success=True):
         if not success and (data["status"] != "failed" or data["failure_type"] != "product" or not data["failed"]):
             return "FLOW-VERIFICATION does not establish a product failure"
         return ""
-    if _EMPTY.search(text) or any(total == skipped for total, skipped in _UNITTEST_SKIPS.findall(text)):
+    if empty:
         return "no checks executed (runner summary)"
     return ""

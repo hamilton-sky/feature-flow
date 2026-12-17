@@ -245,8 +245,8 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
             seconds = time.monotonic() - began
             took.append((key, seconds))
             log.seek(mark)
-            output = log.read().decode("utf-8", "surrogateescape")
-            problem = "" if timed_out else execution.problem(output, success=code == 0)
+            lines = (line.decode("utf-8", "surrogateescape") for line in log)
+            problem = "" if timed_out else execution.problem_lines(lines, success=code == 0)
             if outcomes is not None:
                 outcomes.append(Outcome(key, cmd, code, timed_out, seconds, problem))
             if timings is not None:
@@ -258,6 +258,8 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
                 out("gate: %s inconclusive: %s\n" % (key, problem))
                 return 2
             if code != 0:
+                log.seek(mark)
+                output = log.read().decode("utf-8", "surrogateescape")
                 out("gate: %s failed after %s. the last lines of its output:\n" % (key, clock(seconds)))
                 out(tail(redaction.text(output)))
                 return 1
