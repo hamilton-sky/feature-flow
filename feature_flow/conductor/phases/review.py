@@ -1,8 +1,9 @@
 """The review of a ticket, in its spec, quality or single pass: handed out, its verdict recorded, then judged."""
 
+import os
 
 from feature_flow.conductor.gatenote import gate_note
-from feature_flow.conductor import block_routes, block_targets, contract, paired, review_history, scouts, stories
+from feature_flow.conductor import block_routes, block_targets, contract, paired, review_history, role_events, scouts, stories
 from feature_flow.infra import git, state
 from feature_flow.plan import tickets
 from feature_flow.conductor import guards
@@ -48,15 +49,38 @@ def pair_verdict(found):
 def record_verdict(ws, reply, final=False):
     """A paired review is submitted through its first assigned path. Parse each job independently."""
     pair = stories.pair(ws) if final else ws.get("review_pass") == "pair"
+    if not pair and paired.is_reply(ws, reply):
+        raise Stop("stale paired review reply")
     parts, problem = paired.read(ws, reply) if pair else ([read_reply(reply)], "")
     text = "\n".join(parts)
+    if pair and problem.startswith(paired.RETRY):
+        engineering.guard(ws.all)
+        return problem
+    truncated = {index: complete for index, part in enumerate(parts)
+                 if pair and (complete := engineering.completed_negative(part))}
     try:
-        engineering.record(ws, parts, "reviewer")
+        engineering.record(ws, [part for index, part in enumerate(parts) if index not in truncated], "reviewer")
     except Stop:
+        if ws.get("phase") in ("review", "final"):
+            for index, _ in enumerate(parts):
+                role_events.returned(ws, rejected=index in truncated or bool(ws.all.get("engineering_error")),
+                                     part=index)
         review_history.save(ws, text, final=final)
         raise
+    incomplete = next(iter(truncated)) if len(truncated) == 1 else None
+    if incomplete is not None and not contract.review_problem(parts[1 - incomplete]):
+        for index, _ in enumerate(parts):
+            role_events.returned(ws, rejected=index in truncated, part=index)
+        review_history.save(ws, text, final=final)
+        paired.hold(ws, parts, incomplete, truncated[incomplete])
+        return paired.correction_notice(incomplete)
+    if truncated:
+        # Only a single truncated negative accompanied by a full reply has a correction path.
+        engineering.record(ws, parts, "reviewer")
     replies = [contract.parse(part, "reviewer") for part in parts]
     problem = problem or next((r.problem for r in replies if r.problem), "")
+    for index, part in enumerate(parts):
+        role_events.returned(ws, rejected=bool(contract.review_problem(part) if pair else problem), part=index)
     every = [r.legacy.groups[0].lower() for r in replies if r.legacy]
     found = "" if problem else pair_verdict(every) if pair else every[-1] if every else ""
     asked = 0 if problem and problem != "no review verdict" else max((r.level for r in replies), default=0)
@@ -90,7 +114,10 @@ def record_verdict(ws, reply, final=False):
                                               for line in text.splitlines() if FINDING.match(line))
     ws.st["verdict"] = found or "none"
     ws.save()
-    ws.log("VERDICT-%s" % (found or "none").upper())
+    event = "VERDICT-%s" % (found or "none").upper()
+    if found == "fail" and os.environ.get("FLOW_ROLE_DISPATCH") == "external":
+        event += " " + role_events.identity(ws)
+    ws.log(event)
     return "OK" if found else "RETRY " + (problem or "no review verdict")
 
 

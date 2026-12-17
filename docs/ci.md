@@ -124,3 +124,9 @@ jobs:
 ```
 
 Adapt the PR step to your own setup. The draft PR should list `assumptions` and `repairs` from the result file, so the reviewer reads them first.
+
+## Completing a truncated paired reply
+
+When the conductor reports that one paired reply is missing its final `REVIEW: FAIL` line, have the reviewer assigned to that reply add the line to the original file. Keep both replies in their assigned files and submit the pair again through its first reply file. With the external launcher, rerun the driver using the original session.
+
+The conductor preserves the negative findings while the verdict is incomplete. It checks the original prompts, reviewed revision and approved plan before it uses the completed pair. An engineering approval or prerequisite stop still requires the action stated by the conductor.

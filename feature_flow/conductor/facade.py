@@ -14,7 +14,7 @@ from feature_flow.plan import commands
 from feature_flow.conductor import codehash, completion
 from feature_flow.infra import git, state
 from feature_flow.conductor import budget as time_budget, guards, repair, reset as run_reset
-from feature_flow.conductor import role_events
+from feature_flow.conductor import paired, role_events
 from feature_flow.conductor.replies import SECOND
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.guards import owner_hash  # the package exports it
@@ -266,6 +266,7 @@ class Conductor(Workspace):
         reply = Path(reply).resolve()
         wide = REGISTRY.get(self.all.get("phase"))
         if wide is not None and not wide.lane_scoped:
+            paired.reject_outside_review(self, reply)
             if wide.takes_verdict:
                 if lane is not None:
                     raise Stop("verdict for lane %s: the %s has no lane. run verdict without one" % (lane, wide.who))
@@ -275,10 +276,12 @@ class Conductor(Workspace):
             sched = self.lane_sched()
             k = sched.lane_number(lane, "verdict")
             with sched.workspace(k).entered() as ws:
+                paired.reject_outside_review(ws, reply)
                 line = ws.pending().record(ws, reply)
             self.all["findings_for"] = str(k)
             self.save()
             return line
+        paired.reject_outside_review(self, reply)
         return self.pending().record(self, reply)
 
     # ---- lanes: tickets side by side in their own worktrees ---------------

@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from feature_flow.conductor import block_targets, paired, prompts, specialty_plan
+from feature_flow.conductor import block_targets, paired, prompts, role_events, specialty_plan
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.replies import SECOND, prompt_files
 from feature_flow.infra import git
@@ -132,6 +132,7 @@ def deliver(ws, text, *, lane, to_file):
         parts = text.split("\n%s\n" % SECOND)
         if not jobs or len(parts) != 2:
             raise Stop("invalid paired prompts. Submit a verdict to retry this review")
+        paired.bind(ws, parts, to_file=to_file)
         if not to_file:
             text = ("\n%s\n" % SECOND).join(
                 part + "\nSession reply file (saved by the session): " + str(path.resolve())
@@ -169,6 +170,8 @@ def record(ws, text, *, to_file=False):
 
 def judged(ws, status, evidence, *, revision=None, handoff=None, ticket=None):
     """Associate the conductor's observed result with the prompts for this dispatch."""
+    if ws.get("phase") in ("build", "test", "ask"):
+        role_events.returned(ws, rejected=status in ("rework", "unresolved"))
     if "specialty_handoffs" not in ws.all:
         return
     rows = json.loads(ws.all["specialty_handoffs"])

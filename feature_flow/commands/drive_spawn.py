@@ -170,5 +170,17 @@ def pick_up(state, top, feature, digest, routine, launcher=None):
     return Resume(step, line, replies, [Path(item["reply"]) for item in agents])
 
 
+def refresh_digest(state, feature, previous, current):
+    """Carry a still-pending dispatch across a trust refresh acknowledged by the pinned runner."""
+    path = pending_path(state, feature)
+    if path.is_symlink():
+        raise ValueError("pending review dispatch became a link")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if record.get("digest") != previous or record.get("step") != "review":
+        raise ValueError("pending review dispatch changed during the correction")
+    record["digest"] = current
+    write_private(path, json.dumps(record, indent=2) + "\n")
+
+
 def remove(state, feature):
     pending_path(state, feature).unlink()

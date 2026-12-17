@@ -138,6 +138,30 @@ class Spawn(unittest.TestCase):
         self.work(second)
         self.assertEqual([r["agent"] for r in self.spawn(self.drive())], ["ticket-builder"])
 
+    def test_truncated_negative_keeps_the_external_review_jobs(self):
+        from test_paired_recovery import FAIL, NEGATIVE, PASS
+
+        first, second = self.reach_the_pair()
+        first_reply = self.fx.repo.path(first["reply"])
+        second_reply = self.fx.repo.path(second["reply"])
+        first_reply.write_text(NEGATIVE, encoding="utf-8")
+        second_reply.write_text(PASS, encoding="utf-8")
+        pending = json.loads(self.fx.read(PENDING))
+        head = self.fx.repo.head()
+        for _ in range(2):
+            stopped = self.drive("--exit-codes")
+            self.assertEqual(stopped.returncode, 12, brief(stopped))
+            self.assertIn("RETRY paired review reply 1", wakes(stopped)[0])
+            saved = json.loads(self.fx.read(PENDING))
+            self.assertEqual(saved, dict(pending, digest=self.fx.digest))
+            self.assertEqual(self.fx.repo.head(), head)
+        first_reply.write_text(FAIL, encoding="utf-8")
+        self.assertEqual([item["agent"] for item in self.spawn(self.drive())], ["ticket-builder"])
+        self.assertNotEqual(json.loads(self.fx.read(PENDING))["agents"], pending["agents"])
+        evidence = self.fx.repo.path(".feature-flow/state/review-history/f")
+        self.assertTrue(any("major - compatibility regression" in path.read_text(encoding="utf-8")
+                            for path in evidence.glob("*.md")))
+
     def test_a_drive_with_no_reply_names_the_same_role_and_leaves_the_ticket_open(self):
         self.begin()
         first = self.spawn(self.drive())

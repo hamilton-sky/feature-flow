@@ -36,6 +36,7 @@ from feature_flow.infra import redaction
 from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch, model_metrics, model_policy
 from feature_flow.infra import proc as processes
 from feature_flow.infra import state
+from feature_flow.conductor import paired
 from feature_flow.conductor.policy import engineering
 
 USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] [--start | --from-state] | feature-flow drive <feature> --print-timeout"
@@ -64,7 +65,7 @@ def wake_for(line, feature):
     words = line.split()
     kind = words[0] if words else ""
     lane = {"BUILD": len(words) > 4, "REVIEW": len(words) > 4 and words[-1] != "pair", "TEST": False,
-            "ASK": len(words) > ASK_WORDS, "DECIDE": len(words) > DECIDE_WORDS, "WAIT": True}
+            "ASK": len(words) > ASK_WORDS, "DECIDE": len(words) > DECIDE_WORDS}
     if kind == "DONE":
         return "done", "%s. Record the run with flow-status.py %s --eval and report it, as the skill says" % (line, feature)
     if kind == "HANDOFF":
@@ -80,6 +81,8 @@ def wake_for(line, feature):
         if "replan-prompt" in reason:
             return "replan", "%s. Run the re-plan or repair the skill describes, then drive again" % reason
         return "stop", "%s. Report it and show python3 scripts/flow-status.py %s" % (reason, feature)
+    if kind == "WAIT":
+        return "waiting", "Wait for the active worker, then check the conductor again"
     if kind in lane and lane[kind]:
         return "lanes", "%s. drive runs one lane: start with FLOW_LANES=1 to use it, or run the lanes by hand" % line
     if kind in ("BUILD", "REVIEW", "ASK", "TEST", "DECIDE") and len(words) >= {"BUILD": 4, "REVIEW": 4, "ASK": 5,
@@ -199,6 +202,7 @@ class Driver:
         before = ["--after-build", after[0], after[1]] if after else []
         argv = [sys.executable, "-I", "-c", blocks._RUNNER_LOADER, str(self.runner), blocks._RUNNER_PIN]
         env = dict(self.environ, FLOW_TRUST=self.digest)
+        env["FLOW_ROLE_DISPATCH"] = "external" if self.launcher.name == "subagent" else "local"
         try:
             proc = subprocess.Popen(argv + before + [self.feature] + list(args), stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace", env=env,
@@ -223,10 +227,15 @@ class Driver:
                 print(redaction.text(line))
             raise Wake("stop", text, text)
         self.trusted = True
-        self.digest = found.group(1)
-        if self.pending:  # the first call after a pick-up printed TRUST: the pending spawn file has done its work
-            self.pending = False
-            drive_spawn.remove(self.state, self.feature)
+        previous_digest, self.digest = self.digest, found.group(1)
+        if self.pending:
+            # A truncated paired verdict still belongs to the original external dispatch.
+            if any(line.startswith(paired.RETRY) for line in lines[1:]):
+                if previous_digest != self.digest:
+                    drive_spawn.refresh_digest(self.state, self.feature, previous_digest, self.digest)
+            else:
+                self.pending = False
+                drive_spawn.remove(self.state, self.feature)
         self.released = args[0] == "next" and any(line.startswith("HANDOFF ") for line in lines[1:])
         self.write_resume()
         if self.keep_session and self.environ.get("FLOW_SESSION"):
@@ -407,7 +416,14 @@ class Driver:
             else:
                 path = self.state / saved
                 drive_spawn.write_private(path, "\n".join(replies))
-            self.checked(self.call("verdict", str(path), after=after))
+            lines = self.checked(self.call("verdict", str(path), after=after))
+            correction = next((line for line in lines if line.startswith(paired.RETRY)), "")
+            if correction:
+                if self.launcher.name == "subagent":
+                    action = "Then rerun the driver with the original session."
+                else:
+                    action = "Submit verdict %s with the original session, then resume." % path
+                raise Wake("stop", correction + " " + action, self.line)
 
     # -- the loop
 

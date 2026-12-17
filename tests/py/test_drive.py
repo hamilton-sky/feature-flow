@@ -626,7 +626,7 @@ class Classify(unittest.TestCase):
         self.assertEqual(self.reason("STOP fix the plan (replan-prompt repair), not the build"), "replan")
 
     def test_lane_words_and_wait(self):
-        self.assertEqual(self.reason("WAIT 1,2"), "lanes")
+        self.assertEqual(self.reason("WAIT 1,2"), "waiting")
         self.assertEqual(self.reason("BUILD plans/f/tasks/01-a.md 01 abc 1"), "lanes")
         self.assertEqual(self.reason("REVIEW plans/f/tasks/01-a.md 01 abc 2"), "lanes")
         self.assertEqual(self.reason("ASK po plans/f/tasks/01-a.md 01 abc 1"), "lanes")

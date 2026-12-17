@@ -101,6 +101,24 @@ def reports(text, role):
         raise ValueError(INVALID) from None
 
 
+def completed_negative(text):
+    """Return the completed form of a negative report missing only its final verdict line."""
+    from feature_flow.conductor.policy.review import FINDING
+
+    if not marked(text) or not any((finding := FINDING.match(line)) and
+                                   finding.group(1).lower() in ("major", "blocker")
+                                   for line in contract._live(text)):
+        return None
+    complete = text + ("" if text.endswith("\n") else "\n") + "REVIEW: FAIL"
+    if contract.review_problem(complete):
+        return None
+    try:
+        rows = reports(complete, "reviewer")
+    except ValueError:
+        return None
+    return complete if any(row["action"] == "inform" for row in rows) else None
+
+
 def merge(result, rows):
     if not isinstance(rows, list):
         raise ValueError(INVALID)
