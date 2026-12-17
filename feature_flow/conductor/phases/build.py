@@ -6,12 +6,12 @@ from feature_flow.conductor import lanes, prompts, scouts, step_context
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_routes, block_runtime, buildchecks, depth, guards, stories, storylevel
+from feature_flow.conductor import block_routes, block_runtime, buildchecks, depth, guards, stories, storychecks, storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import ask as ask_phase
 from feature_flow.conductor.phases import specialty
-from feature_flow.conductor.phases.base import Outcome, Phase, ticket_prompt
-from feature_flow.conductor.policy import review
+from feature_flow.conductor.phases.base import Outcome, Phase, read_reply, ticket_prompt
+from feature_flow.conductor.policy import engineering, review
 from feature_flow.conductor.store import NOTE_SEP
 from feature_flow.infra.block_evidence import KEY
 
@@ -20,13 +20,23 @@ class Build(Phase):
     name = "build"
 
     @classmethod
+    def record(cls, ws, reply):
+        text = read_reply(reply)
+        if not engineering.marked(text):
+            return super().record(ws, reply)
+        engineering.record(ws, [text], "planner" if ws.get("repair_sha") else "builder")
+        return "OK"
+
+    @classmethod
     def hand_out(cls, ws):
+        engineering.check_plan(ws)
         block_routes.at(ws, "before_build")
         ws.count_run()
         if KEY in ws.all:
             ws.st.root.pop(ws.st.key("block_wait_user"), None)
         ws.st["phase"] = "build"
         ws.st["attempt"] = ws.num("attempt") + 1
+        storychecks.claim(ws)
         guards.mark_relay(ws, ws.st)
         ws.save()
         from feature_flow.conductor.handlers import ticket_agents
@@ -53,7 +63,15 @@ class Build(Phase):
         if ws.get("batch"):
             return Outcome(ws.scheduler().judge_batch())
         status = tickets.status(ws.at(ws.ticket()))
-        if status not in tickets.DONE:
+        name = ws.get("story_name")
+        head = storychecks.validate(ws, status) if name else None
+        finished = status == "submitted" if name else status in tickets.DONE
+        if not finished:
+            if name:
+                ws.log("TICKET-INTERRUPTED " + name)
+                if not git.is_clean(cwd=ws.folder):
+                    raise Stop("unfinished story ticket %s has uncommitted work. Preserve the edits and "
+                               "commit the submission or an attempt note before resuming" % ws.ticket_name())
             if status in tickets.RESET:
                 tickets.set_open(ws.at(ws.ticket()))
             cls.keep_note(ws)
@@ -69,7 +87,7 @@ class Build(Phase):
             raise Stop("working tree is dirty after %s, it should have been committed" % ws.ticket_name())
         if KEY in ws.all:
             ws.st.root.pop(ws.st.key("block_wait_user"), None)
-        source, report, notes = buildchecks.walk(ws)
+        source, report, notes = storychecks.verify(ws, head) if name else buildchecks.walk(ws)
         if source:
             specialty.judged(ws, "rework", "Verification failed: " + source)
             report = block_routes.on_fail(ws, source, report)
@@ -92,6 +110,8 @@ class Build(Phase):
         rerouted = block_routes.at(ws, "after_build")
         if rerouted:
             return Outcome(rerouted)
+        if name:
+            storychecks.resolve(ws, head)
         specialty.judged(ws, "verified", "The ticket passed its configured build checks.")
         decision, review_pass, more, events = review.after_checks(
             level, ws.fast(), ws.gate_on, ws.checks_ran, ws.small_note() if level == 0 else "",
@@ -152,6 +172,12 @@ class Build(Phase):
                 raise Stop(str(err))
         story = stories.of(ws.c, ws.ticket()) if stories.active(ws.c) else None
         note = stories.handoff_text(ws.c, story.name) if story else ""
+        if story:
+            paths = stories.members(ws.c, story.name)
+            note += ("\nThe conductor owns the claim for story %s. Story order for context only: %s. "
+                     "Work only on %s, currently claimed. Commit Status: submitted and stop. "
+                     "The conductor verifies and resolves it before assigning another ticket."
+                     % (story.name, ", ".join(paths), ws.ticket()))
         return ticket_prompt(ws, "build") + ("\n" + note + "\n" if note else "")
 
     @classmethod

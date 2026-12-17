@@ -39,5 +39,5 @@ def read(ws, submitted):
     for part in parts:
         problem = contract.review_problem(part)
         if problem:
-            return [], problem
+            return parts, problem  # inspect engineering stops even when a verdict is missing
     return parts, ""

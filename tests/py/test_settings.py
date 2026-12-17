@@ -49,7 +49,7 @@ class ModeRules(unittest.TestCase):
         ("batch", {"relay": True}, None),
         ("batch", {"lanes": 2}, None),
         ("stories_lanes", {"stories": True, "lanes": 2},
-         "a plan with stories builds one story at a time: FLOW_LANES or commands.md's Lanes: above 1 cannot be "
+         "a single story needs one lane: FLOW_LANES or commands.md's Lanes: above 1 cannot be "
          "used with it. drop the lanes or the Story: lines"),
         ("stories_lanes", {"stories": True, "lanes": 1}, ""),
         ("stories_lanes", {"stories": False, "lanes": 2}, ""),

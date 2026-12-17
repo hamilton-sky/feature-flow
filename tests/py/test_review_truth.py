@@ -25,7 +25,7 @@ def reviewer(case, text, kind, level=2):
     folder = Path(tmp.name)
     reply = folder / "reply.txt"
     reply.write_text(text, encoding="utf8")
-    ws = Mock(st={"review_pass": kind, "level": level}, findings_file=folder / "findings")
+    ws = Mock(all={}, st={"review_pass": kind, "level": level}, findings_file=folder / "findings")
     ws.get = ws.st.get
     ws.num = lambda key: int(ws.st.get(key, 0))
     if kind == "pair":

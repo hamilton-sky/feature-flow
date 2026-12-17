@@ -66,7 +66,7 @@ def due(c, at_end=False):
     (at_end), or N tickets are deferred and the feature review's last fix ticket (if one is open) is among them."""
     if not c.checkpointing() or not c.deferred():
         return False
-    if c.all.get("checkpoint_sha") == git.head():
+    if c.all.get("checkpoint_sha") == git.head() and not stories.due_story(c):
         return False  # gated at this commit already: its review is next, or it passed
     if at_end:
         return True

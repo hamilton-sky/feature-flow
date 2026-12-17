@@ -80,25 +80,6 @@ def due_story(c):
     return None
 
 
-def rest(c, first, alone):
-    """(the story of first, the paths of the open tickets one builder takes after first, in number order). None
-    and [] when first is in no story or is in alone. A ticket is left out when it is in alone, or is blocked by an
-    unresolved ticket that is neither first nor already taken."""
-    graph, found = _read(c)
-    num = int(tickets.number(first))
-    story = next((s for s in found if num in s.numbers), None)
-    if story is None or graph.lab[num] in alone:
-        return story, []
-    taken = [num]
-    for n in story.numbers:
-        path = graph.path[n]
-        if (n <= num or tickets.status(path) != "open" or graph.lab[n] in alone
-                or any(b not in taken and tickets.status(graph.path[b]) not in tickets.DONE for b in graph.blk[n])):
-            continue
-        taken.append(n)
-    return story, [graph.path[n] for n in taken[1:]]
-
-
 def reopen_after(c, path, source):
     """With the ticket at path reopened because of source: reopen every later resolved ticket of its story, each with
     a `Rebuild` note, and return their paths in number order ([] outside a story). The caller commits them."""
@@ -196,6 +177,7 @@ def begin_review(c):
     if found.depth == "none":
         c.all["stories_closed"] = " ".join(c.all.get("stories_closed", "").split() + [name])
         c.all.update({"checkpoint_round": "", "checkpoint_story": ""})
+        c.all.pop("story_lane." + name, None)
         c.save()
         c.log("STORY-DONE %s none" % name)
         return False
@@ -217,6 +199,7 @@ def _leave(ws):
 def passed(ws):
     """The story's review passed: its tickets leave the deferred list, its review state is cleared."""
     nums = {num for num, _ in review_items(ws)}
+    ws.all.pop("story_lane." + review(ws)[0], None)
     ws.log("STORY-DONE %s %s" % review(ws))
     ws.all["deferred"] = " ".join(i for i in ws.all.get("deferred", "").split() if i.split(":")[0] not in nums)
     _leave(ws)
@@ -250,8 +233,14 @@ def failed(ws, findings):
 
 
 def stops(c, lanes):
-    """Stop when a plan with stories runs with lanes or with FLOW_RELAY: a story is one build, and neither can
-    take it."""
+    """Keep active stories on their assigned lanes when the run is resumed."""
+    if not c.gate_on and _read(c)[0].story:
+        raise Stop("story claims require verification. Enable the gate before starting")
     found = active(c)
-    mode_ok("stories_lanes", stories=found, lanes=lanes)
+    if found and lanes > 1:
+        mode_ok("stories_lanes", stories=len(load(c)) < 2, lanes=lanes)
+    if found:
+        for key, owner in c.all.items():
+            if key.startswith("story_lane.") and not (owner == "0" if lanes == 1 else 1 <= int(owner) <= lanes):
+                raise Stop("resume with the original lanes while story %s is claimed" % key.split(".", 1)[1])
     mode_ok("stories_relay", stories=found, relay=c.relay)

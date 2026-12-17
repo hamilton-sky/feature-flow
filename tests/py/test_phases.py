@@ -82,7 +82,7 @@ class Registry(unittest.TestCase):
         with self.assertRaises(NoPhase):
             Phase.record(Handle(), "reply.txt")
         with self.assertRaises(NoPhase):
-            REGISTRY["build"].record(Handle(), "reply.txt")
+            REGISTRY["build"].record(Handle(), __file__)
         outcome = Outcome("BUILD x", True)
         self.assertEqual((outcome.line, outcome.passed), ("BUILD x", True))
 

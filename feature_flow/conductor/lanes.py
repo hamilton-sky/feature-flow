@@ -200,12 +200,27 @@ def plan_width(items, shared=(), cap=MAX_LANES_PLAN):
     return widest, list(waits.values())
 
 
+def footprints(graph):
+    """Reserve every path of a story, including later tickets, before starting adjacent work."""
+    info = {n: footprint(graph.headers[n]) for n in graph.order}
+    members = {}
+    for num, name in graph.story.items():
+        members.setdefault(name, []).append(num)
+    for numbers in members.values():
+        paths = [info[n][0] for n in numbers]
+        scope = list(dict.fromkeys(p for group in paths for p in group)) if all(paths) else None
+        level = max(info[n][1] or 0 for n in numbers)
+        for n in numbers:
+            info[n] = scope, level
+    return info
+
+
 def schedule(g, commands, cwd, env, wide, shared, plan_dir):
     """Current cohort, distinct from peak width. An active lease still appears open in the main tree."""
     ready = [n for n in g.order if g.stat[n] == "open" and not g.blockers(n)]
-    info = {n: footprint(g.headers[n]) for n in g.order}
+    info = footprints(g)
     try:
-        count, held, reason = lane_policy.preview(commands, cwd, env, wide, bool(g.story), plan_dir)
+        count, held, reason = lane_policy.preview(commands, cwd, env, wide, len(set(g.story.values())) == 1, plan_dir)
     except (Stop, ValueError) as error:
         count, held, reason = 0, [], "cannot start: " + str(error)
     running = [info.get(n, (None, 0)) for n in held]

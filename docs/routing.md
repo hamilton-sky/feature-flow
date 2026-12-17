@@ -24,6 +24,32 @@ The result includes `execution_mode` and, once routed, `strategy`. Direct edits 
 
 Existing `--non-interactive` and `FLOW_UNATTENDED=1` callers select CI. The run command sets the driver and automatic block behavior from this choice. The standalone driver still accepts its existing settings. In CI, delegating a ticket question to the product owner and allowing bounded plan repairs remain separate opt-ins. Neither grants plan approval or permits a full replan.
 
+## Engineering decisions
+
+The planner checks for reuse and includes justified refactoring in the proposed plan. Builders and reviewers use the same policy, including direct builders and paired or final reviews. An exact change already authorized by the approved plan can proceed. An adviser can clarify intent but cannot grant more authority.
+
+| Action | Example | Interactive and CI behavior |
+| --- | --- | --- |
+| PROCEED | Simplify a local condition or reuse a helper | Continue through normal checks. No report needed. |
+| INFORM | Replace duplicate validation with the existing service | Continue and explain the choice in the result. |
+| ASK | Change an unapproved public contract or add a production dependency | Preserve work and request explicit approval of a revised plan. Exit 10 with `approval_required`. |
+| DEFER | Separate an optional recommendation or unrelated debt | Keep working and return the follow-up. Planned runs also use `followups.md` when the ticket or final review passes. |
+| BLOCK | A required upstream capability is unavailable | Preserve work and return evidence with `blocked` and exit 12. |
+
+For example, an interactive builder can reuse a parser and explain the change without a prompt. If the parser's public signature would have to change, the builder should stop first, explain which callers would break and recommend an alternative. In CI the same stop returns JSON without reading input. A PO answer, repair retry or review limit cannot dismiss it.
+
+The optional `engineering_decisions` array extends both version 1 results. One list carries decisions and discovered work. The engine supplies the phase. A deferred record has `kind` equal to `recommendation` or `debt`. Ask and block records include evidence. An ask also has alternatives, impact and a recommendation.
+
+```json
+{"engineering_decisions":[{"action":"inform","phase":"implementation","summary":"Reused the validation service","reason":"Keep both import paths consistent"},{"action":"defer","phase":"review","kind":"debt","summary":"Simplify the legacy exporter","reason":"Independent of the requested import change"}]}
+```
+
+Agents put one `ENGINEERING: <JSON object>` line per discovery before the normal status and evidence, omitting phase. Use up to eight lines, with printable strings of at most 400 characters each. For ask or block use `STATUS: blocked` and evidence without a verdict or consultation. Invalid combinations stop execution. Unmarked legacy replies remain valid. Identical records are deduplicated. Common credential patterns are redacted, but free text can still contain sensitive information. Keep results private. An external caller decides what to publish or track.
+
+**Recovery.** Revise a stopped draft before retrying the task and review its new digest. Once implementation starts, keep the checkout, commits and private state. For an engineering stop, resolve prerequisites or prepare a revised plan in a separate clean worktree from the original baseline. Use `feature-flow run --plan plans/export --dry-run`, inspect the plan and commands and authorize that exact digest through the normal interactive prompt or a trusted CI job. Include the original acceptance criteria and reverify any reused work. A pending stop remains on resume. Restoring an accidentally changed plan allows a normal resume when no stop is pending.
+
+New digest-approved runs recheck specifications, effective commands, declared requirements, ticket definitions and acceptance tests while allowing ticket progress, follow-ups and verified tester writes. A new ticket, including a generated fix, requires review before a builder can work on it. A declared extra file cannot expand an owned ticket's `Touches:`. Legacy plans without `Touches:` have no per-ticket file list to enforce. The engine checks reported decisions and observable changes. Judging a design, recognizing an unreported change in compatibility and assessing the value of refactoring still depend on the agents and human review.
+
 ## Review the revision and checks
 
 The run approval digest includes the current Git commit, plan bytes, effective commands and layout. Check out the same `reviewed_revision` in CI. Any new commit invalidates the digest, even for unrelated edits. Review again after a rebase or merge. When accepting a draft the engine verifies its own plan-only commit separately. Approval from a previous version must be renewed.

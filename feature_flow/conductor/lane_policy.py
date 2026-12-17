@@ -13,7 +13,7 @@ CAPS = {"careful": 2, "fast": 1}
 def serial_reason(env, fast, relay, at_top, story):
     for limited, why in ((fast or env.get("FLOW_FAST") == "1", "fast mode batches tickets"),
                          (relay, "relay mode"), (not at_top, "outside the repository root"),
-                         (story, "Story groups require one lane")):
+                         (story, "One Story needs one lane")):
         if limited:
             return why
     return ""
@@ -65,7 +65,7 @@ def preview(commands, cwd, env, width, has_story, plan_dir):
         held = [int(data["num"])] if data.get("num", "").isdigit() else []
         count = 1
     if story and "Story" not in reason:
-        reason += ", Story groups require one lane"
+        reason += ", One Story needs one lane"
     if held:
         reason += ", %d occupied" % len(held)
     return count, held, reason

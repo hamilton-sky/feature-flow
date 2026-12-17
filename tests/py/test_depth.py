@@ -179,7 +179,11 @@ class Retighten(DepthCase):
     def build_three(self, second="x.txt"):
         self.flow("next")
         self.finish(1)
+        self.advance(2)
         self.finish(2, second)
+        if second == "quickbad.txt":
+            return self.flow("next")[1]
+        self.advance(3)
         self.finish(3)
         return self.flow("next")[1]
 
@@ -201,8 +205,8 @@ class Retighten(DepthCase):
         self.lightened()
         self.flow("next")
         self.finish(1)
+        self.advance(2)
         self.finish(2, hook=lambda num, built: self.repo.path("outside.txt").write_text("x\n", encoding="utf-8"))
-        self.finish(3)
         self.flow("next")
         self.assertIn("FOOTPRINT-FAIL", self.repo.log())
         self.assertEqual(self.retightens(), [])
@@ -222,6 +226,7 @@ class Retighten(DepthCase):
         self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
         self.assertEqual(self.retightens(), ["DEPTH s1 light->strict re-tighten: story review"])
         self.finish(2)
+        self.advance(3)
         self.finish(3)
         self.assertTrue(self.flow("next")[1].endswith(" pair"))
 

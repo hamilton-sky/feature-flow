@@ -8,7 +8,7 @@ Every script command and every `FLOW_` setting. The skill runs these for you; yo
 
 Run `python3 scripts/flow-status.py FEATURE --width` from the repository root. The first line estimates peak concurrency across the plan. The next line shows unleased ready tickets, how many can safely coexist with current work (up to four), and the assignments that fit the available lanes. The preview assumes startup checks pass. It does not reserve work. A ticket can be ready while another holds the same file or protected folder.
 
-Use `Lanes: auto` for independent work. Feature mode can use four lanes and careful mode can use two automatically. Grouped stories require one lane. Explicit counts and `FLOW_LANES` remain authoritative. Older plans without a setting keep one lane. Run `python3 benchmarks/lane_replay.py` in a source checkout to compare four schedules without starting agents.
+Use `Lanes: auto` for independent work. Feature mode can use four lanes and careful mode can use two automatically. Each story holds one lane. Two or more independent stories can use separate lanes in the interactive conductor. Explicit counts and `FLOW_LANES` remain authoritative. Older plans without a setting keep one lane. Run `python3 benchmarks/lane_replay.py` in a source checkout to compare four schedules without starting agents.
 
 ## Check the runner and map requirements
 

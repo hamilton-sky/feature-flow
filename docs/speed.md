@@ -56,17 +56,19 @@ The session runs `prompt`, `next` and `verdict` with the lane from the `BUILD` o
 
 ## Stories
 
-A plan of about 5 or more tickets can group them into stories: `Story: <name>` in each ticket of 3 to 5 tickets, and a line `Story <name>: <depth>` in `commands.md`. Stories work beside checkpoints, not instead of them:
+For each new multi-ticket draft, put `Grouping: stories <reason>` or `Grouping: tickets <reason>` in `spec.md`. Group related work by putting `Story: <name>` in two or more consecutively numbered tickets and `Story <name>: <depth>` in `commands.md`. Existing supplied plans need no new field.
 
-- **One build.** One builder session builds the whole story (`STORY-BUILD` in the log), committing each ticket on its own.
-- **Quick checks.** After each ticket only Smoke and the ticket's quick check run, with the floor guard, the footprint and test first. `Quick:` may hold `{changed:GLOB}`, filled with the files the ticket changed.
+- **One ticket at a time.** The session owns the story on one lane. The engine commits `claimed`, the builder commits `submitted`, and only the engine commits `resolved` after verification. Builders can change between tickets.
+- **Ticket checks.** Smoke, Quick, the floor guard, scope and applicable test-first proof must pass before the next assignment. When Quick is missing or its changed-file pattern matches nothing, Test runs instead. A failed check returns the same ticket for repair.
 - **Full run and review per story.** When the story's tickets are all resolved, the full Test runs once and one review follows, at the story's depth. A failure reopens the ticket named in the report and every later ticket of the story (`STORY-FAIL`), and the builder rebuilds from the failing ticket onward; a pass logs `STORY-DONE`.
 - **The four depths.** `strict` is a pair of reviewers (auth, money, data loss, a gate, the flow's own scheduling); `light` one reviewer (ordinary feature code); `lightest` one reviewer who reads the diff only (docs, tests, prompt text); `none` no story review, the final feature review still runs. 
-- **Level 3 tickets.** A level 3 ticket stays in the story's build and gets no review or full gate of its own: only Smoke, the quick check, the floor guard, the footprint and test first run on its commits. The story's level is its highest ticket level, so a story with a level 3 ticket is reviewed at least `strict` (a pair) and the review prompt carries a checklist with one line per level 3 ticket and why it is level 3 (`STORY-LEVEL3` in the log). A level 3 ticket outside any story is still built alone.
+- **Level 3 tickets.** A level 3 ticket stays in the story's build and follows the same ticket checks. The story's level is its highest ticket level, so a story with a level 3 ticket is reviewed at least `strict` (a pair) and the review prompt carries a checklist with one line per level 3 ticket and why it is level 3 (`STORY-LEVEL3` in the log). A level 3 ticket outside any story is still built alone.
 - **The handoff note.** Each ticket's `## Answer` ends with `Handoff: <what is done; what the next ticket needs to know>`. When a fresh builder takes a story over, its prompt lists the `Handoff:` line of every resolved ticket (`no handoff note` when one is missing) and it starts at the first open ticket. A reopened story ticket keeps its test-first pass (`TESTFIRST-KEPT`).
 - **A repeated full run is skipped.** A full gate run on a clean tree at a commit already proved green, with the same `commands.md` and changed files, is skipped and logged (`GATE-SKIP-UNCHANGED`). Every new commit reruns the gate because even a plan file can be a test input.
 
-A plan without `Story:` lines runs as before. Lanes and relay stop with stories, and `--lint` rejects stories in `careful` and `fix` modes.
+Only take over after the prior session has stopped. Preserve its state, worktree and commits. Use `FLOW_TAKEOVER=1` with `start` and the original lane settings. The old token expires. Inspect dirty edits and commit either a submission or an open ticket with an attempt note. Continue with `next` (and the lane number for a pending lane). The retrospective counts claims, resumptions, interruptions, verification attempts and reviews by story.
+
+Independent stories with disjoint combined footprints can run on separate lanes in the interactive conductor. `run` remains serial. Relay, disabled verification, `careful` and `fix` are incompatible with stories.
 
 ## Orchestrator depth
 

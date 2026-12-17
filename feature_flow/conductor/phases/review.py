@@ -10,7 +10,7 @@ from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import ask as ask_phase
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase, read_reply, review_notes, ticket_prompt
-from feature_flow.conductor.policy import levels, review
+from feature_flow.conductor.policy import engineering, levels, review
 from feature_flow.conductor.policy.review import FINDING
 from feature_flow.conductor.replies import SECOND, section_after
 from feature_flow.conductor.store import NOTE_SEP
@@ -49,6 +49,7 @@ def record_verdict(ws, reply, final=False):
     """A paired review is submitted through its first assigned path. Parse each job independently."""
     pair = stories.pair(ws) if final else ws.get("review_pass") == "pair"
     parts, problem = paired.read(ws, reply) if pair else ([read_reply(reply)], "")
+    engineering.record(ws, parts, "reviewer")
     text = "\n".join(parts)
     replies = [contract.parse(part, "reviewer") for part in parts]
     problem = problem or next((r.problem for r in replies if r.problem), "")

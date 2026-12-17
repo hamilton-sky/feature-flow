@@ -91,13 +91,12 @@ class StoriesLintTests(unittest.TestCase):
         self.assertEqual(stories.problems(g, text),
                          ['01: Story a depth "deep" must be strict, light, lightest or none'])
 
-    def test_story_size_is_three_to_five(self):
+    def test_story_size_follows_the_work(self):
         self.story("a", 2)
         self.story("b", 6, 3)
-        g, text = self.graph()
-        found = stories.problems(g, text)
-        self.assertIn("commands.md: Story a has 2 tickets, a story has 3 to 5", found)
-        self.assertIn("commands.md: Story b has 6 tickets, a story has 3 to 5", found)
+        self.assertEqual(stories.problems(*self.graph()), [])
+        self.story("c", 1, 9)
+        self.assertIn("group at least two", stories.problems(*self.graph())[0])
 
     def test_a_depth_line_without_ticket(self):
         self.story()
@@ -135,11 +134,11 @@ class StoriesLintTests(unittest.TestCase):
             "commands.md: stories need Mode: feature or small, not careful"])
         self.assertEqual(self.lint()[0], 1)
 
-    def test_gate_off_unsafe_and_feature_mode_pass(self):
+    def test_stories_cannot_disable_verification(self):
         self.story()
         self.commands("Gate: off unsafe\nMode: `feature`\n")
         g, text = self.graph()
-        self.assertEqual(stories.problems(g, text), [])
+        self.assertIn("remove the Gate:", stories.problems(g, text)[0])
 
     def test_a_plan_without_story_gets_nothing(self):
         self.ticket(1)

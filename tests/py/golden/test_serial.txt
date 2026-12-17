@@ -23,7 +23,7 @@ Do:
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 
 ROLE: builder
@@ -58,11 +58,13 @@ Run `python3 scripts/flow-status.py f --next`.
 
 Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user).
-- Set `Status: resolved` when Done when holds. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
+- Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
+Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked and EVIDENCE only, without a verdict or consultation.
+- When Done when holds, set `Status: submitted` for a claimed story ticket or `Status: resolved` otherwise. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 
 ## Scout findings (unverified)
 
@@ -108,11 +110,13 @@ Run `python3 scripts/flow-status.py f --next`.
 
 Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done -> `REVIEW: PASS`, fail -> `REVIEW: FAIL`, ask -> `REVIEW: ASK <role>`.
+- Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
+Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked and EVIDENCE only, without a verdict or consultation.
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 # reply: SPEC |  | 1. blocker work-01-a.txt: the work is wrong - write it again |  | REVIEW: FAIL
 $ verdict <repo>-reply.txt
@@ -177,11 +181,13 @@ Run `python3 scripts/flow-status.py f --next`.
 
 Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user).
-- Set `Status: resolved` when Done when holds. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
+- Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
+Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked and EVIDENCE only, without a verdict or consultation.
+- When Done when holds, set `Status: submitted` for a claimed story ticket or `Status: resolved` otherwise. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 
 The debugging guide follows. Follow it before you change any code.
 
@@ -224,7 +230,7 @@ Do:
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 
 ROLE: builder
@@ -247,7 +253,7 @@ Do:
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 
 ROLE: builder
@@ -282,11 +288,13 @@ Run `python3 scripts/flow-status.py f --next`.
 
 Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user).
-- Set `Status: resolved` when Done when holds. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
+- Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
+Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked and EVIDENCE only, without a verdict or consultation.
+- When Done when holds, set `Status: submitted` for a claimed story ticket or `Status: resolved` otherwise. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 
 ## Scout findings (unverified)
 
@@ -320,7 +328,7 @@ Do:
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 
 ROLE: reviewer
@@ -358,11 +366,13 @@ Run `python3 scripts/flow-status.py f --next`.
 
 Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done -> `REVIEW: PASS`, fail -> `REVIEW: FAIL`, ask -> `REVIEW: ASK <role>`.
+- Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
+Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked and EVIDENCE only, without a verdict or consultation.
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 
 ## Scout findings (unverified)
@@ -408,11 +418,13 @@ Run `python3 scripts/flow-status.py f --next`.
 
 Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done -> `REVIEW: PASS`, fail -> `REVIEW: FAIL`, ask -> `REVIEW: ASK <role>`.
+- Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
+Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked and EVIDENCE only, without a verdict or consultation.
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 # reply: fine | REVIEW: PASS
 $ verdict <repo>-reply.txt

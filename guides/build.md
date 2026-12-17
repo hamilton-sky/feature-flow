@@ -20,7 +20,7 @@ Run `git status --porcelain`. Files listed in `.feature-flow/installed.txt`, and
 
 ## Step 3: Confirm the assignment
 
-**Assigned ticket or batch** — Use the exact ticket paths, order, branch and worktree from the assignment. Check that each ticket is open and its blockers are resolved when you start it. Other lanes can see a different first ready ticket. Never substitute it. If the assignment is stale, report the conflict and stop.
+**Assigned ticket or batch** — Use the exact ticket paths, order, branch and worktree from the assignment. Check that blockers are resolved. Expect a claimed ticket for a story and an open ticket otherwise. Other lanes can see a different first ready ticket. Never substitute it. If the assignment is stale, report the conflict and stop.
 
 **Unassigned manual session only** — Run `python3 scripts/flow-status.py <feature> --next`. Use the printed path on exit 0. Stop on exit 10 (complete) or explain the blockers on exit 11. Without the script, pick the lowest numbered open ticket with all blockers resolved.
 
@@ -42,7 +42,7 @@ On a retry, group outstanding findings by cause. Reproduce the reported failures
 
 ## Step 5: Claim
 
-Run `git rev-parse HEAD` and note the commit: it is where this ticket's work starts, and a reviewer needs it. Then set `Status: claimed` in the ticket and save it, before touching any code.
+Run `git rev-parse HEAD` and note the commit: it is where this ticket's work starts, and a reviewer needs it. For a story the conductor already committed `Status: claimed`. Work on that ticket alone. Otherwise set `Status: claimed` and save before editing code.
 
 ## Step 6: Say what you will do
 
@@ -109,11 +109,11 @@ Under `## Answer` write:
 - **For later tickets**: anything the next worker must know. If your work makes a later ticket wrong, name that ticket and say what changes. Do not edit other tickets yourself.
 - **Handoff**: end the Answer with one line `Handoff: <what is done; what the next ticket of the story needs to know>`, one or two sentences. A fresh builder of the story reads it.
 
-Set `Status: resolved`. Add one line to `map.md` under Decisions so far: `NN — <the gist>`. Do not write status into the map.
+For a story, commit `Status: submitted` with the handoff and stop. Only the conductor can resolve it after verification. For a standalone ticket set `Status: resolved`. Add one line to `map.md` under Decisions so far: `NN — <the gist>`. Do not write status into the map.
 
 If you learned something a fresh worker would waste time rediscovering (a command that works, a trap, a quirk of the environment), append one or two lines to `learnings.md`, tagged `(NN)`. Append only: never edit or delete another line, and do not repeat what is already there.
 
-**You may change only:** your own ticket's `Status` line and Answer, lines appended to `map.md` and `learnings.md`, and the code the ticket calls for. The floor guard fails anything else: other tickets, the spec, `commands.md`, and any edit to your own ticket's text above the Answer (rewriting your own Done when to make it pass is the same as skipping a test). If one of those really has to change, say so in the Answer and stop; a human decides. If the ticket has a `Touches:` line and its Done when forces you to change one file outside it (most often an existing test that pins the old behaviour, or the generator of a file it names), you may change that one file: add a line `Extra file: <path> - <why>` to your Answer. The conductor passes one such file, one ticket at a time, and the reviewer judges it. Two or more, or a file you only wanted to tidy, means the plan has to change: say so and stop.
+**You may change only:** your own ticket's `Status` line and Answer, lines appended to `map.md` and `learnings.md`, and the code the ticket calls for. The floor guard fails anything else: other tickets, the spec, `commands.md`, and any edit to your own ticket's text above the Answer (rewriting your own Done when to make it pass is the same as skipping a test). If one of those really has to change, say so in the Answer and stop; a human decides. Treat `Touches:` as the file boundary. An `Extra file:` explanation cannot authorize an expansion.
 
 ## Step 10: Commit
 
@@ -134,7 +134,7 @@ You wrote this change, so you are the wrong one to judge it.
 In auto mode report only the assigned result, commit and proof. Stop. In manual mode run `python3 scripts/flow-status.py <feature> --counts` and `--next`, then report the next ready ticket.
 
 ```
-NN resolved: <title>
+NN <submitted for a story, resolved otherwise>: <title>
 Next ready: MM <title>      (or: feature complete)
 ```
 
@@ -150,4 +150,4 @@ In manual mode add `Continue in a fresh session with the feature-flow skill for 
 - **A test that was already failing**: report it and leave it alone.
 - **The ticket names code that moved**: search for the real location, adapt, and say so in the Answer.
 - **Rollback**: show `git diff --stat` and ask before `git checkout --` (manual). In auto mode never discard work; stop.
-- **Auto mode and you must stop**: leave `Status: open`, add the Attempt note, and exit. The flow treats a ticket that is not resolved as a failed attempt.
+- **Auto mode and you must stop**: leave `Status: open`, add the Attempt note, and exit. Commit the note with any partial work so the next builder can resume safely.

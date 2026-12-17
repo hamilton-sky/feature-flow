@@ -8,7 +8,7 @@ from pathlib import Path
 from feature_flow.plan import commands
 
 DONE = ("resolved", "done", "closed")
-RESET = ("claimed", "in-progress")
+RESET = ("claimed", "in-progress", "submitted")
 
 
 def name(path):
@@ -38,10 +38,14 @@ def status(path):
 
 
 def set_open(path):
+    set_status(path, "open")
+
+
+def set_status(path, status):
     lines = _lines(path)
     for i, line in enumerate(lines[:20]):
         if line.startswith("Status:"):
-            lines[i] = "Status: open\n"
+            lines[i] = "Status: %s\n" % status
             break
     Path(path).write_text("".join(lines), encoding="utf-8")
 
@@ -105,7 +109,7 @@ def matches_sensitive(path, patterns):
 
 STATUS_WORDS = {
     "resolved": "resolved", "done": "resolved", "closed": "resolved",
-    "claimed": "claimed", "in-progress": "claimed",
+    "claimed": "claimed", "in-progress": "claimed", "submitted": "claimed",
     "parked": "parked", "wontfix": "parked",
     "needs-triage": "waiting", "needs-info": "waiting", "ready-for-human": "waiting", "waiting": "waiting",
     "open": "open", "ready-for-agent": "open",
@@ -164,6 +168,14 @@ class Graph:
         for p in paths:
             self._read(p)
         self.order = sorted(self.seen)
+        # A story has an implicit chain even when the planner omits internal blockers.
+        previous = {}
+        for number in self.order:
+            name = self.story.get(number)
+            if name:
+                if name in previous and previous[name] not in self.blk[number]:
+                    self.blk[number].append(previous[name])
+                previous[name] = number
 
     def blockers(self, ticket):
         """The ticket's dependencies that the scheduler still treats as unresolved."""
