@@ -68,7 +68,10 @@ class HeadlessPlanning(unittest.TestCase):
         report = json.loads(self.fx.repo.path(".feature-flow/state/reports/f.json").read_text())
         self.assertEqual([item["status"] for item in report["attempts"]],
                          ["approval_required", "approval_required", "completed"])
-        self.assertEqual(report["run_agent_calls_total"], 2)
+        self.assertEqual(report["direct_agent_calls_total"], 2)
+        self.assertEqual(final["driver_agent_calls"], len(self.fx.calls()))
+        self.assertEqual(report["driver_agent_calls_total"], final["driver_agent_calls"])
+        self.assertEqual(report["run_agent_calls_total"], 2 + len(self.fx.calls()))
         self.assertEqual(report["requested_route"], "feature")
 
     def test_later_saved_skill_review_can_stop_acceptance_of_the_same_draft(self):
