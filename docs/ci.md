@@ -38,6 +38,7 @@ Leave the last three at `stop` until you have read a few runs' assumptions and r
 | 15 | `handoff` | as `time` |
 | 16 | `launcher` | the agent CLI is missing or failed to start: fix the runner |
 | 17 | other | show `text` to a person |
+| 18 | `waiting` | wait for the active worker to return, then resume the session |
 
 The optional [engineering decisions](routing.md#engineering-decisions) in `engineering_decisions` include deferred work. A request for engineering approval wakes the driver with `ask-user` and a missing prerequisite with `stop`. Preserve the private result and worktree. Unattended repairs cannot expand the approved inputs.
 
@@ -119,6 +120,7 @@ jobs:
           case "${{ steps.drive.outputs.code }}" in
             0) echo "done" ;;
             13|14|15) echo "run this workflow again with resume: true" ;;
+            18) echo "wait for the active worker to return, then resume: true" ;;
             *) exit 1 ;;
           esac
 ```
