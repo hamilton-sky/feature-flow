@@ -134,11 +134,11 @@ class StoriesLintTests(unittest.TestCase):
             "commands.md: stories need Mode: feature or small, not careful"])
         self.assertEqual(self.lint()[0], 1)
 
-    def test_gate_off_unsafe_and_feature_mode_pass(self):
+    def test_stories_cannot_disable_verification(self):
         self.story()
         self.commands("Gate: off unsafe\nMode: `feature`\n")
         g, text = self.graph()
-        self.assertEqual(stories.problems(g, text), [])
+        self.assertIn("remove the Gate:", stories.problems(g, text)[0])
 
     def test_a_plan_without_story_gets_nothing(self):
         self.ticket(1)

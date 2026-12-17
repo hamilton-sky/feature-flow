@@ -35,7 +35,7 @@ Do:
 
 Don't:
 - Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: the conductor treats every status but `resolved` as unfinished and hands the build out again.
+- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 # the tester wrote plans/f/acceptance/check.py
 $ next
 exit 0

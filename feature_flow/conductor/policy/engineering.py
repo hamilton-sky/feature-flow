@@ -138,19 +138,32 @@ def acceptance_key(plan):
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
 
 
+def redirected(path):
+    """Check links inside the checkout, allowing aliases above it such as macOS /var."""
+    if ".." in path.parts:
+        return True
+    path = path.absolute()
+    for item in (path, *path.parents):
+        if item.is_symlink() or getattr(item, "is_junction", lambda: False)():
+            return True
+        if (item / ".git").exists():
+            break
+    return False
+
+
 def plan_key(plan, *, repair=False):
     """Hold the approved inputs stable while allowing normal Status, Answer and follow-up writes."""
     plan = Path(plan)
     config = commands.resolve(plan)
     paths = [config, plan / "spec.md", plan / "flow.json"]
     folder = tickets.ticket_folder(plan)
-    if not folder.is_relative_to(plan) or any(p.absolute().resolve() != p.absolute() for p in [folder, *paths]):
+    if not folder.is_relative_to(plan) or any(redirected(p) for p in [folder, *paths]):
         raise ValueError("cannot verify redirected plan inputs")
     if config.is_file():
         source = commands.read(config).value("Requirements").strip()
         if source:
             path = Path(source)
-            if path.anchor or ".." in path.parts or path.resolve() != path.absolute():
+            if path.anchor or ".." in path.parts or redirected(path):
                 raise ValueError("invalid Requirements path")
             paths.append(path)
     entries = [(p.name, commands.digest(p) if p.is_file() else None) for p in paths]

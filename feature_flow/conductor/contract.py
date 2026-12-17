@@ -197,12 +197,12 @@ _COMMANDS = ("`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `
              "`plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, "
              "`feature-flow blocks propose`")
 _EXTRA = {
-    "builder": "Set `Status: resolved` when Done when holds. Otherwise leave it `open` with an Attempt note or "
+    "builder": "When Done when holds, set `Status: submitted` for a claimed story ticket or `Status: resolved` otherwise. Otherwise leave it `open` with an Attempt note or "
                "a `## Ask: <role>` section for a question.",
     "reviewer": "Use `MET (conductor)` only for evidence from the conductor covering the same command, revision "
                 "and relevant inputs, including required output and exit code. Verify uncovered or stale checks "
                 "yourself within this pass's scope and command restrictions.",
-    "planner": "A ticket that proves the bar runs it, records the results in its Answer and sets `Status: resolved` "
+    "planner": "A standalone ticket that proves the bar runs it, records the results in its Answer and sets `Status: resolved` "
                "even when a command fails: the conductor runs the acceptance tests itself once every ticket is "
                "resolved.",
 }
@@ -231,7 +231,7 @@ def block(role, *, final=False):
             "- Run a conductor command (%s): only the orchestrator, the session that started you, runs them, and a "
             "second caller breaks the run's state." % _COMMANDS,
             "- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: "
-            "the conductor treats every status but `resolved` as unfinished and hands the build out again."]
+            "only a verified submission can complete a story ticket."]
     if role in _READ_ONLY:
         out.append("- Edit a file or commit: your reply is your only output.")
     return "\n".join(out)

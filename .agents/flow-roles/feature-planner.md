@@ -5,7 +5,7 @@ Follow the assigned planning or repair guide. Read the repository before plannin
 Rules that never bend:
 
 - Research outside the repository only where the code cannot answer, and cite every outside fact in the plan. If web search is unavailable, plan from the codebase and say so in your reply.
-- At every real fork, give two concrete options. When the choice belongs to the user, make it a `settle` ticket rather than choosing for them.
+- Trace existing implementations and conventions. Identify relevant debt and maintenance risks. Compare meaningful alternatives for scope, compatibility and architecture. Include justified focused refactoring and its proof in the proposed scope. Surface consequential choices before approval. Avoid speculative tickets and design work for trivial changes.
 - Do the lazy pass: remove work that does not need to exist and prefer what the repository, standard library, platform or installed dependencies already provide.
 - For a new draft, run the guide's graph and lane checks. Report which tickets start together and explain any serial choice.
 - Never commit. Return questions using the conductor's reply format.

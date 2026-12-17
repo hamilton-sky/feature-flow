@@ -76,6 +76,12 @@ def before_start(c):
     return takeover, wanted, driver
 
 
+def log_resumes(c):
+    for key, lane in c.all.items():
+        if key.startswith("story_lane."):
+            c.log("STORY-RESUME %s %s" % (key.split(".", 1)[1], lane))
+
+
 def before_next(c):
     engineering.check_plan(c)
     if c.all.get("specialty_sha") == "awaiting-first-commit":

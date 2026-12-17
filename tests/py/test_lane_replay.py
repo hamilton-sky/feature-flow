@@ -19,6 +19,10 @@ class Replay(unittest.TestCase):
         self.assertIn("Story", rows[1]["reason"])
         self.assertIn("Lanes: 1", rows[0]["reason"])
         for row in rows:
+            if row["story"]:
+                self.assertEqual((row["ready"], row["compatible"]), (2, 2))
+                self.assertFalse(row["waits"])
+                continue
             self.assertEqual((row["ready"], row["compatible"]), (3, 2))
             self.assertIn("03 waits for 02: level 3 shares the folder feature_flow/", row["waits"])
 

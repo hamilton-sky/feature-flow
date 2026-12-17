@@ -104,8 +104,6 @@ class Conductor(Workspace):
         raise Stop("flow code changed while building %s: %s. if you upgraded feature-flow or changed its code, run `feature-flow resume %s --dry-run` to see what it accepts, then on your yes `feature-flow resume %s --accept-code`: it keeps the ticket where it is. if the builder changed it, undo that, or give the ticket a line: Floor: allow flow-edit"
                    % (self.ticket_name(), ", ".join(names), self.feature, self.feature))
 
-    # ---- commands ------------------------------------------------------
-
     def handoff(self):
         """Release the owner; the user continues in a new session with the printed line."""
         return guards.handoff(self)
@@ -149,6 +147,7 @@ class Conductor(Workspace):
         self.all["seen"] = int(time.time())  # the time between sessions is not spent on the feature
         self.save()
         self.log("TAKEOVER" if takeover else "START")
+        guards.log_resumes(self)
         self.log("DRIVER-%s" % self.driver().upper())
         if self.profile:
             self.log("PROFILE-%s" % self.profile.upper())

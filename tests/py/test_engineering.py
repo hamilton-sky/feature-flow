@@ -158,6 +158,37 @@ class Planned(unittest.TestCase):
         preview = self.invoke(fx, 0, *plan, "--dry-run")
         return self.invoke(fx, expected, *plan, "--approve", preview["approval_digest"])
 
+    def test_approved_story_resumes_with_decisions_and_one_review(self):
+        fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
+        with fx.repo.path("plans/f/commands.md").open("a", encoding="utf-8") as commands:
+            commands.write("\nStory reader: light\n")
+        for path in (T1, test_run_drive.T2):
+            ticket = fx.repo.path(path)
+            ticket.write_text(fx.read(path).replace("Type: task", "Type: task\nLevel: 2\nStory: reader"), encoding="utf-8")
+        fx.repo.commit("group reader tickets")
+        script = FAKE.replace('"Status: resolved", p.read_text()', '"Status: submitted", p.read_text()')
+        fx.script.write_text(script.replace(r'print("built\nSTATUS: done")', 'print(' + repr(NOTE + DONE) + ')'),
+                             encoding="utf-8")
+        first = self.approved(fx, 15)
+        self.assertIn("Status: resolved", fx.read(T1))
+        self.assertIn("Status: open", fx.read(test_run_drive.T2))
+        self.assertNotIn("review", fx.counts())
+        result = self.invoke(fx, 0, "--resume", "f")
+        self.assertEqual(result[policy.KEY], first[policy.KEY])
+        self.assertEqual(fx.counts()["review"], 1)
+        self.assertEqual(fx.counts()["ticket-builder"], 2)
+        self.assertIn("Status: resolved", fx.read(test_run_drive.T2))
+
+    def test_approved_scope_stops_before_retry_and_keeps_the_change(self):
+        fx = Fixture(self, FLOW_ON_REPAIR="allow")
+        fx.repo.path(T1).write_text(fx.read(T1).replace("Type: task", "Type: task\nTouches: allowed/"), encoding="utf-8")
+        fx.repo.commit("limit approved scope")
+        result = self.approved(fx, 10)
+        self.assertEqual(result["status"], "approval_required")
+        self.assertEqual(fx.counts()["ticket-builder"], 1)
+        self.assertTrue(fx.repo.path("work-01-a.txt").is_file())
+        self.assertNotIn("feature-planner", fx.counts())
+
     def test_pending_builder_stops_before_po_and_survives_resume(self):
         fx = Fixture(self, FLOW_ON_ASK_USER="po", FLOW_ON_REPAIR="allow")
         fx.script.write_text(FAKE.replace('print("built\\nSTATUS: done")', "print(" + repr(ASK + STOP) + ")"))

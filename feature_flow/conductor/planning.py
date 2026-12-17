@@ -10,7 +10,7 @@ from pathlib import Path
 
 from feature_flow.conductor import contract, modefit, prompts, scouts, step_context
 from feature_flow.verify import checks
-from feature_flow.plan import brainstorm_mode, commands, tickets
+from feature_flow.plan import brainstorm_mode, commands, stories, tickets
 from feature_flow.infra import git, plan_approval, plan_lock, state
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import specialty
@@ -280,6 +280,9 @@ class Planner:
         if not check.ok:
             raise Stop("the draft fails the plan check, fix it first: %s"
                        % " ".join(check.out.split())[:400])
+        problem = stories.grouping_problem(self.draft)
+        if problem:
+            raise Stop(problem)
         lint_out = check.out
         try:
             with plan_lock.lock(git.toplevel() or os.getcwd(), self.feature):

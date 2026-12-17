@@ -234,6 +234,8 @@ def failed(ws, findings):
 
 def stops(c, lanes):
     """Keep active stories on their assigned lanes when the run is resumed."""
+    if not c.gate_on and _read(c)[0].story:
+        raise Stop("story claims require verification. Enable the gate before starting")
     found = active(c)
     if found and lanes > 1:
         mode_ok("stories_lanes", stories=len(load(c)) < 2, lanes=lanes)

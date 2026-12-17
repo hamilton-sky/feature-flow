@@ -51,12 +51,12 @@ One markdown file per ticket in `plans/<feature>/tasks/NN-slug.md`:
 # Add the retry policy to the job runner
 
 Type: task                 task | settle | convert
-Status: open               open | claimed | resolved | parked
+Status: open               open | claimed | submitted (story) | resolved | parked
 Blocked by: 01, 02         or —
 Test first: yes            yes | no
 Level: 2                   1 light | 2 standard | 3 boundary
 Touches: src/export/       the paths it changes; a build outside them goes back
-Story: export             optional: the story it belongs to (3 to 5 tickets numbered one after another, blocked only by lower numbers)
+Story: export             optional: the story it belongs to (at least two tickets numbered one after another, blocked only by lower numbers)
 Acceptance: <command>      optional: the acceptance tests of the story it completes; they must pass before review
 Floor: allow config        optional, only when a human decides the guard may let it through
 
@@ -73,7 +73,7 @@ prints OK
 ## Answer                    Built, Proof, Decisions, Shortcuts taken, Review fixes, For later tickets
 ````
 
-- **Order comes from `Blocked by`**, not from numbers. A ticket is *ready* when it is open and every ticket it is blocked by is resolved. Lowest number wins.
+- **Order follows `Blocked by`.** Each story ticket also waits for its preceding member in number order. A ticket is *ready* when it is open and every ticket it is blocked by is resolved. Lowest number wins.
 - **Status lives only in the ticket files.** `map.md` never repeats it.
 - **The Answers are the handoff between subagents.** The next builder reads the Answers of the tickets it depends on.
 - `settle` tickets record a decision. `convert` tickets migrate something and must be safe to run twice.

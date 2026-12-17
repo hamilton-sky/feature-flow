@@ -4,6 +4,14 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.71.0 — Verified story tickets and engineering decisions
+
+- The conductor claims one [story ticket](speed.md#stories) at a time and verifies the submitted change before resolving it. Keep the previous handoffs and resume from the first unfinished ticket. Finish existing story batches before upgrading.
+- Run Smoke and targeted checks per ticket, falling back to Test when Quick has no usable match. Run the full suite and the configured review at story completion. Independent stories can use separate interactive lanes. The unattended driver stays serial.
+- Explain grouping in new multi-ticket drafts. Existing supplied plans keep their format. Each story needs at least two consecutive tickets and enabled checks.
+- Preserve [engineering decisions](routing.md) across retries. Keep optional follow-ups, stop for missing prerequisites and require explicit approval for expanded scope. Thanks to @yafitha for [PR #152](https://github.com/hamilton-sky/feature-flow/pull/152).
+- Inspect story claims, interruptions, retries, verification and review outcomes in [retrospectives](retro.md).
+
 ## 0.70.0 — Interactive and CI execution with stronger verification
 
 - Use [the same router](routing.md) in a terminal and in CI. Add `--ci` for unattended runs. Existing `--non-interactive` callers remain supported. Resume in the original execution mode.

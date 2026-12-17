@@ -118,12 +118,28 @@ def _drive_outcome(folder, feature, result):
     return data
 
 
+STORY_EVENTS = {"STORY-CLAIM": "claims", "STORY-RESUME": "resumes", "TICKET-CLAIM": "attempts",
+                "TICKET-INTERRUPTED": "interruptions", "TICKET-REJECT": "rejections",
+                "TICKET-VERIFIED": "verifications", "STORY-TEST-FALLBACK": "full_test_fallbacks",
+                "STORY-FAIL": "review_failures", "STORY-DONE": "completions"}
+
+
+def _story_counts(rows):
+    counts = {}
+    for _, _, event, detail in rows:
+        if event in STORY_EVENTS:
+            name = detail.partition(" ")[0]
+            counts.setdefault(name, Counter())[STORY_EVENTS[event]] += 1
+    return counts
+
+
 def _drive_data(folder, feature, result):
     data = _drive_outcome(folder, feature, result)
     log = state.log_path(folder, feature)
     if not log.is_file() or log.is_symlink():
         return data
     rows = evaluate.timed(log.read_text(encoding="utf-8"))
+    data["stories"] = _story_counts(rows)
     per, totals, human, window = evaluate.run_summary(rows)
     events = [event for _, _, event, _ in rows]
     for event in events:
@@ -164,6 +180,13 @@ def _snapshot(feature, result):
     for key in METRICS:
         if _count(result.get(key)):
             report[key] = result[key]
+    stories = result.get("stories")
+    if isinstance(stories, dict):
+        for name, counts in stories.items():
+            if isinstance(name, str) and re.fullmatch("[a-z0-9-]{1,100}", name) and isinstance(counts, dict):
+                safe = {k: counts[k] for k in STORY_EVENTS.values() if _count(counts.get(k))}
+                if safe:
+                    report.setdefault("stories", {})[name] = safe
     checks = result.get("verification", {})
     if isinstance(checks, dict):
         counts = {k: checks[k] for k in ("passed", "failed", "skipped") if _count(checks.get(k))}
@@ -333,6 +356,11 @@ def render(report, fmt):
     lines = ["### " + title, "", "| Metric | Value |", "|---|---|"] if fmt == "markdown" else [title]
     for key, value in report.items():
         if key in ("schema", "feature", "recommendations", "attempts", "next_action"):
+            continue
+        if key == "stories":
+            for story, counts in value.items():
+                detail = ", ".join("%s %s" % (k.replace("_", " "), v) for k, v in counts.items())
+                lines.append(f"| Story {story} | {detail} |" if fmt == "markdown" else f"Story {story}  {detail}")
             continue
         if isinstance(value, dict):
             value = ", ".join("%s %s" % pair for pair in sorted(value.items())) or "none"

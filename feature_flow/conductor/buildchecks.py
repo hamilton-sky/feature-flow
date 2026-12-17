@@ -17,6 +17,7 @@ from feature_flow.verify import checks, gate, proof
 from feature_flow.plan import commands, tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.policy import engineering
 from feature_flow.conductor.revisions import changed_files
 from feature_flow.conductor.store import NOTE_SEP
 
@@ -95,8 +96,6 @@ EXTRA = re.compile(r"^(?:[ \t]*[-*+][ \t]+)?\**Extra file:\**[ \t]*`?([^`\s]+)`?
 
 
 class Footprint:
-    """Enforce base Touches in owned runs. Keep the declared extra file only for legacy unowned checks."""
-
     def run(self, c):
         patterns = lanes.touches(c.ticket_at_base())
         changed = changed_files(c, c.get("base"))
@@ -104,11 +103,11 @@ class Footprint:
         if patterns is None:
             return None, "", []
         outside = [p for p in changed if not tickets.matches_sensitive(p, patterns)]
+        if outside and getattr(c, "all", {}).get("approved_inputs"):
+            c.log("FOOTPRINT-FAIL")
+            raise Stop(engineering.APPROVAL + " Unapproved paths outside Touches: " + ", ".join(outside[:20]))
         declared = {}
-        if outside and (c.get("owner") or c.get("approved_inputs")):
-            raise Stop("Unapproved paths outside Touches: %s. Preserve the work and review a revised plan."
-                       % ", ".join(outside[:20]))
-        if len(outside) == 1 and not getattr(c, "lane", 0) and not c.fast():
+        if len(outside) == 1 and not c.get("owner") and not getattr(c, "lane", 0) and not c.fast():
             try:
                 answer = c.at(c.ticket()).read_text(encoding="utf-8").split("\n## Answer", 1)[1:]
             except OSError:

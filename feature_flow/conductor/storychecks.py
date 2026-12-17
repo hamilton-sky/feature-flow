@@ -1,5 +1,4 @@
-"""The checks a story's tickets get one by one after their builder is done: Smoke, then the cheap checks of a
-checkpointed ticket. The full Test command and the Done when checks run once, at the story's end (checkpoint)."""
+"""Claim, verify and resolve one story ticket. A missing targeted check falls back to Test."""
 
 from feature_flow.conductor.errors import Stop
 from feature_flow.infra import git
@@ -79,7 +78,7 @@ def verify(ws, head):
     source, report, notes = Smoke().run(ws)
     if not source:
         rule = tickets.commands_value(ws.at(ws.commands), "Quick")
-        targeted = bool(rule.strip()) and not (quick.has(rule) and quick.unmatched(
+        targeted = ws.has_quick() and not (quick.has(rule) and quick.unmatched(
             rule, changed_files(ws, ws.get("base")), ws.folder))
         if not targeted:
             if not tickets.commands_value(ws.at(ws.commands), "Test").strip():
