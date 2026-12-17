@@ -61,6 +61,8 @@ class Checkpoint:
         saved = dict(route=route, scope=scope, risk=facts.get("risk", "normal" if facts else "low"))
         if route == "explore" or facts.get("consult"):
             saved.update(route="explore", _required_route=implementation_route(facts, route, scope, top))
+        if facts.get("consult"):
+            saved.update(consult=facts["consult"], question=facts["question"])
         write_json(self.path, dict(task=self.task, facts=saved))
 
 

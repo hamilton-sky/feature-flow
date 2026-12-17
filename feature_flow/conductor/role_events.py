@@ -4,6 +4,10 @@ import hashlib
 import os
 
 
+ATTEMPT = {"build": "attempt", "review": "review_attempt", "final": "review_attempt",
+           "test": "test_attempt", "ask": "ask_attempt"}
+
+
 def identity(ws, part=0):
     phase = ws.get("phase")
     subject = ws.get("ticket") or ws.get("num")
@@ -17,7 +21,8 @@ def identity(ws, part=0):
 def assigned(ws, count):
     if os.environ.get("FLOW_ROLE_DISPATCH") == "local":
         return
-    retry = any(ws.num(key) > 1 for key in ("attempt", "review_attempt", "test_attempt", "ask_attempt"))
+    counter = ATTEMPT.get(ws.get("phase"))
+    retry = counter is not None and ws.num(counter) > 1
     for part in range(count):
         ws.log("ROLE-ASSIGNED %s %s" % (identity(ws, part), "retry" if retry else "initial"))
 

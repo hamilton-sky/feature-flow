@@ -133,6 +133,21 @@ class NativeRetrospective(unittest.TestCase):
         self.assertEqual(metrics["external_returns"], 8)
         self.assertEqual(metrics["external_retries"], 0)
 
+    def test_initial_review_does_not_inherit_a_build_retry(self):
+        values = {"phase": "review", "attempt": 2, "review_attempt": 1}
+        log = []
+        workspace = SimpleNamespace(all=values, get=lambda name: values.get(name, ""),
+                                    num=lambda name: int(values.get(name, 0)), lane=0,
+                                    phase_key=lambda: "review:%s" % values["review_attempt"],
+                                    log=lambda event: log.append((None, "01", *event.split(" ", 1))))
+        with patch.dict(os.environ, {"FLOW_ROLE_DISPATCH": "external"}):
+            role_events.assigned(workspace, 1)
+            values["review_attempt"] = 2
+            role_events.assigned(workspace, 1)
+        metrics = retro_events.metrics(log, ())
+        self.assertEqual(metrics["external_assignments"], 2)
+        self.assertEqual(metrics["external_retries"], 1)
+
     def test_exhausted_story_counts_the_terminal_verdict_and_requires_a_decision(self):
         state.state_dir(self.repo.dir)
         log = state.log_path(self.folder, "f")

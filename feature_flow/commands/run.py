@@ -346,7 +346,9 @@ def new_task(top, args, task, draft, result):
             if not direct.clean(top):
                 raise Stop("blocked", "consultation requires a clean working tree")
             facts = agents.assess(facts, remember)
-    elif args.route == "auto" or (args.route == "quick" and not args.scope):
+    elif previous.get("consult") or args.route == "auto" or (args.route == "quick" and not args.scope):
+        if previous.get("consult") and not agents:
+            raise Stop("clarification_required", previous["question"], 10)
         if not agents:
             if not previous:
                 raise Stop("planning_required", "supply --assessment, a launcher or an explicit route and scope")

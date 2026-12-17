@@ -113,9 +113,15 @@ class Agents:
         drive_result.write_json(self.record, dict(context=self.context, answers=self.answers))
 
     def assess(self, previous=None, remember=None):
+        resuming = True
         while True:
             if previous and previous.get("consult"):
-                self.consult(previous["consult"], previous.get("question"))
+                role, question = previous["consult"], previous["question"]
+                answered = resuming and any(item["question"] == question and item["role"] in (role, "user")
+                                            for item in self.answers)
+                if not answered:
+                    self.consult(role, question)
+            resuming = False
             text = self.call("flow-scout", routing.ASSESS, True)
             current = routing.assessment(text)
             if previous:

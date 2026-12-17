@@ -84,6 +84,20 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertIn("saved plan review did not pass", out)
         self.assertFalse(repo.path("plans/f").exists())
 
+    def test_pending_user_consultation_survives_planless_retry_with_explicit_route(self):
+        with tempfile.TemporaryDirectory() as directory:
+            facts = Path(directory) / "assessment.json"
+            facts.write_text(json.dumps(dict(route="feature", risk="low", consult="user",
+                                             question="Which result should the widget return?")))
+            first = self.request(10, "--assessment", str(facts), route="auto")
+        self.assertEqual(first["status"], "clarification_required")
+        retry = self.request(10)
+        self.assertEqual(retry["status"], "clarification_required")
+        self.assertIn("Which result should the widget return?", retry["reason"])
+        self.assertEqual(retry["consultations"], ["user"])
+        self.assertEqual(retry["agent_calls"], 0)
+        self.assertFalse(self.fx.repo.path(".feature-flow/state/draft/f").exists())
+
     def test_updated_assessment_blocks_approval_and_persists_across_retries(self):
         first = self.request(10)
         old_approval = ("--approve", first["approval_digest"])
