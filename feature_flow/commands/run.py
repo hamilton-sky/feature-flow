@@ -217,7 +217,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), retro.wrapper(result):
         code = drive.main(flags)
     status = {0: "completed", 10: "clarification_required", 11: "escalation_required", 13: "paused",
-              14: "paused", 15: "paused"}.get(code, "blocked")
+              14: "paused", 15: "paused", drive_result.exit_code("waiting"): "waiting"}.get(code, "blocked")
     if code == 2 or not path.is_file() or path.is_symlink() or path.stat() == previous:
         return finish(result, "blocked", "driver did not produce a result, check launcher and project setup", code or 12)
     result["driver_result"] = str(path)

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from helpers import ROOT, Repo
 
-from feature_flow.commands import doctor, drive, drive_result, retro_events
+from feature_flow.commands import doctor, drive, drive_result, retro, retro_events
 from feature_flow.conductor import role_events
 from unittest.mock import patch
 from feature_flow.infra import state
@@ -126,6 +126,9 @@ class NativeRetrospective(unittest.TestCase):
         self.assertEqual(report["review_round_limit"], 3)
         self.assertTrue(report["operator_decision_required"])
         self.assertFalse(report["feature_accepted"])
+        run_summary = retro.drive_summary(self.repo.dir, "f", {"reason": "stop", "text": stop})
+        self.assertEqual(run_summary["review_failures"], 4)
+        self.assertEqual(run_summary["affected_story"], "example-story")
         with patch.object(doctor, "trust_check", return_value=("unknown", "no digest")):
             rows = dict(doctor.diagnose("f", self.repo.dir))
         self.assertIn("example-story has 4 negative verdict(s)", rows["story review"])

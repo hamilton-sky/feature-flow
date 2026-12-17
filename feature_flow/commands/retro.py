@@ -262,10 +262,11 @@ def drive_summary(top, feature, result):
         return {}
     if not state.plain_feature(feature) or not feature.isprintable():
         return {}
-    report = _snapshot(feature, _drive_outcome(Path(top) / state.STATE_DIR, feature, result))
+    report = _snapshot(feature, _drive_data(Path(top) / state.STATE_DIR, feature, result))
     return {key: report[key] for key in
             ("terminal_reason", "review_round_limit", "affected_ticket", "affected_story",
-             "operator_decision_required", "next_action", "feature_accepted")
+             "operator_decision_required", "next_action", "feature_accepted",
+             "reviews", "review_failures", "gate_passes", "gate_failures", "resolved", "stops")
             if key in report}
 
 
