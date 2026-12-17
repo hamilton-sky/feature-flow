@@ -3,18 +3,20 @@
 The facade's methods of the same names forward here, with the run's paths and settings.
 """
 
+import json
 import os
 import shutil
 import tempfile
 from pathlib import Path
 
-from feature_flow.conductor import contract, modefit, prompts, scouts, step_context
+from feature_flow.conductor import contract, modefit, plan_steps, prompts, scouts, step_context
 from feature_flow.verify import checks
 from feature_flow.plan import brainstorm_mode, commands, stories, tickets
 from feature_flow.infra import git, plan_approval, plan_lock, state
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import lane_runner
+from feature_flow.conductor.policy import engineering
 
 
 BRAINSTORM = "brainstorm.md"  # the user's chosen approach, copied from the state folder into the draft and the plan
@@ -269,6 +271,55 @@ class Planner:
         except FileNotFoundError as err:
             raise Stop(str(err))
 
+    def cli_review(self, mode):
+        """Find a CLI receipt that covers the current draft at this layout."""
+        folder = self.state_file.parent
+        path = folder / ("reviewed-%s.json" % self.feature)
+        receipt = state.read_text(path)
+        if receipt is None:
+            return None, False, None
+        reviewed = json.loads(receipt)
+        if not isinstance(reviewed, dict):
+            raise ValueError("invalid plan review receipt")
+        published = self.plan.absolute()
+        if not published.is_relative_to(self.conductor.top):
+            return None, False, None
+        plan_path = published.relative_to(self.conductor.top).as_posix()
+        ticket_path = tickets.ticket_folder(self.draft).relative_to(self.draft).as_posix()
+        if reviewed.get("stopped") and reviewed["stopped"] == plan_approval.review_digest(
+                self.draft, self.feature, "draft", plan_path, ticket_path):
+            return reviewed, True, None
+        if reviewed.get("route") == mode and reviewed.get("digest") == plan_approval.review_digest(
+                self.draft, self.feature, git.head(), plan_path, ticket_path):
+            return reviewed, False, path.stat().st_mtime_ns
+        return None, False, None
+
+    def check_review(self):
+        mode = modefit.plan_mode(self.draft)
+        reviewed, stopped, cutoff = self.cli_review(mode)
+        rows = {engineering.KEY: []}
+        if reviewed is not None:
+            engineering.merge(rows, reviewed.get(engineering.KEY, []))
+            engineering.guard({engineering.KEY: json.dumps(rows[engineering.KEY])})
+            if stopped:
+                raise Stop(engineering.INVALID)
+        folder = self.state_file.parent
+        review = None
+        for name, role in (("plan-reply", "planner"), ("plan-review", "plan-reviewer")):
+            path = folder / ("%s-%s.txt" % (name, self.feature))
+            if path.exists():
+                # A current CLI receipt supersedes older skill replies. A later skill review can still stop.
+                if cutoff is not None and path.stat().st_mtime_ns < cutoff:
+                    continue
+                reply = self.read_text(path, role + " reply")
+                engineering.merge(rows, engineering.reports(reply, role))
+                if role == "plan-reviewer":
+                    review = contract.parse(reply, role)
+        engineering.guard({engineering.KEY: json.dumps(rows[engineering.KEY])})
+        if (review is not None and (review.problem or review.status != "done")
+                and "STEP plan-review agent" in plan_steps.plan_steps(mode or plan_steps.DEFAULT)):
+            raise Stop("the saved plan review did not pass. Revise the draft and obtain a passing review")
+
     def plan_accept(self):
         """Copy a draft that passes the check into the plan folder. Never overwrites, never commits."""
         self.no_plan_yet()
@@ -287,6 +338,7 @@ class Planner:
         try:
             with plan_lock.lock(git.toplevel() or os.getcwd(), self.feature):
                 self.no_plan_yet()
+                self.check_review()
                 self.plan.parent.mkdir(parents=True, exist_ok=True)
                 if plan_approval.receipt(self.draft).exists():
                     plan_approval.check(self.draft)

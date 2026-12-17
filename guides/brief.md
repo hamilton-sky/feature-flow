@@ -46,7 +46,9 @@ BRIEF
 
 ## Step 3: The planner
 
-Run `plan-prompt .feature-flow/state/brief-<feature>.md`. Start a fresh `feature-planner` subagent with the whole output as its prompt, and wait for its final reply. It writes the draft into `.feature-flow/state/draft/<feature>/` and ends with `PLAN: READY` or `PLAN: QUESTIONS`.
+Run `plan-prompt .feature-flow/state/brief-<feature>.md`. Start a fresh `feature-planner` subagent with the whole output as its prompt, and wait for its final reply. Save the whole reply in `.feature-flow/state/plan-reply-<feature>.txt`. The planner writes the draft into `.feature-flow/state/draft/<feature>/` and ends with `PLAN: READY` or `PLAN: QUESTIONS` when it can proceed.
+
+For an `ENGINEERING:` ask or block from either the planner or reviewer, keep the draft and the saved reply. Present the evidence, impact, alternatives and recommendation as applicable. Pause before another planning or review round and before asking for plan approval. Resume once the user explicitly authorizes the change, selects an in-scope alternative or resolves the prerequisite. Update the brief with the resolution and obtain fresh replies. Include meaningful in-scope choices and deferred work in the plan summary.
 
 On `PLAN: QUESTIONS`, ask the user the questions, add the answers to the brief under a `Decided:` line, save it again, and start a new planner with a new `plan-prompt`. After two rounds of questions, show the user what is still open and ask whether to go on.
 
@@ -54,7 +56,7 @@ On `PLAN: QUESTIONS`, ask the user the questions, add the answers to the brief u
 
 With `Mode: small` (including `fast`), skip the plan reviewer and go to Step 5. Otherwise, run `plan-review-prompt`. Start a fresh `plan-reviewer` subagent with the whole output, never with the planner's reply, and wait for its final reply. Save the whole reply with the shell into `.feature-flow/state/plan-review-<feature>.txt`.
 
-If it ends `PLAN-REVIEW: FAIL`, run the planner once more with the findings, `plan-prompt .feature-flow/state/brief-<feature>.md .feature-flow/state/plan-review-<feature>.txt`, then review again. A second FAIL is not retried: show its findings to the user at Step 5.
+If it ends `PLAN-REVIEW: FAIL`, run the planner once more with the findings, `plan-prompt .feature-flow/state/brief-<feature>.md .feature-flow/state/plan-review-<feature>.txt`. Save the new planner reply and review again. On a second FAIL, show the findings and stop for the user's direction before seeking plan approval.
 
 ## Step 5: Approve the plan
 

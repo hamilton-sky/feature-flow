@@ -169,7 +169,5 @@ def layout(folder):
 
 
 def digest(folder, feature, *, revision=None):
-    content = plan_approval.digest(folder, feature)
     paths = layout(folder)
-    key = "\0".join((revision or git.head(), content, paths["plan"], paths["tickets"]))
-    return hashlib.sha256(key.encode()).hexdigest()
+    return plan_approval.review_digest(folder, feature, revision or git.head(), paths["plan"], paths["tickets"])

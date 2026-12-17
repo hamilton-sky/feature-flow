@@ -235,6 +235,40 @@ class Planning(unittest.TestCase):
         self.assertIn("plans/g/", self.repo.porcelain())
         self.assertIn("PLAN-ACCEPT", self.repo.path(".feature-flow/state/flow-g.log").read_text(encoding="utf-8"))
 
+    def test_plan_accept_stops_on_saved_engineering_decisions(self):
+        self.flow("plan-prompt", "brief.md")
+        self.write_draft()
+        ask = ('ENGINEERING: {"action":"ask","summary":"New public API","reason":"Needs approval",'
+               '"evidence":"Design changes the contract","alternatives":"Keep the API",'
+               '"impact":"Callers must change","recommendation":"Keep the API"}\n')
+        block = ('ENGINEERING: {"action":"block","summary":"Missing dependency",'
+                 '"reason":"Cannot proceed","evidence":"Required tool missing"}\n')
+        for role in ("plan-reply", "plan-review"):
+            path = self.repo.path(".feature-flow/state/" + role + "-g.txt")
+            for line, expected in ((ask, "Engineering approval required"),
+                                   (block, "Engineering prerequisite missing"),
+                                   ("ENGINEERING: invalid\n", "Invalid engineering report")):
+                with self.subTest(role=role, expected=expected):
+                    path.write_text(line + "STATUS: blocked\nEVIDENCE: See decision\n", encoding="utf-8")
+                    rc, out, _ = self.flow("plan-accept")
+                    self.assertEqual(rc, 1, out)
+                    self.assertIn(expected, out)
+                    self.assertFalse(self.repo.path("plans/g").exists())
+            path.unlink()
+        self.assertEqual(self.flow("plan-accept")[:2], (0, "OK plans/g"))
+
+    def test_plan_accept_requires_a_passing_saved_review_when_the_mode_calls_for_one(self):
+        self.flow("plan-prompt", "brief.md")
+        self.write_draft()
+        path = self.repo.path(".feature-flow/state/plan-review-g.txt")
+        path.write_text("The bar does not cover the new API.\nPLAN-REVIEW: FAIL\n", encoding="utf-8")
+        rc, out, _ = self.flow("plan-accept")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("saved plan review did not pass", out)
+        self.assertFalse(self.repo.path("plans/g").exists())
+        path.write_text("PLAN-REVIEW: PASS\n", encoding="utf-8")
+        self.assertEqual(self.flow("plan-accept")[:2], (0, "OK plans/g"))
+
     def test_plan_accept_follows_flow_dir(self):
         self.flow("plan-prompt", "brief.md")
         self.write_draft()

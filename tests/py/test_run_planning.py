@@ -50,6 +50,14 @@ class HeadlessPlanning(unittest.TestCase):
 
     def test_draft_approval_and_drive(self):
         first = self.request(10)
+        repo = self.fx.repo
+        receipt = repo.path(".feature-flow/state/reviewed-f.json")
+        path = repo.path(".feature-flow/state/plan-review-f.txt")
+        path.write_text(
+            'ENGINEERING: {"action":"block","summary":"Stale review","reason":"Old draft",'
+            '"evidence":"Different context"}\nSTATUS: blocked\nEVIDENCE: See decision\n')
+        earlier = receipt.stat().st_mtime_ns - 2_000_000_000
+        os.utime(path, ns=(earlier, earlier))
         self.assertEqual(first["status"], "approval_required")
         self.assertFalse(self.fx.repo.path("plans/f").exists())
         self.assertEqual(self.request(10, "--approve", "old")["status"], "approval_required")
@@ -62,6 +70,19 @@ class HeadlessPlanning(unittest.TestCase):
                          ["approval_required", "approval_required", "completed"])
         self.assertEqual(report["run_agent_calls_total"], 2)
         self.assertEqual(report["requested_route"], "feature")
+
+    def test_later_saved_skill_review_can_stop_acceptance_of_the_same_draft(self):
+        self.request(10)
+        repo = self.fx.repo
+        receipt = repo.path(".feature-flow/state/reviewed-f.json")
+        path = repo.path(".feature-flow/state/plan-review-f.txt")
+        path.write_text("Found a missing check.\nPLAN-REVIEW: FAIL\n", encoding="utf-8")
+        later = receipt.stat().st_mtime_ns + 2_000_000_000
+        os.utime(path, ns=(later, later))
+        rc, out = repo.flow("plan-accept")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("saved plan review did not pass", out)
+        self.assertFalse(repo.path("plans/f").exists())
 
     def test_updated_assessment_blocks_approval_and_persists_across_retries(self):
         first = self.request(10)
