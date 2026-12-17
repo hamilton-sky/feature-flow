@@ -71,10 +71,8 @@ class Gate:
         stable = result.ok and gateskip.record(c, before, changed)
         record_gate(c, result if stable else None, quick, start)
         escalate.after_gate(c, result.ok, quick)
-        if not quick and result.ok:
-            c.st["gate_green"] = key if stable and stamp is not None else ""
-        elif not quick:
-            gateskip.clear(c)
+        if not quick:
+            c.st["gate_green"] = key if stable and reusable else ""
         if not result.ok:
             return "gate (quick)" if quick else "gate (full)", result.out, []
         # what passed, so a Done when check that only runs one of these again is not run a second time

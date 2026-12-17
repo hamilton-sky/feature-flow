@@ -96,10 +96,6 @@ def record(c, before, changed):
     return True
 
 
-def clear(c):
-    c.st["gate_green"] = ""
-
-
 def unchanged(c, candidate_key):
     """Require the original evidence too, so a build-only pass stays build-only."""
     if candidate_key and c.get("gate_green") == candidate_key:

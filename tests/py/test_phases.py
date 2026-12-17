@@ -26,8 +26,13 @@ WORDS = ("build", "review", "ask", "test", "final", "merge")
 SLOTS = ["phase"] + ["L%d.phase" % k for k in range(1, 5)]
 T1, T2 = "plans/f/tasks/01-a.md", "plans/f/tasks/02-b.md"
 ACCEPT = "plans/f/acceptance/check.py"
-PASSES_WHEN_BUILT = ("import sys\ntry:\n    text = open('feature.txt').read().strip()\nexcept OSError:\n"
-                     "    text = ''\nassert text == 'done', 'expected the completed feature'\n")
+PASSES_WHEN_BUILT = (
+    "from pathlib import Path\n"
+    "feature = Path('feature.txt')\n"
+    "assert feature.is_file() and feature.read_text(encoding='utf-8').strip() == 'done', "
+    "'expected the completed feature'\n"
+    "print('FLOW-ACCEPTANCE: PASS')\n"
+)
 
 
 def ticket(title, blocked, header=()):
