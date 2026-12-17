@@ -5,14 +5,18 @@ fix ticket, whose builder may dispute a test with the product owner; a test rule
 """
 
 import os
+from pathlib import Path
 import shutil
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 from feature_flow.conductor import fix_floor
+from feature_flow.conductor.phases.test import _attempt_log
 from feature_flow.verify import floorguard
 
 PYTHON = '"%s"' % sys.executable
@@ -24,6 +28,30 @@ PASSES_WHEN_BUILT = ("import sys\ntry:\n    text = open('feature.txt').read().st
                      "    text = ''\nassert text == 'done', 'expected the completed feature'\nprint('FLOW-ACCEPTANCE: PASS')\n")
 # the test of round 2: it asks for 'done!', which the product owner rules wrong
 ASKS_TOO_MUCH = PASSES_WHEN_BUILT.replace("== 'done'", "== 'done!'")
+
+
+class AttemptLog(unittest.TestCase):
+    def test_checkout_alias_preserves_the_relative_log_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "child").mkdir()
+            with patch("os.getcwd", return_value=str(root / "child" / "..")):
+                link = _attempt_log("diagnostics")
+            self.assertTrue(link.startswith(".feature-flow/state/acceptance-attempts/"), link)
+            self.assertEqual((root / link).read_text(encoding="utf-8"), "diagnostics")
+
+    def test_redirected_state_does_not_receive_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            outside = root / "outside"
+            outside.mkdir()
+            try:
+                (root / ".feature-flow").symlink_to(outside, target_is_directory=True)
+            except OSError as error:
+                self.skipTest(str(error))
+            with patch("os.getcwd", return_value=str(root)):
+                self.assertEqual(_attempt_log("diagnostics"), "")
+            self.assertEqual(list(outside.iterdir()), [])
 
 
 class TesterDrive(unittest.TestCase):
