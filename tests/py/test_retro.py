@@ -134,6 +134,26 @@ class Retrospective(unittest.TestCase):
         self.assertIn(findings, paths[0].read_text())
         self.assertNotIn("abc-private-session", paths[0].read_text())
 
+    def test_review_block_is_retained_even_without_a_verdict(self):
+        from feature_flow.conductor.errors import Stop
+        from feature_flow.conductor.phases.review import record_verdict
+
+        run = {"story_review": "web light", "story_round.web": 2, "review_sha": "reviewed"}
+        ws = SimpleNamespace(state_file=state.state_path(self.folder, "f"), feature="f", folder=self.top,
+                             lane=0, all=run, get=run.get, num=lambda key: run.get(key, 0))
+        reply = self.folder / "reply.txt"
+        reply.write_text("Blocked on inaccessible evidence", encoding="utf-8")
+        with patch.object(engineering, "record", side_effect=Stop("blocked")), \
+                patch.object(review_history.git, "commit_sha", return_value="a" * 40) as commit:
+            with self.assertRaisesRegex(Stop, "blocked"):
+                record_verdict(ws, str(reply), final=True)
+        commit.assert_called_once_with("reviewed", cwd=self.top)
+        saved, = review_history.retained(self.folder, "f")
+        text = saved.read_text(encoding="utf-8")
+        self.assertIn("Subject: story web", text)
+        self.assertIn("Review round: 3", text)
+        self.assertIn("Blocked on inaccessible evidence", text)
+
     def test_review_limit_reports_blocker_even_when_all_tickets_resolved(self):
         result = {"schema": 1, "feature": "f", "reason": "stop",
                   "text": "the feature review of f still fails after 5 round(s). PRIVATE",

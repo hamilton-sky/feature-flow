@@ -215,7 +215,7 @@ all,GATE-PASS
 01,DONEWHEN-PASS
 02,DONEWHEN-PASS
 03,DONEWHEN-PASS
--,DONE
+-,DONE <sha>
 === state keys ===
 completion_base
 completion_verified

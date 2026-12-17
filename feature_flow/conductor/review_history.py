@@ -25,10 +25,14 @@ def save(ws, findings, *, final=False):
     if any(path.is_symlink() for path in (root, root.parent, root.parent.parent, root.parent.parent.parent)):
         return
     subject = "feature" if final else "ticket %s" % ws.get("num")
-    revision = git.commit_sha("HEAD", cwd=ws.folder) or "unavailable"
+    counter = "final_round" if final else "round"
+    if final and ws.all.get("story_review"):
+        name = ws.all["story_review"].split()[0]
+        subject, counter = "story " + name, "story_round." + name
+    revision = git.commit_sha(ws.get("review_sha") or "HEAD", cwd=ws.folder) or "unavailable"
     text = ("# Reviewer evidence\n\nSubject: %s\nRole: reviewer\nLane: %d\n"
             "Review round: %d\nReviewed revision: %s\n\n%s\n"
-            % (subject, ws.lane, ws.num("final_round" if final else "round") + 1, revision, findings.rstrip()))
+            % (subject, ws.lane, ws.num(counter) + 1, revision, findings.rstrip()))
     data = redaction.diagnostic(text, os.environ.get("FLOW_SESSION")).encode("utf-8")
     key = hashlib.sha256(data).hexdigest()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)

@@ -104,7 +104,7 @@ all,GATE-FULL
 all,GATE-PASS
 01,DONEWHEN-PASS
 02,DONEWHEN-PASS
-all,DONE
+all,DONE <sha>
 === state keys ===
 code_files
 code_sha

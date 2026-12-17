@@ -49,8 +49,12 @@ def record_verdict(ws, reply, final=False):
     """A paired review is submitted through its first assigned path. Parse each job independently."""
     pair = stories.pair(ws) if final else ws.get("review_pass") == "pair"
     parts, problem = paired.read(ws, reply) if pair else ([read_reply(reply)], "")
-    engineering.record(ws, parts, "reviewer")
     text = "\n".join(parts)
+    try:
+        engineering.record(ws, parts, "reviewer")
+    except Stop:
+        review_history.save(ws, text, final=final)
+        raise
     replies = [contract.parse(part, "reviewer") for part in parts]
     problem = problem or next((r.problem for r in replies if r.problem), "")
     every = [r.legacy.groups[0].lower() for r in replies if r.legacy]

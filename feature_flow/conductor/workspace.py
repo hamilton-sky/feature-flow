@@ -79,10 +79,8 @@ class Workspace:
 
     def emit(self, line):
         event = line.split(" ", 1)[0]
-        if event == "DONE":
-            revision = git.commit_sha("HEAD", cwd=self.folder)
-            if revision:
-                event += " " + revision
+        if event == "DONE" and (revision := git.commit_sha("HEAD", cwd=self.folder)):
+            event += " " + revision
         self.log(event)
         return line
 

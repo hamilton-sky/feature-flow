@@ -119,7 +119,7 @@ all,GATE-FULL
 all,GATE-PASS
 01,DONEWHEN-PASS
 02,DONEWHEN-PASS
-accept,DONE
+accept,DONE <sha>
 === state keys ===
 accept_rulings
 accept_sha

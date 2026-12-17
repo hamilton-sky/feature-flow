@@ -169,7 +169,7 @@ all,VERDICT-PASS
 all,FEATURE-PASS
 01,DONEWHEN-PASS
 02,DONEWHEN-PASS
-all,DONE
+all,DONE <sha>
 === state keys ===
 ask_from
 ask_role
