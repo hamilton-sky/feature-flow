@@ -27,7 +27,7 @@ def reviewer(case, text, kind, level=2):
     reply.write_text(text, encoding="utf8")
     ws = Mock(all={}, st={"review_pass": kind, "level": level}, findings_file=folder / "findings",
               feature="f", state_file=folder / "state", lane=0, folder=folder)
-    ws.get = ws.st.get
+    ws.get = lambda key, default="": ws.st.get(key, default)
     ws.num = lambda key: int(ws.st.get(key, 0))
     if kind == "pair":
         ws.st["review_sha"] = "a" * 40
