@@ -9,7 +9,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from feature_flow.conductor import contract, modefit, plan_steps, prompts, scouts, step_context
+from feature_flow.conductor import contract, modefit, plan_steps, prompts, role_events, scouts, step_context
 from feature_flow.verify import checks
 from feature_flow.plan import brainstorm_mode, commands, routing, stories, tickets
 from feature_flow.infra import git, plan_approval, plan_lock, state
@@ -25,7 +25,7 @@ HELPERS = dict({"scout": "scout", "web": "scout", "architect": "consult", "desig
                 "skeptic": "skeptic"}, **{lens: "lens" for lens in LENSES})  # a brainstorm helper and its limit's group
 
 
-def one_scout(c, found, k, workdir=None, top=".", ws=None):
+def one_scout(c, found, k, workdir=None, top=".", ws=None, *, plan_key=None):
     """The whole prompt of scout k of found: a phase's scouts (the facade's scout_prompt) or the plan's."""
     if not k.isdigit() or not 1 <= int(k) <= len(found):
         raise Stop("no scout %s: there are %d" % (k, len(found)))
@@ -37,8 +37,11 @@ def one_scout(c, found, k, workdir=None, top=".", ws=None):
         raise Stop(str(err))
     if workdir is not None:  # a lane's scout: its role text as prompts gave it from the lane's folder
         role_text = lane_runner(role_text, c.scripts, python)
-    return scouts.prompt(role_text, role, question, workdir, codeintel=agent == "flow-scout" and c.settings.scout_code != "light",
-                         top=top, context=step_context.of(c, "scout", step_context.scout_phase(ws)) if ws is not None else "")
+    result = scouts.prompt(role_text, role, question, workdir,
+                           codeintel=agent == "flow-scout" and c.settings.scout_code != "light",
+                           top=top, context=step_context.of(c, "scout", step_context.scout_phase(ws)) if ws else "")
+    role_events.scout(ws if ws is not None else c, k, plan_key=plan_key)
+    return result
 
 
 class Planner:
@@ -200,7 +203,7 @@ class Planner:
         text = self.read_text(self.brief_file, "brief") if self.brief_file.is_file() else None
         if not self.scouts_on or text is None or key is None or key.strip() != scouts.brief_key(text):
             raise NoPhase("run plan-scouts first: no scouts are listed for the brief of %s" % self.feature)
-        return one_scout(self, self.plan_scout_list(text), k)
+        return one_scout(self, self.plan_scout_list(text), k, plan_key=key.strip())
 
     def plan_scout_list(self, text):
         return scouts.by_level(scouts.plan(text), self.scout_code, self.scout_web) if self.scouts_on else []
@@ -237,7 +240,8 @@ class Planner:
             found = ""
             key = state.read_text(self.plan_scout_key())
             if not findings and key is not None and key.strip() == scouts.brief_key(text):
-                found = scouts.section(self.state_file.parent, self.feature, "plan", len(self.plan_scout_list(text)))
+                found = scouts.section(self.state_file.parent, self.feature, "plan", len(self.plan_scout_list(text)),
+                                       on_reply=lambda k: role_events.scout(self, k, returned=True, plan_key=key.strip()))
             return prompts.plan("plan", self.scripts, self.feature, self.draft_text(), text, notes,
                                 brainstorm) + found
         except FileNotFoundError as err:
