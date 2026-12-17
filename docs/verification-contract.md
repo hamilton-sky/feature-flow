@@ -1,5 +1,9 @@
 # Acceptance verification contract
 
+Quick, Test, named workflow checks and ticket checks can also report `FLOW-VERIFICATION`. Known zero-execution results are inconclusive even on exit 0. The direct route stops without a product repair in this case. A successful ordinary shell command without a report or recognizable empty suite still uses its exit status. Projects with other runners should emit structured evidence.
+
+## Acceptance
+
 An acceptance command can emit one line beginning with `FLOW-VERIFICATION ` followed by a JSON object. This lets a runner or wrapper report results without relying on its console summary.
 
 Before implementation, exit 1 and report the failures caused by missing product behavior.

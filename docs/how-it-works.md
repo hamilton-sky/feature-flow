@@ -65,9 +65,12 @@ The same command plans when `plans/csv-export/` does not exist yet and builds wh
                                                        the builder's prompt then carries
                                                        a root-cause debugging guide
 
- every ticket resolved: the acceptance tests run (script)     fail ─► fix ticket, built and
-                                                                      reviewed like any other
+ every ticket judged ─► run acceptance ─► confirm verification and reviews
+                             │
+                             └─ failure ─► classify the cause and check repair authority
 ```
+
+See [completion, verification and resume](completion.md) for the checks before success and the rules for authorizing repairs.
 
 `scripts/flow.py` is the conductor. The session asks it `next`, and it answers with one line: `TEST`, `BUILD`, `REVIEW`, `ASK`, `DONE`, `STOP` or `HANDOFF`. It prints the full prompt for each subagent from runtime-neutral guides, so the session never writes one itself.
 

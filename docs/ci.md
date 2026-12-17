@@ -17,7 +17,7 @@ For task or ticket input, use [the entry router](routing.md) with `feature-flow 
 
 | Setting | Use |
 |---|---|
-| `FLOW_UNATTENDED=1` | exit codes on, the session file kept after every call, a `done` run evaluated so the result names its `eval.json` |
+| `FLOW_UNATTENDED=1` | exit codes on, the session file kept after every call, automatic evaluation under `.feature-flow/state/eval/<feature>/`, with the path in the result’s `eval` field |
 | `FLOW_DRIVE_MINUTES=<n>` | hand back with `WAKE time` between steps after n minutes. Set it below the job's `timeout-minutes`, leaving room for one gate run (often 15 to 20 minutes), so the job never kills a conductor call halfway |
 | `FLOW_ON_ASK_USER=po` | the product owner answers a ticket's question; the answer is logged as an assumption |
 | `FLOW_ON_REPAIR=allow` | a plan gap gets a plan repair that may not relax any check (`FLOW_REPAIR_MAX`, default 3) |

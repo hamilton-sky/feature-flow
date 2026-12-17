@@ -1,0 +1,28 @@
+digraph flow {
+  graph [bgcolor="#f8fafc",pad="0.28",nodesep="0.34",ranksep="0.42",fontname="Helvetica",fontsize=18,fontcolor="#112b46",labelloc="t",label="Planned execution   /   Resume and verification\n"]
+  node [shape=box,style="filled,rounded",fontname="Helvetica",fontsize=12,color="#aac3d7",fontcolor="#112b46",fillcolor="white",margin="0.18,0.11"]
+  edge [arrowsize=0.65,color="#607d92",fontcolor="#39566f",fontsize=10,fontname="Helvetica"]
+  saved [label="Resume saved work",fillcolor="#174465",fontcolor="white"]
+  policy [label="Check approval, pending decisions,\nworkspace and ticket evidence"]
+  stop [label="Stop and explain what to restore,\nreopen or approve",fillcolor="#ffedd5",color="#e5af73"]
+  finish [label="Continue unresolved work\nand required reviews"]
+  acceptance [label="Run configured acceptance again"]
+  repair [label="Confirmed product failure\nCheck authorization before repair",fillcolor="#ffedd5",color="#e5af73"]
+  cache [label="Compare final gate evidence\nwith revision and runtime inputs",fillcolor="#def1fa"]
+  recheck [label="Recheck required behavior\nand run the full gate"]
+  done [label="Verified completion",fillcolor="#d1fae5",color="#6ebea7"]
+  saved -> policy
+  policy -> stop [label="  mismatch or unverified status"]
+  policy -> finish [label="  valid"]
+  finish -> acceptance
+  acceptance -> stop [label="  infrastructure or inconclusive"]
+  acceptance -> repair [label="  product"]
+  repair -> stop [label="  new scope"]
+  repair -> finish [label="  authorized retry"]
+  acceptance -> cache [label="  pass or absent"]
+  cache -> recheck [label="  stale or not reusable"]
+  recheck -> done [label="  pass"]
+  recheck -> stop [label="  fail"]
+  cache -> done [label="  current"]
+  {rank=same; repair; acceptance}
+}
