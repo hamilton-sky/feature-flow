@@ -11,6 +11,7 @@ The README covers what feature-flow is and how to start. These pages hold the re
 | | [Fixing a bug](fix.md) | something is broken: find the cause, then fix it as one checked ticket |
 | | [Brainstorming a feature](brainstorm.md) | an idea is still fuzzy, or you want the review page, Forkboard, or the local live page for Codex |
 | | [Trying it on your own repo](field-run.md) | you are running a trial, and how to record it with `eval` |
+| | [Interactive and CI comparison](interactive-ci-comparison.md) | you want diagrams of the routing and approval changes since 0.69.0 |
 | | [Repository checks](repository-checks.md) | you want to use existing project checks, PyRepnix or RepNix |
 | | [Routing](routing.md) | you have a task, ticket, plan or saved session |
 | | [Retrospectives](retro.md) | you want a terminal report, JSON or Markdown for a CI job |
