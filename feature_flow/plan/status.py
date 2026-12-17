@@ -166,7 +166,8 @@ def width_of(g, commands):
     tickets' Touches:, Level: and Blocked by: lines and the Shared: line of commands.md."""
     from feature_flow.conductor import lanes
     shared = lanes.touches("Touches: " + tickets.commands_value(commands, "Shared")) or []
-    items = [(t, *lanes.footprint(g.headers[t]), g.blk[t],
+    info = lanes.footprints(g)
+    items = [(t, *info[t], g.blk[t],
               g.stat[t] in ("resolved", "parked")) for t in g.order]
     return lanes.plan_width(items, shared)
 

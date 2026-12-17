@@ -6,7 +6,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, gate
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
-from feature_flow.conductor import checkpoint, guards, store
+from feature_flow.conductor import checkpoint, guards, store, stories
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import REGISTRY
 from feature_flow.conductor.phases.build import Build
@@ -141,7 +141,9 @@ class LaneScheduler(SerialScheduler):
             if busy:
                 return self.wait(busy)
             if checkpoint.run(c) == checkpoint.PASSED:
-                return Final.hand_out(c)
+                if stories.begin_review(c):
+                    return Final.hand_out(c)
+                return self.dispatch()
         if not busy:
             before = self.end.before(self.end.tests_due(), busy)
             if before is not None:
@@ -161,10 +163,23 @@ class LaneScheduler(SerialScheduler):
         free = [k for k in range(1, c.num("lanes") + 1) if k not in busy]
         if ready.code == 0 and free:
             guards.before_ticket(c, busy, only=("replan", "budget", "base"))  # with busy lanes: no re-plan check, no offer
-            info = {p: self.footprint(p) for p in ready.out.strip().splitlines() if p not in leased}
-            group = lanes.choose(list(info), info, shared, len(free), running)
+            paths = [p for p in ready.out.strip().splitlines() if p not in leased]
+            owners = {}
+            if stories.active(c):
+                graph = tickets.Graph(tickets.ticket_files(tickets.ticket_folder(c.plan)))
+                scope = lanes.footprints(graph)
+                running = [scope[int(tickets.number(p))] for p in leased]
+                for path in paths:
+                    name = graph.story.get(int(tickets.number(path)))
+                    if name and "story_lane." + name in c.all:
+                        owners[path] = int(c.all["story_lane." + name])
+                info = {p: scope[int(tickets.number(p))] for p in paths
+                        if p not in owners or owners[p] in free}
+            else:
+                info = {p: self.footprint(p) for p in paths}
+            group = lanes.choose(sorted(info, key=lambda p: p not in owners), info, shared, len(free), running)
             if group:
-                return self.lease(free[0], group[0])
+                return self.lease(owners.get(group[0], free[0]), group[0])
         if busy:
             return self.wait(busy)
         if ready.code == 10:
@@ -222,7 +237,8 @@ class LaneScheduler(SerialScheduler):
                 return self.advance(k, head, intended, retry=True)
             # The prepared object expired. Rebuild only from the recorded starting point.
         tip = lane_git.approved_tip(name, self.lane_key(k, "branch_tip"))
-        if str(self.lane_key(k, "level")) == "3" and self.lane_key(k, "base") != head:
+        if (str(self.lane_key(k, "level")) == "3" and self.lane_key(k, "base") != head
+                and not self.lane_key(k, "story_name")):
             return self.refresh(k, head, tip)
         ws = Workspace(c, INTEGRATION, 0, lanes.integrate_path(c.top, c.feature))
         self.make_worktree(ws, "integration")

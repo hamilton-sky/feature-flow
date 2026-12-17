@@ -101,7 +101,7 @@ def lanes_wanted(c, busy):
     fresh = value.strip().lower() == "auto" and not busy
     folder = tickets.ticket_folder(c.plan)
     graph = tickets.Graph(tickets.ticket_files(folder)) if fresh else None
-    story = graph is not None and c.gate_on and bool(graph.story)
+    story = graph is not None and c.gate_on and len(set(graph.story.values())) == 1
     serial = lane_policy.serial_reason(os.environ, c.fast(), c.relay, Path.cwd().resolve() == c.top, story)
     width = status.width_of(graph, str(c.commands))[0] if fresh and not serial else 1
     wanted, auto, _ = lane_policy.decide(value, os.environ, profile=c.profile, width=width,

@@ -45,8 +45,8 @@ def problems(graph, commands_text, *, shared=False):
             errors.append('%s: Story %s depth "%s" must be strict, light, lightest or none'
                           % (graph.lab[s.numbers[0]], s.name, s.depth))
     for s in found:
-        if not 3 <= len(s.numbers) <= 5:
-            errors.append("commands.md: Story %s has %d tickets, a story has 3 to 5" % (s.name, len(s.numbers)))
+        if len(s.numbers) < 2:
+            errors.append("commands.md: Story %s has %d ticket, group at least two related tickets" % (s.name, len(s.numbers)))
     have = {s.name for s in found}
     errors += ["commands.md: Story %s names no ticket" % n for n in dict.fromkeys(named) if n not in have]
     for s in found:

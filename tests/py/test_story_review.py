@@ -103,14 +103,14 @@ class StoryReview(unittest.TestCase):
     def test_a_none_story_with_a_level_3_ticket_stays_none(self):
         self.d.setup(self.level_3_plan(), depths=[("s1", "none"), ("s2", "none")])
         seen = self.drive(until=lambda line: line.startswith("REVIEW"))
-        self.assertEqual(seen[2].split()[2], "all")
+        self.assertEqual(seen[-1].split()[2], "all")
         self.assertIn("STORY-DONE s1 none", self.repo.log())
 
     def test_none_has_no_story_review_and_the_final_review_names_its_tickets(self):
         self.d.setup(PLAN, depths=[("s1", "none"), ("s2", "none")])
         seen = self.drive(until=lambda line: line.startswith("REVIEW"))
-        self.assertEqual([line.split()[0] for line in seen], ["BUILD", "BUILD", "REVIEW"], seen)
-        self.assertEqual(seen[2].split()[2], "all")
+        self.assertEqual([line.split()[0] for line in seen], ["BUILD"] * 6 + ["REVIEW"], seen)
+        self.assertEqual(seen[-1].split()[2], "all")
         self.assertIn("01, 02, 03, 04, 05, 06", self.flow("prompt")[1])
         self.answer(base.PASS)
         self.assertTrue(self.flow("next")[1].startswith("DONE"))
@@ -122,7 +122,7 @@ class StoryReview(unittest.TestCase):
         self.d.setup(PLAN, depths=[("s1", "none"), ("s2", "light")])
         seen = self.drive(until=lambda line: line.startswith("REVIEW"))
         self.assertEqual(seen[-1].split()[1], "plans/f")
-        self.assertEqual([line.split()[0] for line in seen], ["BUILD", "BUILD", "REVIEW"], seen)
+        self.assertEqual([line.split()[0] for line in seen], ["BUILD"] * 6 + ["REVIEW"], seen)
         self.assertIn("04, 05, 06", self.flow("prompt")[1])
         self.assertNotIn("01, 02", self.flow("prompt")[1])
 
@@ -153,7 +153,7 @@ class StoryReview(unittest.TestCase):
         out = self.flow("next")[1]
         self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
         text = self.repo.path(self.paths[2]).read_text(encoding="utf-8")
-        self.assertIn("Status: open", text)
+        self.assertIn("Status: claimed", text)
         self.assertIn("wrong - fix it", text)
         self.assertIn("STORY-FAIL s1", self.repo.log())
         self.assertEqual(list(self.repo.path("plans/f/tasks").glob("*fixes*")), [])
@@ -163,8 +163,9 @@ class StoryReview(unittest.TestCase):
         self.assertIn("ticket 02 failed (story review of s1); this ticket was built on it and is built again", third)
         self.assertEqual(self.repo.state()["checkpoint_round"], "1")
         self.assertIn(self.paths[3], self.flow("prompt")[1])
-        self.assertEqual([e for e in self.events() if e == "STORY-BUILD"], ["STORY-BUILD", "STORY-BUILD"])
+        self.assertEqual([e for e in self.events() if e == "STORY-BUILD"], ["STORY-BUILD"])
         self.finish(2)
+        self.advance(3)
         self.finish(3)
         again = self.flow("next")[1]
         self.assertTrue(again.startswith("REVIEW plans/f all "), again)
@@ -176,7 +177,7 @@ class StoryReview(unittest.TestCase):
         out = self.flow("next")[1]
         self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
         self.assertIn("Status: resolved", self.repo.path(self.paths[2]).read_text(encoding="utf-8"))
-        self.assertIn("Status: open", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
+        self.assertIn("Status: claimed", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
 
     def test_the_round_limit_stops_the_run(self):
         self.to_review("light")
@@ -187,6 +188,7 @@ class StoryReview(unittest.TestCase):
                 self.assertIn("user", out)
                 return
             self.finish(2)
+            self.advance(3)
             self.finish(3)
             self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
         self.fail("the run never stopped")
@@ -196,6 +198,7 @@ class StoryReview(unittest.TestCase):
         self.answer(FAIL_02)
         self.flow("next")
         self.finish(2)
+        self.advance(3)
         self.finish(3)
         self.flow("next")
         self.answer(base.PASS)

@@ -1,5 +1,4 @@
-"""A plan with `Story:` tickets: one builder builds a whole story as one BUILD, each ticket gets only the cheap
-checks (Smoke, Quick, the floor guard, the footprint, test first), and the full Test command runs once per story."""
+"""A story lease advances one submitted ticket at a time. Only the conductor resolves it."""
 
 import shutil
 import sys
@@ -72,20 +71,25 @@ class StoryDrive(unittest.TestCase):
         (folder / name).write_text("x%d\n" % self.built[num], encoding="utf-8")
         if hook:
             hook(num, self.built[num])
-        self.repo.set_status(self.paths[num], "resolved")
+        path = self.paths[num]
+        if self.spec[num - 1][0]:
+            self.assertIn("Status: claimed", self.repo.path(path).read_text(encoding="utf-8"))
+            self.repo.set_status(path, "submitted")
+        else:
+            self.repo.set_status(path, "resolved")
         if handoff:
             with self.repo.path(self.paths[num]).open("a", encoding="utf-8") as out:
                 out.write("\nHandoff: %s\n" % handoff)
         self.repo.commit("feat: %02d" % num)
 
-    def open_tickets_of(self, num):
-        """The numbers from num on, of num's story, that are still open."""
-        story = self.spec[num - 1][0]
-        return [n for n, (s, more) in enumerate(self.spec, 1) if n >= num and s == story and story
-                and "Status: open" in self.repo.path(self.paths[n]).read_text("utf-8")]
+    def advance(self, number):
+        code, line = self.flow("next")
+        self.assertEqual(code, 0, line)
+        self.assertTrue(line.startswith("BUILD %s " % self.paths[number]), line)
+        return line
 
-    def drive(self, hook=None, until=None, stop_after=None, limit=60):
-        """Run to DONE or STOP, building each BUILD line like a builder of its story would. Returns the lines."""
+    def drive(self, hook=None, until=None, limit=60):
+        """Run to DONE or STOP, submitting one ticket per BUILD. Returns the lines."""
         seen = []
         for _ in range(limit):
             rc, line = self.flow("next")
@@ -97,9 +101,7 @@ class StoryDrive(unittest.TestCase):
                 return seen
             if word == "BUILD":
                 first = int(line.split()[2])
-                nums = self.open_tickets_of(first) or [first]
-                for num in nums[:stop_after] if stop_after else nums:
-                    self.finish(num, hook=hook)
+                self.finish(first, hook=hook)
                 continue
             self.assertEqual(word, "REVIEW", line)
             self.reply.write_text(PASS, encoding="utf-8")
@@ -112,7 +114,7 @@ class StoryDrive(unittest.TestCase):
     def full_runs(self):
         return len(self.counts.read_text(encoding="utf-8")) if self.counts.exists() else 0
 
-    def test_a_story_is_one_build_whose_prompt_lists_its_tickets_in_order(self):
+    def test_a_story_claim_lists_the_order_but_assigns_one_ticket(self):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 01 " % self.paths[1]), out)
@@ -122,7 +124,7 @@ class StoryDrive(unittest.TestCase):
         self.assertTrue(all(i >= 0 for i in at), prompt)
         self.assertEqual(at, sorted(at))
         self.assertNotIn(self.paths[4], prompt)
-        self.assertIn("story `s1`", prompt)
+        self.assertIn("claim for story s1", prompt)
         self.assertNotIn("a batch of", prompt)
 
     def test_a_fresh_builder_starts_at_the_first_open_ticket_and_reads_the_handoff_of_the_resolved_one(self):
@@ -139,6 +141,7 @@ class StoryDrive(unittest.TestCase):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", [])])
         self.flow("next")
         self.finish(1, handoff="db table added")
+        self.advance(2)
         self.finish(2, handoff="api added")
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
@@ -160,6 +163,8 @@ class StoryDrive(unittest.TestCase):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
         self.flow("next")
         for num in (1, 2, 3):
+            if num > 1:
+                self.advance(num)
             self.finish(num)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("REVIEW plans/f all "), out)
@@ -172,11 +177,12 @@ class StoryDrive(unittest.TestCase):
         self.assertEqual(self.repo.porcelain(), "")
         self.assertEqual(self.repo.state().get("batch_restore", ""), "")
 
-    def test_two_stories_are_two_builds_and_two_full_runs(self):
+    def test_two_stories_are_two_claims_six_submissions_and_two_full_runs(self):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
         seen = self.drive()
         self.assertTrue(seen[-1].startswith("DONE"), seen)
-        self.assertEqual([line.split()[2] for line in seen if line.startswith("BUILD")], ["01", "04"])
+        self.assertEqual([line.split()[2] for line in seen if line.startswith("BUILD")], ["01", "02", "03", "04", "05", "06"])
+        self.assertEqual(self.events().count("STORY-CLAIM"), 2)
         log = self.repo.log()
         self.assertIn("STORY-BUILD s1 3", log)
         self.assertIn("STORY-BUILD s2 3", log)
@@ -187,18 +193,20 @@ class StoryDrive(unittest.TestCase):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
         self.flow("next")
         self.finish(1)
+        self.advance(2)
         self.finish(2, "quickbad.txt")
-        self.finish(3)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
         text = self.repo.path(self.paths[2]).read_text(encoding="utf-8")
-        self.assertIn("Status: open", text)
+        self.assertIn("Status: claimed", text)
         self.assertIn("## Review findings", text)
         self.assertEqual(self.events().count("GATE-FULL"), 0)
         self.assertEqual(self.full_runs(), 0)
-        self.assertIn("Status: resolved", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
+        self.assertIn("Status: open", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
         self.repo.path("w2/quickbad.txt").unlink()
         self.finish(2)
+        self.advance(3)
+        self.finish(3)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("REVIEW plans/f all "), out)
         self.assertEqual(self.events().count("GATE-FULL"), 1)
@@ -207,12 +215,14 @@ class StoryDrive(unittest.TestCase):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
         self.flow("next")
         self.finish(1)
+        self.advance(2)
         self.finish(2, "bad.txt")
+        self.advance(3)
         self.finish(3)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
         text = self.repo.path(self.paths[2]).read_text(encoding="utf-8")
-        self.assertIn("Status: open", text)
+        self.assertIn("Status: claimed", text)
         self.assertIn("## Review findings", text)
         self.assertIn("Status: resolved", self.repo.path(self.paths[1]).read_text(encoding="utf-8"))
         third = self.repo.path(self.paths[3]).read_text(encoding="utf-8")
@@ -226,10 +236,12 @@ class StoryDrive(unittest.TestCase):
         self.setup([("s1", []), ("s1", ["Touches: w2/, tests/"]), ("s1", []), ("s2", []), ("s2", []), ("s2", [])], first=(2,))
         self.flow("next")
         self.finish(1)
+        self.advance(2)
         self.repo.path("tests").mkdir(exist_ok=True)
         self.repo.path("tests/red.txt").write_text("red\n", encoding="utf-8")
         self.repo.commit("test(f): 02 failing test")
         self.finish(2, "bad.txt")
+        self.advance(3)
         self.finish(3)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
@@ -239,6 +251,7 @@ class StoryDrive(unittest.TestCase):
             if num == 2:
                 self.repo.path("w2/bad.txt").unlink()
         self.finish(2, "code.txt", hook=fix)
+        self.advance(3)
         self.finish(3)
         rc, out = self.flow("next")
         self.assertNotIn("TESTFIRST-LOST-START", self.events())
@@ -249,11 +262,13 @@ class StoryDrive(unittest.TestCase):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
         self.flow("next")
         self.finish(1)
+        self.advance(2)
         self.finish(2)
+        self.advance(3)
         self.finish(3, "bad.txt")
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
-        for num, status in ((1, "resolved"), (2, "resolved"), (3, "open")):
+        for num, status in ((1, "resolved"), (2, "resolved"), (3, "claimed")):
             self.assertIn("Status: " + status, self.repo.path(self.paths[num]).read_text(encoding="utf-8"))
 
     def test_a_level_3_ticket_of_a_story_is_built_with_its_story_and_has_no_review_of_its_own(self):
@@ -265,6 +280,8 @@ class StoryDrive(unittest.TestCase):
         at = [prompt.find(self.paths[n]) for n in (1, 2, 3)]
         self.assertTrue(all(i >= 0 for i in at), prompt)
         for num in (1, 2, 3):
+            if num > 1:
+                self.advance(num)
             self.finish(num)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("REVIEW plans/f all "), out)
@@ -279,16 +296,20 @@ class StoryDrive(unittest.TestCase):
         self.assertTrue(out.startswith("REVIEW %s 04 " % self.paths[4]), out)
         self.assertEqual(self.repo.log().count("STORY-BUILD"), 1)
 
-    def test_a_builder_that_stops_early_leaves_the_rest_to_single_builds(self):
+    def test_a_builder_stopping_mid_story_keeps_the_verified_prefix(self):
         self.setup([("s1", []), ("s1", []), ("s1", []), ("s2", []), ("s2", []), ("s2", [])])
         self.flow("next")
         self.finish(1)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
         self.assertEqual(self.repo.log().count("STORY-BUILD"), 1)
+        self.assertEqual(self.repo.state()["story_lane.s1"], "0")
+        self.advance(2)
+        self.assertIn("TICKET-INTERRUPTED s1", self.repo.log())
+        self.assertIn("Status: resolved", self.repo.path(self.paths[1]).read_text())
+        self.assertIn("Status: open", self.repo.path(self.paths[3]).read_text())
         self.finish(2)
-        rc, out = self.flow("next")
-        self.assertTrue(out.startswith("BUILD %s 03 " % self.paths[3]), out)
+        self.advance(3)
         self.finish(3)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("REVIEW plans/f all "), out)
