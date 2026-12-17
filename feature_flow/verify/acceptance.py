@@ -33,6 +33,31 @@ def _unique(pairs):
     return dict(pairs)
 
 
+def _reported_harness_problem(text):
+    """Use explicit runner error evidence without copying its diagnostics into reports."""
+    for line in text.splitlines():
+        prefix, _, payload = line.partition(" ")
+        if prefix not in (PREFIX.strip(), VERIFICATION_PREFIX):
+            continue
+        try:
+            report = json.loads(payload, object_pairs_hook=_unique)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(report, dict) or not report.get("errors"):
+            continue
+        errors = report["errors"]
+        startup = isinstance(errors, list) and "startup" in errors
+        timeout = bool(re.search(r"\b(?:timed out|timeout)\b", text, re.I))
+        if startup and timeout:
+            return "acceptance harness timed out during application startup. Check the startup command and dependency readiness"
+        if startup:
+            return "acceptance harness failed during application startup. Check the startup command and dependency readiness"
+        if timeout:
+            return "acceptance harness timed out. Check service readiness and the test command"
+        return "acceptance report contains harness errors. Check setup, dependencies and test discovery"
+    return ""
+
+
 def _broken_run(text, declared):
     """A report cannot turn a known setup, collection or discovery error into a product failure."""
     missing = MISSING.findall(text)
@@ -143,6 +168,8 @@ def report_problem(result, commands, *, before):
     if getattr(result, "timed_out", False) or getattr(result, "output_truncated", False):
         return "acceptance report incomplete after timeout or truncated output"
     text = result.out
+    if problem := _reported_harness_problem(text):
+        return problem
     if before and (PASS_MARKER.search(text) or HTTP_ERROR.search(text) or COLLECTION_ERROR.search(text)
                    or _red_summary_conflict(text, bool(required and existing))):
         return "acceptance output contains conflicting outcomes or a harness failure"
@@ -163,7 +190,7 @@ def report_problem(result, commands, *, before):
     try:
         line, = lines
         report = json.loads(line, object_pairs_hook=_unique)
-        if not isinstance(report, dict) or set(report) != {"failed", "passed"}:
+        if not isinstance(report, dict) or report.pop("errors", []) != [] or set(report) != {"failed", "passed"}:
             raise ValueError
         for ids in report.values():
             if (not isinstance(ids, list) or not all(isinstance(i, str) for i in ids)
@@ -191,6 +218,8 @@ def initial_problem(result, commands):
         return "acceptance timed out before it could prove a failure"
     if getattr(result, "output_truncated", False):
         return "acceptance output was truncated"
+    if problem := _reported_harness_problem(result.out):
+        return problem
     if result.ok:
         return ("the acceptance tests pass before anything is built, so they cannot fail. "
                 "prove the missing behavior before building")

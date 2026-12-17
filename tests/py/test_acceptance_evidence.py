@@ -1,15 +1,42 @@
 """Pre-build evidence must distinguish a product failure from a failed test command."""
 import sys
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
 from feature_flow.verify import acceptance, checks
+from feature_flow.conductor.phases import test as tester
 
 
 class AcceptanceProof(unittest.TestCase):
+    def test_named_harness_errors_have_sanitized_diagnostics(self):
+        output = ('The operation was aborted due to timeout: private detail\n'
+                  'FLOW-ACCEPTANCE {"passed":[],"failed":[],"errors":["startup","private detail"]}')
+        commands = "Acceptance criteria: export"
+        for code in (0, 1, 2):
+            problem = acceptance.initial_problem(checks.Result(code, output), commands)
+            self.assertIn("timed out during application startup", problem)
+            self.assertNotIn("private detail", problem)
+        self.assertIn("timed out during application startup",
+                      acceptance.report_problem(checks.Result(0, output), commands, before=False))
+        green = 'FLOW-ACCEPTANCE {"passed":["export"],"failed":[],"errors":[]}'
+        self.assertFalse(acceptance.report_problem(checks.Result(0, green), commands, before=False))
+
+    def test_private_attempt_log_preserves_head_and_tail_with_restricted_permissions(self):
+        with TemporaryDirectory(dir=Path.cwd()) as folder, patch.object(
+                tester.state, "STATE_DIR", Path(folder).relative_to(Path.cwd())):
+            path = Path(tester._attempt_log("initial failure\n" + "x" * 9000 + "\nlast line"))
+            text = path.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("initial failure"))
+            self.assertTrue(text.endswith("last line"))
+            self.assertIn("output omitted", text)
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
+
     def test_only_supported_failures_advance(self):
         for text in ("", "not found", "Traceback (most recent call last):\nSyntaxError: bad test",
                      "ImportError: module not found", "Ran 0 tests in 0s\nOK",
