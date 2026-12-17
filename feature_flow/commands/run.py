@@ -222,6 +222,8 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
         return finish(result, "blocked", "driver did not produce a result, check launcher and project setup", code or 12)
     result["driver_result"] = str(path)
     wake = json.loads(path.read_text(encoding="utf-8"))
+    if code == drive_result.OTHER and wake.get("reason") == "spawn":
+        status = "paused"
     result.update(retro.drive_summary(top, feature, wake))
     result.setdefault("model_usage", []).extend(model_metrics.safe(wake.get("model_usage")))
     engineering.merge(result, wake.get(engineering.KEY, []))

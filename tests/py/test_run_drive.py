@@ -26,6 +26,17 @@ class RunDrive(unittest.TestCase):
         self.assertEqual(result["exit_code"], expected)
         return result
 
+    def test_external_assignment_is_pending_and_not_a_failed_run(self):
+        fx = Fixture(self)
+        plan = ("--plan", "plans/f", "--launcher", "subagent")
+        digest = self.invoke(fx, 0, *plan, "--dry-run")["approval_digest"]
+        result = self.invoke(fx, 17, *plan, "--approve", digest)
+        self.assertEqual(result["status"], "paused")
+        self.assertEqual(result["terminal_reason"], "dispatch_required")
+        self.assertFalse(result["feature_accepted"])
+        self.assertEqual(result["agent_calls"], 0)
+        self.assertIn("spawn-f.json", result["next_action"]["evidence"])
+
     def test_preview_approval_handoff_and_resume(self):
         fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
         with fx.repo.path("plans/f/commands.md").open("a") as handle:

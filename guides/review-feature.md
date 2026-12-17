@@ -24,7 +24,7 @@ git diff --stat "<base>..HEAD"
 git diff "<base>..HEAD" -- . ':(exclude)<tasks>/'
 ```
 
-  Read the files that diff touches.
+  Read the files that diff touches. Distinguish implementation changes from routine progress entries in the plan map. Flag edits that change approved scope, requirements or verification rules.
 
 **Do not read any ticket's `## Answer`.** It is the author's claim. If one reaches you anyway, say so in your report.
 

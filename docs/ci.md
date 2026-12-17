@@ -39,6 +39,7 @@ Unattended gates rerun unless the worker declares all external inputs. See [veri
 | 14 | `time` | push, save state, start the next job with `--from-state` |
 | 15 | `handoff` | as `time` |
 | 16 | `launcher` | the agent CLI is missing or failed to start: fix the runner |
+| 17 | `spawn` | dispatch the pending roles from the private assignment file and resume with their saved replies |
 | 17 | other | show `text` to a person |
 | 18 | `waiting` | wait for the active worker to return, then resume the session |
 

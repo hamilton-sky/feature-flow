@@ -27,7 +27,7 @@ ROLES = ("architect", "designer", "po", "tester", "advisor", "user")
 STATUSES = ("stale", "waiting", "completed", "failed", "blocked", "paused", "planning_required", "approval_required",
             "clarification_required", "escalation_required", "verification_required", "consultation_required")
 WAKE = {"done": "completed", "ask-user": "clarification_required", "replan": "planning_required",
-        "time": "paused", "limit": "paused", "handoff": "paused", "waiting": "waiting"}
+        "time": "paused", "limit": "paused", "handoff": "paused", "waiting": "waiting", "spawn": "paused"}
 METRICS = ("duration_seconds", "tickets", "resolved", "agent_calls", "builds", "reviews", "gate_passes", "repair_attempts",
            "direct_agent_calls", "driver_agent_calls",
            "plan_repairs", "assumptions", "catches", "gate_failures", "quality_guard_failures", "gate_seconds", "escalations",
@@ -62,7 +62,10 @@ ACTIONS = {
                          "Local run result or driver handoff"),
     "engineering_approval": ("Review the local engineering decision and approve the revised plan before a fresh run.", "feature-flow doctor <feature>"),
     "engineering_prerequisite": ("Resolve the local engineering prerequisite before a fresh run.", "feature-flow doctor <feature>"),
+    "invalid_engineering_report": ("Preserve the work and inspect the agent reply. A blocked status needs one ask or block report with evidence.",
+                                   "Local engineering reply and driver handoff"),
     "interrupted_builder": ("Inspect and preserve the unfinished work before resuming.", "feature-flow doctor <feature>"),
+    "dispatch_required": ("Dispatch the pending assignments and resume after saving each reply.", ".feature-flow/state/spawn-<feature>.json"),
     "worker_pending": ("Wait for the active worker to return, then check the conductor again.", "feature-flow doctor <feature>"),
     "stale_evidence": ("Inspect the current local run state for the next verified outcome.", "feature-flow doctor <feature>"),
     "paused": ("Check the local result for the pause reason and resume when ready.", "Local run result or driver handoff"),
@@ -111,6 +114,8 @@ def _drive_outcome(folder, feature, result):
             "operation": "drive", "tickets": len(tickets),
             "resolved": sum(t.get("status") in plan_tickets.DONE for t in tickets),
             "plan_repairs": len(items("repairs")), "assumptions": len(items("assumptions"))}
+    if reason == "spawn":
+        data["terminal_reason"] = "dispatch_required"
     wake_text = result.get("text")
     if reason in ("stop", "ask-user") and isinstance(wake_text, str) and wake_text.startswith(engineering.APPROVAL):
         data.update(status="approval_required", terminal_reason="engineering_approval")
@@ -120,6 +125,8 @@ def _drive_outcome(folder, feature, result):
                                        else "acceptance_inconclusive")
         if isinstance(wake_text, str) and wake_text.startswith(engineering.BLOCKED):
             data["terminal_reason"] = "engineering_prerequisite"
+        if isinstance(wake_text, str) and wake_text.startswith(engineering.INVALID):
+            data["terminal_reason"] = "invalid_engineering_report"
         if isinstance(wake_text, str) and wake_text.startswith(("unfinished story ticket ", "working tree is dirty after ")):
             data["terminal_reason"] = "interrupted_builder"
         story_stop = retro_events.story_review_stop(wake_text)
@@ -274,6 +281,8 @@ def drive_summary(top, feature, result):
     if not state.plain_feature(feature) or not feature.isprintable():
         return {}
     report = _snapshot(feature, _drive_data(Path(top) / state.STATE_DIR, feature, result))
+    if action := report.get("next_action"):
+        action["evidence"] = action["evidence"].replace("<feature>", feature)
     return {key: report[key] for key in
             ("terminal_reason", "review_round_limit", "affected_ticket", "affected_story",
              "operator_decision_required", "next_action", "feature_accepted",

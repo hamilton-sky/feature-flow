@@ -23,8 +23,10 @@ PROMPT = (
     'Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...",'
     '"reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of '
     '"recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" '
-    '(minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked '
-    "and EVIDENCE only, without a verdict or consultation."
+    '(minimal, focused refactor or later), "impact" and "recommendation". With STATUS: blocked include exactly '
+    "one ask or block report, then STATUS and EVIDENCE without a verdict or consultation. An inform report "
+    "alone cannot explain a stop. If the worker cannot run a required check, use block and include the "
+    "command and observed failure in the evidence field."
 )
 APPROVAL = ("Engineering approval required. Preserve this checkout. Review a revised plan in a clean worktree "
             "with feature-flow run --plan <folder> --dry-run and explicitly approve its digest.")

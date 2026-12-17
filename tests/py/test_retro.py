@@ -109,6 +109,11 @@ class Retrospective(unittest.TestCase):
             self.assertEqual(blocked["event_cutoff"], 5)
             self.assertEqual(blocked["stops"], 1)
             self.assertEqual(blocked["attempts"][0]["status"], "paused")
+            state.log(log, "all", "STOP " + engineering.INVALID)
+            invalid = json.loads(self.cli("f", "--format", "json"))
+            self.assertEqual(invalid["terminal_reason"], "invalid_engineering_report")
+            self.assertFalse(invalid["feature_accepted"])
+            self.assertIn("ask or block", invalid["next_action"]["action"])
 
     def test_doctor_recovers_local_review_history_and_engineering_reason(self):
         ws = SimpleNamespace(state_file=state.state_path(self.folder, "f"), feature="f",
