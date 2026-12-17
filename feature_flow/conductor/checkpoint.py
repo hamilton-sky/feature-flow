@@ -184,7 +184,9 @@ def blame_gate(c, ends, base, home, head_report=""):
 def reopen(c, item, source, report):
     """Reopen the ticket of item with what failed, take it out of the deferred list, commit."""
     num, _, path, _ = item
-    round_no = c.num_all("checkpoint_round") + 1
+    story = stories.of(c, path) if stories.active(c) else None
+    counter = "story_round." + story.name if story else "checkpoint_round"
+    round_no = c.num_all(counter) + 1
     if round_no > c.max_rounds:
         raise Stop("the checkpoint of %s still fails after %d round(s): %s. the user decides what happens next"
                    % (c.feature, c.max_rounds, source))
@@ -197,7 +199,10 @@ def reopen(c, item, source, report):
     for reopened in nums:
         c.all.pop("ticket_pass." + reopened, None)
     c.all["deferred"] = " ".join(i for i in c.all.get("deferred", "").split() if i.split(":")[0] not in nums)
-    if not (stories.active(c) and stories.of(c, path)):  # a story ticket stays in its story's build
+    if story:
+        c.all[counter] = round_no
+        c.log("STORY-ROUND %s %d ticket %s %s" % (story.name, round_no, num, source))
+    else:
         c.all["no_batch"] = " ".join(c.all.get("no_batch", "").split() + [num])  # in fast mode: built alone
     c.all.update({"checkpoint_round": round_no, "phase": ""})
     c.save()
@@ -231,15 +236,12 @@ def run(c, only=None):
             raise Stop("the full gate fails at the checkpoint of %s, and no deferred ticket's commit was found to "
                        "blame: %s" % (c.feature, (report.strip().splitlines() or [""])[-1]))
         culprit, sure = found
+        if not sure:
+            raise Stop("checkpoint failure could not be attributed to a ticket. Inspect the combined gate log "
+                       "and rerun verification on the same revision. No ticket was reopened")
         depth.retighten_ticket(c, culprit[2], "full run")
-        if sure:
-            why = ("the full gate failed at the checkpoint. it passed before this ticket and fails after it with the "
-                   "failure below, so this ticket most likely broke it. fix it on top of the code as it is now.")
-        else:
-            why = ("the full gate failed at the checkpoint, and the conductor could not pin the failure below on one "
-                   "ticket (it changed between tickets, or appears only at HEAD). this ticket is the best guess: "
-                   "check first whether the failure comes from this ticket's change at all, and say so in your "
-                   "Answer if it does not. fix it on top of the code as it is now.")
+        why = ("the full gate failed at the checkpoint. it passed before this ticket and fails after it with the "
+               "failure below, so this ticket most likely broke it. fix it on top of the code as it is now.")
         reopen(c, culprit, source, why + "\n\n" + report)
         return REOPENED
     acceptance_notes = []

@@ -301,10 +301,16 @@ def lane_problems(top, feature):
         if status.returncode:
             problems.append("cannot check %s: %s" % (path, status.stderr.strip()))
             continue
-        dirty = [line[3:] for line in status.stdout.splitlines() if not _gate_artifact(top, feature, path, line)]
+        entries = [line for line in status.stdout.splitlines() if not _gate_artifact(top, feature, path, line)]
+        dirty = [line[3:] for line in entries if not line.startswith("!! ")]
+        ignored = sorted({line[3:].split("/")[0] for line in entries if line.startswith("!! ")})
         if dirty:
             problems.append("lane %s has uncommitted work (%s): save it outside the worktree first"
                             % (path, ", ".join(dirty[:5])))
+        if ignored:
+            problems.append("lane %s contains ignored files under %s. Preserve these outside the lane and retry. "
+                            "Use one lane for a fresh run if setup creates ignored outputs"
+                            % (path, ", ".join(ignored[:5])))
     return problems
 
 

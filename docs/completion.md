@@ -35,6 +35,12 @@ Use [PROCEED, INFORM, ASK, DEFER and BLOCK](routing.md) for engineering decision
 
 Reset checks selected ticket files for uncommitted changes before rewriting them. Reset also refuses tickets marked assume-unchanged or skip-worktree. It preserves the approval binding and mandatory engineering decisions. Cleanup only removes recognized, feature-owned brainstorm files. Preview it without `--yes`.
 
+Reviewers cannot read a builder's Answer. A mandatory Done when condition must be independently observable through an approved check or accessible result. The engine rejects explicit Answer-only requirements before building. Review equivalent wording during plan review too.
+
+A successful historical test-first proof records the exact test commit, tested revision and proof inputs. Reopening after a merge can reuse that red result only when its history and test entries still match. A fresh green command is required. Unknown checkpoint attribution stops the run without reopening an unrelated ticket. Retained review findings include the reviewed revision and survive a reset.
+
+Unattended runs through `feature-flow run --ci` use one lane. In manual parallel runs, reset identifies ignored paths separately. Ignored files can include private user data. Preserve them outside the lane before retrying cleanup.
+
 Keep the entire `.feature-flow/state/` directory private. It can contain raw local diagnostics, prompts and resume credentials. Share the result or retrospective after checking its contents. Masking recognizes common token formats and credential assignments. It cannot identify every project-specific secret or sanitize arbitrary agent commits.
 
 To render the editable sources, run `dot -Tsvg docs/diagrams/delivery.dot -o docs/diagrams/delivery.svg` and repeat with `resume`.

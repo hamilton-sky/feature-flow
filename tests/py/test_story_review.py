@@ -193,6 +193,17 @@ class StoryReview(unittest.TestCase):
             self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
         self.fail("the run never stopped")
 
+    def test_another_story_does_not_consume_the_active_review_limit(self):
+        self.to_review("light")
+        path = self.repo.path(".feature-flow/state/flow-f.state")
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write("checkpoint_round=3\nstory_round.s2=3\n")
+        self.answer(FAIL_02)
+        self.assertTrue(self.flow("next")[1].startswith("BUILD"))
+        state = self.repo.state()
+        self.assertEqual(state["story_round.s1"], "1")
+        self.assertEqual(state["story_round.s2"], "3")
+
     def test_the_rounds_are_counted_per_story(self):
         self.to_review("light")
         self.answer(FAIL_02)

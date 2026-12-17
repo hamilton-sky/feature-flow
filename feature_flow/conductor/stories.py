@@ -177,6 +177,7 @@ def begin_review(c):
     if found.depth == "none":
         c.all["stories_closed"] = " ".join(c.all.get("stories_closed", "").split() + [name])
         c.all.update({"checkpoint_round": "", "checkpoint_story": ""})
+        c.all.pop("story_round." + name, None)
         c.all.pop("story_lane." + name, None)
         c.save()
         c.log("STORY-DONE %s none" % name)
@@ -199,6 +200,7 @@ def _leave(ws):
 def passed(ws):
     """The story's review passed: its tickets leave the deferred list, its review state is cleared."""
     nums = {num for num, _ in review_items(ws)}
+    ws.all.pop("story_round." + review(ws)[0], None)
     ws.all.pop("story_lane." + review(ws)[0], None)
     ws.log("STORY-DONE %s %s" % review(ws))
     ws.all["deferred"] = " ".join(i for i in ws.all.get("deferred", "").split() if i.split(":")[0] not in nums)
