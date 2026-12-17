@@ -63,6 +63,8 @@ base
 check_rounds
 code_files
 code_sha
+completion_base
+completion_verified
 done
 driver
 due_checks
@@ -70,6 +72,7 @@ due_minors
 edit_note
 gate_at
 gate_green
+gate_inputs
 lanes
 level
 level_note
@@ -95,4 +98,6 @@ specialty_sha
 spent
 ticket
 ticket_clock
+ticket_pass.01
+ticket_pass.02
 verdict

@@ -6,7 +6,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks, gate
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
-from feature_flow.conductor import checkpoint, guards, store, stories
+from feature_flow.conductor import checkpoint, completion, guards, store, stories
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import REGISTRY
 from feature_flow.conductor.phases.build import Build
@@ -39,10 +39,6 @@ class LaneScheduler(SerialScheduler):
 
     def resume(self):
         return self.dispatch()
-
-    def finish(self):
-        checkpoint.verify_lane_head(self.c)
-        return self.end.finish()
 
     def lane_dir(self, lane):
         return lanes.lane_path(self.c.top, self.c.feature, lane)
@@ -136,6 +132,7 @@ class LaneScheduler(SerialScheduler):
         if dirty:
             raise Stop("the main worktree is not clean, and only merges may change it while lanes run: %s"
                        % " ".join(dirty[:5]))
+        managed = completion.finished(c)
         busy = self.busy_lanes()
         if self.end.checkpoint_before_end():  # every N tickets: no new lease until the busy lanes are merged, then the checkpoint
             if busy:
@@ -183,7 +180,7 @@ class LaneScheduler(SerialScheduler):
         if busy:
             return self.wait(busy)
         if ready.code == 10:
-            return self.finish()
+            return self.end.finish(managed)
         raise Stop("stuck: unfinished tickets remain but none is ready. run: python3 scripts/flow-status.py %s"
                    % c.feature)
 
@@ -283,6 +280,7 @@ class LaneScheduler(SerialScheduler):
             if not lanes.delete_owned(c.top, name, tip):
                 state.log(c.log_file, num, "BRANCH-RETAINED " + name)
         self.lane_state(k).clear()
+        completion.record(c, num, merged)
         c.all["done"] = c.num("done") + 1
         c.all["session_done"] = c.num("session_done") + 1
         c.save()

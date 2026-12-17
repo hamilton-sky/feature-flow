@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from feature_flow.plan import commands
-from feature_flow.conductor import codehash
+from feature_flow.conductor import codehash, completion
 from feature_flow.infra import git, state
 from feature_flow.conductor import budget as time_budget, guards, repair, reset as run_reset
 from feature_flow.conductor.errors import NoPhase, Stop
@@ -130,6 +130,7 @@ class Conductor(Workspace):
             return self.emit("PLAN")
         if self.commands == commands.project():
             self.check_project_commands()
+        completion.start(self)
         takeover, wanted, driver = guards.before_start(self)
         token = secrets.token_hex(8)
         if driver:

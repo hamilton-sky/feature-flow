@@ -84,12 +84,15 @@ base
 check_rounds
 code_files
 code_sha
+completion_base
+completion_verified
 done
 due_checks
 due_minors
 edit_note
 gate_at
 gate_green
+gate_inputs
 lanes
 level
 level_note
@@ -119,4 +122,5 @@ test_mode
 test_note
 ticket
 ticket_clock
+ticket_pass.01
 verdict

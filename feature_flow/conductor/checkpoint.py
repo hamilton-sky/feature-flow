@@ -46,21 +46,6 @@ def lane_gate(ws, base, phase):
     return problem, result.out
 
 
-def verify_lane_head(c):
-    """Check a resumed or advanced branch even when every ticket had its own review."""
-    if not c.gate_on or not c.num("done") or c.deferred():
-        return
-    head = git.head()
-    if c.get("gate_at") in ("full " + head, "build " + head) and git.is_clean() and gateskip.current(c):
-        return
-    source, report, _ = buildchecks.Gate(quick=False).run(c)
-    if source:
-        raise Stop("the full gate failed on merged revision %s: %s" % (head, " ".join(report.split())[-500:]))
-    if git.head() != head or not git.is_clean():
-        raise Stop("the final gate changed the checkout at %s. Inspect the changes before retrying" % head)
-    c.save()
-
-
 def due(c, at_end=False):
     """True when a checkpoint runs now: a checkpointed gate, deferred tickets, and either every ticket is resolved
     (at_end), or N tickets are deferred and the feature review's last fix ticket (if one is open) is among them."""
@@ -209,6 +194,8 @@ def reopen(c, item, source, report):
     if not git.commit_paths([path] + later, "chore(%s): %s back to open from the checkpoint" % (c.feature, num)):
         raise Stop("cannot commit %s. this session must be allowed to run git commit" % path)
     nums = {num} | {tickets.number(p) for p in later}
+    for reopened in nums:
+        c.all.pop("ticket_pass." + reopened, None)
     c.all["deferred"] = " ".join(i for i in c.all.get("deferred", "").split() if i.split(":")[0] not in nums)
     if not (stories.active(c) and stories.of(c, path)):  # a story ticket stays in its story's build
         c.all["no_batch"] = " ".join(c.all.get("no_batch", "").split() + [num])  # in fast mode: built alone

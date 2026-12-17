@@ -125,6 +125,8 @@ base
 check_rounds
 code_files
 code_sha
+completion_base
+completion_verified
 deferred
 deferring
 done
@@ -137,6 +139,7 @@ final_round
 findings_for
 gate_at
 gate_green
+gate_inputs
 lanes
 level
 level_note
@@ -165,4 +168,6 @@ specialty_sha
 spent
 ticket
 ticket_clock
+ticket_pass.01
+ticket_pass.02
 verdict

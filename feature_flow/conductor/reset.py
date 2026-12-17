@@ -61,7 +61,10 @@ def reset(c, num=None):
     dropped = c.lane_sched().drop_lanes()
     had_run = c.state_file.is_file()
     keys = (KEY, run_resume.STARTS, run_resume.FORGOT, repair.SUSPENDED, repair.CONFLICT, "deferred", "reviewed", "fast",
-            "accept_round", "accept_num", "accept_rulings", "accept_ruled")
+            "accept_round", "accept_num", "accept_rulings", "accept_ruled", "approved_gate_every")
+    reopened_nums = {tickets.number(p) for p in reopened}
+    keys += tuple(k for k in c.all if k == "completion_base" or
+                  (k.startswith("ticket_pass.") and k.split(".", 1)[1] not in reopened_nums))
     if c.all.get("budget"):
         keys += ("budget", "spent", "budget_offer")
     kept = {k: c.all[k] for k in keys if c.all.get(k)}  # a deferred ticket still owes its review,

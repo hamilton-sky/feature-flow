@@ -99,13 +99,13 @@ class GateSkip(unittest.TestCase):
         commit, _, digest = self.c.st["gate_green"].partition(" ")
         self.assertEqual(commit, self.repo.head())
         self.assertRegex(digest, r"^[0-9a-f]{64}$")
-        self.assertEqual(self.c.st["gate_green"], gateskip.key(self.c, None))
+        self.assertEqual(self.c.st["gate_green"], gateskip.candidate(self.c, None)[0])
         self.assertNotEqual(gateskip.key(self.c, ["a.txt"]), gateskip.key(self.c, []))
         self.assertEqual(gateskip.key(self.c, ["b", "a"]), gateskip.key(self.c, ["a", "b"]))
         self.assertNotEqual(gateskip.key(self.c, None), gateskip.key(self.c, []))
         self.assertNotEqual(gateskip.key(self.c, ["a\nb"]), gateskip.key(self.c, ["a", "b"]))
         self.commands("exit(0)")  # other commands.md text at the same commit
-        self.assertNotEqual(self.c.st["gate_green"], gateskip.key(self.c, None))
+        self.assertNotEqual(self.c.st["gate_green"], gateskip.candidate(self.c, None)[0])
 
     def test_empty_diff_cannot_skip_required_checks_when_range_is_unknown(self):
         with self.c.commands.open("a", encoding="utf-8") as commands:

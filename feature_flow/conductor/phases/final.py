@@ -26,7 +26,7 @@ class Final(Phase):
     def round_tickets(cls, ws):
         """[(NN, base)] of the tickets that had their own review in this run, when the whole round is reviewed at the
         end (FLOW_ROUND_REVIEW=on), else []."""
-        if not ws.round_review or stories.review(ws):
+        if stories.review(ws):
             return []
         return [tuple(item.split(":", 1)) for item in ws.all.get("reviewed", "").split() if ":" in item]
 

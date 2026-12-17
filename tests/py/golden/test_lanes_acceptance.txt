@@ -115,16 +115,21 @@ accept,WAIT
 accept,MERGE-GATE-FULL-PASS
 02,MERGED-2
 accept,ACCEPT-PASS "<python>" plans/f/acceptance/check.py
+all,GATE-FULL
+all,GATE-PASS
 accept,DONE
 === state keys ===
 accept_rulings
 accept_sha
 code_files
 code_sha
+completion_base
+completion_verified
 done
 findings_for
 gate_at
 gate_green
+gate_inputs
 lanes
 limit
 num
@@ -142,3 +147,5 @@ test_base
 test_mode
 test_note
 ticket
+ticket_pass.01
+ticket_pass.02

@@ -189,12 +189,18 @@ DONE f is complete: 2 ticket(s) resolved in this run
 02,VERDICT-PASS
 -,MERGE-GATE-FULL-PASS
 02,MERGED-2
+all,GATE-FULL
+all,GATE-PASS
 -,DONE
 === state keys ===
+completion_base
+completion_verified
 consultations
 done
 findings_for
 gate_at
+gate_green
+gate_inputs
 lanes
 limit
 owner
@@ -205,3 +211,5 @@ session_done
 slowest
 specialty_sha
 spent
+ticket_pass.01
+ticket_pass.02

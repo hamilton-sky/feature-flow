@@ -7,18 +7,29 @@ import json
 import os
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 from feature_flow.infra import git
 
 
-def key(c, changed):
+def environment():
+    """Verification commands inherit the environment. Hash its values without saving them."""
+    transient = {"_", "OLDPWD", "SHLVL", "FLOW_SESSION", "FLOW_TAKEOVER", "FLOW_TRUST", "FLOW_TRUSTED",
+                 "FLOW_TRUST_ACCEPT", "FLOW_TRUST_STEP", "FLOW_TRUST_STEP_STATE"}
+    values = sorted((name, value) for name, value in os.environ.items()
+                    if name not in transient)
+    serialized = json.dumps([sys.executable, list(sys.version_info), values], ensure_ascii=True)
+    return hashlib.sha256(serialized.encode("ascii")).hexdigest()
+
+
+def key(c, changed, stamp=None):
     """`<commit> <digest>` for the folder c works in, now."""
     folder = getattr(c, "folder", None)
     path = c.at(c.commands)
     text = path.read_text(encoding="utf-8", errors="surrogateescape") if path.is_file() else ""
     # None runs all path checks. An empty list runs none. Keep filename boundaries, even for newlines.
-    inputs = ["v3", text, None if changed is None else sorted(changed)]
+    inputs = ["v4", text, None if changed is None else sorted(changed), stamp]
     if getattr(c, "all", {}).get("project_commands_sha"):
         inputs.append(c.get("base"))
     digest = hashlib.sha256(json.dumps(inputs, ensure_ascii=True).encode("ascii")).hexdigest()
@@ -68,8 +79,16 @@ def fingerprint(folder):
 
 
 def current(c):
-    stamp = fingerprint(getattr(c, "folder", None))
-    return stamp is not None and stamp == c.get("gate_inputs", "")
+    stamp = _stamp(getattr(c, "folder", None))
+    return stamp is not None and stamp == c.get("gate_inputs")
+
+
+def _stamp(folder):
+    files = fingerprint(git.toplevel(cwd=folder))
+    if files is None:
+        return None
+    data = [str(Path(folder or ".").resolve()), files, environment()]
+    return hashlib.sha256(json.dumps(data, ensure_ascii=True).encode("ascii")).hexdigest()
 
 
 def candidate(c, changed):
@@ -77,11 +96,8 @@ def candidate(c, changed):
     folder = getattr(c, "folder", None)
     if git.changes(cwd=folder):
         return "", None
-    stamp = fingerprint(folder)
-    base = key(c, changed)
-    if stamp and base:
-        base += ":" + stamp
-    return base, stamp
+    stamp = _stamp(folder)
+    return key(c, changed, stamp), stamp
 
 
 def record(c, before, changed):
@@ -89,10 +105,7 @@ def record(c, before, changed):
     key_before, stamp = before
     if not key_before or candidate(c, changed) != before:
         return False
-    if stamp is None or stamp:
-        c.st["gate_inputs"] = stamp or "uncached"
-    elif c.get("gate_inputs"):
-        c.st["gate_inputs"] = ""
+    c.st["gate_inputs"] = stamp or "uncached"
     return True
 
 

@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 from feature_flow.verify import acceptance, checks, proof
 from feature_flow.conductor.schedulers.end import EndOfRun
 from feature_flow.conductor.errors import Stop
-from feature_flow.conductor import checkpoint, gatenote
+from feature_flow.conductor import completion, gatenote
 
 class AcceptanceAudit(unittest.TestCase):
 
@@ -130,16 +130,11 @@ class VerificationEvidence(unittest.TestCase):
         self.assertIsNone(f.full()[0])
         p.unlink()
         note = gatenote.gate_note(f.c, f.repo.head())
-        f.c.num = lambda key: 1
-        f.c.deferred = lambda: False
-        f.c.save = lambda: None
-        stopped = False
-        try:
-            checkpoint.verify_lane_head(f.c)
-        except checkpoint.Stop:
-            stopped = True
+        f.c.all = f.c.st
+        with self.assertRaises(Stop):
+            completion.verify(f.c, [])
         self.assertEqual(f.full()[0], 'gate (full)')
-        self.assertEqual((stopped, 'MET (conductor)' in note), (True, False))
+        self.assertNotIn('MET (conductor)', note)
 
     def test_unchanged_ignored_dependency_reuses_only_matching_evidence(self):
         f = self.f

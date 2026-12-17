@@ -6,7 +6,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import acceptance, checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, checkpoint, depth, fix_floor, guards, health, interpreter
+from feature_flow.conductor import block_runtime, checkpoint, completion, depth, fix_floor, guards, health, interpreter
 from feature_flow.conductor.handlers import run_steps
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.final import Final
@@ -143,7 +143,7 @@ class EndOfRun:
         c = self.c
         return checkpoint.due(c) and not (c.num_all("final_round") and not Final.tickets_left(c))
 
-    def finish(self):
+    def finish(self, managed):
         """Every ticket is resolved (and, with lanes, merged): the run steps after the tickets (the last checkpoint of
         a checkpointed gate, the acceptance run, the feature review for the deferred tickets), then DONE. Serial runs
         check tests due before they ask for the next ticket, lane runs only when no lane is busy, so the tester is not
@@ -159,6 +159,8 @@ class EndOfRun:
             block_runtime.finish(c)
         if c.deferred() or Final.round_tickets(c):
             return Final.hand_out(c)
+        health.end(c)  # the second audit and the check of the changed files; may stop a careful run
+        completion.verify(c, managed)
         if self.lanes:
             try:
                 lanes.remove_all(c.top, c.feature)
@@ -171,7 +173,6 @@ class EndOfRun:
         else:
             c.st["phase"] = ""
             c.st["owner"] = ""
-        health.end(c)  # the second audit and the check of the changed files; may stop a careful run
         block_runtime.done(c)
         c.save()
         return c.emit("DONE %s is complete: %d ticket(s) resolved in this run%s" % (
