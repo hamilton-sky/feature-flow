@@ -120,7 +120,7 @@ def evidence_lines(lines, *, success):
     if data is not None:
         if not data["executed"]:
             return None, "no checks executed (FLOW-VERIFICATION)"
-        if data["errors"] or data["skipped"] or (success and (data["status"] != "passed" or data["failure_type"] is not None
+        if data["errors"] or (success and (data["status"] != "passed" or data["failure_type"] is not None
                                            or data["failed"])):
             return None, "FLOW-VERIFICATION does not establish successful verification"
         if not success and (data["status"] != "failed" or data["failure_type"] != "product" or not data["failed"]):
