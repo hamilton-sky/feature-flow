@@ -65,7 +65,8 @@ class SerialScheduler:
         if dirty:
             raise Stop("working tree is not clean, commit or stash first: %s%s"
                        % (" ".join(dirty[:5]), " and %d more" % (len(dirty) - 5) if len(dirty) > 5 else ""))
-        guards.check_replan(c)
+        if c.all.get("replan_sha"):
+            guards.check_replan(c)
         managed = completion.finished(c)
         if self.end.checkpoint_before_end() and checkpoint.run(c) == checkpoint.PASSED:  # every N tickets: gate and review them
             if stories.begin_review(c):  # not a `none` story: its review is next
