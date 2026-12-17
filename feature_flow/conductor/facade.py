@@ -14,6 +14,8 @@ from feature_flow.plan import commands
 from feature_flow.conductor import codehash, completion
 from feature_flow.infra import git, state
 from feature_flow.conductor import budget as time_budget, guards, repair, reset as run_reset
+from feature_flow.conductor import role_events
+from feature_flow.conductor.replies import SECOND
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.guards import owner_hash  # the package exports it
 from feature_flow.conductor.phases import REGISTRY, specialty
@@ -213,7 +215,9 @@ class Conductor(Workspace):
         wide = self.run_wide("prompt", lane)
         with self.pending_phase("prompt", lane) as ws:
             text = wide.prompt(self) if wide is not None else ws.prompt_text()
-            return specialty.deliver(ws, text, lane=lane, to_file=to_file)
+            result = specialty.deliver(ws, text, lane=lane, to_file=to_file)
+            role_events.assigned(ws, len(text.split("\n%s\n" % SECOND)))
+            return result
 
     def consult_prompt(self, role, question_file):
         """A consultant's prompt for the planner's question: before the plan exists, or during a repair of it."""

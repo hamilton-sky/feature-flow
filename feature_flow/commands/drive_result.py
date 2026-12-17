@@ -20,7 +20,7 @@ from feature_flow.infra import state
 
 SCHEMA = 1
 EXIT_CODES = {"done": 0, "ask-user": 10, "replan": 11, "stop": 12, "limit": 13, "time": 14, "handoff": 15,
-              "launcher": 16}
+              "launcher": 16, "waiting": 18}
 OTHER = 17  # lanes, spawn, unknown: whatever else hands the run back
 SESSION_VARIABLES = ("FLOW_SESSION", "FLOW_TRUST", "FLOW_TRUST_ACCEPT", "FLOW_TAKEOVER")
 
@@ -82,10 +82,10 @@ def run_eval(top, feature, environ):
 
 def record(top, feature, environ, wake, code, when, evaluate=False):
     """The result as a dict. With evaluate, a done run is evaluated first so `eval` names its eval.json."""
-    from feature_flow.commands import retro
+    from feature_flow.commands import retro_events
 
     top = Path(top)
-    cutoff = retro.evidence(top / state.STATE_DIR, feature)
+    cutoff = retro_events.evidence(top / state.STATE_DIR, feature)
     found, error = None, None
     if wake.reason == "done":
         if evaluate:
@@ -124,9 +124,9 @@ def write(state_dir, feature, result):
     target = path(state_dir, feature)
     standard = target.parent.parts[-2:] == (".feature-flow", "state")
     if standard:
-        from feature_flow.commands import retro
+        from feature_flow.commands import retro, retro_events
         if "event_digest" not in result:
-            result = {**result, **retro.evidence(target.parent, feature)}
+            result = {**result, **retro_events.evidence(target.parent, feature)}
     write_json(target, result)
     if standard:
         retro.record(target.parents[2], feature, result, drive=True)

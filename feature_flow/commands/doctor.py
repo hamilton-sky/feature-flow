@@ -289,6 +289,9 @@ def diagnose(feature, top, digest=None, root=None):
         else:
             nexts.insert(0, ("resolve the prerequisite and start a fresh verified run in a clean worktree",
                              "engineering has blocked this run"))
+    if not nexts and rows and rows[-1][2] == "WAIT":
+        out.append(("worker", "waiting for the active worker to return"))
+        nexts.append(("wait, then run doctor again", "the conductor still has work assigned"))
     if not nexts and plan.is_dir():
         if owner:
             nexts.append(("next, from the session that holds it", "the run is in order" +

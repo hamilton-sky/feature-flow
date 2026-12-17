@@ -102,6 +102,8 @@ def reset(c, num=None):
             path.unlink()
     if not reopened and not had_run and not dropped:
         return "OK nothing to reset for %s. run %s %s" % (c.feature, c.invoke, c.feature)
+    if any(event == "ROLE-ASSIGNED" for _, event, _ in state.parse_log(state.read_text(c.log_file) or "")):
+        kept["role_generation"] = str(c.num_all("role_generation") + 1)
     c.all = RunState(c.state_file, kept)
     lost = []  # tickets whose own commits stop counting: their next build starts at HEAD
     for num_, base in sorted(bases.items()):
