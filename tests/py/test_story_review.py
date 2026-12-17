@@ -179,6 +179,34 @@ class StoryReview(unittest.TestCase):
         self.assertIn("Status: resolved", self.repo.path(self.paths[2]).read_text(encoding="utf-8"))
         self.assertIn("Status: claimed", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
 
+    def test_story_repair_scouts_when_orientation_is_missing_or_scope_changes(self):
+        for returned, repaired_file in ((True, "x.txt"), (True, "added.txt"), (False, "x.txt")):
+            with self.subTest(returned=returned, repaired_file=repaired_file):
+                self.d.setup([("s1", [])], depths=[("s1", "strict")], FLOW_SCOUTS="on")
+                self.assertTrue(self.drive(until=lambda line: line.startswith("REVIEW"))[-1].endswith(" pair"))
+                rc, listed = self.flow("scouts")
+                self.assertEqual(rc, 0, listed)
+                self.assertTrue(listed.startswith("SCOUT 1 flow-scout "), listed)
+                if returned:
+                    self.repo.path(listed.split(maxsplit=3)[3]).write_text("Original scout findings\n", encoding="utf-8")
+                    self.assertEqual(self.flow("prompt")[1].count("Original scout findings"), 2)
+                self.answer(FAIL_NONE + "\n%s\n\n" % SECOND + base.PASS)
+                self.advance(1)
+                self.finish(1, name=repaired_file)
+                rc, review = self.flow("next")
+                self.assertEqual(rc, 0, review)
+                self.assertTrue(review.endswith(" pair"), review)
+                rc, listed = self.flow("scouts")
+                self.assertEqual(rc, 0, listed)
+                if returned and repaired_file == "x.txt":
+                    self.assertEqual(listed, "NONE")
+                else:
+                    self.assertTrue(listed.startswith("SCOUT 1 flow-scout "), listed)
+                prompt = self.flow("prompt")[1]
+                self.assertEqual(prompt.count(SECOND), 1)
+                self.assertNotIn("Original scout findings", prompt)
+                self.assertEqual(self.events().count("GATE-FULL"), 2)
+
     def test_repeated_api_conflict_requests_one_comparison_before_build(self):
         self.to_review("strict", [("s1", [])], ("s1",))
         prompt = self.flow("prompt")[1]

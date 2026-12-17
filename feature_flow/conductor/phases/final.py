@@ -81,11 +81,16 @@ class Final(Phase):
             return Outcome(cls.hand_out(ws, retry=True))
         ws.all["edit_note"] = ""
         verdict = take_verdict(ws, ws.feature)
-        if verdict == "pass" and stories.review(ws):
+        story = stories.review(ws)
+        if verdict == "pass" and story:
+            ws.all.pop("story_scout_scope", None)
             ws.write_due("story review (left for later)")
             stories.passed(ws)
             return Outcome(ws.scheduler().resume())
-        if verdict == "fail" and stories.review(ws):
+        if verdict == "fail" and story:
+            if ws.get("scout_key") == ws.phase_key() and scouts.section(
+                    ws.state_file.parent, ws.feature, ws.scout_slot(), ws.num("scout_n")):
+                ws.all["story_scout_scope"] = cls.story_scout_scope(ws, story[0])
             stories.failed(ws, state.read_text(ws.findings_file, "findings") or "")
             return Outcome(ws.scheduler().resume())
         if verdict == "pass":
@@ -170,8 +175,9 @@ class Final(Phase):
                 deferred=[(num, pick[0] if pick else None) for num, pick in deferred],
                 python=prompts.python_word(ws.at(ws.commands)), context=step_context.of(ws.c, "feature-review"),
                 ticket_rev=cls.ticket_rev(ws), story=stories.review(ws))
-            return text + prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
+            return text + guidance
         try:
+            guidance = prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
             text = one(0) + ("\n%s\n\n%s" % (SECOND, one(1)) if stories.pair(ws) else "")
         except FileNotFoundError as err:
             raise Stop(str(err))
@@ -222,13 +228,21 @@ class Final(Phase):
         return record_verdict(ws, reply, final=True)
 
     @classmethod
+    def story_scout_scope(cls, ws, story):
+        return scouts.review_scope(story, ws.get("final_base"), ws.get("review_sha"),
+                                   tickets.ticket_folder(ws.plan).as_posix(), ws.folder)
+
+    @classmethod
     def scout_questions(cls, ws):
         """The first round of the feature review."""
-        if not ws.scouts_on:
+        if not ws.scouts_on or ws.num("review_attempt") != 1 or ws.num("final_round"):
             return []
-        first = ws.num("review_attempt") == 1 and not ws.num("final_round")
+        story = stories.review(ws)
+        previous = ws.all.get("story_scout_scope")
+        if story and previous and previous == cls.story_scout_scope(ws, story[0]):
+            return []
         tasks = tickets.ticket_folder(ws.plan).as_posix()
-        return scouts.review(ws.get("final_base"), tasks) if first else []
+        return scouts.review(ws.get("final_base"), tasks)
 
     @classmethod
     def key(cls, ws):

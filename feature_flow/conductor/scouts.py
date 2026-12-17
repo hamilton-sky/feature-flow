@@ -8,7 +8,7 @@ import hashlib
 import shlex
 from pathlib import Path
 
-from feature_flow.infra import state
+from feature_flow.infra import git, state
 from feature_flow.conductor import codeintel as code_intel, contract
 
 MAX = 3  # most scouts for one phase
@@ -42,6 +42,18 @@ def review(base, tasks):
              "repository is written and tested, and the rules in README, CONTRIBUTING, CLAUDE.md or AGENTS.md that "
              "apply to these files. Do not judge the change itself, and never read a ticket's `## Answer`."
              % (base, base, tasks))]
+
+
+def review_scope(story, base, head, tasks, cwd):
+    """Identify a story scout's orientation scope, if repository guidance is stable."""
+    try:
+        paths = git.diff_names(base, head, tasks, cwd=cwd)
+    except RuntimeError:
+        return ""
+    guidance = ("readme", "contributing", "claude", "agents")
+    if any(Path(path).stem.lower() in guidance for path in paths):
+        return ""
+    return brief_key(repr((story, sorted(paths))))
 
 
 def consult(role, question):
