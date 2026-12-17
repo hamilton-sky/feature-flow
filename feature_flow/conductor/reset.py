@@ -11,6 +11,7 @@ from feature_flow.infra.block_evidence import KEY
 from feature_flow.conductor import block_runtime, repair, resume as run_resume
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import specialty
+from feature_flow.conductor.policy import engineering
 from feature_flow.conductor.store import RunState
 from feature_flow.conductor.workspace import Workspace
 
@@ -42,9 +43,14 @@ def reset(c, num=None):
     if reopened:
         if any(Path(p).resolve() != Path(p).absolute() or not Path(p).is_file() for p in reopened):
             raise Stop("reset requires regular ticket files inside the checkout")
-        if (git._git("--literal-pathspecs", "ls-files", "--error-unmatch", "--", *reopened, check=False).returncode
+        indexed = git._git("--literal-pathspecs", "ls-files", "-v", "-z", "--error-unmatch",
+                           "--", *reopened, check=False)
+        if (indexed.returncode
                 or git._git("--literal-pathspecs", "status", "--porcelain", "--", *reopened).stdout):
             raise Stop("selected tickets have uncommitted changes. Save or commit them before reset")
+        if any(entry and (entry[0] == "S" or entry[0].islower()) for entry in indexed.stdout.split("\0")):
+            raise Stop("reset cannot inspect selected tickets marked assume-unchanged or skip-worktree. "
+                       "Clear those Git index flags before reset")
         nums = ", ".join(tickets.number(p) for p in reopened)
         # A path-only commit does not stage files first. Preserve pre-existing index entries on failure.
         original = {Path(path): Path(path).read_bytes() for path in reopened}
@@ -61,7 +67,8 @@ def reset(c, num=None):
     dropped = c.lane_sched().drop_lanes()
     had_run = c.state_file.is_file()
     keys = (KEY, run_resume.STARTS, run_resume.FORGOT, repair.SUSPENDED, repair.CONFLICT, "deferred", "reviewed", "fast",
-            "accept_round", "accept_num", "accept_rulings", "accept_ruled", "approved_gate_every")
+            "accept_round", "accept_num", "accept_rulings", "accept_ruled",
+            "approved_inputs", "approved_acceptance", "approved_gate_every", engineering.KEY, "engineering_error")
     reopened_nums = {tickets.number(p) for p in reopened}
     keys += tuple(k for k in c.all if k == "completion_base" or
                   (k.startswith("ticket_pass.") and k.split(".", 1)[1] not in reopened_nums))
