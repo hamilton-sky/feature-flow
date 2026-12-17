@@ -27,12 +27,14 @@ def options(argv):
     parser.add_argument("--route", choices=routing.ROUTES, default=os.getenv("FLOW_ROUTE") or "auto")
     parser.add_argument("--scope", action="append", default=[], help="one repository-relative file, repeatable")
     parser.add_argument("--assessment", type=Path, help="routing facts supplied by a trusted orchestrator")
-    parser.add_argument("--launcher", default=os.getenv("FLOW_LAUNCHER"))
+    parser.add_argument("--launcher")
     parser.add_argument("--approve", help="reviewed plan digest, including the project commands")
     parser.add_argument("--dry-run", action="store_true", help="preview without writing or launching agents")
     parser.add_argument("--ci", "--non-interactive", action="store_true", default=drive_result.unattended(os.environ),
                         help="never prompt, return a structured status when a decision is required")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    args.launcher = args.launcher or os.getenv("FLOW_LAUNCHER") or None
+    return args
 
 
 def finish(result, status, reason, code=0):
@@ -120,7 +122,8 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
         raise Stop("blocked", "a route override cannot replace the plan mode")
     binding = top / state.STATE_DIR / ("layout-" + feature + ".json")
     layout = routing.layout(folder)
-    name = (args.launcher or "claude").partition(":")[0]
+    launcher = args.launcher or "claude"
+    name = launcher.partition(":")[0]
     router = model_policy.for_feature(name, top, feature, os.environ, commands.optional(commands.resolve(folder)))
     result["model_policy"] = router.policy
     mode_key = result["execution_mode"]
@@ -180,7 +183,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
             raise Stop("approval_required", "checkout changed during approval", 10)
         config = commands.resolve(folder)
         if "preflight" not in result or config != commands.project(top):
-            preflight.check(top, config, args.launcher or "claude", result, approved=doc)
+            preflight.check(top, config, launcher, result, approved=doc)
         if digest != routing.digest(folder, feature):
             raise Stop("approval_required", "plan or commands changed during preflight", 10)
         if draft:
@@ -203,9 +206,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
                                              approved_inputs=engineering.plan_key(folder),
                                              approved_acceptance=engineering.acceptance_key(folder),
                                              engineering_decisions=result.get(engineering.KEY, [])))
-    flags = [feature, "--from-state" if resume else "--start", "--exit-codes"]
-    if args.launcher:
-        flags += ["--launcher", args.launcher]
+    flags = [feature, "--from-state" if resume else "--start", "--exit-codes", "--launcher", launcher]
     result["driver"] = "drive"
     path = drive_result.path(state.STATE_DIR, feature)
     previous = path.stat() if path.is_file() else None

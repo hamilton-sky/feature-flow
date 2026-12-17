@@ -72,6 +72,15 @@ class Launchers(unittest.TestCase):
         self.assertTrue(role["body"].strip())
         self.assertIsNone(launch.role_file(ROOT / "scripts", "ticket-builder", ROOT)["hook"])
 
+    def test_claude_can_override_role_prompt_without_changing_permissions(self):
+        launcher = launch.get("claude")
+        args = launcher.command("flow-scout", PROMPT, ROOT, self.reply, role_prompt="Assess the direct task.")
+        definition = json.loads(after(args, "--agents"))["flow-scout"]
+        self.assertEqual(definition["prompt"], "Assess the direct task.")
+        self.assertEqual(after(args, "--allowedTools"), "Read,Glob,Grep,Bash")
+        self.assertNotEqual(json.loads(after(self.claude("flow-scout"), "--agents"))["flow-scout"]["prompt"],
+                            definition["prompt"])
+
     def test_default_models(self):
         for agent, model in (("ticket-builder", "sonnet"), ("flow-tester", "sonnet"), ("ticket-reviewer", "sonnet"),
                              ("flow-scout", "haiku"), ("flow-web", "haiku")):
@@ -111,6 +120,13 @@ class Launchers(unittest.TestCase):
         for name in ("nope", "fake:", ""):
             with self.assertRaises(ValueError):
                 launch.get(name)
+
+    def test_codex_reply_uses_message_file_and_ignores_stdout_events(self):
+        codex = launch.get("codex")
+        done = subprocess.CompletedProcess([], 0, '{"type":"turn.completed"}', "")
+        self.assertEqual(codex.reply(done, self.reply), "")
+        self.reply.write_text("STATUS: done\n", encoding="utf-8")
+        self.assertEqual(codex.reply(done, self.reply), "STATUS: done\n")
 
     def test_the_subagent_launcher_starts_nothing_and_has_the_claude_model_defaults(self):
         launcher = launch.get("subagent")

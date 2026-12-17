@@ -1,6 +1,5 @@
 """Bounded agent calls before a plan exists. Planned builds retain drive's agent loop."""
 
-import copy
 import hashlib
 import json
 import os
@@ -54,19 +53,18 @@ class Agents:
         agent = self.launcher
         if agent.name == "subagent":
             raise Stop("planning_required", "supply an assessment or a reviewed plan from the external agent")
-        if role in ("ticket-builder", "flow-scout") and agent.name == "claude":
-            definition = agent.role(role, self.top)
-            definition["body"] = (routing.ASSESS if role == "flow-scout" else
-                                  "Implement one scoped edit. Follow project Rules, keep the code simple, "
-                                  "preserve verification and return the requested evidence.")
-            agent = copy.copy(agent)
-            agent.role = lambda *_: definition
+        role_prompt = None
+        if role == "flow-scout":
+            role_prompt = routing.ASSESS
+        elif role == "ticket-builder":
+            role_prompt = ("Implement one scoped edit. Follow project Rules, keep the code simple, "
+                           "preserve verification and return the requested evidence.")
         before = git.head(self.top)
         prompt += "\nTask data: " + json.dumps(self.task) + "\nPrior decisions: " + json.dumps(self.answers)
         self.result["agent_calls"] += 1
         with tempfile.TemporaryDirectory() as folder:
             reply = Path(folder) / "answer"
-            argv = agent.command(role, prompt, self.top, reply)
+            argv = agent.command(role, prompt, self.top, reply, role_prompt=role_prompt)
             call = model_metrics.start(self.result.setdefault("model_usage", []), agent, role)
             try:
                 child = subprocess.Popen(launch.resolved(argv), cwd=self.top, env=launch._environment(),
@@ -86,7 +84,7 @@ class Agents:
             model_metrics.finish(call, agent, role, done, self.top, self.result["feature"], "run")
             if launch.failed(agent, done):
                 raise Stop("blocked", "agent launcher failed", 16)
-            text = reply.read_text(encoding="utf-8") if agent.name == "codex" else agent.reply(done, reply)
+            text = agent.reply(done, reply)
         if readonly and (git.head(self.top) != before or not direct.clean(self.top)):
             raise Stop("blocked", "workspace changed during read-only assessment or consultation")
         return text

@@ -109,7 +109,7 @@ class Launcher:
     def model(self, agent):
         return self.choice(agent).model or None
 
-    def command(self, agent, prompt, repo, reply_file):
+    def command(self, agent, prompt, repo, reply_file, *, role_prompt=None):
         raise NotImplementedError
 
     def _start(self, argv, prompt, repo):
@@ -141,11 +141,12 @@ class Launcher:
 class Claude(Launcher):
     name = "claude"
 
-    def command(self, agent, prompt, repo, reply_file):
+    def command(self, agent, prompt, repo, reply_file, *, role_prompt=None):
         role = self.role(agent, repo)
         choice = self.choice(agent)
         model = choice.model
-        definition = {"description": role["description"], "prompt": role["body"], "tools": role["tools"]}
+        definition = {"description": role["description"], "tools": role["tools"],
+                      "prompt": role["body"] if role_prompt is None else role_prompt}
         own = model or (role["model"] if role["model"] not in (None, "", "inherit") else None)
         if own:
             definition["model"] = own
@@ -226,7 +227,7 @@ class Codex(Launcher):
             raise OSError("cannot find the git folder of %s: %s" % (repo, done.stderr.strip()))
         return str((Path(repo) / done.stdout.strip()).resolve())
 
-    def command(self, agent, prompt, repo, reply_file):
+    def command(self, agent, prompt, repo, reply_file, *, role_prompt=None):
         role = self.role(agent, repo)
         argv = ["codex", "exec", "-"]
         choice = self.choice(agent)
@@ -249,7 +250,11 @@ class Codex(Launcher):
             reply_file.unlink()
         done = self._start(argv, prompt, repo)
         done.check_returncode()
-        return reply_file.read_text(encoding="utf-8") if reply_file.is_file() else ""
+        return self.reply(done, reply_file)
+
+    def reply(self, done, reply_file):
+        path = Path(reply_file)
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
 
 class Subagent(Launcher):
@@ -264,7 +269,7 @@ class Fake(Launcher):
     def __init__(self, script):
         self.script = script
 
-    def command(self, agent, prompt, repo, reply_file):
+    def command(self, agent, prompt, repo, reply_file, *, role_prompt=None):
         return [sys.executable, self.script, agent, self.model(agent) or "default"]
 
 

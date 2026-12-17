@@ -275,7 +275,7 @@ class Driver:
         files = [self.reply_file() for _ in jobs]
         procs, streams = [], []
         completed = False
-        env = {k: v for k, v in os.environ.items() if k not in launch.SESSION_VARIABLES}
+        env = launch._environment()
         try:
             for (agent, prompt), reply in zip(jobs, files):
                 if reply.is_file():
@@ -304,10 +304,7 @@ class Driver:
                 if launch.failed(self.launcher, done):
                     raise Wake("launcher", "%s through %s failed (exit %s)" %
                                (agent, self.launcher.name, done.returncode), "")
-                text = self.launcher.reply(done, reply)
-                if reply.is_file():  # a launcher that writes its reply to the file it was given (codex -o)
-                    text = reply.read_text(encoding="utf-8", errors="replace")
-                replies.append(text or "")
+                replies.append(self.launcher.reply(done, reply) or "")
             completed = True
             return replies
         except (OSError, ValueError) as err:
@@ -688,7 +685,8 @@ def main(argv):
         if not runner.is_file():
             raise Usage("flow-trust.py is not installed: %s" % runner)
     except Usage as err:
-        sys.stderr.write("feature-flow drive: %s\n%s\n" % (err, USAGE))
+        sys.stderr.write("feature-flow drive: %s\n%s\n" %
+                         (redaction.text(str(err), os.environ.get("FLOW_SESSION")), USAGE))
         return 2
     return Driver(feature, top, runner.resolve(), launcher, environ, interval, depths, "--exit-codes" in flags,
                   "--start" in flags, "--from-state" in flags, resume_handoff).run()

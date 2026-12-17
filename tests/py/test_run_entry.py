@@ -49,9 +49,10 @@ class Entry(unittest.TestCase):
         (self.root / "agent.py").write_text(FAKE)
         self.repo.commit("project defaults")
 
-    def invoke(self, *args, expected=0, models="", mode="--non-interactive"):
+    def invoke(self, *args, expected=0, models="", mode="--non-interactive", launcher=""):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
         env.update(FLOW_MODELS=models, PYTHONPATH=str(helpers.ROOT), FLOW_SESSION="never-echo-this")
+        env["FLOW_LAUNCHER"] = launcher
         p = subprocess.run([sys.executable, "-B", "-m", "feature_flow", "run", *args, mode],
                            stdin=subprocess.DEVNULL, cwd=self.root, env=env, capture_output=True, timeout=35,
                            text=True, encoding="utf-8")
@@ -60,6 +61,14 @@ class Entry(unittest.TestCase):
         result = json.loads(p.stdout)
         self.assertEqual(result["exit_code"], expected)
         return result
+
+    def test_run_uses_environment_launcher_when_option_is_empty(self):
+        result = self.invoke("--task", "edit button", "--launcher", "", launcher="fake:agent.py")
+        self.assertEqual(result["status"], "completed")
+
+    def test_run_option_overrides_environment_launcher(self):
+        result = self.invoke("--task", "edit button", "--launcher", "fake:agent.py", launcher="subagent")
+        self.assertEqual(result["status"], "completed")
 
     def test_ci_alias_and_question_survive_without_launcher(self):
         path = self.root / "decision.json"
