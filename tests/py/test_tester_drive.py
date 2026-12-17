@@ -249,6 +249,7 @@ raise SystemExit(0 if built else 1)
         fix = "plans/f/tasks/02-acceptance-fixes-1.md"
         self.assertTrue(line.startswith("BUILD %s 02 " % fix), line)
         self.assertIn("ACCEPT-FAIL", repo.log())
+        self.assertNotIn("ACCEPT-REPAIR-PROOF", repo.log())
         text = repo.path(fix).read_text(encoding="utf-8")
         self.assertIn("Make the acceptance tests pass, round 1", text)
         self.assertIn("## Verification", text)
@@ -316,6 +317,8 @@ raise SystemExit(0 if built else 1)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("DONE f is complete"), out)
         self.assertIn("TEST-FIXED", repo.log())
+        proof = "ACCEPT-REPAIR-PROOF 02 " + repo.head()
+        self.assertGreater(repo.log().find(proof), repo.log().find("TEST-FIXED"))
         self.assertIn("ACCEPT-PASS", repo.log())
 
     def test_a_code_wrong_ruling_changes_no_test(self):
