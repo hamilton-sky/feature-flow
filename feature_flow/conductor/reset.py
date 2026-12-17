@@ -41,7 +41,7 @@ def reset(c, num=None):
                    % (c.feature, "; ".join(problems)))
     reopened = [path for path in chosen if tickets.status(path) != "open"]
     if reopened:
-        if any(Path(p).resolve() != Path(p).absolute() or not Path(p).is_file() for p in reopened):
+        if any(not state.local_path(p) or not Path(p).is_file() for p in reopened):
             raise Stop("reset requires regular ticket files inside the checkout")
         indexed = git._git("--literal-pathspecs", "ls-files", "-v", "-z", "--error-unmatch",
                            "--", *reopened, check=False)

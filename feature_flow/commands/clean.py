@@ -11,7 +11,7 @@ import os
 import re
 from pathlib import Path
 
-from feature_flow.infra.state import plain_feature
+from feature_flow.infra.state import local_path, plain_feature
 from feature_flow.plan.brainstorm_mode import HELPER_NAMES
 
 USAGE = "usage: python3 scripts/flow-status.py <feature> --clean [--yes]"
@@ -20,7 +20,7 @@ USAGE = "usage: python3 scripts/flow-status.py <feature> --clean [--yes]"
 def leftovers(state, feature):
     """[paths] of the feature's spent brainstorm files in the state folder, in name order."""
     state = Path(state)
-    if not plain_feature(feature) or not state.is_dir() or state.resolve() != state.absolute():
+    if not plain_feature(feature) or not state.is_dir() or not local_path(state):
         return []
     helpers = "|".join(map(re.escape, HELPER_NAMES))
     reply = re.compile(rf"brainstorm-{re.escape(feature)}-(?:{helpers})-[0-9]+\.txt")

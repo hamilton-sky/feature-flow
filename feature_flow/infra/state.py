@@ -19,6 +19,16 @@ KINDS = ("state", "log", "findings")
 SEEN = {}  # "state"/"findings" -> the bytes this process last wrote or read there, None: no file
 
 
+def local_path(path):
+    """Resolve checkout aliases (including Windows short names), but reject links below the checkout."""
+    path = Path(path)
+    try:
+        relative = path.absolute().relative_to(Path.cwd())
+        return ".." not in relative.parts and path.resolve() == Path.cwd().resolve() / relative
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 def _remember(kind, data):
     if kind is not None:
         SEEN[kind] = data
