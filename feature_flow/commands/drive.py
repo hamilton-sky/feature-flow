@@ -400,7 +400,7 @@ class Driver:
                     path = paths[0]
             else:
                 path = self.state / saved
-                path.write_text("\n".join(replies), encoding="utf-8")
+                drive_spawn.write_private(path, "\n".join(replies))
             self.checked(self.call("verdict", str(path)))
 
     # -- the loop

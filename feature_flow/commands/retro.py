@@ -2,6 +2,8 @@
 
 import argparse
 from collections import Counter
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 import math
 from pathlib import Path
@@ -9,8 +11,11 @@ import re
 import sys
 
 from feature_flow.commands import drive_result, evaluate
+from feature_flow.conductor import contract
 from feature_flow.infra import plan_lock, state
-from feature_flow.plan import modes
+from feature_flow.plan import modes, tickets as plan_tickets
+
+_WRAPPER = ContextVar("retro_wrapper", default=None)
 
 ROUTES = ("auto", "quick", *modes.ORDER)
 ROLES = ("architect", "designer", "po", "tester", "advisor", "user")
@@ -58,19 +63,48 @@ def _review_limit(text):
                      text, re.IGNORECASE)
 
 
-def _drive_outcome(result):
-    tickets = result.get("tickets", [])
-    data = {"status": WAKE.get(result.get("reason"), "blocked"), "operation": "drive", "tickets": len(tickets),
-            "resolved": sum(t.get("status") == "resolved" for t in tickets),
-            "plan_repairs": len(result.get("repairs", [])), "assumptions": len(result.get("assumptions", []))}
-    if result.get("reason") == "stop":
+def _final_review_ticket(folder, feature, known):
+    review = folder / ("flow-review-" + feature + ".txt")
+    try:
+        if any(path.is_symlink() for path in (folder.parent, folder, review)) or not review.is_file():
+            return None
+        findings = review.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    verdict = contract.parse(findings, "reviewer")
+    if verdict.status != "fail" or contract.review_problem(findings):
+        return None
+    matches = re.findall(r"^[ 	]*[0-9]+\.[ 	]+(?:blocker|major)\b[^\n]*?\(ticket[ 	]+([0-9]{1,8})\)",
+                         findings, re.IGNORECASE | re.MULTILINE)
+    numbers = {int(number) for number in matches}
+    affected = [number for number in known if int(number) in numbers]
+    return affected[0] if len(affected) == 1 else None
+
+
+def _drive_outcome(folder, feature, result):
+    def items(key):
+        value = result.get(key)
+        return value if isinstance(value, list) else []
+
+    tickets = [item for item in items("tickets") if isinstance(item, dict)]
+    reason = result.get("reason")
+    data = {"status": WAKE.get(reason, "blocked") if isinstance(reason, str) else "blocked",
+            "operation": "drive", "tickets": len(tickets),
+            "resolved": sum(t.get("status") in plan_tickets.DONE for t in tickets),
+            "plan_repairs": len(items("repairs")), "assumptions": len(items("assumptions"))}
+    if reason == "stop":
         wake_text = result.get("text")
         match = _review_limit(wake_text)
         if match or (isinstance(wake_text, str) and "at its review limit" in wake_text):
             data["terminal_reason"] = "review_limit"
             prefix = re.match(r"(\d{1,8})-|lane \d+ blocked on ticket (\d{1,8})\b", wake_text)
             ticket = next((number for number in prefix.groups() if number), None) if prefix else None
-            if ticket and any(item.get("num") == ticket for item in tickets):
+            known = {number for item in tickets if isinstance(number := item.get("num"), str)
+                     and re.fullmatch(r"[0-9]{1,8}", number)}
+            if match and match.group(2):
+                data["review_scope"] = "feature"
+                ticket = _final_review_ticket(folder, feature, known)
+            if ticket in known:
                 data["affected_ticket"] = ticket
             if match:
                 data["review_round_limit"] = int(next(part for part in match.groups() if part)[:12])
@@ -78,7 +112,7 @@ def _drive_outcome(result):
 
 
 def _drive_data(folder, feature, result):
-    data = _drive_outcome(result)
+    data = _drive_outcome(folder, feature, result)
     log = state.log_path(folder, feature)
     if not log.is_file() or log.is_symlink():
         return data
@@ -145,6 +179,9 @@ def _snapshot(feature, result):
     if reason:
         report["terminal_reason"] = reason
         action, evidence = ACTIONS[reason]
+        if reason == "review_limit" and result.get("review_scope") == "feature":
+            report["review_scope"] = "feature"
+            evidence = ".feature-flow/state/flow-review-<feature>.txt"
         report["next_action"] = {"action": action, "evidence": evidence}
         tips.append(action)
     if reason == "review_limit":
@@ -187,7 +224,11 @@ def summary(feature, result):
 
 def drive_summary(top, feature, result):
     """Return the public snapshot for a drive outcome."""
-    report = _snapshot(feature, _drive_outcome(result))
+    if not isinstance(result, dict) or not isinstance(result.get("reason"), str):
+        return {}
+    if not state.plain_feature(feature) or not feature.isprintable():
+        return {}
+    report = _snapshot(feature, _drive_outcome(Path(top) / state.STATE_DIR, feature, result))
     return {key: report[key] for key in
             ("terminal_reason", "review_round_limit", "affected_ticket", "next_action", "feature_accepted")
             if key in report}
@@ -213,6 +254,28 @@ def _history(path, feature):
     return attempts if isinstance(attempts, list) else [report]
 
 
+@contextmanager
+def wrapper(result):
+    """Carry run metrics into this invocation's driver snapshot."""
+    token = _WRAPPER.set(result)
+    try:
+        yield
+    finally:
+        _WRAPPER.reset(token)
+
+
+def _with_wrapper(feature, data, outer):
+    report = _snapshot(feature, data)
+    extra = _snapshot(feature, outer)
+    for key in ("requested_route", "agent_calls"):
+        if key in extra:
+            report[key] = extra[key]
+    for role, count in extra.get("consultations", {}).items():
+        roles = report.setdefault("consultations", {})
+        roles[role] = roles.get(role, 0) + count
+    return report
+
+
 def record(top, feature, result, *, drive=False):
     """Preserve sanitized outcomes across runs without changing the execution result."""
     try:
@@ -223,38 +286,14 @@ def record(top, feature, result, *, drive=False):
         if any(p.is_symlink() for p in (folder.parent, folder, target.parent)):
             return
         data = _drive_data(folder, feature, result) if drive else result
+        outer = _WRAPPER.get()
+        if drive and outer is not None:
+            data = _with_wrapper(feature, data, outer)
         state.state_dir(top)
         with plan_lock.lock(top, "retro/" + feature):
             report = _snapshot(feature, data)
             history = _history(target, feature)
             report["attempts"] = history + [_attempt(feature, data)]
-            drive_result.write_json(target, summary(feature, report))
-    except Exception:
-        print("feature-flow: retrospective unavailable", file=sys.stderr)
-
-
-def annotate_drive(top, feature, result):
-    """Attach wrapper effort to the wake already recorded by drive."""
-    try:
-        if not state.plain_feature(feature) or not feature.isprintable():
-            return
-        folder = Path(top) / state.STATE_DIR
-        target = folder / "reports" / (feature + ".json")
-        raw = drive_result.path(folder, feature)
-        if any(path.is_symlink() for path in (folder.parent, folder, target.parent, target, raw)):
-            return
-        with plan_lock.lock(top, "retro/" + feature):
-            if target.stat().st_mtime_ns < raw.stat().st_mtime_ns:
-                return
-            report = _read(folder, feature)
-            if report.get("operation") != "drive" or not report.get("attempts"):
-                return
-            for key in ("requested_route", "agent_calls"):
-                if key in result:
-                    report[key] = result[key]
-            for role, count in _snapshot(feature, result).get("consultations", {}).items():
-                report.setdefault("consultations", {})[role] = report.get("consultations", {}).get(role, 0) + count
-            report["attempts"][-1] = _attempt(feature, report)
             drive_result.write_json(target, summary(feature, report))
     except Exception:
         print("feature-flow: retrospective unavailable", file=sys.stderr)
@@ -305,10 +344,12 @@ def render(report, fmt):
                     detail.append(field.replace("_", " ") + " " + str(attempt[field]))
             lines.append(f"{number}. " + " · ".join(detail))
     if report.get("next_action"):
-        evidence = report["next_action"]["evidence"].replace("<feature>", name)
+        evidence = report["next_action"]["evidence"]
+        if name == report["feature"]:
+            evidence = evidence.replace("<feature>", name)
         if fmt == "markdown" and evidence.startswith(".feature-flow/"):
-            path, space, remainder = report["next_action"]["evidence"].partition(" ")
-            evidence = "`" + path.replace("<feature>", name) + "`" + space + remainder
+            path, space, remainder = evidence.partition(" or ")
+            evidence = "`" + path + "`" + space + remainder
         lines += ["", "Evidence location", "", evidence]
     if report["recommendations"]:
         lines += ["", "Recommendations", ""] + ["- " + tip for tip in report["recommendations"]]
