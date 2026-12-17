@@ -357,6 +357,21 @@ class TestFirst(unittest.TestCase):
                 self.assertFalse(ok)
                 self.assertIn("inconclusive", text)
 
+    def test_a_discovery_import_error_does_not_prove_red_even_when_head_is_green(self):
+        self.prepare()
+        base = self.repo.head()
+        self.repo.path("test_example.py").write_text("import unittest\nimport module_added_by_implementation\n"
+                   "class T(unittest.TestCase):\n"
+                   "    def test_value(self): self.assertEqual(module_added_by_implementation.value, 7)\n")
+        self.repo.commit("test")
+        self.repo.path("module_added_by_implementation.py").write_text("value = 7\n")
+        self.repo.commit("implementation")
+        command = "%s -m unittest test_example" % PY
+        ok, text = proof.test_first(base, command, self.repo.path("plans/f"), 1, lambda _: None)
+        self.assertFalse(ok)
+        self.assertIn("setup or runner failure", text)
+        self.assertIn("ModuleNotFoundError", text)
+
     def test_structured_red_is_evidence(self):
         report = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
                   '"executed":1,"passed":0,"failed":1,"skipped":0,"errors":0}')

@@ -989,7 +989,7 @@ expect_rc "and starts no second session" 1 "$(wc -l < "$TMP/silent.calls" | tr -
 expect_has "the session is started as a user would type it" '-p /feature-flow hello auto --allowedTools' "$(cat "$TMP/silent.calls")"
 
 echo "smoke-real.sh, the prepared demo driven through the checks"
-HELLO_TEST=$'import unittest\nfrom hello import greet\n\n\nclass T(unittest.TestCase):\n    def test_greet(self):\n        self.assertEqual(greet("Ada"), "Hello, Ada!")\n'
+HELLO_TEST=$'import importlib.util\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_greet(self):\n        self.assertIsNotNone(importlib.util.find_spec("hello"), "hello.py is missing")\n        from hello import greet\n        self.assertEqual(greet("Ada"), "Hello, Ada!")\n'
 HELLO_CODE=$'def greet(name):\n    return "Hello, %s!" % name\n'
 drive_log() { cat .feature-flow/state/flow-hello.log; }
 vreply() { printf 'SPEC\n- checked\n%s\n' "$1" > .git/reply.txt; }

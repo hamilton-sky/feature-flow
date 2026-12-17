@@ -6,7 +6,6 @@ import shutil
 import stat
 import tempfile
 import time
-import unicodedata
 from pathlib import Path
 from dataclasses import dataclass
 
@@ -330,7 +329,7 @@ _ASSERTION = re.compile(r"^(?:AssertionError(?::|$)|E[ \t]+(?:assert |AssertionE
 
 def _diagnostic(sha, code, output, duration, category):
     clean = "".join(ch for ch in redaction.diagnostic(output)
-                    if ch in "\n\t" or not unicodedata.category(ch).startswith("C"))
+                    if ch in "\n\t" or ch.isprintable())
     tail = gate.tail(redaction.diagnostic(clean), 8)[-1200:].rstrip()
     tail = "\n".join("    " + line for line in tail.splitlines())
     return "%s (%s, exit %s, %.2fs)%s" % (
