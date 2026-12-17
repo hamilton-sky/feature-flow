@@ -206,7 +206,7 @@ class GitReview(unittest.TestCase):
         r.path('result').unlink()
         r.commit('remove output')
         live.write_text('unsaved')
-        code, log = proof._replay(r.dir, old, '"%s" -c "open(\'result\',\'w\').write(\'changed\')"' % sys.executable, 15)
+        code, log, _, _ = proof._replay(r.dir, old, '"%s" -c "open(\'result\',\'w\').write(\'changed\')"' % sys.executable, 15)
         self.assertIn(code, (0, None) if linked else (0,), log)
         self.assertEqual(live.read_text(), 'unsaved')
 
@@ -217,7 +217,7 @@ class GitReview(unittest.TestCase):
         except OSError:
             self.skipTest("Symlinks unavailable")
         repo.commit("loop")
-        code, message = proof._replay(repo.dir, repo.head(), "exit 0", 1)
+        code, message, _, _ = proof._replay(repo.dir, repo.head(), "exit 0", 1)
         self.assertIsNone(code)
         self.assertIn("cannot be resolved", message)
 

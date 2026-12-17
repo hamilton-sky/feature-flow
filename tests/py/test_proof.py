@@ -357,8 +357,28 @@ class TestFirst(unittest.TestCase):
                 self.assertFalse(ok)
                 self.assertIn("inconclusive", text)
 
+    def test_structured_red_is_evidence(self):
+        report = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
+                  '"executed":1,"passed":0,"failed":1,"skipped":0,"errors":0}')
+        with mock.patch.object(proof, "_replay", wraps=proof._replay) as replay:
+            command = py("print(bytes.fromhex(%r).decode()); print('x' * 70000); raise SystemExit(1)"
+                         % report.encode().hex())
+            ok, text, _ = self.fill_run(lambda sha, seen: command)
+        self.assertTrue(ok, text)
+        self.assertEqual(replay.call_count, 1)
+
+    def test_setup_diagnostics_are_bounded_and_sanitized(self):
+        output = "x" * 5000 + "\nsetup failed password=secret-value\n"
+        with mock.patch.object(proof, "_replay", return_value=(1, output, False, "")):
+            ok, text, _ = self.fill_run(lambda sha, seen: TEST_CMD)
+        self.assertFalse(ok)
+        self.assertIn("setup or runner failure", text)
+        self.assertIn("password=[redacted]", text)
+        self.assertNotIn("secret-value", text)
+        self.assertLess(len(text), 1600)
+
     def test_an_assertion_failure_is_evidence_without_a_second_replay(self):
-        with mock.patch.object(proof, "_replay", return_value=(1, "AssertionError: missing feature\n")) as replay:
+        with mock.patch.object(proof, "_replay", return_value=(1, "AssertionError: missing feature\n", False, "")) as replay:
             ok, text, _ = self.fill_run(lambda sha, seen: TEST_CMD)
         self.assertTrue(ok, text)
         self.assertEqual(replay.call_count, 1)

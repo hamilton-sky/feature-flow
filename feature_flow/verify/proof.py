@@ -5,6 +5,8 @@ import re
 import shutil
 import stat
 import tempfile
+import time
+import unicodedata
 from pathlib import Path
 from dataclasses import dataclass
 
@@ -296,30 +298,42 @@ def _replay(top, sha, test_command, timeout, relative="."):
                 try:
                     target = link.resolve(strict=True)
                 except (RuntimeError, OSError):
-                    return None, "historical link cannot be resolved"
+                    return None, "historical link cannot be resolved", False, "isolation failure"
                 if not target.is_relative_to(tree.resolve()):
-                    return None, "historical link points outside the replay worktree"
+                    return None, "historical link points outside the replay worktree", False, "isolation failure"
         _copy_dependencies(top, tree)
         work = tree / relative
         if not work.is_dir() or work.resolve() != tree.resolve() / relative:
-            return None, "historical working directory is missing or redirected"
+            return None, "historical working directory is missing or redirected", False, "isolation failure"
         with tempfile.TemporaryFile() as log:
             args, use_shell = gate.shell(test_command)
             try:
                 code, timed_out = proc.run(args, use_shell, log, timeout, cwd=str(work))
             except OSError as err:
-                raise GitError("cannot launch the historical test: %s" % err) from err
+                return None, str(err), False, "runner launch failure"
+            log.seek(0)
+            evidence, issue = execution.evidence_lines(
+                (line.decode("utf-8", "replace") for line in log), success=code == 0)
             log.seek(max(0, log.seek(0, os.SEEK_END) - 65536))
-            return None if timed_out else code, log.read().decode("utf-8", "replace")
+            return (None if timed_out else code, log.read().decode("utf-8", "replace"),
+                    evidence is not None, "" if timed_out else issue)
     finally:
         _drop_worktree(top, tree)
 
 
 _RUNNER_ERROR = re.compile(r"command not found|is not recognized as an internal or external command"
                            r"|can't open file|no tests (?:ran|collected|found)|error during collection"
-                           r"|error collecting |error at setup|setup failed|no module named (?:pytest|unittest)\b", re.I)
+                           r"|error collecting |error at setup|setup failed|no module named\b|module not found|cannot find module", re.I)
 _ASSERTION = re.compile(r"^(?:AssertionError(?::|$)|E[ \t]+(?:assert |AssertionError\b)|--- FAIL: Test"
                         r"|FAILED \(failures=[1-9]\d*\)|test result: FAILED\.)", re.M)
+
+
+def _diagnostic(sha, code, output, duration, category):
+    clean = "".join(ch for ch in output if ch in "\n\t" or not unicodedata.category(ch).startswith("C"))
+    tail = gate.tail(redaction.text(clean), 8)[-1200:]
+    return "%s (%s, exit %s, %.2fs)%s" % (
+        sha[:10], category, code if code is not None else "unavailable", duration,
+        "\n" + tail if tail else "")
 
 
 def _red(sha, test_command, timeout, remember, cwd=None, *, baseline=None, inconclusive=None, plan_prefix=None):
@@ -332,32 +346,47 @@ def _red(sha, test_command, timeout, remember, cwd=None, *, baseline=None, incon
     relative = Path(cwd or os.getcwd()).resolve().relative_to(Path(top).resolve())
 
     def replay(revision):
-        return _replay(top, revision, test_command, timeout, relative)
+        began = time.monotonic()
+        code, output, structured, issue = _replay(top, revision, test_command, timeout, relative)
+        if code is None:
+            category = issue or ("timed out after %s minutes" % format(timeout, "g"))
+        elif code < 0 or code >= 126 or _RUNNER_ERROR.search(output):
+            category = "setup or runner failure"
+        elif issue:
+            category = issue
+        elif code == 0:
+            category = "passed"
+        else:
+            category = ("assertion failure" if structured or _ASSERTION.search(output)
+                        else "unclassified failure")
+        return code, output, category, _diagnostic(revision, code, output, time.monotonic() - began, category)
+
+    def passed(revision):
+        _, _, category, detail = replay(revision)
+        if category != "passed" and inconclusive is not None:
+            inconclusive.append(detail)
+        return category == "passed"
 
     remember(value)
     try:
-        code, output = replay(sha)
-        if code in (0, None):
+        code, output, category, detail = replay(sha)
+        if code != 0 and inconclusive is not None:
+            inconclusive.append(detail)
+        if category not in ("assertion failure", "unclassified failure"):
             return False
-        # Never infer red from a signal, a shell launch failure, or a diagnostic about discovery/setup.
-        if 0 < code < 126 and not _RUNNER_ERROR.search(output):
-            assertion = bool(_ASSERTION.search(output))
-            if baseline is None:
-                return assertion or code == 1
-            # Even a clear assertion is inconclusive if the implementation changed the test.
-            # Ignore plan edits such as the ticket's transition to resolved.
-            head = git.head(cwd=top)
-            changed = {p for p in git.changed_paths(sha, head, top)
-                       if not plan_prefix or not p.startswith(plan_prefix)}
-            original = git.changed_paths(sha + "^", sha, top)
-            if changed and changed.isdisjoint(original):
-                if assertion or replay(head)[0] == 0:
-                    return True
-                # A story can still be red at HEAD. Silent checks can use a green baseline.
-                if not output.strip() and replay(baseline)[0] == 0:
-                    return True
-        if inconclusive is not None:
-            inconclusive.append("%s (exit %s)" % (sha[:10], code))
+        assertion = category == "assertion failure"
+        if baseline is None:
+            return assertion or code == 1
+        head = git.head(cwd=top)
+        changed = {p for p in git.changed_paths(sha, head, top)
+                   if not plan_prefix or not p.startswith(plan_prefix)}
+        original = git.changed_paths(sha + "^", sha, top)
+        if changed and changed.isdisjoint(original):
+            if assertion or passed(head):
+                return True
+            # A story can still be red at HEAD. Silent checks can use a green baseline.
+            if not output.strip() and passed(baseline):
+                return True
         return False
     finally:
         remember("")
@@ -400,7 +429,7 @@ def quick_filler(command, plan_dir, *, cwd=None):
     return fill
 
 
-def test_first(base, test_command, plan_dir, timeout, remember, fill=None, *, plan_revision=None, cwd=None):
+def test_first(base, test_command, plan_dir, timeout, remember, fill=None, *, plan_revision=None, cwd=None, on_red=None):
     """Prove a test-only commit between base and HEAD fails the Test command. Returns (ok, text): the note
     for the reviewer, or the send-back finding. remember(value) records the branch (or sha) to go back to
     while HEAD is detached, and "" once it is back. Raises GitError when git cannot switch. An absolute plan_dir
@@ -424,14 +453,46 @@ def test_first(base, test_command, plan_dir, timeout, remember, fill=None, *, pl
         ran += 1
         if _red(sha, command, timeout, remember, cwd, baseline=base, inconclusive=inconclusive,
                 plan_prefix=plan_prefix):
+            if on_red is not None:
+                on_red(sha, command)
             return True, "the conductor saw %s fail the Test command before the code" % sha[:10]
     if inconclusive:
         return False, ("inconclusive test-first proof at %s. Check the Test command, discovery and isolated "
                        "dependencies. A missing runner or setup failure cannot prove a failing test."
-                       % ", ".join(inconclusive))
+                       % "\n".join(inconclusive[-4:]))
     if fill is not None and not ran:
         return False, SKIPPED
     return False, ("the test-only commit(s) %s: the Test command passes without the production change (or timed "
                    "out after %s minutes), so it does not show a failing test before the code. Write a test that "
                    "fails without the production change. %s"
                    % (", ".join(sha[:10] for sha in found), format(timeout, "g"), RECOVER))
+
+
+def unchanged_tests(red, plan_dir, cwd=None):
+    """The red commit's test entries retain their original blob identities and modes at HEAD."""
+    prefix = repo_relative(plan_dir, cwd=cwd).rstrip("/") + "/"
+    paths = {path for path in git.changed_paths(red + "^", red, cwd)
+             if not path.startswith(prefix)}
+    return bool(paths) and paths.isdisjoint(git.changed_paths(red, "HEAD", cwd))
+
+
+def current_green(command, timeout, *, cwd=None):
+    """Run the current Test command before reusing historical red evidence."""
+    head = git.head(cwd=cwd)
+    began = time.monotonic()
+    with tempfile.TemporaryFile() as log:
+        args, use_shell = gate.shell(command)
+        try:
+            code, timed_out = proc.run(args, use_shell, log, timeout, cwd=cwd)
+        except OSError as err:
+            return False, _diagnostic(head, None, str(err), time.monotonic() - began, "runner launch failure")
+        log.seek(0)
+        issue = execution.problem_lines((line.decode("utf-8", "replace") for line in log), success=code == 0)
+        log.seek(max(0, log.seek(0, os.SEEK_END) - 65536))
+        output = log.read().decode("utf-8", "replace")
+    if git.head(cwd=cwd) != head or git.changes(cwd=cwd):
+        return False, "the current Test command changed HEAD or the working tree"
+    if not timed_out and code == 0 and not issue:
+        return True, ""
+    category = "timeout" if timed_out else issue or "failed green run"
+    return False, _diagnostic(head, code, output, time.monotonic() - began, category)

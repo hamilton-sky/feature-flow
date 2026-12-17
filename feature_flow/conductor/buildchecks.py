@@ -6,16 +6,15 @@ picks the checks of a build: the gate only with the gate on (a batch leaves it o
 when and test first only with the gate on. A checkpointed gate leaves the full gate and Done when to the checkpoint.
 """
 
-import hashlib
-import time
 import json
 import re
 import shlex
 
 from feature_flow.conductor import block_runtime, escalate, gateskip, lanes, ruledchecks
+from feature_flow.conductor.testfirst import TestFirst
 from feature_flow.verify import checks, execution, gate, proof
-from feature_flow.plan import commands, tickets
-from feature_flow.infra import git, state
+from feature_flow.plan import tickets
+from feature_flow.infra import git
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.policy import engineering
 from feature_flow.conductor.revisions import changed_files
@@ -268,92 +267,6 @@ class TicketAcceptance:
             if path.startswith(folder) and path != folder and not (top / path).exists():
                 found.append(path)
         return found
-
-
-class TestFirst:
-    """For a `Test first: yes` ticket, prove a test-only commit failed the Test command. The branch to go
-    back to is saved under the restore key while HEAD is detached. With a `Quick:` line it tries Quick first,
-    which only has to see the new test fail, and runs the whole Test command only when Quick does not."""
-
-    def run(self, c):
-        if not proof.wants_test_first(c.ticket_at_base()):
-            return None, "", []
-        if kept(c):
-            return None, "", []
-        document = commands.optional(_at(c, c.commands))
-        test = document.value("Test")
-        if not test:
-            c.log("TESTFIRST-SKIP")
-            return None, "", ["the conductor did not check test first: commands.md has no Test command"]
-
-        def remember(value):
-            c.st["restore"] = value
-            c.save()
-        quick = document.value("Quick")
-        began = time.monotonic()
-        try:
-            options = dict(plan_revision=c.get("plan_sha") or None, cwd=_folder(c))
-            ok, text = False, ""
-            if quick:
-                fill = proof.quick_filler(quick, _at(c, c.plan), cwd=_folder(c)) if proof.quick.has(quick) else None
-                ok, text = proof.test_first(c.get("base"), quick, _at(c, c.plan), c.gate_timeout, remember, fill=fill, **options)
-                text = text.replace("the Test command", "the Quick command")
-            if not ok and not (quick and fill and text != proof.SKIPPED):
-                ok, text = proof.test_first(c.get("base"), test, _at(c, c.plan), c.gate_timeout, remember, **options)
-        except proof.GitError as err:
-            raise Stop("test first check of %s: %s" % (c.ticket_name(), err))
-        c.log("TESTFIRST-TIME %d" % round(time.monotonic() - began))  # eval: how long proving test first takes
-        c.log("TESTFIRST-PASS" if ok else "TESTFIRST-FAIL")
-        if not ok:
-            lost_start(c)
-            same_again(c, text)
-            return "test first", text, []
-        if c.get("testfirst_seen"):
-            c.st["testfirst_seen"] = ""
-        return None, "", [text] if text else []
-
-
-def kept(c):
-    """True, with TESTFIRST-KEPT logged, for a ticket reopened after its test-first check passed in this run: the
-    rebuild starts after its failing-test commit, so the check is not run again and keeps the pass."""
-    base, num = c.get("base"), c.get("num")
-    log_file = getattr(c, "log_file", None)  # a bare test handle has none
-    text = state.read_text(log_file) if log_file else ""
-    rows = state.parse_log(text) if text else []
-    if not base or ("TESTFIRST-PASS", num) not in {(event, who) for who, event, _ in rows}:
-        return False
-    test = proof.test_commit(c.feature, num, cwd=_folder(c))
-    if not (test and git.is_ancestor(test, base, cwd=_folder(c))):
-        return False
-    c.log("TESTFIRST-KEPT %s" % num)
-    return True
-
-
-def lost_start(c):
-    """Stop when the ticket's own failing-test commit is at or before its base: a reset or an upgrade moved the
-    base past it, so no rebuild can pass the check, and only the user can say where the ticket started."""
-    base = c.get("base")
-    test = proof.test_commit(c.feature, c.get("num"), cwd=_folder(c)) if base else None
-    if test and git.is_ancestor(test, base, cwd=_folder(c)):
-        c.log("TESTFIRST-LOST-START")
-        raise Stop("%s's failing test commit %s is before where this build started (%s), so the test-first check "
-                   "cannot see it. a reset or an upgrade moves the start like this. run `feature-flow resume %s %s`: "
-                   "it starts the ticket again just before that commit, and the check still runs the test there"
-                   % (c.ticket_name(), test[:10], base[:10], c.feature, c.get("num")))
-
-
-def same_again(c, text):
-    """Stop when the test-first check fails exactly as it did on the last build: another identical build would only
-    spend an attempt. The user says where the ticket's work starts, or how to redo its test commit."""
-    seen = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-    if c.get("testfirst_seen") != seen:
-        c.st["testfirst_seen"] = seen
-        return
-    c.log("TESTFIRST-SAME")
-    raise Stop("%s failed the test-first check the same way twice: %s ... another build would fail the same way. "
-               "if the ticket's failing test commit is already there, run `feature-flow resume %s %s --from "
-               "<the commit just before it>`; if it is not, add one by hand, then resume"
-               % (c.ticket_name(), " ".join(text.split())[:300], c.feature, c.get("num")))
 
 
 def ticket_behavior():
