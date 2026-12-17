@@ -1,11 +1,13 @@
 """Exercise claims and recovery through the real scheduler and Git worktrees."""
 
+import sys
 import unittest
 
-from helpers import Repo
+from helpers import ROOT, Repo
 import test_story_drive as base
 from test_lanes_drive import Drive, git
 
+sys.path.insert(0, str(ROOT))
 from feature_flow.commands import retro, retro_events
 from feature_flow.plan import stories
 

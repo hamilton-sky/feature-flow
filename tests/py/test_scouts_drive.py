@@ -15,6 +15,8 @@ import unittest
 
 from helpers import ROOT, Repo
 from test_lanes_drive import Drive
+
+sys.path.insert(0, str(ROOT))
 from feature_flow.commands import retro
 from feature_flow.infra import state
 
