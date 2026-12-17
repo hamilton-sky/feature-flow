@@ -10,9 +10,32 @@ Run `python3 scripts/flow-status.py FEATURE --width` from the repository root. T
 
 Use `Lanes: auto` for independent work. Feature mode can use four lanes and careful mode can use two automatically. Grouped stories require one lane. Explicit counts and `FLOW_LANES` remain authoritative. Older plans without a setting keep one lane. Run `python3 benchmarks/lane_replay.py` in a source checkout to compare four schedules without starting agents.
 
+## Check the runner and map requirements
+
+`feature-flow run` checks the launcher, duplicate command settings and simple executable names before starting agents for a new task. It checks the selected plan configuration after approval. Dry runs never execute probes. A resume uses the existing session and checks.
+
+Add a read-only `Preflight` command when readiness depends on the project. It runs in the host checkout with a one-minute timeout. Exit zero only if dependencies, fixtures and required services are ready. Include a sandbox probe in the command when workers need specific permissions such as loopback or local IPC. A host check alone cannot attest to worker permissions. No hook is required for existing projects.
+
+```text
+Preflight: ./tools/check-environment
+Test: ./tools/test
+Requirements: requests/export.md
+Acceptance: ./tools/acceptance
+Acceptance criteria: export, empty
+```
+
+The optional requirements file must be committed. For an individual task you can place the same lines directly in the task or ticket. For example, the file above could contain these two declarations.
+
+```text
+Requirement: export Download the filtered rows as CSV in the displayed order.
+Requirement: empty Export the column headings when the table has no rows.
+```
+
+Copy the declarations into the feature spec. Each ID must appear in `Acceptance criteria`. The engine checks the declaration text against the source and requires evidence for each named criterion. `coverage: mapped` confirms those links, while `undeclared` means the feature relies on ordinary review. The project must still assert the actual behavior. Only use the shared `Requirements` setting when the same file applies to the plan being run.
+
 ## Verify acceptance before building
 
-The initial `Acceptance:` command should exit 1 and show the unmet behavior. Supported plain Python output includes one assertion traceback or an all-failing unittest or pytest assertion summary. A missing module counts only when the approved plan names it exactly, for example `Acceptance missing: csv_export`. A silent failure, setup error or timeout returns the work to the tester. A nonstandard runner or a mix of passing and failing criteria needs a named report.
+The initial `Acceptance:` command should exit 1 and show the unmet behavior. Supported plain Python output includes one assertion traceback or an all-failing unittest or pytest assertion summary. A missing module counts only when the approved plan names it exactly, for example `Acceptance missing: csv_export`. A silent failure, setup error or timeout returns the work to the tester. Any runner can implement the [generic verification contract](verification-contract.md). Mixed outcomes require a named report.
 
 ```text
 Acceptance: `python3 plans/export/acceptance/run.py`
@@ -24,9 +47,9 @@ Have the runner collect actual outcomes and print exactly one line like `FLOW-AC
 
 ### Evidence after the build
 
-For an unnamed suite, return exit code 0 and a passing unittest, pytest or Mocha summary. A custom assertion script must print `FLOW-ACCEPTANCE: PASS` only after it has executed all required assertions. An empty response, zero tests, skipped checks, expected failures and failed summaries do not prove success. Named suites still require the exact JSON report described above.
+For an unnamed suite, return exit code 0 and a passing unittest, pytest or Mocha summary. A custom assertion script can report structured counts or print `FLOW-ACCEPTANCE: PASS` after it has executed all required assertions. An empty response, zero tests, skipped checks, expected failures and failed summaries do not prove success. Named suites still require the exact JSON report described above.
 
-The gate fingerprints ignored local files before and after a check. It excludes Feature Flow state, lane worktrees and Python bytecode caches. Up to 512 files and 8 MiB of contents can be compared for reuse. Above either limit, or with unreadable files or links, a fresh pass is recorded but cannot be reused.
+See the [large repository benchmark](performance.md) for the cost of checking gate inputs. The gate fingerprints ignored local files before and after a check. It excludes Feature Flow state, lane worktrees and Python bytecode caches. Up to 512 files and 8 MiB of contents can be compared for reuse. Above either limit, or with unreadable files or links, a fresh pass is recorded but cannot be reused.
 
 ## Block and specialist commands
 

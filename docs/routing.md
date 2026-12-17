@@ -24,6 +24,12 @@ The result includes `execution_mode` and, once routed, `strategy`. Direct edits 
 
 Existing `--non-interactive` and `FLOW_UNATTENDED=1` callers select CI. The run command sets the driver and automatic block behavior from this choice. The standalone driver still accepts its existing settings. In CI, delegating a ticket question to the product owner and allowing bounded plan repairs remain separate opt-ins. Neither grants plan approval or permits a full replan.
 
+## Review the revision and checks
+
+The run approval digest includes the current Git commit, plan bytes, effective commands and layout. Check out the same `reviewed_revision` in CI. Any new commit invalidates the digest, even for unrelated edits. Review again after a rebase or merge. When accepting a draft the engine verifies its own plan-only commit separately. Approval from a previous version must be renewed.
+
+The [project preflight and requirements](commands-and-settings.md#check-the-runner-and-map-requirements) are optional. Task requirements and the acceptance checks they need follow the planned path. A failed independent plan review saves its actual findings locally. Read `review_findings` in the JSON result and keep the file private.
+
 ## Start with a task
 
 ```sh

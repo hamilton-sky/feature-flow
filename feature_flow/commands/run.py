@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import time
 
-from feature_flow.commands import decisions, drive, drive_result, drive_session, retro, routing, run_planning
+from feature_flow.commands import decisions, drive, drive_result, drive_session, preflight, retro, routing, run_planning
 from feature_flow.commands.run_agents import Agents, Stop
 from feature_flow.conductor import modefit, settings
 from feature_flow.infra import git, plan_lock, state
@@ -99,7 +99,7 @@ def quick(top, args, result, agents, scope):
         prompt += "\nRepair this failed check without changing its requirements:\n" + findings
 
 
-def planned(top, args, result, folder, *, draft=False, resume=False):
+def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     feature = result["feature"]
     if folder.is_symlink() or not folder.is_dir():
         raise Stop("blocked", "missing or invalid plan directory")
@@ -134,7 +134,10 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
         checked = checks.flow_status(None, feature, "--lint" if draft else "--check", root=folder.parent)
         if not checked.ok:
             raise Stop("blocked", "plan validation failed: " + checked.out[:350])
-        digest = routing.digest(folder, feature)
+        preflight.coverage(top, folder, doc, task, result)
+        revision = git.head(top)
+        result["reviewed_revision"] = revision
+        digest = routing.digest(folder, feature, revision=revision)
         if draft:
             receipt = folder.parent.parent / ("reviewed-" + feature + ".json")
             if not receipt.is_file() or json.loads(receipt.read_text(encoding="utf-8")) != dict(digest=digest, route=mode):
@@ -147,10 +150,13 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
         if args.dry_run:
             return finish(result, "preview", "review the plan and its configuration before approval")
         decisions.approve(result["execution_mode"], args.approve, digest, folder, mode)
+        if digest != routing.digest(folder, feature) or not direct.clean(top):
+            raise Stop("approval_required", "checkout changed during approval", 10)
+        config = commands.resolve(folder)
+        if "preflight" not in result or config != commands.project(top):
+            preflight.check(top, config, args.launcher or "claude", result, approved=doc)
         if digest != routing.digest(folder, feature):
-            raise Stop("approval_required", "plan or commands changed during approval", 10)
-        if not direct.clean(top):
-            raise Stop("blocked", "start from a clean, committed project")
+            raise Stop("approval_required", "plan or commands changed during preflight", 10)
         if draft:
             accepted = drive_result.plan_folder(top, feature, os.environ)
             reply = run_planning.conductor(top, feature, None)("plan-accept")
@@ -159,7 +165,10 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
             if not git.commit_paths([accepted.relative_to(top)], "plan(%s): accept reviewed draft" % feature, top):
                 raise Stop("blocked", "could not commit accepted plan")
             folder = accepted
-        if routing.digest(folder, feature) != digest:
+            if (not direct.clean(top) or git.commit_sha("HEAD^", top) != revision or
+                    git.changed_paths(revision, "HEAD", top, exclude=folder.relative_to(top).as_posix())):
+                raise Stop("blocked", "checkout changed while committing the approved plan")
+        if (not draft and git.head(top) != revision) or routing.digest(folder, feature, revision=revision) != digest:
             raise Stop("approval_required", "plan or commands changed after review", 10)
     elif args.dry_run:
         return finish(result, "preview", "continue the saved session")
@@ -169,18 +178,21 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
     if args.launcher:
         flags += ["--launcher", args.launcher]
     result["driver"] = "drive"
-    with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+    path = drive_result.path(state.STATE_DIR, feature)
+    previous = path.stat() if path.is_file() else None
+    with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), retro.wrapper(result):
         code = drive.main(flags)
     status = {0: "completed", 10: "clarification_required", 11: "escalation_required", 13: "paused",
               14: "paused", 15: "paused"}.get(code, "blocked")
-    path = drive_result.path(state.STATE_DIR, feature)
-    if code == 2 or not path.is_file():
-        return finish(result, status, "driver did not produce a result, check launcher and project setup", code)
+    if code == 2 or not path.is_file() or path.is_symlink() or path.stat() == previous:
+        return finish(result, "blocked", "driver did not produce a result, check launcher and project setup", code or 12)
     result["driver_result"] = str(path)
+    wake = json.loads(path.read_text(encoding="utf-8"))
+    result.update(retro.drive_summary(top, feature, wake))
+    message = result.get("next_action", {}).get("action", "see driver_result for the decision and next action")
     if code == 10:
-        message = json.loads(path.read_text(encoding="utf-8")).get("text", "Decision required")
-        return finish(result, status, message, code)
-    return finish(result, status, "see driver_result for the decision and next action", code)
+        message = wake.get("text", "Decision required")
+    return finish(result, status, message, code)
 
 
 def recheck(top, args, marker, result):
@@ -228,14 +240,17 @@ def existing_draft(top, args, task, draft, result):
         raise ValueError("malformed review record")
     if (not args.approve and not args.dry_run and args.launcher and
             reviewed.get("digest") != routing.digest(draft, feature)):
+        preflight.check(top, commands.project(top), args.launcher, result)
         agents = Agents(top, args.launcher, result, task)
         mode = brief.splitlines()[0].removeprefix("Mode: ")
         run_planning.review_draft(top, feature, draft, agents, mode)
-    return planned(top, args, result, draft, draft=True)
+    return planned(top, args, result, draft, draft=True, task=task)
 
 
 def new_task(top, args, task, draft, result):
     feature = result["feature"]
+    if args.launcher and not args.dry_run:
+        preflight.check(top, commands.project(top), args.launcher, result)
     agents = Agents(top, args.launcher, result, task) if args.launcher and not args.dry_run else None
     if args.assessment:
         facts = routing.assessment(args.assessment.read_text(encoding="utf-8"))
@@ -257,6 +272,9 @@ def new_task(top, args, task, draft, result):
     else:
         facts = {}
     selected, scope, reason = routing.choose(args.route, facts, args.scope, top)
+    if selected == "quick" and (preflight.requirements(task) or
+                               commands.optional(commands.project(top)).value("Requirements")):
+        selected, reason = "feature", "declared requirements need named acceptance checks"
     result.update(selected_route=selected, scope=scope, routing_reason=reason,
                   source="assessment" if facts else "override")
     result["strategy"] = {"quick": "direct", "explore": "discovery"}.get(selected, "planned")
@@ -275,7 +293,7 @@ def new_task(top, args, task, draft, result):
         result["discovery"] = agents.answers[-1]["answer"][:1500]
         raise Stop("clarification_required", "choose an approach before planning", 10)
     run_planning.prepare(top, feature, draft, agents, result)
-    return planned(top, args, result, draft, draft=True)
+    return planned(top, args, result, draft, draft=True, task=task)
 
 
 def route(top, args, task, plan, result):
@@ -316,6 +334,7 @@ def main(argv):
     args = options(argv)
     result = dict(execution_mode=decisions.Mode.CI if args.ci else decisions.Mode.INTERACTIVE, schema_version=1,
                   requested_route=args.route, consultations=[], agent_calls=0)
+    result["operation"] = "resume" if args.resume else "run"
     top = Path.cwd().resolve()
     start = time.monotonic()
     changed = (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE", "FLOW_UNATTENDED", "FLOW_LANES",
@@ -356,7 +375,7 @@ def main(argv):
             else:
                 os.environ[key] = value
     result.update(exit_code=code, duration_seconds=round(time.monotonic()-start, 3))
-    if not args.dry_run and "feature" in result and "driver" not in result:
+    if not args.dry_run and "feature" in result and "driver_result" not in result:
         retro.record(top, result["feature"], result)
     if not args.ci and sys.stderr.isatty():
         print(f"{result['status']}: {result['reason']}", file=sys.stderr)

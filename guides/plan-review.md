@@ -6,7 +6,7 @@ You cannot edit or write anything. You may read, search, run the plan check, and
 
 ## What to check
 
-1. **The brief is covered.** Every part of the brief's What and In scope is planned by some ticket. Name each part that is not.
+1. **The brief is covered.** Every part of the brief's What and In scope is planned by some ticket. Name each part that is not. Compare exact fields, ordering and boundary behavior with the source. Check the fixture data for every case and collect related findings in one pass.
 2. **Nothing outside the brief.** No ticket builds what the brief puts under Out, or what the brief never asked for and the bar does not need.
 3. **The bar holds.** The spec's bar matches the brief's bar, and the last ticket is the acceptance ticket that runs it (in `small` mode, the last ticket's check block runs it instead).
 4. **The commands are real.** Each command in `commands.md` exists in the project's own config, and Smoke runs and exits 0 now. Run it. If `commands.md` has `Quick:`, run it too and report that it exits 0, that it is part of what `Test` runs, and whether it covers the areas the tickets touch.

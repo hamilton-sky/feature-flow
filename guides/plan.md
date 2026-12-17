@@ -31,6 +31,8 @@ If the draft holds `brainstorm.md` (your prompt says so), the user already chose
 
 If your prompt carries review findings from an earlier round, the draft is already there: fix each finding in it, or say in your reply why it stays.
 
+Copy every explicit `Requirement: <id> <observable behavior>` line from the task and the project's `Requirements` file into spec.md verbatim. Map each ID to a named Acceptance criterion, including edge cases. Check the original story against the proposed UI, examples and fixture data. Record important constraints even if the brief has no IDs.
+
 ## Step 2: Research
 
 **The codebase first.** Find similar features and how they were built, the files that will change, the existing types and APIs the feature touches, and the test conventions. Find the **real** build, test and lint commands: read them from `package.json`, `Makefile`, `Taskfile.yml`, CI config or the project's agent instructions file (CLAUDE.md or AGENTS.md). Do not guess. Pick a **smoke command**: the quickest one that proves the base is healthy (usually build plus the fast tests). The flow runs smoke before each ticket. Gate and Quick settings determine when the other commands run. Require noninteractive commands that exit nonzero on failure.

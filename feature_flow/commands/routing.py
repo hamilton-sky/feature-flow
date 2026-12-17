@@ -6,7 +6,7 @@ import os
 from pathlib import Path, PurePosixPath
 
 from feature_flow.commands.drive_result import plan_folder
-from feature_flow.infra import plan_approval, state
+from feature_flow.infra import git, plan_approval, state
 
 from feature_flow.plan import commands, modes, tickets
 
@@ -129,8 +129,8 @@ def layout(folder):
             "tickets": subdir.as_posix()}
 
 
-def digest(folder, feature):
+def digest(folder, feature, *, revision=None):
     content = plan_approval.digest(folder, feature)
     paths = layout(folder)
-    key = "\0".join((content, paths["plan"], paths["tickets"]))
+    key = "\0".join((revision or git.head(), content, paths["plan"], paths["tickets"]))
     return hashlib.sha256(key.encode()).hexdigest()

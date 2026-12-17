@@ -171,3 +171,36 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["status"], "blocked")
         self.assertFalse(list((self.root / ".feature-flow/state").glob("direct-*.json")))
         self.assertEqual(self.invoke("--task", "edit", "--launcher", "fake:agent.py")["status"], "completed")
+
+    def test_failed_preflight_stops_before_assessment(self):
+        self.config.write_text(f'Test: echo ok\nPreflight: "{sys.executable}" -c "raise SystemExit(7)"\n')
+        self.repo.commit("project readiness")
+        result = self.invoke("--task", "edit", "--launcher", "fake:agent.py", expected=12)
+        self.assertEqual((result["preflight"], result["agent_calls"]), ("failed", 0))
+        self.assertIn("exited 7", result["reason"])
+        report = self.root / ".feature-flow/state/reports" / (result["feature"] + ".json")
+        self.assertEqual(json.loads(report.read_text())["terminal_reason"], "preflight_failed")
+
+    def test_preflight_never_executes_in_preview_or_from_dirty_config(self):
+        self.config.write_text(f'Test: echo ok\nPreflight: "{sys.executable}" -c "open(\'probe\', \'w\').close()"\n')
+        args = ("--task", "edit", "--route", "quick", "--scope", "x", "--launcher", "fake:agent.py")
+        self.invoke(*args, expected=12)
+        self.assertFalse((self.root / "probe").exists())
+        self.repo.commit("non-readonly probe")
+        self.invoke(*args, "--dry-run")
+        self.assertFalse((self.root / "probe").exists())
+        failure = self.invoke(*args, expected=12)
+        self.assertIn("changed the checkout", failure["reason"])
+        self.assertEqual(failure["agent_calls"], 0)
+
+    def test_declared_requirement_never_uses_quick(self):
+        result = self.invoke("--task", "Requirement: city Display city", "--route", "quick",
+                             "--scope", "x", "--dry-run", expected=11)
+        self.assertEqual(result["selected_route"], "feature")
+
+    def test_missing_project_executable_blocks_before_routing(self):
+        self.config.write_text("Test: no-such-runner-ff-927 check\n")
+        self.repo.commit("unavailable test runner")
+        result = self.invoke("--task", "edit", "--launcher", "fake:agent.py", expected=12)
+        self.assertEqual(result["agent_calls"], 0)
+        self.assertIn("Test executable unavailable", result["reason"])

@@ -129,3 +129,14 @@ Expected 1, saw 2.
         self.assertEqual(self.request(16, route="small")["status"], "blocked")
         self.fx.script.write_text(PREPARE.replace("Mode: feature", "Mode: small") + FAKE)
         self.assertEqual(self.request(10, route="small")["status"], "approval_required")
+
+    def test_approval_cannot_follow_a_new_revision_without_review(self):
+        first = self.request(10)
+        self.fx.repo.path("app.txt").write_text("new baseline")
+        self.fx.repo.commit("new baseline")
+        change = self.request(12, "--approve", first["approval_digest"])
+        self.assertEqual(change["status"], "planning_required")
+        self.assertEqual(change["agent_calls"], 0)
+        self.assertFalse(self.fx.repo.path("plans/f").exists())
+        reviewed = self.request(10)
+        self.assertNotEqual(first["approval_digest"], reviewed["approval_digest"])
