@@ -35,6 +35,17 @@ class PublicDiagnostics(unittest.TestCase):
         row = {"action": "inform", "reason": "issue", "summary": " ".join(MESSAGE.splitlines())}
         self.safe(engineering._validate(row, "planning")["summary"])
 
+    def test_tracked_prose_excludes_home_directories_and_terminal_controls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ticket.md"
+            output = "\x1b[31mfile.py failed\x1b[0m /Users/private-name/repo/src\n"
+            output += r"C:\Users\private-name\repo\file.py /home/private-name/repo"
+            tickets.append_findings(path, 1, "checkpoint", output)
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("~/repo/src", text)
+            self.assertNotIn("private-name", text)
+            self.assertNotIn("\x1b", text)
+
     def test_review_findings_and_followups(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)

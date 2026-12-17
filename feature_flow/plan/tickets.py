@@ -66,7 +66,7 @@ def append_findings(path, round_no, source, findings):
 def append_section(path, heading, body):
     text = "\n## %s\n\n%s\n" % (heading, body.rstrip("\n"))
     with open(path, "a", encoding="utf-8") as handle:
-        handle.write(redaction.text(text))
+        handle.write(redaction.diagnostic(text))
 
 
 def commands_value(path, key):

@@ -78,7 +78,12 @@ class Workspace:
         state.log(self.log_file, self.get("num"), event)
 
     def emit(self, line):
-        self.log(line.split(" ", 1)[0])
+        event = line.split(" ", 1)[0]
+        if event == "DONE":
+            revision = git.commit_sha("HEAD", cwd=self.folder)
+            if revision:
+                event += " " + revision
+        self.log(event)
         return line
 
     def ticket(self):
@@ -258,7 +263,7 @@ class Workspace:
             "Each is a candidate for a cleanup ticket.\n" % (self.feature, FULL_ROUNDS))
         text += "\n## %s\n\n%s\n" % (title, "\n".join("- " + item for item in items))
         with open(str(self.at(path)), "a", encoding="utf-8") as handle:
-            handle.write(redaction.text(text))
+            handle.write(redaction.diagnostic(text))
         if not git.commit_file(path, message, cwd=self.folder):
             raise Stop("cannot commit %s. this session must be allowed to run git commit" % path.as_posix())
 
