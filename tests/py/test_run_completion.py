@@ -80,7 +80,7 @@ class RunCompletion(unittest.TestCase):
         self.assertGreater(self.checks(fx), before)
 
     def test_unchanged_ci_run_reuses_current_verification(self):
-        fx = Fixture(self)
+        fx = Fixture(self, FLOW_GATE_INPUTS="[]")
         fx.repo.path(T2).unlink()
         first = self.start(fx, "each")
         self.assertEqual(first["status"], "completed", first)
@@ -89,6 +89,15 @@ class RunCompletion(unittest.TestCase):
         again = self.invoke(fx, "--resume", "f")
         self.assertEqual(again["status"], "completed", again)
         self.assertEqual(self.checks(fx), before)
+
+    def test_ci_resume_reruns_checks_with_unknown_external_inputs(self):
+        fx = Fixture(self)
+        fx.repo.path(T2).unlink()
+        self.assertEqual(self.start(fx, "each")["status"], "completed")
+        before, workers = self.checks(fx), fx.counts()
+        self.assertEqual(self.invoke(fx, "--resume", "f")["status"], "completed")
+        self.assertGreater(self.checks(fx), before)
+        self.assertEqual(fx.counts(), workers)
 
     def test_resume_rechecks_ticket_behavior_even_when_the_full_gate_passes(self):
         fx = Fixture(self)

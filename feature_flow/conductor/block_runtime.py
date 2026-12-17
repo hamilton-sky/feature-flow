@@ -320,7 +320,7 @@ def _run_check(c, data, row, command, folder):
     command_digest = digest(command.encode("utf-8"))
     if last and last["command_digest"] != command_digest:
         raise Stop("saved evidence for Block Flow check %s does not match its approved binding" % row["id"])
-    stamp = gateskip._stamp(folder)
+    stamp = gateskip._stamp(folder, [command])
     if (last and stamp is not None and last.get("inputs") == stamp and last["checkout"] == checkout and last["status"] in ("passed", "failed")
             and _same_inputs(c, data["path"], last, head)):
         if last["status"] == "failed":
@@ -358,7 +358,7 @@ def _run_check(c, data, row, command, folder):
         raise Stop("Block Flow check %s modified the conductor or its protected state" % row["id"])
     worktree_changed = bool(git.changes(cwd=folder)) or _head(c, folder) != head
     issue = execution.problem(output, success=exit_code == 0)
-    if stamp != gateskip._stamp(folder):
+    if stamp != gateskip._stamp(folder, [command]):
         issue = "verification inputs changed during execution"
     output = redaction.text(output)
     evidence = {

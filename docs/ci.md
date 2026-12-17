@@ -25,6 +25,8 @@ For task or ticket input, use [the entry router](routing.md) with `feature-flow 
 
 Leave the last three at `stop` until you have read a few runs' assumptions and repairs.
 
+Unattended gates rerun unless the worker declares all external inputs. See [verification reuse](verification-contract.md#reusing-a-successful-gate). A readable `feature-flow retro <feature> --strict --format json` can still report a blocked or waiting run. Require a successful execution, `completed` status, a current revision and `feature_accepted: true` for a planned feature.
+
 ## Exit codes
 
 | Code | Reason | What the job should do |

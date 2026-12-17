@@ -194,6 +194,11 @@ def width(g, plan_dir, cwd, out):
         out.write("Plan conflicts at full width\n")
     for t, other, why in waits:
         out.write("  %s waits for %s: %s\n" % (g.lab[t], g.lab[other], why))
+        if (why.startswith("level 3 shares") and t in g.story and other in g.story
+                and g.story[t] != g.story[other]):
+            out.write("    Stories %s and %s reserve all their tickets' paths. Level 3 keeps work in the "
+                      "same top-level folder serial even when individual files differ.\n"
+                      % (g.story[t], g.story[other]))
     return 0
 
 

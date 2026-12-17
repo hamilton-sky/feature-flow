@@ -5,12 +5,16 @@ The key covers the commit, commands.md and the changed paths supplied to the gat
 import hashlib
 import json
 import os
+import shlex
+import shutil
 import stat
 import subprocess
 import sys
 from pathlib import Path
 
 from feature_flow.infra import git
+from feature_flow.plan import commands
+from feature_flow.verify import gate
 
 
 def environment():
@@ -79,16 +83,71 @@ def fingerprint(folder):
     return digest.hexdigest() if names[0] else ""
 
 
+def _external(folder, checks):
+    """Hash named tools and any extra immutable inputs declared by the runner."""
+    root = Path(folder or ".")
+    fallback = "" if os.getenv("FLOW_UNATTENDED") == "1" else "[]"
+    try:
+        names = json.loads(os.getenv("FLOW_GATE_INPUTS", fallback))
+        if not isinstance(names, list) or len(names) > 128 or any(not isinstance(n, str) or not n for n in names):
+            return None
+        files = {root / n for n in names}
+        for cmd in checks:
+            if not cmd:
+                continue
+            lexer = shlex.shlex(cmd, posix=os.name != "nt", punctuation_chars=True)
+            lexer.whitespace_split = True
+            words = list(lexer)
+            if not words or any(word and not word.strip("();<>|&") for word in words):
+                return None
+            tool = words[0].strip('"')
+            if "/" in tool or "\\" in tool:
+                files.add(root / tool)
+            else:
+                found = shutil.which(tool)
+                if not found or not Path(found).is_absolute():
+                    return None
+                files.add(Path(found))
+        budget = 64 * 1024 * 1024
+        digest = hashlib.sha256()
+        for path in sorted(files):
+            path = path.resolve(strict=True)
+            info = path.stat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size > budget:
+                return None
+            digest.update(os.fsencode(path) + b"\0" + str(info.st_mode).encode() + b"\0")
+            content = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(131072), b""):
+                    budget -= len(chunk)
+                    if budget < 0:
+                        return None
+                    content.update(chunk)
+            digest.update(content.digest())
+        return digest.hexdigest()
+    except (ValueError, RuntimeError, OSError):
+        return None
+
+
+def inputs(c):
+    doc = commands.optional(c.at(c.commands))
+    checks = [doc.value(name) for name in gate.KEYS] + [cmd for _, cmd in doc.checks]
+    return _stamp(getattr(c, "folder", None), checks)
+
+
 def current(c):
-    stamp = _stamp(getattr(c, "folder", None))
+    stamp = inputs(c)
     return stamp is not None and stamp == c.get("gate_inputs")
 
 
-def _stamp(folder):
+def _stamp(folder, checks=()):
     files = fingerprint(git.toplevel(cwd=folder))
     if files is None:
         return None
-    data = [str(Path(folder or ".").resolve()), files, environment()]
+    external = _external(folder, checks)
+    if external is None:
+        return None
+    data = [str(Path(folder or ".").resolve()), files, environment(), external]
     return hashlib.sha256(json.dumps(data, ensure_ascii=True).encode("ascii")).hexdigest()
 
 
@@ -97,7 +156,7 @@ def candidate(c, changed):
     folder = getattr(c, "folder", None)
     if git.changes(cwd=folder):
         return "", None
-    stamp = _stamp(folder)
+    stamp = inputs(c)
     return key(c, changed, stamp), stamp
 
 

@@ -108,7 +108,11 @@ def choose(requested, assessment, allowed, top):
         route = suggested
     if route == "quick" and suggested != "quick":
         route = suggested
-    if route == "quick" and (risk != "low" or doc.value("Acceptance") or
-                             any(tickets.matches_sensitive(p, commands.paths(doc.value("Shared"))) for p in paths)):
-        return "feature", paths, "requires broader verification or review"
+    if route == "quick":
+        if doc.value("Acceptance"):
+            return "feature", paths, "Quick cannot run the project Acceptance command before and after a build"
+        if risk != "low":
+            return "feature", paths, "Quick requires a low-risk assessment"
+        if any(tickets.matches_sensitive(p, commands.paths(doc.value("Shared"))) for p in paths):
+            return "feature", paths, "Quick cannot change a Shared path"
     return route, paths, reason

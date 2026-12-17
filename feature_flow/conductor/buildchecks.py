@@ -66,6 +66,15 @@ class Gate:
             c.log("GATE-SKIP-UNCHANGED " + green[:12])
             c.st["gate_reused"] = green
             return None, "", []
+        if not quick and (c.get("gate_green") or stamp is None):
+            reason = "revision-or-commands-changed"
+            if not key:
+                reason = "dirty-checkout"
+            elif stamp is None:
+                reason = "unverified-inputs"
+            elif stamp != c.get("gate_inputs"):
+                reason = "inputs-changed"
+            c.log("GATE-RERUN " + reason)
         if c.get("gate_reused"):
             c.st["gate_reused"] = ""
         start = git.head(cwd=_folder(c))
