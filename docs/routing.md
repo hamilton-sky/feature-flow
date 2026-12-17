@@ -16,7 +16,9 @@ feature-flow run --ticket request.md --launcher codex --ci
 | Interactive (default) | During assessment and planning, read the question and answer in the terminal. Before executing a plan, inspect the named folder and project commands, then type `yes` to approve the displayed digest. Enter pauses. |
 | CI (`--ci`) | Never reads terminal input. Uses the supplied approval for the exact digest. Returns a status and exit code when the decision cannot be made. |
 
-Both modes write JSON to stdout. Interactive prompts use stderr and require both stdin and stderr to be terminals. Redirecting a file containing `yes` cannot approve a plan. A question during an active planned build can still pause the driver. Follow the instructions in the private driver result, then resume with the same feature and mode.
+Both modes write JSON to stdout. Interactive prompts use stderr and require both stdin and stderr to be terminals. Redirecting a file containing `yes` cannot approve a plan. A question during an active planned build can still pause the driver. Follow the instructions in the private driver result, then resume with the same feature and mode. New checkpoints reject a switch between interactive and CI execution before launching a worker. A legacy checkpoint without a mode uses its saved driver when available.
+
+Answers from the assessment and planning steps are private. A retry restores them only for the same feature, task, starting commit and execution mode. A resolved discovery question can proceed to implementation while retaining the original risk and file constraints. An answer never authorizes a plan.
 
 The result includes `execution_mode` and, once routed, `strategy`. Direct edits use `quick`. Discovery uses `explore`. Planned work keeps the `fix`, `small`, `feature` and `careful` profiles so existing plans retain their checks. Normally let the router choose. An assessment must be a single JSON object with unique keys. A consultation cannot lower the assessed risk or change a known file list.
 

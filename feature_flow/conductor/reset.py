@@ -71,13 +71,18 @@ def reset(c, num=None):
     for path, kind in ((c.state_file, "state"), (c.findings_file, "findings")):
         state.remove(path, kind)
     # Recovery patches may be the only copy of a user's work. Keep them across resets.
+    folder = c.state_file.parent
+    scoped = state.handoffs(folder, c.feature, create=False)
+    for path in scoped.glob("*"):
+        if path.is_file() or path.is_symlink():
+            path.unlink()
+    # Never infer lane or plan ownership from a shared filename.
     name = re.escape(c.feature)
     owned = re.compile(
-        rf"ask-{name}(?:-L\d+)?\.(?:question|answer)|"
-        rf"scout-{name}-(?:plan\.key|(?:(?:plan|L\d+)-)?\d+\.txt)|"
-        rf"prompt-{name}-(?:(?:L\d+-)?\d+\.md|[a-f0-9]{{24}}\.reply)"
+        rf"ask-{name}\.(?:question|answer|why)|scout-{name}-(?:plan\.key|\d+\.txt)|"
+        rf"prompt-{name}-(?:\d+\.md|[a-f0-9]{{24}}\.reply)"
     )
-    for path in c.state_file.parent.glob("*"):
+    for path in folder.glob("*"):
         if owned.fullmatch(path.name) and (path.is_file() or path.is_symlink()):
             path.unlink()
     if not reopened and not had_run and not dropped:

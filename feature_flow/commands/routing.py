@@ -45,7 +45,9 @@ def reconcile(previous, current, top):
     risk = max(previous.get("risk", "normal"), current.get("risk", "normal"), key=levels.index)
     # Discovery and stronger review take precedence. A fix diagnosis and a feature
     # plan have different obligations, so ask for a fresh assessment if they conflict.
-    routes = {old, new} - {"quick"}
+    # A resolved discovery question is not a permanent veto on implementation.
+    routes = {new} if old == "explore" and previous.get("consult") else {old, new}
+    routes.discard("quick")
     if "explore" in routes:
         route = "explore"
     elif "careful" in routes:

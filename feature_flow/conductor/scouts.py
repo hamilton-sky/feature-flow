@@ -8,6 +8,7 @@ import hashlib
 import shlex
 from pathlib import Path
 
+from feature_flow.infra import state
 from feature_flow.conductor import codeintel as code_intel, contract
 
 MAX = 3  # most scouts for one phase
@@ -66,6 +67,8 @@ def plan(brief):
 
 def reply_file(folder, feature, slot, k):
     """Where the session saves scout k's reply: slot is "" (no lane), "L<k>" (a lane) or "plan"."""
+    if slot:
+        folder = state.handoffs(folder, feature)
     return Path(folder) / ("scout-%s%s-%d.txt" % (feature, "-" + slot if slot else "", k))
 
 

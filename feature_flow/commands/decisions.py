@@ -1,6 +1,21 @@
 """Terminal decisions for run. CI and redirected input always return control to the caller."""
 
+from enum import Enum
 import sys
+
+
+class Mode(str, Enum):
+    INTERACTIVE = "interactive"
+    CI = "ci"
+
+    @property
+    def driver(self):
+        return "agent" if self is Mode.CI else "person"
+
+    def require_match(self, saved):
+        if saved != self:
+            raise Stop("blocked", "resume with the original execution mode (%s)" % saved)
+
 
 
 class Stop(Exception):

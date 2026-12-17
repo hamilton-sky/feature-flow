@@ -42,6 +42,10 @@ class RunDrive(unittest.TestCase):
         self.assertIn("HANDOFF", drive_session.read(folder, "f"))
         self.assertIn("Status: resolved", fx.read(T1))
         self.assertIn("Status: open", fx.read(T2))
+        wrong = subprocess.run([sys.executable, "-m", "feature_flow", "run", "--resume", "f", "--dry-run"],
+                               cwd=fx.repo.dir, env=fx.env(), stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        self.assertEqual(wrong.returncode, 12, wrong.stdout)
+        self.assertIn("original execution mode", json.loads(wrong.stdout)["reason"])
         calls = fx.calls()
         fx.extra["FLOW_TICKETS"] = "changed"
         self.assertEqual(self.invoke(fx, 12, "--resume", "f")["status"], "blocked")

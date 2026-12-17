@@ -54,8 +54,10 @@ class Gate:
     def run(self, c):
         quick = c.gate_quick() if self.quick is None else self.quick
         changed = changed_files(c, c.get("base"))
-        key = gateskip.candidate(c, changed)
-        green = None if quick else gateskip.unchanged(c, key)
+        before = gateskip.candidate(c, changed)
+        key, stamp = before
+        reusable = stamp is not None
+        green = gateskip.unchanged(c, key) if reusable and not quick else None
         if green:
             c.log("GATE-SKIP-UNCHANGED " + green[:12])
             c.st["gate_reused"] = green
@@ -66,11 +68,11 @@ class Gate:
         result = run_gate(c, quick, changed, base=c.get("base"))
         c.log("GATE-QUICK" if quick else "GATE-FULL")
         c.log("GATE-PASS" if result.ok else "GATE-FAIL")
-        stable = bool(key and result.ok and gateskip.candidate(c, changed) == key)
+        stable = result.ok and gateskip.record(c, before, changed)
         record_gate(c, result if stable else None, quick, start)
         escalate.after_gate(c, result.ok, quick)
         if not quick and result.ok:
-            c.st["gate_green"] = key if stable else ""
+            c.st["gate_green"] = key if stable and stamp is not None else ""
         elif not quick:
             gateskip.clear(c)
         if not result.ok:

@@ -22,6 +22,12 @@ Acceptance existing: filters
 
 Have the runner collect actual outcomes and print exactly one line like `FLOW-ACCEPTANCE {"passed":["filters"],"failed":["export","empty"]}`. Each ID must appear once. The final command must exit 0 and report all three IDs in `passed` with an empty `failed` array. Never count an error or a skipped check as a criterion failure. Use a separate exit code for a broken runner.
 
+### Evidence after the build
+
+For an unnamed suite, return exit code 0 and a passing unittest, pytest or Mocha summary. A custom assertion script must print `FLOW-ACCEPTANCE: PASS` only after it has executed all required assertions. An empty response, zero tests, skipped checks, expected failures and failed summaries do not prove success. Named suites still require the exact JSON report described above.
+
+The gate fingerprints ignored local files before and after a check. It excludes Feature Flow state, lane worktrees and Python bytecode caches. Up to 512 files and 8 MiB of contents can be compared for reuse. Above either limit, or with unreadable files or links, a fresh pass is recorded but cannot be reused.
+
 ## Block and specialist commands
 
 | Command | Result |

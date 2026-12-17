@@ -106,7 +106,7 @@ def codex_header(data):
         elif fm and line.startswith(b"name:"):
             out.append(line)
         elif fm and line.startswith(b"description:"):
-            d = re.sub(rb"[ \t]+$", b"", re.sub(rb"^[ \t]+", b"", bare[12:], count=1), count=1)
+            d = bare[12:].strip(b" \t")
             if len(d) >= 2 and d.startswith(b'"') and d.endswith(b'"'):
                 out.append(b"description: " + d)
                 continue

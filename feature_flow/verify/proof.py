@@ -286,7 +286,11 @@ def _replay(top, sha, test_command, timeout, relative="."):
         for entry in git._git("ls-files", "--stage", "-z", cwd=tree).stdout.split("\0"):
             if entry.startswith("120000 "):
                 link = tree / entry.split("\t", 1)[1]
-                if not link.resolve().is_relative_to(tree.resolve()):
+                try:
+                    target = link.resolve(strict=True)
+                except (RuntimeError, OSError):
+                    return None, "historical link cannot be resolved"
+                if not target.is_relative_to(tree.resolve()):
                     return None, "historical link points outside the replay worktree"
         _copy_dependencies(top, tree)
         work = tree / relative

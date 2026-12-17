@@ -37,6 +37,21 @@ def _broken_run(text, declared):
                 or re.search(r"\b[1-9]\d* (?:errors?|skipped)\b.* in [0-9.]+s", text))
 
 
+def _final_problem(text, named):
+    """Only runner summaries and explicit evidence establish final success."""
+    if re.search(r"^(?:FAILED\b|OK \(.*(?:expected failures|skipped)=|Ran 0 tests? in |"
+                 r"(?:=+ )?no tests ran\b|\s*0 passing\b|\w*(?:Error|Exception):)", text, re.M):
+        return True
+    summaries = re.findall(r"^=*[ \t]*((?:\d+ [a-zA-Z]+(?:, )?)+) in [\d.]+s", text, re.M)
+    if any(re.search(r"\b(?:failed|errors?|skipped|xfailed|xpassed)\b|\b0 passed\b", row) for row in summaries):
+        return True
+    if named:
+        return False  # exact criteria are checked separately below
+    return not (re.search(r"^Ran [1-9]\d* tests? in [^\n]+\s+OK\s*$", text, re.M)
+                or any(re.search(r"\b[1-9]\d* passed\b", row) for row in summaries)
+                or re.search(r"^(?:FLOW-ACCEPTANCE: PASS|[ \t]*[1-9]\d* passing\b.*)$", text, re.M))
+
+
 def observed(commands):
     """Only called after an exact pre-build match."""
     new = _names(commands, "Acceptance criteria")
@@ -50,8 +65,8 @@ def report_problem(result, commands, *, before):
     existing = _names(commands, "Acceptance existing")
     if getattr(result, "timed_out", False) or getattr(result, "output_truncated", False):
         return "acceptance report incomplete after timeout or truncated output"
-    if not before and _broken_run(result.out, set()):
-        return "acceptance reported setup, discovery or skipped tests alongside a passing result"
+    if not before and _final_problem(result.out, required or existing):
+        return "acceptance needs passing tests without failures or skips, or an explicit FLOW-ACCEPTANCE: PASS"
     if not (required or existing):
         return ""
     if not required or required & existing:

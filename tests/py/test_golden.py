@@ -263,7 +263,7 @@ FAIL = "SPEC\n\n1. blocker work-01-a.txt: the work is wrong - write it again\n\n
 FEATURE_FAIL = "FEATURE\n1. major x.py (ticket 01): wrong - fix it\n\nREVIEW: FAIL\n"
 ACCEPT = "plans/f/acceptance/check.py"
 PASSES_WHEN_BUILT = ("import sys\ntry:\n    text = open('feature.txt').read().strip()\nexcept OSError:\n"
-                     "    text = ''\nassert text == 'done', 'expected the completed feature'\n")
+                     "    text = ''\nassert text == 'done', 'expected the completed feature'\nprint('FLOW-ACCEPTANCE: PASS')\n")
 SPEC = "# Spec\n\n## Stories\n\n- [ ] feature.txt says done\n"
 
 

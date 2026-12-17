@@ -80,10 +80,11 @@ def quick(top, args, result, agents, scope):
               "If broader work is needed stop with STATUS: blocked. End with STATUS: done and EVIDENCE: <proof>.")
     marker = state.state_dir(top) / ("direct-" + result["feature"] + ".json")
     with marker.open("x", encoding="utf-8") as handle:
-        json.dump({"base": base, "scope": scope}, handle)
+        marker_data = dict(base=base, scope=scope, execution_mode=result["execution_mode"])
+        json.dump(marker_data, handle)
     for attempt in range(2):
         if attempt:
-            drive_result.write_json(marker, dict(base=base, scope=scope, ready=False))
+            drive_result.write_json(marker, dict(marker_data, ready=False))
         result["repair_attempts"] = attempt
         try:
             agents.work("ticket-builder", prompt, "builder")
@@ -91,7 +92,7 @@ def quick(top, args, result, agents, scope):
             if git.head(top) == base and direct.clean(top):
                 marker.unlink()
             raise
-        drive_result.write_json(marker, dict(base=base, scope=scope, ready=True))
+        drive_result.write_json(marker, dict(marker_data, ready=True))
         findings = verify_change(top, result, marker, repair=attempt == 0)
         if findings is None:
             return finish(result, "completed", "verified the committed change")
@@ -108,8 +109,18 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
         raise Stop("blocked", "a route override cannot replace the plan mode")
     binding = top / state.STATE_DIR / ("layout-" + feature + ".json")
     layout = routing.layout(folder)
-    if resume and binding.exists() and json.loads(binding.read_text(encoding="utf-8")) != layout:
-        raise Stop("blocked", "restore the approved FLOW_DIR and FLOW_TICKETS to resume")
+    mode_key = result["execution_mode"]
+    if resume:
+        saved = state.load(state.state_path(binding.parent, feature)).get("driver")
+        if saved and saved != mode_key.driver:
+            raise Stop("blocked", "resume with the original execution mode for driver " + saved)
+        if binding.is_file():
+            stored = json.loads(binding.read_text(encoding="utf-8"))
+            if not isinstance(stored, dict):
+                raise Stop("blocked", "invalid saved layout")
+            mode_key.require_match(stored.pop("execution_mode", mode_key))
+            if stored != layout:
+                raise Stop("blocked", "restore the approved FLOW_DIR and FLOW_TICKETS to resume")
     if not resume or binding.exists():
         if os.environ.get("FLOW_LANES") not in (None, "", "1"):
             raise Stop("blocked", "run uses a serial driver, unset FLOW_LANES or use the interactive conductor")
@@ -153,7 +164,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
     elif args.dry_run:
         return finish(result, "preview", "continue the saved session")
     if not resume:
-        drive_result.write_json(binding, layout)
+        drive_result.write_json(binding, dict(layout, execution_mode=mode_key))
     flags = [feature, "--from-state" if resume else "--start", "--exit-codes"]
     if args.launcher:
         flags += ["--launcher", args.launcher]
@@ -176,6 +187,7 @@ def recheck(top, args, marker, result):
     saved = json.loads(marker.read_text(encoding="utf-8"))
     if not isinstance(saved, dict) or saved.get("ready") is not True:
         raise Stop("blocked", "interrupted builder, inspect and recover the original change manually")
+    result["execution_mode"].require_match(saved.get("execution_mode", result["execution_mode"]))
     base, scope = saved.get("base"), saved.get("scope")
     if (not isinstance(base, str) or len(base) not in (40, 64) or any(c not in "0123456789abcdef" for c in base)
             or not isinstance(scope, list) or not scope or not all(isinstance(x, str) for x in scope)):
@@ -302,7 +314,7 @@ def route(top, args, task, plan, result):
 
 def main(argv):
     args = options(argv)
-    result = dict(execution_mode="ci" if args.ci else "interactive", schema_version=1,
+    result = dict(execution_mode=decisions.Mode.CI if args.ci else decisions.Mode.INTERACTIVE, schema_version=1,
                   requested_route=args.route, consultations=[], agent_calls=0)
     top = Path.cwd().resolve()
     start = time.monotonic()
@@ -314,10 +326,10 @@ def main(argv):
             raise ValueError("run from the root of a Git worktree")
         if args.route not in routing.ROUTES:
             raise ValueError("unknown FLOW_ROUTE")
-        # Translate once for the legacy driver and block runner. Restore all values on exit.
-        os.environ.update(FLOW_UNATTENDED="1" if args.ci else "0", FLOW_AUTO="1" if args.ci else "0",
-                          FLOW_DRIVER="agent" if args.ci else "person")
-        for key in (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE"):
+        # Only the legacy subprocess boundary needs environment settings.
+        os.environ["FLOW_UNATTENDED"] = "1" if args.ci else "0"
+        os.environ["FLOW_DRIVER"] = result["execution_mode"].driver
+        for key in (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE", "FLOW_AUTO"):
             os.environ.pop(key, None)
         if (args.plan or args.resume) and (args.scope or args.assessment):
             raise ValueError("scope and assessment are inputs for a new task or ticket only")

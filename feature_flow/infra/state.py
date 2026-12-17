@@ -65,6 +65,19 @@ def state_dir(top):
     return path
 
 
+def handoffs(folder, feature, *, create=True):
+    """Keep lane and planning handoffs separate from similarly named features."""
+    if not plain_feature(feature):
+        raise ValueError("invalid feature name")
+    folder = Path(folder).resolve()
+    path = folder / "handoffs" / feature
+    if path.resolve() != path:
+        raise ValueError("redirected handoff directory")
+    if create:
+        path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def file_path(folder, feature, kind):
     return Path(folder) / ("flow-%s.%s" % (feature, kind))
 

@@ -29,7 +29,10 @@ class Ask(Phase):
     @classmethod
     def ask_file(cls, ws, kind):
         """The question or answer of the pending ask, in the state folder (one pair per lane)."""
-        return ws.state_file.parent / ("ask-%s%s.%s" % (ws.feature, "-L%d" % ws.lane if ws.lane else "", kind))
+        folder = ws.state_file.parent
+        if ws.lane:
+            folder = state.handoffs(folder, ws.feature)
+        return folder / ("ask-%s%s.%s" % (ws.feature, "-L%d" % ws.lane if ws.lane else "", kind))
 
     @classmethod
     def write_part(cls, ws, kind, text):

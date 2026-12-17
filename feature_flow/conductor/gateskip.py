@@ -4,6 +4,7 @@ The key covers the commit, commands.md and the changed paths supplied to the gat
 
 import hashlib
 import json
+from pathlib import Path
 
 from feature_flow.infra import git
 
@@ -22,18 +23,59 @@ def key(c, changed):
     return "%s %s" % (head, digest) if head else ""
 
 
-def ignored_inputs(folder):
-    """An ignored config or generated dependency may change without changing HEAD."""
-    entries = git._git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z",
-                       "--", ".", ":(exclude).feature-flow/state", ":(exclude).feature-flow/lanes",
-                       ":(exclude)**/__pycache__", cwd=folder).stdout.split("\0")
-    return any(entry and entry != ".feature-flow/" for entry in entries)
+def fingerprint(folder):
+    """Bound the cost of hashing ignored inputs. None means verify again, never reuse."""
+    root = Path(folder or ".")
+    names = git._git("ls-files", "--others", "--ignored", "--exclude-standard", "-z",
+                     "--", ".", ":(exclude).feature-flow/state", ":(exclude).feature-flow/lanes",
+                     ":(exclude)**/__pycache__", cwd=root).stdout.split("\0")
+    if len(names) > 513:
+        return None
+    budget = 8 * 1024 * 1024
+    digest = hashlib.sha256()
+    try:
+        for name in filter(None, names):
+            path = root / name
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > budget:
+                return None
+            with path.open("rb") as stream:
+                data = stream.read(budget + 1)
+            budget -= len(data)
+            if budget < 0:
+                return None
+            digest.update(name.encode("utf-8") + b"\0" + hashlib.sha256(data).digest())
+    except OSError:
+        return None
+    return digest.hexdigest() if names[0] else ""
+
+
+def current(c):
+    stamp = fingerprint(getattr(c, "folder", None))
+    return stamp is not None and stamp == c.get("gate_inputs", "")
 
 
 def candidate(c, changed):
-    """Check both before and after execution. A command may itself change the checkout."""
+    """A clean revision and an independent fingerprint for local inputs."""
     folder = getattr(c, "folder", None)
-    return "" if git.changes(cwd=folder) or ignored_inputs(folder) else key(c, changed)
+    if git.changes(cwd=folder):
+        return "", None
+    stamp = fingerprint(folder)
+    base = key(c, changed)
+    if stamp and base:
+        base += ":" + stamp
+    return base, stamp
+
+
+def record(c, before, changed):
+    """A fresh pass may be recorded even if its local inputs are too large to cache."""
+    key_before, stamp = before
+    if not key_before or candidate(c, changed) != before:
+        return False
+    if stamp is None or stamp:
+        c.st["gate_inputs"] = stamp or "uncached"
+    elif c.get("gate_inputs"):
+        c.st["gate_inputs"] = ""
+    return True
 
 
 def clear(c):

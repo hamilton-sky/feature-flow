@@ -21,7 +21,7 @@ T1 = "plans/f/tasks/01-t.md"
 TEST_FILE = "plans/f/acceptance/check.py"
 # passes once feature.txt says done, as a builder's work makes it
 PASSES_WHEN_BUILT = ("import sys\ntry:\n    text = open('feature.txt').read().strip()\nexcept OSError:\n"
-                     "    text = ''\nassert text == 'done', 'expected the completed feature'\n")
+                     "    text = ''\nassert text == 'done', 'expected the completed feature'\nprint('FLOW-ACCEPTANCE: PASS')\n")
 # the test of round 2: it asks for 'done!', which the product owner rules wrong
 ASKS_TOO_MUCH = PASSES_WHEN_BUILT.replace("== 'done'", "== 'done!'")
 

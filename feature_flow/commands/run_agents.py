@@ -1,5 +1,6 @@
 """Bounded agent calls before a plan exists. Planned builds retain drive's agent loop."""
 
+import hashlib
 import json
 import os
 import re
@@ -24,7 +25,14 @@ class Agents:
     def __init__(self, top, name, result, task):
         self.top, self.result, self.task = top, result, task
         self.launcher = launch.get(name)
+        self.record = top / state.STATE_DIR / ("consult-" + result["feature"] + ".json")
+        self.context = dict(task=hashlib.sha256(task.encode()).hexdigest(), head=git.head(top),
+                            mode=result.get("execution_mode"))
         self.answers = []
+        if self.record.is_file() and not self.record.is_symlink():
+            saved = json.loads(self.record.read_text(encoding="utf-8"))
+            if isinstance(saved, dict) and saved.get("context") == self.context:
+                self.answers = saved["answers"]
         self.seen = set()
         self.timeout = int(os.getenv("FLOW_AGENT_TIMEOUT") or 900)
         if self.timeout <= 0:
@@ -89,16 +97,14 @@ class Agents:
         self.result["consultations"].append(role)
         if role == "user":
             answer = clarify(self.result.get("execution_mode"), question)
-            self.answers.append(dict(role=role, question=question, answer=answer))
-            return
-        text = self.call("flow-" + role, "Answer read-only within the stated requirements. Escalate changes "
-                         "to the user. End with ANSWER: GIVEN or ANSWER: USER.\nQuestion: " + question, True)
-        parsed = contract.parse(text, "consultant")
-        if parsed.problem or parsed.status != "done" or not text.split("ANSWER:")[0].strip():
-            return self.consult("user", question)
-        self.answers.append(dict(role=role, question=question, answer=text))
-        name = "consult-" + self.result["feature"] + ".json"
-        drive_result.write_json(state.state_dir(self.top) / name, self.answers)
+        else:
+            answer = self.call("flow-" + role, "Answer read-only within the stated requirements. Escalate changes "
+                               "to the user. End with ANSWER: GIVEN or ANSWER: USER.\nQuestion: " + question, True)
+            parsed = contract.parse(answer, "consultant")
+            if parsed.problem or parsed.status != "done" or not answer.split("ANSWER:")[0].strip():
+                return self.consult("user", question)
+        self.answers.append(dict(role=role, question=question, answer=answer))
+        drive_result.write_json(self.record, dict(context=self.context, answers=self.answers))
 
     def assess(self, previous=None):
         while True:

@@ -27,6 +27,16 @@ class AcceptanceProof(unittest.TestCase):
                 result.timed_out = True
                 self.assertIn("timed out", acceptance.initial_problem(result, ""))
 
+    def test_final_requires_positive_evidence_and_rejects_masked_failures(self):
+        def problem(text):
+            return acceptance.report_problem(checks.Result(0, text), "", before=False)
+        for output in ("", "0 passing (1ms)", "1 failed in 0.03s", "Ran 1 test in 0.02s\nFAILED (failures=1)",
+                       "Ran 1 test in 0.02s\nOK (expected failures=1)", "1 passed, 1 failed in 0.03s"):
+            self.assertTrue(problem(output), output)
+        for output in ("ERROR Expected validation failure\nRan 1 test in 0.02s\nOK", "1 passed in 0.03s",
+                       "FLOW-ACCEPTANCE: PASS"):
+            self.assertFalse(problem(output), output)
+
     def test_missing_product_must_be_declared(self):
         result = checks.Result(1, "Traceback (most recent call last):\nModuleNotFoundError: No module named 'csv_export'")
         self.assertTrue(acceptance.initial_problem(result, ""))

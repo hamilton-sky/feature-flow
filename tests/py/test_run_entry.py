@@ -126,6 +126,8 @@ class Entry(unittest.TestCase):
         self.assertEqual(first["gate_failures"], 2)
         (self.root / "ui/button label").write_text("verified\n")
         self.repo.commit("resolve issue")
+        wrong = self.invoke("--resume", first["feature"], mode="--dry-run", expected=12)
+        self.assertIn("original execution mode", wrong["reason"])
         final = self.invoke("--resume", first["feature"])
         self.assertEqual(final["status"], "completed")
         self.assertEqual(final["base"], first["base"])

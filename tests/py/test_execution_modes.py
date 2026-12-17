@@ -53,3 +53,23 @@ class Modes(unittest.TestCase):
         self.assertEqual((facts["route"], facts["risk"]), ("careful", "high"))
         with self.assertRaises(ValueError):
             routing.reconcile(old, dict(new, scope=["other.py"]), ROOT)
+
+    def test_resolved_discovery_can_proceed_without_lowering_risk(self):
+        previous = dict(route="explore", consult="user", risk="low", scope=["a.py"])
+        current = dict(route="quick", risk="low", scope=["a.py"])
+        for risk, expected in [("low", "quick"), ("high", "careful")]:
+            resolved = routing.reconcile(dict(previous, risk=risk), current, ROOT)
+            self.assertEqual(routing.choose("auto", resolved, [], ROOT)[0], expected)
+
+    def test_user_answers_are_restored_only_for_the_same_context(self):
+        from helpers import Repo
+        from feature_flow.commands.run_agents import Agents
+        repo = Repo()
+        self.addCleanup(repo.close)
+        result = dict(feature="example", execution_mode="interactive", consultations=[])
+        with patch("feature_flow.commands.run_agents.clarify", return_value="version 2"):
+            first = Agents(repo.dir, "codex", result, "export")
+            first.consult("user", "Which API?")
+            self.assertEqual(Agents(repo.dir, "codex", result, "export").answers, first.answers)
+            self.assertFalse(Agents(repo.dir, "codex", result, "different task").answers)
+            self.assertFalse(Agents(repo.dir, "codex", dict(result, execution_mode="ci"), "export").answers)

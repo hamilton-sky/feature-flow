@@ -38,7 +38,7 @@ def lane_gate(ws, base, phase):
     if git.head(cwd=ws.folder) != head or not git.is_clean(cwd=ws.folder):
         raise Stop("the %s gate changed the checkout at %s. Inspect %s before retrying" %
                    (phase.lower(), head, ws.folder))
-    buildchecks.record_gate(ws, result if key and key == gateskip.candidate(ws, changed) else None, quick, head)
+    buildchecks.record_gate(ws, result if result.ok and gateskip.record(ws, key, changed) else None, quick, head)
     ws.log("%s-GATE-%s-%s" % (phase, "QUICK" if quick else "FULL", "PASS" if result.ok else "FAIL"))
     if result.ok:
         return None, ""
@@ -51,7 +51,7 @@ def verify_lane_head(c):
     if not c.gate_on or not c.num("done") or c.deferred():
         return
     head = git.head()
-    if c.get("gate_at") in ("full " + head, "build " + head) and git.is_clean() and not gateskip.ignored_inputs(None):
+    if c.get("gate_at") in ("full " + head, "build " + head) and git.is_clean() and gateskip.current(c):
         return
     source, report, _ = buildchecks.Gate(quick=False).run(c)
     if source:

@@ -3,7 +3,6 @@ import os
 import subprocess
 import sys
 import unittest
-from pathlib import Path
 from unittest.mock import Mock, patch
 
 from helpers import Repo, ROOT
@@ -104,6 +103,34 @@ class VerificationEvidence(unittest.TestCase):
         self.assertEqual(f.full()[0], 'gate (full)')
         self.assertEqual((stopped, 'MET (conductor)' in note), (True, False))
 
+    def test_unchanged_ignored_dependency_reuses_only_matching_evidence(self):
+        f = self.f
+        f.repo.path(".gitignore").write_text("node_modules/\n")
+        f.repo.commit("dependencies")
+        path = f.repo.path("node_modules/test/foo.js")
+        path.parent.mkdir(parents=True)
+        path.write_text("one")
+        self.assertIsNone(f.full()[0])
+        self.assertIsNone(f.full()[0])
+        self.assertEqual(f.runs(), 1)
+        self.assertIn("MET (conductor)", gatenote.gate_note(f.c, f.repo.head()))
+        path.write_text("two")
+        self.assertNotIn("MET (conductor)", gatenote.gate_note(f.c, f.repo.head()))
+        self.assertIsNone(f.full()[0])
+        self.assertEqual(f.runs(), 2)
+
+    def test_large_ignored_files_keep_the_pass_but_disable_reuse(self):
+        f = self.f
+        f.repo.path(".gitignore").write_text("large.bin\n")
+        f.repo.commit("local data")
+        with f.repo.path("large.bin").open("wb") as output:
+            output.truncate(9 * 1024 * 1024)
+        self.assertIsNone(f.full()[0])
+        self.assertEqual(f.c.st["gate_at"], "full " + f.repo.head())
+        self.assertFalse(f.c.get("gate_green"))
+        self.assertIsNone(f.full()[0])
+        self.assertEqual(f.runs(), 2)
+
     def test_ignored_input_cache_boundary(self):
         f = self.f
         f.repo.path('.gitignore').write_text('runtime.cfg\n')
@@ -149,6 +176,17 @@ class GitReview(unittest.TestCase):
         code, log = proof._replay(r.dir, old, '"%s" -c "open(\'result\',\'w\').write(\'changed\')"' % sys.executable, 15)
         self.assertIn(code, (0, None) if linked else (0,), log)
         self.assertEqual(live.read_text(), 'unsaved')
+
+    def test_circular_link_is_inconclusive(self):
+        repo = self.disposable()
+        try:
+            repo.path("loop").symlink_to("loop")
+        except OSError:
+            self.skipTest("Symlinks unavailable")
+        repo.commit("loop")
+        code, message = proof._replay(repo.dir, repo.head(), "exit 0", 1)
+        self.assertIsNone(code)
+        self.assertIn("cannot be resolved", message)
 
     def test_private_regular_output(self):
         self.replay_output(False)

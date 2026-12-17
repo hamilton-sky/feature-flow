@@ -74,11 +74,14 @@ class Reset(unittest.TestCase):
     def test_reset_preserves_other_features_and_recovery_patches(self):
         folder = self.repo.path(".feature-flow/state")
         folder.mkdir(parents=True, exist_ok=True)
-        names = ["edit-f-login-01.patch", "prompt-f-login-1.md", "edit-f-01.patch"]
+        names = ["edit-f-login-01.patch", "prompt-f-login-1.md", "edit-f-01.patch",
+                 "ask-f-L1.answer", "scout-f-plan-1.txt", "prompt-f-L1-1.md"]
+        (folder / "ask-f.why").write_text("stale")
         for name in names + ["prompt-f-1.md"]:
             (folder / name).write_text("keep")
         self.assertEqual(self.repo.flow("reset")[0], 0)
         self.assertFalse((folder / "prompt-f-1.md").exists())
+        self.assertFalse((folder / "ask-f.why").exists())
         for name in names:
             self.assertEqual((folder / name).read_text(), "keep")
 

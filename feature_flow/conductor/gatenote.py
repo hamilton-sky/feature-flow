@@ -19,7 +19,7 @@ def gate_note(c, sha):
                 "bullet that asks for the tests to pass is NOT MET unless you run them yourself and they pass")
     folder = getattr(c, "folder", None)
     if (kind == "full" and sha and at == sha and git.head(cwd=folder) == sha
-            and git.is_clean(cwd=folder) and not gateskip.ignored_inputs(folder)):
+            and git.is_clean(cwd=folder) and gateskip.current(c)):
         if c.get("gate_reused", "") == sha:
             return ("the conductor reused the whole Test command (`%s`) that passed at commit %s because the clean "
                     "commit, commands and changed paths match. Count only this exact command and exit 0 as "
@@ -28,5 +28,7 @@ def gate_note(c, sha):
         return ("the conductor's gate ran the whole Test command (`%s`) at commit %s and it passed. "
                 "Count only this exact command and exit 0 as MET (conductor). Verify subsets, other flags, "
                 "additional output requirements or changed inputs separately." % (command, short))
+    if kind == "full" and at == sha and c.get("gate_inputs") == "uncached":
+        return "The full gate passed at %s. Local inputs could not be fingerprinted. Recheck before relying on it." % short
     return ("the conductor's gate did not pass the whole Test command at commit %s with verified current inputs. "
             "Check uncovered bullets yourself where this pass permits commands." % short)
