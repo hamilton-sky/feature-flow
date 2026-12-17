@@ -128,6 +128,15 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertIn("exact draft must pass independent review", out)
         self.assertEqual(self.request(10, route="auto")["selected_route"], "careful")
 
+    def test_new_scope_cannot_be_ignored_when_approving_a_draft(self):
+        first = self.request(10)
+        approval = ("--approve", first["approval_digest"])
+        path = ".github/workflows/check.yml"
+        updated = self.request(11, *approval, "--scope", path)
+        self.assertEqual((updated["next_route"], updated["scope"]), ("careful", [path]))
+        self.assertEqual(self.request(11, *approval)["next_route"], "careful")
+        self.assertFalse(self.fx.repo.path("plans/f").exists())
+
     def test_mode_fit_escalation_can_obtain_a_fresh_review(self):
         self.fx.script.write_text(PREPARE.replace("Mode: feature", "Mode: small").replace(
             'Test first: no\\nCheck:', 'Test first: no\\nLevel: 3\\nCheck:') + FAKE)

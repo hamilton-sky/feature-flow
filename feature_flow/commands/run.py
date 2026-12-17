@@ -283,6 +283,8 @@ def existing_draft(top, args, task, draft, result):
         updated = routing.assessment(args.assessment.read_text(encoding="utf-8"))
         routing.choose("auto", updated, args.scope, top)
         facts = routing.reconcile(facts, updated, top, args.scope)
+    if args.scope and not facts.get("scope"):
+        facts = dict(facts, scope=args.scope)
     required, scope, reason = routing.choose("auto", facts, args.scope, top)
     if args.assessment or args.scope:
         checkpoint.save(facts, required, scope, top)
