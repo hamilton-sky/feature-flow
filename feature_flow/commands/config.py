@@ -23,7 +23,7 @@ from feature_flow.conductor.settings import GATE_DEFAULTS, MAX_LANES, Settings
 
 USAGE = "usage: feature-flow config [<feature>] [--all]\n"
 PLAN_LINES = ("Build", "Test", "Quick", "Lint", "Typecheck", "Security", "Smoke", "Run", "Setup", "Shared", "Sensitive",
-              "Acceptance", "Acceptance criteria", "Acceptance existing", "Acceptance missing", "Floor", "Rules", "Floorguard", "Python", "Health")
+              "Acceptance", "Acceptance criteria", "Acceptance existing", "Acceptance missing", "Floor", "Rules", "Floorguard", "Python", "Health", "Model policy")
 
 
 def _mode_source(environ, commands):

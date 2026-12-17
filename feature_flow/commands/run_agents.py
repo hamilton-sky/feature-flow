@@ -1,5 +1,6 @@
 """Bounded agent calls before a plan exists. Planned builds retain drive's agent loop."""
 
+import copy
 import hashlib
 import json
 import os
@@ -9,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from feature_flow.commands import drive_result, launch, routing
+from feature_flow.commands import drive_result, launch, model_metrics, model_policy, routing
 from feature_flow.commands.decisions import Stop, clarify
 from feature_flow.conductor import contract
 from feature_flow.conductor.policy import engineering
@@ -34,6 +35,8 @@ class Agents:
     def __init__(self, top, name, result, task):
         self.top, self.result, self.task = top, result, task
         self.launcher = launch.get(name)
+        self.launcher.router = model_policy.for_feature(self.launcher.name, top, None, os.environ)
+        result["model_policy"] = self.launcher.router.policy
         self.record = top / state.STATE_DIR / ("consult-" + result["feature"] + ".json")
         self.context = dict(task=hashlib.sha256(task.encode()).hexdigest(), head=git.head(top),
                             mode=result.get("execution_mode"))
@@ -51,20 +54,12 @@ class Agents:
         agent = self.launcher
         if agent.name == "subagent":
             raise Stop("planning_required", "supply an assessment or a reviewed plan from the external agent")
-        if role == "flow-tester":
-            # The normal tester writes acceptance tests. A consultation only answers a question.
-            agent = launch.get(agent.name) if agent.name != "fake" else agent
-            if agent.name != "fake":
-                guard = self.launcher.role("flow-architect", self.top)
-                guard.update(body="Answer one testing question read-only. End with ANSWER: GIVEN or ANSWER: USER.",
-                             description="Advise on testing", name=role)
-                agent.role = lambda *_: guard
-        elif role in ("ticket-builder", "flow-scout") and agent.name == "claude":
+        if role in ("ticket-builder", "flow-scout") and agent.name == "claude":
             definition = agent.role(role, self.top)
             definition["body"] = (routing.ASSESS if role == "flow-scout" else
                                   "Implement one scoped edit. Follow project Rules, keep the code simple, "
                                   "preserve verification and return the requested evidence.")
-            agent = launch.get(agent.name)
+            agent = copy.copy(agent)
             agent.role = lambda *_: definition
         before = git.head(self.top)
         prompt += "\nTask data: " + json.dumps(self.task) + "\nPrior decisions: " + json.dumps(self.answers)
@@ -72,6 +67,7 @@ class Agents:
         with tempfile.TemporaryDirectory() as folder:
             reply = Path(folder) / "answer"
             argv = agent.command(role, prompt, self.top, reply)
+            call = model_metrics.start(self.result.setdefault("model_usage", []), agent, role)
             try:
                 child = subprocess.Popen(launch.resolved(argv), cwd=self.top, env=launch._environment(),
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -87,6 +83,7 @@ class Agents:
                     raise Stop("paused", "agent timed out, inspect the workspace before continuing", 14)
                 raise
             done = subprocess.CompletedProcess(argv, child.returncode, stdout, stderr)
+            model_metrics.finish(call, agent, role, done, self.top, self.result["feature"], "run")
             if launch.failed(agent, done):
                 raise Stop("blocked", "agent launcher failed", 16)
             text = reply.read_text(encoding="utf-8") if agent.name == "codex" else agent.reply(done, reply)
@@ -107,7 +104,8 @@ class Agents:
         if role == "user":
             answer = clarify(self.result.get("execution_mode"), question)
         else:
-            answer = self.call("flow-" + role, "Answer read-only within the stated requirements. Escalate changes "
+            agent = "flow-advisor" if role == "tester" else "flow-" + role
+            answer = self.call(agent, "Advise as the %s. " % role + "Answer read-only within the stated requirements. Escalate changes "
                                "to the user. End with ANSWER: GIVEN or ANSWER: USER.\nQuestion: " + question, True)
             engineering.reports(answer, "consultant")
             parsed = contract.parse(answer, "consultant")

@@ -49,9 +49,10 @@ def _inside(path, folder):
 def _wake_text(agents):
     parts = []
     for item in agents:
+        effort = " (effort %s)" % item["effort"] if item.get("effort") else ""
         model = " (model %s)" % item["model"] if item.get("model") else ""
         parts.append("%s%s: Read %s in full (its sha256 is %s) and follow it as your whole prompt, and save its whole "
-                     "reply to %s" % (item["agent"], model, item["prompt"], item["sha256"], item["reply"]))
+                     "reply to %s" % (item["agent"], model + effort, item["prompt"], item["sha256"], item["reply"]))
     return "; ".join(parts + ["then run drive again"])
 
 
@@ -87,7 +88,9 @@ def hand_out(state, feature, digest, step, line, jobs, launcher, targets=None):
             reply = state / Path(path).with_suffix(".reply").name
         if reply.is_file() or reply.is_symlink():
             reply.unlink()
-        item = {"agent": agent, "model": launcher.model(agent), "prompt": path, "sha256": sha,
+        choice = launcher.choice(agent)
+        item = {"agent": agent, "model": choice.model, "tier": choice.tier, "provider": choice.provider,
+                "effort": choice.effort, "prompt": path, "sha256": sha,
                 "reply": reply.as_posix()}
         if targets:
             item["target"] = str(targets[n - 1])
@@ -130,7 +133,7 @@ def _read(path, state, top, digest, routine):
     return step, line, agents
 
 
-def pick_up(state, top, feature, digest, routine):
+def pick_up(state, top, feature, digest, routine, launcher=None):
     """None when no step is pending. A Resume when every reply is saved: a scout step's replies are already in
     their scout files. Handback stop for a file that is not trusted; Handback spawn for the roles still missing."""
     path = pending_path(state, feature)
@@ -139,6 +142,13 @@ def pick_up(state, top, feature, digest, routine):
     if path.is_symlink():
         raise _refuse(path, "is a link")
     step, line, agents = _read(path, Path(state), Path(top), digest, routine)
+    if launcher:
+        if launcher.name != "subagent":
+            raise _refuse(path, "requires the subagent launcher", line)
+        for item in agents:
+            choice = launcher.choice(item["agent"])
+            if any(item.get(key) != getattr(choice, key) for key in ("model", "effort", "tier", "provider") if key in item):
+                raise _refuse(path, "does not match the pending model assignment", line)
     replies, missing = [], []
     for item in agents:
         try:

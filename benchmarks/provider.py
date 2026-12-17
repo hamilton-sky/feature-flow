@@ -11,13 +11,13 @@ import tempfile
 from pathlib import Path
 
 ROLES = ("builder", "reviewer", "tester", "architect", "designer", "po", "advisor", "other")
-MODEL = re.compile(r"(?:gpt-\d(?:\.\d+)?(?:-codex|-mini|-pro)?|claude-(?:sonnet|opus|haiku)-\d(?:-\d+){0,2})(?:-\d{8})?")
+MODEL = re.compile(r"(?:gpt-\d(?:\.\d+)?(?:-codex|-mini|-pro|-astra|-luna|-sol)?|claude-(?:sonnet|opus|haiku)-\d(?:-\d+){0,2})(?:-\d{8})?")
 DENIED = re.compile(r"permission denied|operation not permitted|not allowed to|permission error", re.I)
 
 
 def arguments(engine, argv):
     if engine == "codex":
-        return argv + ["--json", "--ephemeral", "--ignore-user-config"]
+        return argv + ([] if "--json" in argv else ["--json"]) + ["--ephemeral", "--ignore-user-config"]
     tools = argv[argv.index("--allowedTools") + 1]
     return argv + ["--no-session-persistence", "--strict-mcp-config", "--tools", tools] + (
         [] if "--model" in argv else ["--model", "sonnet"])

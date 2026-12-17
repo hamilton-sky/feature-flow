@@ -223,6 +223,11 @@ class Workspace:
         self.st["attempt"] = 0
         self.st["review_attempt"] = 0
         self.st["review_pass"] = "spec"
+        if kind == "check" and used == 2:
+            from feature_flow.conductor.phases.ask import Ask
+            line = Ask.diagnose(self, source)
+            if line:
+                return line
         return Build.hand_out(self)
 
     def add_due(self, key, items):

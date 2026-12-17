@@ -1,7 +1,7 @@
 """Start one role as a fresh headless agent and give back its reply: Claude Code, Codex, or a fake script.
 
 A launcher reads the role's tools, hooks and body from the role file the conductor itself uses, and its model
-comes from one table, MODELS, changed per run by FLOW_MODELS. It runs nothing of the conductor.
+comes from the resolved model policy. It runs nothing of the conductor.
 """
 
 import json
@@ -12,17 +12,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from feature_flow.commands import doctor
+from feature_flow.commands import doctor, model_policy
 from feature_flow.conductor import prompts
 from feature_flow.infra.usage import counts as usage_counts
 
-ROLE_KEYS = {"ticket-builder": "builder", "ticket-reviewer": "reviewer", "flow-tester": "tester",
-             "flow-scout": "scout", "flow-web": "web", "flow-architect": "architect",
-             "flow-designer": "designer", "flow-po": "po", "flow-advisor": "advisor"}
-DECIDER = "decider"
-MODELS = {"claude": {"builder": "sonnet", "tester": "sonnet", "reviewer": "sonnet", "scout": "haiku", "web": "haiku"},
-          "codex": {}}
-MODELS["subagent"] = dict(MODELS["claude"])  # the orchestrator's own subagents take the same aliases as Claude Code
 SESSION_VARIABLES = ("FLOW_SESSION", "FLOW_TRUST")
 WRITE_TOOLS = ("Edit", "Write")
 # A launched agent that stopped on a usage or rate limit, as Claude Code and Codex word it (code.claude.com/docs/en/
@@ -34,28 +27,10 @@ OLD_RESET = re.compile(r"usage limit reached\|(\d{9,12})", re.I)  # older Claude
 _HOOK = re.compile(r"\n          command: \|-\n            python3 -I -c '\n(.*?)\n            '\n", re.S)
 
 
-def role_key(agent):
-    return ROLE_KEYS.get(agent, DECIDER)
-
-
 def models(launcher, environ):
-    """The launcher's role key -> model table with FLOW_MODELS applied; a bad part raises ValueError."""
-    table = dict(MODELS.get(launcher, MODELS["claude"]))
-    valid = set(ROLE_KEYS.values()) | {DECIDER}
-    for part in (environ.get("FLOW_MODELS") or "").split(","):
-        part = part.strip()
-        if not part:
-            continue
-        role, equals, model = part.partition("=")
-        role, model = role.strip(), model.strip()
-        if not equals or not model or role not in valid:
-            raise ValueError("FLOW_MODELS: bad part %r, expected <role>=<model> with a role of: %s"
-                             % (part, ", ".join(sorted(valid))))
-        if model == "default":
-            table.pop(role, None)
-        else:
-            table[role] = model
-    return table
+    """Compatibility view for callers using the original role-to-model table."""
+    router = model_policy.Router(launcher, environ)
+    return {role: pick.model for role, pick in router.choices.items() if pick.model}
 
 
 def role_file(scripts, agent, top="."):
@@ -126,8 +101,13 @@ class Launcher:
     def role(self, agent, repo):
         return role_file(doctor.scripts_folder(Path(repo)), agent, repo)
 
+    router = None
+
+    def choice(self, agent):
+        return (self.router or model_policy.Router(self.name, os.environ)).choice(agent)
+
     def model(self, agent):
-        return models(self.name, os.environ).get(role_key(agent))
+        return self.choice(agent).model or None
 
     def command(self, agent, prompt, repo, reply_file):
         raise NotImplementedError
@@ -163,7 +143,8 @@ class Claude(Launcher):
 
     def command(self, agent, prompt, repo, reply_file):
         role = self.role(agent, repo)
-        model = self.model(agent)
+        choice = self.choice(agent)
+        model = choice.model
         definition = {"description": role["description"], "prompt": role["body"], "tools": role["tools"]}
         own = model or (role["model"] if role["model"] not in (None, "", "inherit") else None)
         if own:
@@ -176,6 +157,8 @@ class Claude(Launcher):
                 "--permission-prompts", "none"]
         if model:
             argv += ["--model", model]
+        if choice.effort:
+            argv += ["--effort", choice.effort]
         return argv
 
     def reply(self, done, reply_file):
@@ -219,6 +202,23 @@ class Claude(Launcher):
 class Codex(Launcher):
     name = "codex"
 
+    def usage(self, done):
+        counts, model = {}, ""
+        for line in done.stdout.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            if event.get("type") in ("thread.started", "turn.started", "turn.completed"):
+                if isinstance(event.get("model"), str):
+                    model = event["model"]
+                if event["type"] == "turn.completed" and isinstance(event.get("usage"), dict):
+                    for key, count in usage_counts(event["usage"]).items():
+                        counts[key] = counts.get(key, 0) + count
+        return (model, counts) if counts or model else None
+
     def _git_dir(self, repo):
         done = subprocess.run(["git", "rev-parse", "--git-common-dir"], stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, cwd=str(repo), universal_newlines=True, encoding="utf-8")
@@ -229,9 +229,13 @@ class Codex(Launcher):
     def command(self, agent, prompt, repo, reply_file):
         role = self.role(agent, repo)
         argv = ["codex", "exec", "-"]
-        model = self.model(agent)
+        choice = self.choice(agent)
+        model = choice.model
         if model:
             argv += ["-m", model]
+        if choice.effort:
+            argv += ["-c", 'model_reasoning_effort="%s"' % choice.effort]
+        argv.append("--json")
         argv += ["-o", str(reply_file)]
         if any(tool in role["tools"] for tool in WRITE_TOOLS):
             return argv + ["--sandbox", "workspace-write", "--add-dir", self._git_dir(repo)]

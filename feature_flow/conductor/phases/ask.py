@@ -2,6 +2,7 @@
 stops the run): handed out, its answer recorded, then judged, and the build or review goes on with it."""
 
 import json
+import os
 import re
 import shlex
 
@@ -47,6 +48,17 @@ class Ask(Phase):
             return json.loads(raw)
         # Compatibility with an ask already in progress before checkpointed text.
         return state.read_text(cls.ask_file(ws, kind)) or ""
+
+    @classmethod
+    def diagnose(cls, ws, source):
+        """Optional read-only advice once on the second failed check, within the normal consultation budget."""
+        if os.getenv("FLOW_MODEL_ESCALATION") != "advisor" or ws.num("asks") >= MAX_ASKS or ws.get("batch"):
+            return None
+        ws.log("MODEL-ESCALATION")
+        ws.st["attempt"] = 1  # hand_out discounts the interrupted build
+        return cls.hand_out(ws, "build", "tester", "Diagnose repeated verification failures (%s). Read the findings "
+                            "in this ticket. Recommend an in-scope fix without editing files, weakening tests or "
+                            "authorizing any new scope." % source)
 
     @classmethod
     def open_ask(cls, ws):

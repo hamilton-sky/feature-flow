@@ -4,6 +4,13 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.72.0 — Model routing by role
+
+- Use [capability tiers](model-routing.md) across planning, building, testing, consultation and review. The balanced default selects lightweight scouts, standard implementers and a higher reasoning effort for planning and advice.
+- Preview all assignments with `feature-flow models --launcher codex` or `feature-flow models --launcher claude`. Pin a provider inventory in CI and use role or tier overrides when model names change.
+- New approved runs check their assignments on resume. Finish active runs before upgrading and refresh installed skills in each project.
+- Inspect requested and reported models, elapsed time, tokens and provider-reported cost in the retrospective. Enable bounded advice on repeated check failures with `FLOW_MODEL_ESCALATION=advisor`.
+
 ## 0.71.0 — Verified story tickets and engineering decisions
 
 - The conductor claims one [story ticket](speed.md#stories) at a time and verifies the submitted change before resolving it. Keep the previous handoffs and resume from the first unfinished ticket. Finish existing story batches before upgrading.
