@@ -31,7 +31,7 @@ Test first: no
 Level: 2
 Check: none the findings require independent feature review of the repaired revision
 
-The review of the whole feature (from commit <sha>) failed. Fix each finding below that is a blocker or a major, in the files it names. A minor is optional. If a finding is wrong, say why in the Answer instead.
+The review of the whole feature (from commit <sha>) failed. Fix each finding below that is a blocker or a major, in the files it names. A minor is optional.
 
 ## Not in this ticket
 
@@ -39,12 +39,12 @@ The review of the whole feature (from commit <sha>) failed. Fix each finding bel
 
 ## Done when
 
-- Every blocker and major finding below is fixed, or the Answer says why it stays.
+- The independent reviewer confirms each blocker and major finding is fixed or does not apply.
 - The configured Test gate passes.
 
 ## Verification
 
-The independent feature reviewer checks each blocker and major finding against the repaired revision, including any reason given in Answer. The conductor records the reviewed revision against this repair ticket only after that review passes.
+The independent feature reviewer checks the findings against the repaired revision. The conductor records the reviewed revision against this repair ticket only after that review passes.
 
 ## Findings
 

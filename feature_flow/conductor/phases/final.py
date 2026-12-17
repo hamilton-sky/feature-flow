@@ -141,13 +141,13 @@ class Final(Phase):
             "Type: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n%s"
             "Check: none the findings require independent feature review of the repaired revision\n\n"
             "The review of the whole feature (from commit %s) failed. Fix each finding below that is a blocker or a "
-            "major, in the files it names. A minor is optional. If a finding is wrong, say why in the Answer instead.\n\n%s"
+            "major, in the files it names. A minor is optional.\n\n%s"
             "## Not in this ticket\n\n- Anything the findings do not name.\n\n"
-            "## Done when\n\n- Every blocker and major finding below is fixed, or the Answer says why it stays.\n"
+            "## Done when\n\n- The independent reviewer confirms each blocker and major finding is fixed or does not apply.\n"
             "- The configured Test gate passes.\n\n"
             "## Verification\n\n"
-            "The independent feature reviewer checks each blocker and major finding against the repaired revision, "
-            "including any reason given in Answer. The conductor records the reviewed revision against this repair "
+            "The independent feature reviewer checks the findings against the repaired revision. The conductor records "
+            "the reviewed revision against this repair 
             "ticket only after that review passes.\n\n"
             "## Findings\n\n%s\n\n## Answer\n" % (round_no, floor, ws.all.get("final_base", ""), allows, quoted),
             encoding="utf-8")
