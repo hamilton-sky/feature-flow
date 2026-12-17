@@ -63,6 +63,19 @@ class AcceptanceProof(unittest.TestCase):
             self.assertTrue(acceptance.report_problem(checks.Result(0, bad), "", before=False), bad)
         self.assertTrue(acceptance.initial_problem(checks.Result(0, red), ""))
         self.assertTrue(acceptance.report_problem(checks.Result(1, green), "", before=False))
+        for summary in ("Ran 8 tests in 0.3s\nOK", "8 passed in 0.13s",
+                        "8 failed, 1 passed in 0.3s", "8 failed, 1 xfailed in 0.3s",
+                        "Ran 7 tests in 0.3s\nFAILED (failures=7)", "7 failed in 0.3s"):
+            result = checks.Result(1, summary + "\n" + red)
+            self.assertTrue(acceptance.initial_problem(result, ""), summary)
+        for summary in ("=== 1 error during collection ===", "ERROR: No tests found",
+                        "7 passed in 0.3s", "[city-search] AssertionError: GET / returned HTTP 500"):
+            result = checks.Result(0, summary + "\n" + green)
+            self.assertTrue(acceptance.report_problem(result, "", before=False), summary)
+        for summary in ("8 passed in 0.3s", "Ran 8 tests in 0.3s\nOK",
+                        "expect HTTP 500 for malformed payload"):
+            result = checks.Result(0, summary + "\n" + green)
+            self.assertFalse(acceptance.report_problem(result, "", before=False), summary)
 
     def test_generic_and_named_evidence_work_together(self):
         red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'

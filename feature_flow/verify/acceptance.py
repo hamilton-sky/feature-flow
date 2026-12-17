@@ -17,6 +17,10 @@ HTTP_ERROR = re.compile(r"\bHTTP(?:/\d(?:\.\d)?| status)?[ \t]+5\d\d\b", re.I)
 INCOMPLETE = re.compile(r"\b[1-9]\d* (?:errors?|pending|skipp(?:ed|ing)|xfailed|xpassed)\b", re.I)
 FAILURES = re.compile(r"\b[1-9]\d* (?:fail(?:ed|ing|ures?))\b", re.I)
 LEGACY_SUMMARY = re.compile(r"^[ \t]*\d+ (?:passing|pending|failing|skipped|errors?)\b.*$", re.M)
+PYTEST_SUMMARY = re.compile(r"^=*[ \t]*((?:\d+ [a-zA-Z]+(?:, )?)+) in [\d.]+s", re.M)
+COLLECTION_ERROR = re.compile(
+    r"^(?:ERROR:|(?:_+[ \t]*)?ERROR collecting\b|=+[ \t]*\d+ errors? (?:during|in) collection\b)", re.M
+)
 
 
 def _names(commands, key):
@@ -46,12 +50,13 @@ def _broken_run(text, declared):
 
 def _final_problem(text, explicit):
     """Only runner summaries and explicit evidence establish final success."""
-    if FAIL_MARKER.search(text) or HTTP_ERROR.search(text):
+    if (FAIL_MARKER.search(text) or COLLECTION_ERROR.search(text) or ASSERTION.search(text)
+            or any("AssertionError" in line and HTTP_ERROR.search(line) for line in text.splitlines())):
         return True
     if re.search(r"^(?:FAILED\b|OK \(.*(?:expected failures|skipped)=|Ran 0 tests? in |"
                  r"(?:=+ )?no tests ran\b|\s*0 passing\b|(?:E[ \t]+)?\w*(?:Error|Exception):)", text, re.M):
         return True
-    summaries = re.findall(r"^=*[ \t]*((?:\d+ [a-zA-Z]+(?:, )?)+) in [\d.]+s", text, re.M)
+    summaries = PYTEST_SUMMARY.findall(text)
     if any(re.search(r"\b(?:failed|errors?|skipped|xfailed|xpassed)\b|\b0 passed\b", row) for row in summaries):
         return True
     if any(INCOMPLETE.search(line) or FAILURES.search(line) for line in LEGACY_SUMMARY.findall(text)):
@@ -93,6 +98,37 @@ def _verification(text, *, before):
     return report, ""
 
 
+def _red_summary_conflict(text, mixed):
+    if re.search(r"^Ran [1-9]\d* tests? in [^\n]+\s+OK\b", text, re.M):
+        return True
+    for row in PYTEST_SUMMARY.findall(text):
+        if INCOMPLETE.search(row):
+            return True
+        if re.search(r"\b[1-9]\d* passed\b", row) and (not mixed or not FAILURES.search(row)):
+            return True
+    for row in LEGACY_SUMMARY.findall(text):
+        if INCOMPLETE.search(row):
+            return True
+    return False
+
+
+def _summary_count_conflict(text, report):
+    """Compare check totals when the output includes one complete runner summary."""
+    summaries = []
+    for row in PYTEST_SUMMARY.findall(text):
+        counts = {key: int(value) for value, key in re.findall(r"(\d+) ([a-zA-Z]+)", row)}
+        if {"passed", "failed"} & counts.keys():
+            summaries.append((counts.get("passed", 0), counts.get("failed", 0)))
+    for total, failed in re.findall(r"^Ran (\d+) tests? in [^\n]+\s+(?:OK$|FAILED \(failures=(\d+)\)$)", text, re.M):
+        failures = int(failed or 0)
+        summaries.append((int(total) - failures, failures))
+    for row in LEGACY_SUMMARY.findall(text):
+        counts = {key: int(value) for value, key in re.findall(r"(\d+) (passing|failing)\b", row)}
+        if counts:
+            summaries.append((counts.get("passing", 0), counts.get("failing", 0)))
+    return len(summaries) == 1 and summaries[0] != (report["passed"], report["failed"])
+
+
 def observed(commands):
     """Only called after an exact pre-build match."""
     new = _names(commands, "Acceptance criteria")
@@ -107,12 +143,14 @@ def report_problem(result, commands, *, before):
     if getattr(result, "timed_out", False) or getattr(result, "output_truncated", False):
         return "acceptance report incomplete after timeout or truncated output"
     text = result.out
-    if before and (PASS_MARKER.search(text) or HTTP_ERROR.search(text)
-                   or any(INCOMPLETE.search(line) for line in LEGACY_SUMMARY.findall(text))):
+    if before and (PASS_MARKER.search(text) or HTTP_ERROR.search(text) or COLLECTION_ERROR.search(text)
+                   or _red_summary_conflict(text, bool(required and existing))):
         return "acceptance output contains conflicting outcomes or a harness failure"
     verification, problem = _verification(text, before=before)
     if problem:
         return problem
+    if verification and _summary_count_conflict(text, verification):
+        return "FLOW-VERIFICATION counts conflict with the runner summary"
     if before and verification and verification["passed"] and not (required or existing):
         return "declare Acceptance criteria and Acceptance existing for a mixed red run"
     if not before and (not result.ok or _final_problem(text, required or existing or verification)):
