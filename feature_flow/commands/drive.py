@@ -202,7 +202,7 @@ class Driver:
         before = ["--after-build", after[0], after[1]] if after else []
         argv = [sys.executable, "-I", "-c", blocks._RUNNER_LOADER, str(self.runner), blocks._RUNNER_PIN]
         env = dict(self.environ, FLOW_TRUST=self.digest)
-        env["FLOW_ROLE_DISPATCH"] = "external" if self.launcher.name == "subagent" else "local"
+        env["FLOW_ROLE_DISPATCH"] = "external" if getattr(self.launcher, "name", "") == "subagent" else "local"
         try:
             proc = subprocess.Popen(argv + before + [self.feature] + list(args), stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace", env=env,

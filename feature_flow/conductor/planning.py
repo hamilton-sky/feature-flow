@@ -285,8 +285,8 @@ class Planner:
         reviewed = json.loads(receipt)
         if not isinstance(reviewed, dict):
             raise ValueError("invalid plan review receipt")
-        published = self.plan.absolute()
-        if not published.is_relative_to(self.conductor.top):
+        published = self.plan.resolve()
+        if not state.local_path(self.plan) or not published.is_relative_to(self.conductor.top):
             return None, False, None
         plan_path = published.relative_to(self.conductor.top).as_posix()
         ticket_path = tickets.ticket_folder(self.draft).relative_to(self.draft).as_posix()
