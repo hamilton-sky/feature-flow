@@ -71,6 +71,28 @@ class Reset(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.repo.porcelain(), "A  mine.txt")
 
+    def test_reset_preserves_other_features_and_recovery_patches(self):
+        folder = self.repo.path(".feature-flow/state")
+        folder.mkdir(parents=True, exist_ok=True)
+        names = ["edit-f-login-01.patch", "prompt-f-login-1.md", "edit-f-01.patch"]
+        for name in names + ["prompt-f-1.md"]:
+            (folder / name).write_text("keep")
+        self.assertEqual(self.repo.flow("reset")[0], 0)
+        self.assertFalse((folder / "prompt-f-1.md").exists())
+        for name in names:
+            self.assertEqual((folder / name).read_text(), "keep")
+
+    def test_failed_reset_can_retry_without_stale_index(self):
+        self.repo.resolve(T1)
+        hook = self.repo.path(".git/hooks/pre-commit")
+        hook.write_bytes(b"#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        self.assertNotEqual(self.repo.flow("reset", "01")[0], 0)
+        self.assertEqual(self.repo.porcelain(), "")
+        hook.unlink()
+        self.assertEqual(self.repo.flow("reset", "01")[0], 0)
+        self.assertIn("Status: open", self.repo.git("show", "HEAD:" + T1))
+
     def test_reset_with_nothing_to_do_says_so(self):
         rc, out = self.repo.flow("reset")
         self.assertEqual((rc, out), (0, "OK nothing to reset for f. run /feature-flow f"))

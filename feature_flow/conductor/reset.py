@@ -2,6 +2,8 @@
 counters go."""
 
 import os
+import re
+from pathlib import Path
 
 from feature_flow.plan import tickets
 from feature_flow.infra import consultations, git, state, suggest
@@ -36,16 +38,21 @@ def reset(c, num=None):
     if problems:
         raise Stop("reset would drop the lanes of %s and lose work: %s. then run reset again"
                    % (c.feature, "; ".join(problems)))
-    reopened = []
-    for path in chosen:
-        if tickets.status(path) != "open":
-            tickets.set_open(path)
-            reopened.append(path)
+    reopened = [path for path in chosen if tickets.status(path) != "open"]
     if reopened:
         nums = ", ".join(tickets.number(p) for p in reopened)
-        if not git.commit_paths(reopened, "chore(%s): reset %s to open" % (c.feature, nums)):
-            raise Stop("reopened %s but could not commit it. this session must be allowed to run git commit"
-                       % nums)
+        # A path-only commit does not stage files first. Preserve pre-existing index entries on failure.
+        original = {Path(path): Path(path).read_bytes() for path in reopened}
+        try:
+            for path in reopened:
+                tickets.set_open(path)
+            message = "chore(%s): reset %s to open" % (c.feature, nums)
+            if git._git("commit", "--only", "-q", "-m", message, "--", *reopened, check=False).returncode:
+                raise Stop("could not commit reset of %s. Check Git hooks and permissions before retrying" % nums)
+        except Exception:
+            for path, data in original.items():
+                path.write_bytes(data)
+            raise
     dropped = c.lane_sched().drop_lanes()
     had_run = c.state_file.is_file()
     keys = (KEY, run_resume.STARTS, run_resume.FORGOT, repair.SUSPENDED, repair.CONFLICT, "deferred", "reviewed", "fast",
@@ -63,9 +70,15 @@ def reset(c, num=None):
         kept["specialty_sha"] = c.all["specialty_sha"]
     for path, kind in ((c.state_file, "state"), (c.findings_file, "findings")):
         state.remove(path, kind)
-    for pattern in ("ask-%s.*" % c.feature, "ask-%s-L*" % c.feature, "scout-%s-*" % c.feature,
-                    "edit-%s-*" % c.feature, "prompt-%s-*" % c.feature):
-        for path in c.state_file.parent.glob(pattern):
+    # Recovery patches may be the only copy of a user's work. Keep them across resets.
+    name = re.escape(c.feature)
+    owned = re.compile(
+        rf"ask-{name}(?:-L\d+)?\.(?:question|answer)|"
+        rf"scout-{name}-(?:plan\.key|(?:(?:plan|L\d+)-)?\d+\.txt)|"
+        rf"prompt-{name}-(?:(?:L\d+-)?\d+\.md|[a-f0-9]{{24}}\.reply)"
+    )
+    for path in c.state_file.parent.glob("*"):
+        if owned.fullmatch(path.name) and (path.is_file() or path.is_symlink()):
             path.unlink()
     if not reopened and not had_run and not dropped:
         return "OK nothing to reset for %s. run %s %s" % (c.feature, c.invoke, c.feature)

@@ -22,9 +22,18 @@ def key(c, changed):
     return "%s %s" % (head, digest) if head else ""
 
 
+def ignored_inputs(folder):
+    """An ignored config or generated dependency may change without changing HEAD."""
+    entries = git._git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z",
+                       "--", ".", ":(exclude).feature-flow/state", ":(exclude).feature-flow/lanes",
+                       ":(exclude)**/__pycache__", cwd=folder).stdout.split("\0")
+    return any(entry and entry != ".feature-flow/" for entry in entries)
+
+
 def candidate(c, changed):
     """Check both before and after execution. A command may itself change the checkout."""
-    return "" if git.changes(cwd=getattr(c, "folder", None)) else key(c, changed)
+    folder = getattr(c, "folder", None)
+    return "" if git.changes(cwd=folder) or ignored_inputs(folder) else key(c, changed)
 
 
 def clear(c):

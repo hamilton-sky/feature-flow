@@ -14,7 +14,7 @@ from feature_flow.verify import proof
 from feature_flow.conductor.revisions import changed_files
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import buildchecks, depth, stories
+from feature_flow.conductor import buildchecks, depth, gateskip, stories
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.store import NOTE_SEP
 
@@ -32,11 +32,13 @@ def lane_gate(ws, base, phase):
     else:
         quick = ws.gate_quick()
     head = git.head(cwd=ws.folder)
-    result = buildchecks.run_gate(ws, quick, changed_files(ws, base, head), base=base)
+    changed = changed_files(ws, base, head)
+    key = gateskip.candidate(ws, changed)
+    result = buildchecks.run_gate(ws, quick, changed, base=base)
     if git.head(cwd=ws.folder) != head or not git.is_clean(cwd=ws.folder):
         raise Stop("the %s gate changed the checkout at %s. Inspect %s before retrying" %
                    (phase.lower(), head, ws.folder))
-    buildchecks.record_gate(ws, result, quick, head)
+    buildchecks.record_gate(ws, result if key and key == gateskip.candidate(ws, changed) else None, quick, head)
     ws.log("%s-GATE-%s-%s" % (phase, "QUICK" if quick else "FULL", "PASS" if result.ok else "FAIL"))
     if result.ok:
         return None, ""
@@ -49,7 +51,7 @@ def verify_lane_head(c):
     if not c.gate_on or not c.num("done") or c.deferred():
         return
     head = git.head()
-    if c.get("gate_at") in ("full " + head, "build " + head):
+    if c.get("gate_at") in ("full " + head, "build " + head) and git.is_clean() and not gateskip.ignored_inputs(None):
         return
     source, report, _ = buildchecks.Gate(quick=False).run(c)
     if source:

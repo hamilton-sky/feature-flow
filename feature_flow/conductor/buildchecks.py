@@ -54,8 +54,8 @@ class Gate:
     def run(self, c):
         quick = c.gate_quick() if self.quick is None else self.quick
         changed = changed_files(c, c.get("base"))
-        key = "" if quick else gateskip.candidate(c, changed)
-        green = gateskip.unchanged(c, key)
+        key = gateskip.candidate(c, changed)
+        green = None if quick else gateskip.unchanged(c, key)
         if green:
             c.log("GATE-SKIP-UNCHANGED " + green[:12])
             c.st["gate_reused"] = green
@@ -66,16 +66,17 @@ class Gate:
         result = run_gate(c, quick, changed, base=c.get("base"))
         c.log("GATE-QUICK" if quick else "GATE-FULL")
         c.log("GATE-PASS" if result.ok else "GATE-FAIL")
-        record_gate(c, result, quick, start)
+        stable = bool(key and result.ok and gateskip.candidate(c, changed) == key)
+        record_gate(c, result if stable else None, quick, start)
         escalate.after_gate(c, result.ok, quick)
         if not quick and result.ok:
-            c.st["gate_green"] = key if key and gateskip.candidate(c, changed) == key else ""
+            c.st["gate_green"] = key if stable else ""
         elif not quick:
             gateskip.clear(c)
         if not result.ok:
             return "gate (quick)" if quick else "gate (full)", result.out, []
         # what passed, so a Done when check that only runs one of these again is not run a second time
-        c.gate_passed = (start, {item.command for item in result.outcomes if item.key in gate.KEYS or item.key == "Quick"})
+        c.gate_passed = (start if stable else "", {item.command for item in result.outcomes if item.key in gate.KEYS or item.key == "Quick"})
         return None, "", []
 
 

@@ -49,10 +49,10 @@ class Entry(unittest.TestCase):
         (self.root / "agent.py").write_text(FAKE)
         self.repo.commit("project defaults")
 
-    def invoke(self, *args, expected=0, models=""):
+    def invoke(self, *args, expected=0, models="", mode="--non-interactive"):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
         env.update(FLOW_MODELS=models, PYTHONPATH=str(helpers.ROOT), FLOW_SESSION="never-echo-this")
-        p = subprocess.run([sys.executable, "-B", "-m", "feature_flow", "run", *args, "--non-interactive"],
+        p = subprocess.run([sys.executable, "-B", "-m", "feature_flow", "run", *args, mode],
                            stdin=subprocess.DEVNULL, cwd=self.root, env=env, capture_output=True, timeout=35,
                            text=True, encoding="utf-8")
         self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
@@ -60,6 +60,13 @@ class Entry(unittest.TestCase):
         result = json.loads(p.stdout)
         self.assertEqual(result["exit_code"], expected)
         return result
+
+    def test_ci_alias_and_question_survive_without_launcher(self):
+        path = self.root / "decision.json"
+        path.write_text(json.dumps(dict(route="feature", consult="user", question="Which API version?")))
+        result = self.invoke("--task", "export", "--assessment", str(path), "--dry-run", mode="--ci", expected=10)
+        self.assertEqual(result["execution_mode"], "ci")
+        self.assertEqual(result["reason"], "Which API version?")
 
     def test_auto_consults_designer_and_reuses_verification(self):
         result = self.invoke("--task", "need design", "--launcher", "fake:agent.py")

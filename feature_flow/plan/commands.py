@@ -46,7 +46,10 @@ def parse(text):
         if not colon or not key or key[0].isspace():
             continue
         value = _unwrap(body)
-        if key in SINGLE and key in doc.fields:
+        policy = key in ("Sensitive", "Shared", "Rules", "Acceptance criteria", "Acceptance existing", "Acceptance missing")
+        if policy and any("'" in token or '"' in token for _, _, token in _PATH.findall(value.replace("`", ""))):
+            doc.errors.append("commands.md line %d: unmatched quote in %s" % (number, key))
+        if (key in SINGLE or policy) and key in doc.fields:
             doc.errors.append("commands.md line %d: duplicate %s command" % (number, key))
         doc.fields.setdefault(key, value)
         if key.startswith(("Check ", "Check\t")):

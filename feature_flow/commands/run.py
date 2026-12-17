@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import time
 
-from feature_flow.commands import drive, drive_result, drive_session, retro, routing, run_planning
+from feature_flow.commands import decisions, drive, drive_result, drive_session, retro, routing, run_planning
 from feature_flow.commands.run_agents import Agents, Stop
 from feature_flow.conductor import modefit, settings
 from feature_flow.infra import git, plan_lock, state
@@ -28,7 +28,8 @@ def options(argv):
     parser.add_argument("--launcher", default=os.getenv("FLOW_LAUNCHER"))
     parser.add_argument("--approve", help="reviewed plan digest, including the project commands")
     parser.add_argument("--dry-run", action="store_true", help="preview without writing or launching agents")
-    parser.add_argument("--non-interactive", action="store_true")
+    parser.add_argument("--ci", "--non-interactive", action="store_true", default=drive_result.unattended(os.environ),
+                        help="never prompt, return a structured status when a decision is required")
     return parser.parse_args(argv)
 
 
@@ -102,7 +103,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
     if folder.is_symlink() or not folder.is_dir():
         raise Stop("blocked", "missing or invalid plan directory")
     mode = modefit.plan_mode(folder) or "legacy"
-    result.update(selected_route=mode, source="session" if resume else "plan")
+    result.update(selected_route=mode, strategy="planned", source="session" if resume else "plan")
     if args.route not in ("auto", mode):
         raise Stop("blocked", "a route override cannot replace the plan mode")
     binding = top / state.STATE_DIR / ("layout-" + feature + ".json")
@@ -134,8 +135,9 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
             raise Stop("escalation_required", why, 11)
         if args.dry_run:
             return finish(result, "preview", "review the plan and its configuration before approval")
-        if args.approve != digest:
-            raise Stop("approval_required", "provide the reviewed digest with --approve", 10)
+        decisions.approve(result["execution_mode"], args.approve, digest, folder, mode)
+        if digest != routing.digest(folder, feature):
+            raise Stop("approval_required", "plan or commands changed during approval", 10)
         if not direct.clean(top):
             raise Stop("blocked", "start from a clean, committed project")
         if draft:
@@ -164,6 +166,9 @@ def planned(top, args, result, folder, *, draft=False, resume=False):
     if code == 2 or not path.is_file():
         return finish(result, status, "driver did not produce a result, check launcher and project setup", code)
     result["driver_result"] = str(path)
+    if code == 10:
+        message = json.loads(path.read_text(encoding="utf-8")).get("text", "Decision required")
+        return finish(result, status, message, code)
     return finish(result, status, "see driver_result for the decision and next action", code)
 
 
@@ -178,7 +183,7 @@ def recheck(top, args, marker, result):
     selected, _, why = routing.choose("quick", {}, scope, top)
     if selected != "quick":
         raise Stop("escalation_required", why, 11)
-    result.update(base=base, scope=scope, selected_route="quick", source="session")
+    result.update(base=base, scope=scope, selected_route="quick", strategy="direct", source="session")
     if args.dry_run:
         return finish(result, "preview", "recheck direct change from its original baseline")
     verify_change(top, result, marker)
@@ -221,16 +226,16 @@ def new_task(top, args, task, draft, result):
     feature = result["feature"]
     agents = Agents(top, args.launcher, result, task) if args.launcher and not args.dry_run else None
     if args.assessment:
-        facts = json.loads(args.assessment.read_text(encoding="utf-8"))
-        if not isinstance(facts, dict) or not facts.get("route"):
-            raise ValueError("assessment must include a route")
+        facts = routing.assessment(args.assessment.read_text(encoding="utf-8"))
         if facts.get("consult"):
+            if not isinstance(facts.get("question"), str) or not facts["question"].strip():
+                raise ValueError("missing consultation question")
+            routing.choose(args.route, facts, args.scope, top)
+            if not agents:
+                raise Stop("clarification_required", facts["question"], 10)
             if not direct.clean(top):
                 raise Stop("blocked", "consultation requires a clean working tree")
-            if not agents:
-                raise Stop("clarification_required", "consultation requires an agent", 10)
-            agents.consult(facts["consult"], facts.get("question"))
-            facts = agents.assess()
+            facts = agents.assess(facts)
     elif args.route == "auto" or (args.route == "quick" and not args.scope):
         if not agents:
             raise Stop("planning_required", "supply --assessment, a launcher or an explicit route and scope")
@@ -242,12 +247,21 @@ def new_task(top, args, task, draft, result):
     selected, scope, reason = routing.choose(args.route, facts, args.scope, top)
     result.update(selected_route=selected, scope=scope, routing_reason=reason,
                   source="assessment" if facts else "override")
-    if selected == "quick":
+    result["strategy"] = {"quick": "direct", "explore": "discovery"}.get(selected, "planned")
+    if result["strategy"] == "direct":
         return quick(top, args, result, agents, scope)
     if selected != args.route and args.route != "auto":
         raise Stop("escalation_required", reason, 11)
     if args.dry_run:
         return finish(result, "preview", reason)
+    if result["strategy"] == "discovery":
+        if not agents:
+            raise Stop("clarification_required", "choose an approach before planning", 10)
+        if not direct.clean(top):
+            raise Stop("blocked", "discovery requires a clean working tree")
+        agents.consult("po", "Identify options, tradeoffs and the decision needed before this request can proceed.")
+        result["discovery"] = agents.answers[-1]["answer"][:1500]
+        raise Stop("clarification_required", "choose an approach before planning", 10)
     run_planning.prepare(top, feature, draft, agents, result)
     return planned(top, args, result, draft, draft=True)
 
@@ -288,18 +302,21 @@ def route(top, args, task, plan, result):
 
 def main(argv):
     args = options(argv)
-    result = dict(schema_version=1, requested_route=args.route, consultations=[], agent_calls=0)
+    result = dict(execution_mode="ci" if args.ci else "interactive", schema_version=1,
+                  requested_route=args.route, consultations=[], agent_calls=0)
     top = Path.cwd().resolve()
     start = time.monotonic()
-    changed = (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE", "FLOW_UNATTENDED", "FLOW_LANES")
+    changed = (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE", "FLOW_UNATTENDED", "FLOW_LANES",
+               "FLOW_AUTO", "FLOW_DRIVER")
     old = {key: os.environ.get(key) for key in changed}
     try:
         if git.toplevel() != top:
             raise ValueError("run from the root of a Git worktree")
         if args.route not in routing.ROUTES:
             raise ValueError("unknown FLOW_ROUTE")
-        if args.non_interactive:
-            os.environ["FLOW_UNATTENDED"] = "1"
+        # Translate once for the legacy driver and block runner. Restore all values on exit.
+        os.environ.update(FLOW_UNATTENDED="1" if args.ci else "0", FLOW_AUTO="1" if args.ci else "0",
+                          FLOW_DRIVER="agent" if args.ci else "person")
         for key in (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE"):
             os.environ.pop(key, None)
         if (args.plan or args.resume) and (args.scope or args.assessment):
@@ -329,5 +346,7 @@ def main(argv):
     result.update(exit_code=code, duration_seconds=round(time.monotonic()-start, 3))
     if not args.dry_run and "feature" in result and "driver" not in result:
         retro.record(top, result["feature"], result)
+    if not args.ci and sys.stderr.isatty():
+        print(f"{result['status']}: {result['reason']}", file=sys.stderr)
     print(json.dumps(result, sort_keys=True))
     return code

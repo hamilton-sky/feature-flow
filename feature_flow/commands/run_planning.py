@@ -58,10 +58,6 @@ def prepare(top, feature, draft, agents, result):
     if not direct.clean(top):
         raise Stop("blocked", "planning requires a clean working tree")
     base = git.head(top)
-    if route == "explore":
-        agents.consult("po", "Identify options, tradeoffs and the decision needed before this request can proceed.")
-        result["discovery"] = agents.answers[-1]["answer"][:1500]
-        raise Stop("clarification_required", "choose an approach before planning", 10)
     brief = draft.parent.parent / ("request-" + feature + ".md")
     if brief.is_symlink():
         raise ValueError("invalid brief path")

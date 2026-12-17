@@ -282,6 +282,12 @@ def _replay(top, sha, test_command, timeout, relative="."):
             git._git("worktree", "add", "-q", "--detach", str(tree), sha, cwd=top)
         except RuntimeError as err:
             raise GitError("cannot make a worktree at %s for the red run: %s" % (sha[:10], err))
+        # Validate tracked links before copying dependencies or running the historical command.
+        for entry in git._git("ls-files", "--stage", "-z", cwd=tree).stdout.split("\0"):
+            if entry.startswith("120000 "):
+                link = tree / entry.split("\t", 1)[1]
+                if not link.resolve().is_relative_to(tree.resolve()):
+                    return None, "historical link points outside the replay worktree"
         _copy_dependencies(top, tree)
         work = tree / relative
         if not work.is_dir() or work.resolve() != tree.resolve() / relative:

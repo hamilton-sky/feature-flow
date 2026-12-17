@@ -1,6 +1,7 @@
 """The reviewer's note on what the conductor's gate proved at the reviewed commit (moved out of buildchecks.py)."""
 
 from feature_flow.infra import git
+from feature_flow.conductor import gateskip
 from feature_flow.plan import tickets
 
 
@@ -17,7 +18,8 @@ def gate_note(c, sha):
         return ("this plan's commands.md has no Test command, so the conductor's gate ran no test suite: a Done when "
                 "bullet that asks for the tests to pass is NOT MET unless you run them yourself and they pass")
     folder = getattr(c, "folder", None)
-    if kind == "full" and sha and at == sha and git.head(cwd=folder) == sha and git.is_clean(cwd=folder):
+    if (kind == "full" and sha and at == sha and git.head(cwd=folder) == sha
+            and git.is_clean(cwd=folder) and not gateskip.ignored_inputs(folder)):
         if c.get("gate_reused", "") == sha:
             return ("the conductor reused the whole Test command (`%s`) that passed at commit %s because the clean "
                     "commit, commands and changed paths match. Count only this exact command and exit 0 as "

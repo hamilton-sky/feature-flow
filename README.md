@@ -10,7 +10,7 @@ Describe the change and approve the plan in chat. You can stay there for the who
 
 For a first run, pick a change you can split into two or three tickets. A direct session is usually a better starting point for a one-line fix. [See the paired benchmark](https://github.com/hamilton-sky/feature-flow/blob/main/docs/paired-benchmark.md) for the time, tokens and completion rates we measured on two small tasks.
 
-For an existing issue, run `feature-flow run --ticket request.md --launcher codex` from a clean, trusted checkout. See [routing and direct verification](https://github.com/hamilton-sky/feature-flow/blob/main/docs/routing.md) and [CI retrospectives](https://github.com/hamilton-sky/feature-flow/blob/main/docs/retro.md).
+For an existing issue, run `feature-flow run --ticket request.md --launcher codex` from a clean, trusted checkout. Add `--ci` for unattended execution. A required decision returns exit code 10. See [routing and direct verification](https://github.com/hamilton-sky/feature-flow/blob/main/docs/routing.md) and [CI retrospectives](https://github.com/hamilton-sky/feature-flow/blob/main/docs/retro.md).
 
 ## Quick start
 

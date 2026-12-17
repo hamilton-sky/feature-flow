@@ -32,7 +32,8 @@ def _broken_run(text, declared):
         return True
     if set(errors) - {"AssertionError", "ModuleNotFoundError"}:
         return True
-    return bool(re.search(r"^(?:ERROR[: ]|FAILED \(.*(?:errors|skipped)=|Ran 0 tests? in )", text, re.M)
+    return bool(re.search(r"^(?:ERROR[: ]|(?:FAILED|OK) \(.*(?:errors|skipped)=[1-9]|Ran 0 tests? in )", text, re.M)
+                or re.search(r"\bin (?:setUp|tearDown)(?:Class|Module)?$|\bno tests ran\b", text, re.M)
                 or re.search(r"\b[1-9]\d* (?:errors?|skipped)\b.* in [0-9.]+s", text))
 
 
@@ -47,12 +48,12 @@ def report_problem(result, commands, *, before):
     """Optional explicit outcomes for mixed suites and runners with no standard assertion output."""
     required = _names(commands, "Acceptance criteria")
     existing = _names(commands, "Acceptance existing")
-    if not (required or existing):
-        return ""
     if getattr(result, "timed_out", False) or getattr(result, "output_truncated", False):
         return "acceptance report incomplete after timeout or truncated output"
     if not before and _broken_run(result.out, set()):
         return "acceptance reported setup, discovery or skipped tests alongside a passing result"
+    if not (required or existing):
+        return ""
     if not required or required & existing:
         return "specify new, distinct Acceptance criteria separately from Acceptance existing in the plan"
     lines = [line[len(PREFIX):] for line in result.out.splitlines() if line.startswith(PREFIX)]

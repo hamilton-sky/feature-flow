@@ -2,6 +2,26 @@
 
 Use `feature-flow run` at the root of a clean Git worktree on a working branch. Install the same Feature Flow version for the project or user and authenticate the agent CLI first. Builders edit files and commit changes. Only use a trusted checkout, runner, project configuration and agent. Keep credentials out of task text. Run external contributions in an isolated job with restricted permissions.
 
+## Choose how decisions are handled
+
+Use the same command from a terminal and a pipeline. Add `--ci` for an unattended run.
+
+```sh
+feature-flow run --ticket request.md --launcher codex
+feature-flow run --ticket request.md --launcher codex --ci
+```
+
+| Execution mode | What happens when a decision is needed |
+| --- | --- |
+| Interactive (default) | During assessment and planning, read the question and answer in the terminal. Before executing a plan, inspect the named folder and project commands, then type `yes` to approve the displayed digest. Enter pauses. |
+| CI (`--ci`) | Never reads terminal input. Uses the supplied approval for the exact digest. Returns a status and exit code when the decision cannot be made. |
+
+Both modes write JSON to stdout. Interactive prompts use stderr and require both stdin and stderr to be terminals. Redirecting a file containing `yes` cannot approve a plan. A question during an active planned build can still pause the driver. Follow the instructions in the private driver result, then resume with the same feature and mode.
+
+The result includes `execution_mode` and, once routed, `strategy`. Direct edits use `quick`. Discovery uses `explore`. Planned work keeps the `fix`, `small`, `feature` and `careful` profiles so existing plans retain their checks. Normally let the router choose. An assessment must be a single JSON object with unique keys. A consultation cannot lower the assessed risk or change a known file list.
+
+Existing `--non-interactive` and `FLOW_UNATTENDED=1` callers select CI. The run command sets the driver and automatic block behavior from this choice. The standalone driver still accepts its existing settings. In CI, delegating a ticket question to the product owner and allowing bounded plan repairs remain separate opt-ins. Neither grants plan approval or permits a full replan.
+
 ## Start with a task
 
 ```sh
@@ -57,22 +77,22 @@ A failed gate keeps the original baseline. Inspect the change, correct and commi
 
 The assessor, builder or planner can ask a product owner about behavior, a designer about interaction, an architect about structure or a tester about proof. The adviser is read-only. The engine records decisions privately in the run state, limits pre-plan consultations to three and hands repeated or unresolved questions to the user. Existing plan execution keeps the [conductor's consultant protocol](helpers.md#questions-for-the-architect-designer-or-product-owner).
 
-A configured launcher prepares a draft. Feature and careful plans require a separate planner review. Small plans use the ordinary plan checks and human approval. Fix requires a diagnosis with evidence and one test-first ticket. Read the reproduction command before approving. Explore asks the product owner for options and stops for your decision. Inspect the returned draft path, commands, risk, requirements and approval digest. Repeat the same task and feature with `--approve` and the reviewed digest to accept and commit the draft, then start the driver. An incomplete or changed draft needs review again. A digest identifies content. Authorization comes from the person or protected CI job supplying it. Never automatically approve a digest from the job that drafted the plan. Approval covers exact bytes. Keep checkout line endings consistent between review and execution, including across operating systems. If they change, review the new digest.
+A configured launcher prepares a draft. Feature and careful plans require a separate planner review. Small plans use the ordinary plan checks and human approval. Fix requires a diagnosis with evidence and one test-first ticket. Read the reproduction command before approving. Explore asks the product owner for options and stops for your decision. Inspect the returned draft path, commands, risk, requirements and approval digest. If the run paused for approval, repeat the same task and feature with `--approve` and the reviewed digest to accept and commit the draft, then start the driver. An incomplete or changed draft needs review again. A digest identifies content. Authorization comes from the person or protected CI job supplying it. Never automatically approve a digest from the job that drafted the plan. Approval covers exact bytes. Keep checkout line endings consistent between review and execution, including across operating systems. If they change, review the new digest.
 
 For an existing committed plan, use the configured plan directory (`plans` by default). Existing plans retain their own commands. The driver uses one lane even if the interactive plan allows parallel work. Leave `FLOW_LANES` unset or set it to 1. Keep `FLOW_DIR` and `FLOW_TICKETS` consistent between approval and resume. The ticket directory must be inside the plan and free of symbolic links. A plan and an active session cannot be overridden by a new task.
 
 ```sh
 feature-flow run --plan plans/export --dry-run
-feature-flow run --plan plans/export --approve "$APPROVED_DIGEST" --launcher codex --non-interactive
-feature-flow run --resume export --launcher codex --non-interactive
+feature-flow run --plan plans/export --approve "$APPROVED_DIGEST" --launcher codex --ci
+feature-flow run --resume export --launcher codex --ci
 ```
 
 ## CI results and recovery
 
-Set `--non-interactive` to enable unattended driver behavior. The router never polls stdin for approval. Pass issue text through a quoted environment variable. Route, assessment, scope, launcher and approval inputs must come from trusted pipeline settings. Use a separate checkout per concurrent job.
+Set `--ci` to enable unattended driver behavior. In CI the router never polls stdin for approval. Pass issue text through a quoted environment variable. Route, assessment, scope, launcher and approval inputs must come from trusted pipeline settings. Use a separate checkout per concurrent job.
 
 ```sh
-feature-flow run --task "$TASK" --feature export --launcher codex --non-interactive
+feature-flow run --task "$TASK" --feature export --launcher codex --ci
 ```
 
 Read the JSON object on stdout. Successful execution and a successful preview both return 0. Require `status == "completed"` before treating work as delivered. An approval or question returns 10, escalation 11, a missing planner, block or failed check 12. Driver limits, timeouts, handoff and launcher failures retain [the existing codes](ci.md#exit-codes). Invalid CLI syntax returns 2. A planned run points to the private driver result for details. Only publish the [sanitized retrospective](retro.md).
