@@ -35,6 +35,7 @@ from pathlib import Path
 from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch
 from feature_flow.infra import proc as processes
 from feature_flow.infra import state, usage
+from feature_flow.conductor.policy import engineering
 
 USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] [--start | --from-state] | feature-flow drive <feature> --print-timeout"
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
@@ -71,6 +72,8 @@ def wake_for(line, feature):
         return "ask-user", "%s. Run decide <step> prompt, ask the user its question, and carry on as the skill says" % line
     if kind == "STOP":
         reason = line[len("STOP"):].strip()
+        if reason.startswith(engineering.APPROVAL):
+            return "ask-user", reason
         if "asks you" in reason:
             return "ask-user", "%s. Ask the user, as the skill says, then run drive again" % reason
         if "replan-prompt" in reason:
@@ -388,6 +391,11 @@ class Driver:
             self.mark(step)
             prompts = self.prompt_text()
             replies = self.start_all([(agent, text) for text in prompts])
+        after = None
+        if step == "build" and any(engineering.marked(text) for text in replies):
+            saved = "flow-build-%s.txt" % self.feature
+            words = self.line.split()
+            after = (words[1], words[3])
         if saved:
             if step == "review" and len(replies) == 2:
                 if feed and feed.step != "scouts":
@@ -401,7 +409,7 @@ class Driver:
             else:
                 path = self.state / saved
                 drive_spawn.write_private(path, "\n".join(replies))
-            self.checked(self.call("verdict", str(path)))
+            self.checked(self.call("verdict", str(path), after=after))
 
     # -- the loop
 

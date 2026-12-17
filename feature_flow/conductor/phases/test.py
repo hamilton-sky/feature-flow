@@ -8,6 +8,7 @@ from feature_flow.conductor import buildchecks, prompts, step_context
 from feature_flow.verify import acceptance, checks
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
+from feature_flow.conductor.policy import engineering
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import Outcome, Phase
@@ -100,6 +101,8 @@ class Test(Phase):
         ws.log("TEST-FIXED" if ws.all.get("test_mode") == "fix" else "TEST-WRITTEN")
         for key in ("phase", "test_base", "test_attempt", "test_note", "test_mode", "accept_rulings", "accept_sha"):
             ws.all[key] = ""
+        if "approved_inputs" in ws.all:
+            ws.all["approved_acceptance"] = engineering.acceptance_key(ws.plan)
         ws.save()
         return Outcome(ws.scheduler().resume())
 

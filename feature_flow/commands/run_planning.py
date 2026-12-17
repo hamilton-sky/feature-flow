@@ -6,6 +6,7 @@ import os
 from feature_flow.commands import doctor, drive, drive_result, fixer, importer, routing
 from feature_flow.commands.run_agents import Stop
 from feature_flow.conductor import contract, modefit, plan_steps
+from feature_flow.conductor.policy import engineering
 from feature_flow.infra import git
 from feature_flow.plan import commands, tickets
 from feature_flow.verify import direct
@@ -26,7 +27,8 @@ Cause: single root cause
 Fix: proposed change
 ## Evidence
 Observed failure and supporting details
-""", True)
+""" + engineering.PROMPT + "\nFor a successful engineering report end with STATUS: done, EVIDENCE: <proof> and PLAN: READY.", True)
+    agents.report(text, "planner")
     diagnosis = fixer.parse(text)
     if isinstance(diagnosis, str) or not diagnosis["evidence"] or "ANSWER: USER" in text:
         raise Stop("clarification_required", "provide a reproducible failure and evidence of one cause", 10)
@@ -81,6 +83,7 @@ def review_draft(top, feature, draft, agents, route):
     if "STEP plan-review agent" in plan_steps.plan_steps(route):
         prompt = conductor(top, feature, agents)("plan-review-prompt")
         review = agents.call("plan-reviewer", prompt, True)
+        agents.report(review, "plan-reviewer")
         reply = contract.parse(review, "plan-reviewer")
         if reply.problem or reply.status != "done" or digest != routing.digest(draft, feature):
             findings = draft.parent.parent / ("plan-review-" + feature + ".json")
@@ -90,4 +93,4 @@ def review_draft(top, feature, draft, agents, route):
                                  review_findings=str(findings.relative_to(top)), selected_route=route)
             raise Stop("planning_required", "revise the draft using findings in " + str(findings.relative_to(top)))
     drive_result.write_json(draft.parent.parent / ("reviewed-" + feature + ".json"),
-                            dict(digest=digest, route=route))
+                            dict(digest=digest, route=route, engineering_decisions=agents.result.get(engineering.KEY, [])))

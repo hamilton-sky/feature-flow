@@ -15,6 +15,8 @@ from pathlib import Path
 
 import feature_flow
 from feature_flow.plan import tickets as plan_tickets
+from feature_flow.conductor.policy import engineering
+from feature_flow.infra import state
 
 SCHEMA = 1
 EXIT_CODES = {"done": 0, "ask-user": 10, "replan": 11, "stop": 12, "limit": 13, "time": 14, "handoff": 15,
@@ -97,6 +99,7 @@ def record(top, feature, environ, wake, code, when, evaluate=False):
     from feature_flow.commands import drive_unattended  # the unattended policies' record, when there is one
 
     result["assumptions"], result["repairs"] = drive_unattended.listed(top / ".feature-flow" / "state", feature)
+    engineering.merge(result, engineering.saved(state.load(state.state_path(top / state.STATE_DIR, feature))))
     token = environ.get("FLOW_SESSION")
 
     def redact(value):

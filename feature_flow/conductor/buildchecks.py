@@ -95,10 +95,7 @@ EXTRA = re.compile(r"^(?:[ \t]*[-*+][ \t]+)?\**Extra file:\**[ \t]*`?([^`\s]+)`?
 
 
 class Footprint:
-    """The paths the build changed outside the ticket's `Touches:` line (read at base), as a report for the
-    builder. Passes when they are all inside it or the ticket has no such line. One ticket at a time (no lane, no
-    batch), it also passes one path outside that the builder named in the Answer with a reason, `Extra file: <path>
-    - <why>`; the reviewer is told to judge it."""
+    """Enforce base Touches in owned runs. Keep the declared extra file only for legacy unowned checks."""
 
     def run(self, c):
         patterns = lanes.touches(c.ticket_at_base())
@@ -108,6 +105,9 @@ class Footprint:
             return None, "", []
         outside = [p for p in changed if not tickets.matches_sensitive(p, patterns)]
         declared = {}
+        if outside and (c.get("owner") or c.get("approved_inputs")):
+            raise Stop("Unapproved paths outside Touches: %s. Preserve the work and review a revised plan."
+                       % ", ".join(outside[:20]))
         if len(outside) == 1 and not getattr(c, "lane", 0) and not c.fast():
             try:
                 answer = c.at(c.ticket()).read_text(encoding="utf-8").split("\n## Answer", 1)[1:]

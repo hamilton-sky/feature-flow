@@ -222,6 +222,9 @@ def block(role, *, final=False):
     if role not in ROLES:
         raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
     out = ["## Do and don't", "", "Do:", "- " + ending(role, final=final)]
+    from feature_flow.conductor.policy import engineering
+    if role in engineering.PHASE:
+        out.append("- " + engineering.PROMPT)
     if role in _EXTRA:
         out.append("- " + _EXTRA[role])
     out += ["", "Don't:",
