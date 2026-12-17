@@ -1,0 +1,8 @@
+FEATURE
+- tickets met: 01, 03, 04, 05 | NOT MET: 02: The server-rendered visual results omit neighborhoods and operating hours for three approved listings.
+
+1. blocker fixtures/businesses.json (ticket 02): The cards for `garden-cafe`, `city-bread`, and `light-books` show the city in place of the neighborhood and report unspecified hours. Add synthetic neighborhoods and schedules for these listings, and check both fields on every approved card. (rule: Docs/bmad/epics.md: Story 2.2 requires visual cards to show the neighborhood and hours for each listing)
+
+STATUS: fail
+EVIDENCE: `npm test` exited 0 at `ba4988a6f49a`, MET (conductor). In-process checks verified the prior review fixes and reproduced the missing card fields. The HTTP acceptance suite was not rerun because its harness writes files and this review was read-only. The worktree stayed clean.
+REVIEW: FAIL
