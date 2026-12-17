@@ -72,7 +72,8 @@ def fingerprint(folder):
             budget -= len(data)
             if budget < 0:
                 return None
-            digest.update(name + b"\0" + hashlib.sha256(data).digest())
+            mode = stat.S_IMODE(info.st_mode).to_bytes(2, "big")
+            digest.update(name + b"\0" + mode + hashlib.sha256(data).digest())
     except OSError:
         return None
     return digest.hexdigest() if names[0] else ""

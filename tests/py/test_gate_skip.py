@@ -137,6 +137,24 @@ class GateSkip(unittest.TestCase):
         extra.unlink()
         self.assertEqual(gateskip.fingerprint(self.repo.dir), second)
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX execute permissions")
+    def test_ignored_input_permission_change_reruns_at_the_same_revision(self):
+        self.repo.path(".gitignore").write_text("local-tool\n", encoding="utf-8")
+        self.commands("import os; assert os.access('local-tool', os.X_OK)")
+        self.repo.commit("check an ignored local executable")
+        head = self.repo.head()
+        tool = self.repo.path("local-tool")
+        tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        tool.chmod(0o755)
+        self.assertIsNone(self.full()[0])
+        self.assertEqual(self.runs(), 1)
+
+        tool.chmod(0o644)
+        self.assertEqual(self.repo.head(), head)
+        self.assertEqual(self.repo.porcelain(), "")
+        self.assertEqual(self.full()[0], "gate (full)")
+        self.assertEqual(self.runs(), 2)
+
     def test_a_new_commit_runs_again(self):
         self.full()
         self.repo.path("a.txt").write_text("a\n", encoding="utf-8")
