@@ -228,3 +228,17 @@ class AcceptanceProof(unittest.TestCase):
         self.assertFalse(acceptance.report_problem(checks.Result(0, final), commands, before=False))
         for broken in ("Ran 0 tests in 0s", "SyntaxError: bad setup", "1 passed, 1 skipped in 0.1s"):
             self.assertTrue(acceptance.report_problem(checks.Result(0, broken + "\n" + final), commands, before=False))
+
+    def test_runner_failures_and_overlapping_ids_cannot_pass_as_acceptance(self):
+        green = ('FLOW-VERIFICATION {"status":"passed","failure_type":null,'
+                 '"executed":1,"passed":1,"failed":0,"skipped":0,"errors":0}')
+        for summary in ("TAP version 13\nnot ok 1\n1..1",
+                        "1 failed in 0.1s\n1 passed in 0.2s",
+                        "2 passed in 0.1s\n1 passed in 0.2s"):
+            self.assertTrue(acceptance.report_problem(checks.Result(0, summary + "\n" + green),
+                                                      "", before=False))
+        for criteria in ('{"passed":[],"failed":["a","b"]}', '{"passed":["a"],"failed":["a"]}'):
+            red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
+                   '"executed":1,"passed":0,"failed":1,"skipped":0,"errors":0}\n'
+                   'FLOW-ACCEPTANCE ' + criteria)
+            self.assertTrue(acceptance.initial_problem(checks.Result(1, red), ""))

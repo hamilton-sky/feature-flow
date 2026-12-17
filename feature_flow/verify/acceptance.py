@@ -124,8 +124,8 @@ def _red_summary_conflict(text, mixed):
     return False
 
 
-def _summary_count_conflict(text, report, *, strict=False):
-    """Compare check totals when the output includes one complete runner summary."""
+def _summary_count_conflict(text, report):
+    """Compare check totals against each recognized runner summary."""
     summaries = []
     for row in PYTEST_SUMMARY.findall(text):
         counts = {key: int(value) for value, key in re.findall(r"(\d+) ([a-zA-Z]+)", row)}
@@ -139,11 +139,7 @@ def _summary_count_conflict(text, report, *, strict=False):
         if counts:
             summaries.append((counts.get("passing", 0), counts.get("failing", 0)))
     expected = report["passed"], report["failed"]
-    if strict:
-        tap, incomplete = execution.tap_outcomes(text)
-        return incomplete or (tap is not None and tap != expected) or any(
-            summary != expected for summary in summaries)
-    return len(summaries) == 1 and summaries[0] != expected
+    return any(summary != expected for summary in summaries)
 
 
 def _child_problem(child):
@@ -155,7 +151,7 @@ def _child_problem(child):
             or _broken_run(output, set()) or HTTP_ERROR.search(output)
             or any(line.startswith(PREFIX) for line in output.splitlines())
             or _final_problem(output, verification or tap)
-            or (verification and _summary_count_conflict(output, verification, strict=True))):
+            or (verification and _summary_count_conflict(output, verification))):
         return "nested acceptance child has a failed, incomplete or contradictory result"
     return ""
 
@@ -189,12 +185,15 @@ def report_problem(result, commands, *, before, repair=False):
     if before and (PASS_MARKER.search(text) or HTTP_ERROR.search(text) or COLLECTION_ERROR.search(text)
                    or _red_summary_conflict(text, repair or bool(required and existing))):
         return "acceptance output contains conflicting outcomes or a harness failure"
+    tap, incomplete = execution.tap_outcomes(text)
+    if incomplete or (tap is not None and before != bool(tap[1])):
+        return "acceptance TAP result is incomplete or conflicts with the run phase"
     verification, problem = _verification(text, before=before)
     if problem:
         return problem
     if children and verification is None:
         return "nested acceptance requires an outer FLOW-VERIFICATION report"
-    if verification and _summary_count_conflict(text, verification, strict=bool(children)):
+    if verification and _summary_count_conflict(text, verification):
         return "FLOW-VERIFICATION counts conflict with the runner summary"
     if before and not repair and verification and verification["passed"] and not (required or existing):
         return "declare Acceptance criteria and Acceptance existing for a mixed red run"
@@ -216,6 +215,11 @@ def report_problem(result, commands, *, before, repair=False):
                 raise ValueError
     except (ValueError, RecursionError):
         return 'expected one FLOW-ACCEPTANCE JSON line with "failed" and "passed" arrays of criterion IDs'
+    if set(report["failed"]) & set(report["passed"]):
+        return "FLOW-ACCEPTANCE reports a criterion as both failed and passed"
+    if verification and (verification["failed"] < len(report["failed"])
+                         or verification["passed"] < len(report["passed"])):
+        return "FLOW-VERIFICATION counts conflict with the reported acceptance criteria"
     if not (required or existing):
         if bool(report["failed"]) != before or (not before and not report["passed"]):
             return "FLOW-ACCEPTANCE criterion outcomes conflict with the run phase"
@@ -231,9 +235,6 @@ def report_problem(result, commands, *, before, repair=False):
     if children and (verification["failed"], verification["passed"]) != (
             len(report["failed"]), len(report["passed"])):
         return "outer FLOW-VERIFICATION counts must match the reported acceptance IDs exactly"
-    if verification and (verification["failed"] < len(report["failed"])
-                         or verification["passed"] < len(report["passed"])):
-        return "FLOW-VERIFICATION counts conflict with the reported acceptance criteria"
     return ""
 
 

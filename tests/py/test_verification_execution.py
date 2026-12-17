@@ -34,3 +34,16 @@ class VerificationExecution(unittest.TestCase):
         self.assertIn("consistent result counts", execution.problem(line + "\n" + line))
         report["executed"] = 0
         self.assertIn("consistent result counts", execution.problem("FLOW-VERIFICATION " + json.dumps(report)))
+
+    def test_tap_result_must_match_command_exit_and_structured_counts(self):
+        failing = "TAP version 13\nnot ok 1\n1..1"
+        passing = "TAP version 13\nok 1\n1..1"
+        self.assertIn("exit status", execution.problem(failing))
+        self.assertEqual(execution.problem(failing, success=False), "")
+        self.assertIn("exit status", execution.problem(passing, success=False))
+        report = ('FLOW-VERIFICATION {"status":"passed","failure_type":null,'
+                  '"executed":1,"passed":1,"failed":0,"skipped":0,"errors":0}')
+        self.assertIn("counts conflict", execution.problem(failing + "\n" + report))
+        self.assertEqual(execution.problem(passing + "\n" + report), "")
+        self.assertIn("incomplete TAP", execution.problem("TAP version 13\nok 1\n1..2"))
+        self.assertIn("incomplete TAP", execution.problem(passing + "\nBail out!"))

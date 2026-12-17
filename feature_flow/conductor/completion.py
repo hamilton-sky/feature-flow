@@ -73,12 +73,15 @@ def verify(c, paths):
         c.st["base"] = base
         head = git.head()
         changed = changed_files(c, base, head)
-        before = gateskip.candidate(c, changed)
-        key, stamp = before
-        if not key:
+        per_ticket = {path: _ticket_commands(path) for path in paths}
+        extra = [command for checks in per_ticket.values() for command in checks]
+        before = gateskip.candidate(c, changed, extra=extra)
+        completion_key, stamp = before
+        if not completion_key:
             raise Stop("the checkout must be clean for final verification")
-        if stamp is not None and previous == key:
+        if stamp is not None and previous == completion_key:
             return
+        key, _ = gateskip.candidate(c, changed) if extra else before
         full = c.get("gate_at") in ("full " + head, "build " + head)
         contextual = commands.optional(c.at(c.commands)).checks or c.all.get("project_commands_sha")
         current = full and gateskip.current(c)
@@ -87,8 +90,8 @@ def verify(c, paths):
             source, _, _ = buildchecks.Gate(quick=False).run(c)
             if source:
                 raise Stop("the full gate failed at completion on revision %s. Inspect the gate log" % head[:12])
-        for path in paths:
-            if (not previous and current and not c.scheduler().lanes
+        for path, checks in per_ticket.items():
+            if (not checks and not previous and current and not c.scheduler().lanes
                     and c.all.get("ticket_pass." + tickets.number(path)) == head):
                 continue
             c.st.update({"ticket": path, "num": tickets.number(path), "base": head,
@@ -97,12 +100,23 @@ def verify(c, paths):
             if source:
                 raise Stop("ticket %s failed %s on the current revision" % (tickets.name(path), source))
         c.st["base"] = base
-        if gateskip.candidate(c, changed) != before:
+        if gateskip.candidate(c, changed, extra=extra) != before:
             raise Stop("the completion checks changed the revision or their inputs. Inspect the checkout before retrying")
-        c.all["completion_verified"] = key if stamp is not None else "uncached"
+        c.all["completion_verified"] = completion_key if stamp is not None else "uncached"
     finally:
         for name, value in saved.items():
             if value is None:
                 c.all.pop(name, None)
             else:
                 c.st[name] = value
+
+
+def _ticket_commands(path):
+    text = Path(path).read_text(encoding="utf-8")
+    try:
+        checks = [check.command for check in proof.checks_in(text)]
+    except proof.ParseError as err:
+        raise Stop("%s has a check block the conductor cannot read: %s" % (tickets.name(path), err)) from err
+    if acceptance := proof.acceptance_line(text):
+        checks.append(acceptance)
+    return checks

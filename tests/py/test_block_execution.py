@@ -711,3 +711,13 @@ class BlockExecution(unittest.TestCase):
         self.repo.commit("plan(f): approve flow")
         self.assertIn("scripts/flow-trust.py", self.run_flow("start", want=1, trusted=False))
         self.assertEqual(self.marks(), [])
+
+    def test_truncated_check_output_cannot_pass(self):
+        check = self.repo.path("verify_feature.py")
+        check.write_text("print('x' * 70000)\nprint('HTTP/1.1 503 Unavailable')\n", encoding="utf-8")
+        self.write_flow(extra("compatibility", "compat"))
+        self.start()
+        self.assertIn("Block Flow check compatibility failed", self.run_flow("next", want=1))
+        row = self.progress()["checks"][0]
+        self.assertEqual(row["status"], "failed")
+        self.assertTrue(row["evidence"]["output_truncated"])

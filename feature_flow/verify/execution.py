@@ -25,7 +25,7 @@ _UNITTEST_SKIPS = re.compile(r"OK \(skipped=(\d+)\)")
 _TAP_VERSION = re.compile(r"TAP version (?:13|14)")
 _TAP_PLAN = re.compile(r"1\.\.(\d+)([ \t]+#[ \t]*SKIP(?:[ \t].*)?)?", re.I)
 _TAP_POINT = re.compile(r"(?:not )?ok(?:[ \t].*)?")
-_TAP_SKIP = re.compile(r"[ \t]#[ \t]*SKIP(?:[ \t]|$)", re.I)
+_TAP_DIRECTIVE = re.compile(r"[ \t]#[ \t]*(SKIP|TODO)(?:[ \t]|$)", re.I)
 
 
 def _unique(pairs):
@@ -56,23 +56,59 @@ def acceptance_output(text):
     return "\n".join(outer) if children else text, children, ""
 
 
+class _Tap:
+    def __init__(self):
+        self.version = self.skip_plan = self.bailout = self.duplicate_plan = False
+        self.plan = None
+        self.passed = self.failed = self.skipped = self.todo = 0
+
+    def read(self, line):
+        if _TAP_VERSION.fullmatch(line):
+            self.version = True
+        elif plan := _TAP_PLAN.fullmatch(line):
+            self.duplicate_plan |= self.plan is not None
+            self.plan, self.skip_plan = plan[1], bool(plan[2])
+        elif _TAP_POINT.fullmatch(line):
+            directive = _TAP_DIRECTIVE.search(line)
+            if directive and directive[1].upper() == "SKIP":
+                self.skipped += 1
+            elif directive:
+                self.todo += 1
+            elif line.startswith("not ok"):
+                self.failed += 1
+            else:
+                self.passed += 1
+        elif line.startswith("Bail out!"):
+            self.bailout = True
+
+    @property
+    def points(self):
+        return self.passed + self.failed + self.skipped + self.todo
+
+    @property
+    def recognized(self):
+        return self.version or self.skip_plan or self.bailout or (self.plan is not None and self.points)
+
+    @property
+    def malformed(self):
+        return (self.duplicate_plan or self.plan != str(self.points) or self.bailout
+                or (self.skip_plan and self.points > 0))
+
+
 def tap_outcomes(text):
-    """Return top-level TAP passed/failed counts, or flag an incomplete TAP transcript."""
-    lines = text.splitlines()
-    plans = [match for line in lines if (match := _TAP_PLAN.fullmatch(line))]
-    if not plans and not any(_TAP_VERSION.fullmatch(line) for line in lines):
+    """Return top-level TAP passed/failed counts and whether any checks were incomplete."""
+    tap = _Tap()
+    for line in text.splitlines():
+        tap.read(line)
+    if not tap.recognized:
         return None, False
-    points = [line for line in lines if _TAP_POINT.fullmatch(line)]
-    incomplete = (len(plans) != 1 or plans[0][1] != str(len(points)) or not points
-                  or any(re.search(r"[ \t]#[ \t]*(?:SKIP|TODO)\b", line, re.I) for line in points)
-                  or any(line.startswith("Bail out!") for line in lines))
-    failed = sum(line.startswith("not ok") for line in points)
-    return (len(points) - failed, failed), incomplete
+    return (tap.passed, tap.failed), tap.malformed or bool(tap.skipped or tap.todo or not tap.points)
 
 
 def report(text):
     """Return the optional structured result or a static reason its counts cannot be used."""
-    return _read(text.splitlines())
+    data, _, issue = _read(text.splitlines())
+    return data, issue
 
 
 def _parse(lines):
@@ -100,13 +136,11 @@ def _read(lines):
     reports = []
     empty = interrupted = False
     total = None
-    tap_version = tap_skip_plan = False
-    tap_plan = None
-    tap_points = tap_skips = 0
+    tap = _Tap()
     for line in lines:
         line = line.rstrip("\r\n")
         if _CHILD_REPORT.match(line.strip()):
-            return None, "FLOW-VERIFICATION-CHILD is supported only in acceptance evidence"
+            return None, tap, "FLOW-VERIFICATION-CHILD is supported only in acceptance evidence"
         if _REPORT.match(line) and len(reports) < 2:
             reports.append(line)
         if not line.strip():
@@ -118,27 +152,23 @@ def _read(lines):
             empty = True
         ran = _UNITTEST_RAN.fullmatch(line)
         total = ran[1] if ran else None
-        if _TAP_VERSION.fullmatch(line):
-            tap_version = True
-        if plan := _TAP_PLAN.fullmatch(line):
-            tap_plan = plan[1] if tap_plan is None else ""
-            tap_skip_plan = bool(plan[2])
-        if _TAP_POINT.fullmatch(line):
-            tap_points += 1
-            tap_skips += bool(_TAP_SKIP.search(line))
-    # A single top-level TAP plan must account for every test point. Ignore nested plans and points.
-    empty_tap = (tap_plan == str(tap_points) and tap_skips == tap_points
-                 and (tap_points > 0 or tap_version or tap_skip_plan))
+        tap.read(line)
     data, issue = _parse(reports)
     if issue:
-        return None, issue
+        return None, tap, issue
     if interrupted:
-        return None, "verification output shows an unavailable service, failed request, timeout or missing checks"
+        return None, tap, "verification output shows an unavailable service, failed request, timeout or missing checks"
+    if tap.recognized and tap.malformed:
+        return None, tap, "incomplete TAP result"
+    empty_tap = tap.recognized and not (tap.passed or tap.failed)
     if empty or empty_tap:
         if data and data["executed"]:
-            return None, "FLOW-VERIFICATION counts conflict with the runner summary reporting no checks executed"
-        return None, "no checks executed (runner summary)"
-    return data, ""
+            return None, tap, "FLOW-VERIFICATION counts conflict with the runner summary reporting no checks executed"
+        return None, tap, "no checks executed (runner summary)"
+    if data and tap.recognized and (data["passed"], data["failed"], data["skipped"]) != (
+            tap.passed, tap.failed, tap.skipped + tap.todo):
+        return None, tap, "FLOW-VERIFICATION counts conflict with the TAP runner summary"
+    return data, tap, ""
 
 
 def problem(text, *, success=True):
@@ -153,9 +183,11 @@ def problem_lines(lines, *, success=True):
 
 def evidence_lines(lines, *, success):
     """Return checked structured evidence, when supplied, and any execution issue."""
-    data, issue = _read(lines)
+    data, tap, issue = _read(lines)
     if issue:
         return None, issue
+    if tap.recognized and success == bool(tap.failed):
+        return None, "TAP runner summary conflicts with the command exit status"
     if data is not None:
         if not data["executed"]:
             return None, "no checks executed (FLOW-VERIFICATION)"

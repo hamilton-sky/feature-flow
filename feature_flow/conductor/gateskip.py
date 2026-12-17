@@ -92,6 +92,10 @@ def _external(folder, checks):
         if not isinstance(names, list) or len(names) > 128 or any(not isinstance(n, str) or not n for n in names):
             return None
         files = {root / n for n in names}
+        if checks and sys.platform != "win32":
+            # The shell is itself a verification executable.
+            checks = ("bash", *checks)
+        search_path = os.get_exec_path()
         for cmd in checks:
             if not cmd:
                 continue
@@ -104,6 +108,8 @@ def _external(folder, checks):
             if "/" in tool or "\\" in tool:
                 files.add(root / tool)
             else:
+                if any(not Path(entry).is_absolute() for entry in search_path):
+                    return None
                 found = shutil.which(tool)
                 if not found or not Path(found).is_absolute():
                     return None
@@ -129,10 +135,10 @@ def _external(folder, checks):
         return None
 
 
-def inputs(c):
+def inputs(c, extra=()):
     doc = commands.optional(c.at(c.commands))
     checks = [doc.value(name) for name in gate.KEYS] + [cmd for _, cmd in doc.checks]
-    return _stamp(getattr(c, "folder", None), checks)
+    return _stamp(getattr(c, "folder", None), (*checks, *extra))
 
 
 def current(c):
@@ -151,12 +157,12 @@ def _stamp(folder, checks=()):
     return hashlib.sha256(json.dumps(data, ensure_ascii=True).encode("ascii")).hexdigest()
 
 
-def candidate(c, changed):
+def candidate(c, changed, *, extra=()):
     """A clean revision and an independent fingerprint for local inputs."""
     folder = getattr(c, "folder", None)
     if git.changes(cwd=folder):
         return "", None
-    stamp = inputs(c)
+    stamp = inputs(c, extra)
     return key(c, changed, stamp), stamp
 
 

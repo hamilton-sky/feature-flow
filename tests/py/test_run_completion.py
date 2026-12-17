@@ -150,3 +150,25 @@ class RunCompletion(unittest.TestCase):
                 self.assertTrue(complete["feature_accepted"])
                 self.assertEqual(fx.counts()["ticket-builder"], 2)
                 self.assertTrue(fx.repo.path("work-02-b.txt").is_file())
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX executable")
+    def test_resume_rechecks_a_replaced_ticket_verifier(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as folder:
+            tool = Path(folder) / "verify-ticket"
+            tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            tool.chmod(0o755)
+            fx = Fixture(self, FLOW_GATE_INPUTS="[]")
+            fx.repo.path(T2).unlink()
+            ticket = fx.repo.path(T1)
+            ticket.write_text(ticket.read_text(encoding="utf-8").replace(
+                "## Answer", '```check\n$ "%s"\n```\n\n## Answer' % tool), encoding="utf-8")
+            self.assertEqual(self.start(fx, "each")["status"], "completed")
+            head = fx.repo.head()
+            tool.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            resumed = self.invoke(fx, "--resume", "f")
+            self.assertNotEqual(resumed["exit_code"], 0, resumed)
+            self.assertEqual(fx.repo.head(), head)
+            self.assertIn("ticket 01-a failed done when", fx.read(".feature-flow/state/result-f.json"))

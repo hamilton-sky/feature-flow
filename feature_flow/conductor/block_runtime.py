@@ -322,6 +322,7 @@ def _run_check(c, data, row, command, folder):
         raise Stop("saved evidence for Block Flow check %s does not match its approved binding" % row["id"])
     stamp = gateskip._stamp(folder, [command])
     if (last and stamp is not None and last.get("inputs") == stamp and last["checkout"] == checkout and last["status"] in ("passed", "failed")
+            and not (last["status"] == "passed" and last["evidence"].get("output_truncated"))
             and _same_inputs(c, data["path"], last, head)):
         if last["status"] == "failed":
             raise Stop(_failure(row))
@@ -357,7 +358,8 @@ def _run_check(c, data, row, command, folder):
             or state.read_bytes(c.findings_file) != before_findings or c.flow_code()[0] != own_code):
         raise Stop("Block Flow check %s modified the conductor or its protected state" % row["id"])
     worktree_changed = bool(git.changes(cwd=folder)) or _head(c, folder) != head
-    issue = execution.problem(output, success=exit_code == 0)
+    issue = ("verification output was truncated" if truncated else
+             execution.problem(output, success=exit_code == 0))
     if stamp != gateskip._stamp(folder, [command]):
         issue = "verification inputs changed during execution"
     output = redaction.text(output)
