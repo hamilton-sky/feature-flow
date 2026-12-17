@@ -133,7 +133,7 @@ class PlanDrive(unittest.TestCase):
             (draft / "tasks" / ("%s.md" % slug)).write_text(
                 (TICKET_TEXT % (title, "open", blocked)).replace("Test first: no\n", "Test first: no\nCheck: none a fixture\n", 1),
                 encoding="utf-8")
-        for name, text in (("spec.md", "# Spec\n"), ("map.md", "# Map: csv\n"), ("learnings.md", "# Learnings\n"),
+        for name, text in (("spec.md", "# Spec\nGrouping: tickets separate checks\n"), ("map.md", "# Map: csv\n"), ("learnings.md", "# Learnings\n"),
                            ("commands.md", COMMANDS)):
             (draft / name).write_text(text, encoding="utf-8")
         rc, out = self.flow("plan-review-prompt")
