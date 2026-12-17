@@ -1,6 +1,7 @@
 """Pre-build evidence must distinguish a product failure from a failed test command."""
 import sys
 import unittest
+from zipfile import ZipFile
 
 from helpers import ROOT
 
@@ -42,6 +43,49 @@ class AcceptanceProof(unittest.TestCase):
         self.assertTrue(acceptance.initial_problem(result, ""))
         self.assertTrue(acceptance.initial_problem(result, "Acceptance missing: csv"))
         self.assertFalse(acceptance.initial_problem(result, "Acceptance missing: csv_export"))
+
+    def test_generic_verification_reports_prove_both_phases(self):
+        red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
+               '"executed":8,"passed":0,"failed":8,"skipped":0,"errors":0}')
+        green = ('FLOW-VERIFICATION {"status":"passed","failure_type":null,'
+                 '"executed":8,"passed":8,"failed":0,"skipped":0,"errors":0}')
+        self.assertFalse(acceptance.initial_problem(checks.Result(1, red), ""))
+        self.assertFalse(acceptance.report_problem(checks.Result(0, green), "", before=False))
+        for bad in (red.replace('"product"', '"harness"'), red.replace('"executed":8', '"executed":9'),
+                    red.replace('"passed":0', '"passed":false'), red.replace('"skipped":0', '"skipped":1'),
+                    red.replace('"errors":0', '"errors":1'), red.replace('"errors":0', '"errors":0,"errors":0'),
+                    red.replace('"executed":8', '"executed":0').replace('"failed":8', '"failed":0'),
+                    red + "\n" + red, red + "\nFLOW-ACCEPTANCE: PASS", green):
+            self.assertTrue(acceptance.initial_problem(checks.Result(1, bad), ""), bad)
+        for bad in (red, green + "\nFLOW-ACCEPTANCE: FAIL", green + "\n1 passing, 1 failing",
+                    green + '\nFLOW-ACCEPTANCE {"passed":[],"failed":["old"]}',
+                    green.replace('"executed":8', '"executed":0').replace('"passed":8', '"passed":0')):
+            self.assertTrue(acceptance.report_problem(checks.Result(0, bad), "", before=False), bad)
+        self.assertTrue(acceptance.initial_problem(checks.Result(0, red), ""))
+        self.assertTrue(acceptance.report_problem(checks.Result(1, green), "", before=False))
+
+    def test_generic_and_named_evidence_work_together(self):
+        red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
+               '"executed":2,"passed":1,"failed":1,"skipped":0,"errors":0}')
+        criteria = '\nFLOW-ACCEPTANCE {"passed":["filters"],"failed":["export"]}'
+        commands = "Acceptance criteria: export\nAcceptance existing: filters"
+        self.assertFalse(acceptance.initial_problem(checks.Result(1, red + criteria), commands))
+        self.assertTrue(acceptance.initial_problem(checks.Result(1, red), commands))
+        self.assertTrue(acceptance.initial_problem(checks.Result(1, red + criteria), ""))
+
+    def test_reported_pass_cannot_hide_other_outcomes(self):
+        for summary in ("1 passing, 1 pending", "1 passing, 1 failing",
+                        "  1 passing (5ms)\n  1 pending", "FLOW-ACCEPTANCE: FAIL"):
+            output = "FLOW-ACCEPTANCE: PASS\n" + summary
+            self.assertTrue(acceptance.report_problem(checks.Result(0, output), "", before=False), output)
+
+    def test_real_red_default_log_rejects_http_500_harness_failures(self):
+        archive = ROOT / "docs/benchmarks/0.69.0/baatra/readiness.zip"
+        with ZipFile(archive) as evidence:
+            output = evidence.read("evidence/red-default.log").decode()
+        commands = ("Acceptance criteria: city-search data-city approved-only visual economic "
+                    "open-now friday empty-invalid")
+        self.assertIn("harness", acceptance.initial_problem(checks.Result(1, output), commands))
 
     def test_declared_criteria_need_exactly_one_complete_report(self):
         commands = "Acceptance criteria: export, empty\nAcceptance existing: filters\n"

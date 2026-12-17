@@ -6,10 +6,17 @@ import re
 from feature_flow.plan import tickets
 
 PREFIX = "FLOW-ACCEPTANCE "
+VERIFICATION_PREFIX = "FLOW-VERIFICATION"
 ASSERTION = re.compile(r"^AssertionError(?::.*)?$", re.M)
 MISSING = re.compile(r"^ModuleNotFoundError: No module named '([^']+)'$", re.M)
 RAN = re.compile(r"^Ran (\d+) tests? in .+$", re.M)
 PYTEST = re.compile(r"^=*\s*(\d+) failed in [0-9.]+s(?: \([^)]+\))?\s*=*$")
+PASS_MARKER = re.compile(r"^FLOW-ACCEPTANCE: PASS[ \t]*$", re.M)
+FAIL_MARKER = re.compile(r"^FLOW-ACCEPTANCE: FAIL[ \t]*$", re.M)
+HTTP_ERROR = re.compile(r"\bHTTP(?:/\d(?:\.\d)?| status)?[ \t]+5\d\d\b", re.I)
+INCOMPLETE = re.compile(r"\b[1-9]\d* (?:errors?|pending|skipp(?:ed|ing)|xfailed|xpassed)\b", re.I)
+FAILURES = re.compile(r"\b[1-9]\d* (?:fail(?:ed|ing|ures?))\b", re.I)
+LEGACY_SUMMARY = re.compile(r"^[ \t]*\d+ (?:passing|pending|failing|skipped|errors?)\b.*$", re.M)
 
 
 def _names(commands, key):
@@ -37,19 +44,53 @@ def _broken_run(text, declared):
                 or re.search(r"\b[1-9]\d* (?:errors?|skipped)\b.* in [0-9.]+s", text))
 
 
-def _final_problem(text, named):
+def _final_problem(text, explicit):
     """Only runner summaries and explicit evidence establish final success."""
+    if FAIL_MARKER.search(text) or HTTP_ERROR.search(text):
+        return True
     if re.search(r"^(?:FAILED\b|OK \(.*(?:expected failures|skipped)=|Ran 0 tests? in |"
-                 r"(?:=+ )?no tests ran\b|\s*0 passing\b|\w*(?:Error|Exception):)", text, re.M):
+                 r"(?:=+ )?no tests ran\b|\s*0 passing\b|(?:E[ \t]+)?\w*(?:Error|Exception):)", text, re.M):
         return True
     summaries = re.findall(r"^=*[ \t]*((?:\d+ [a-zA-Z]+(?:, )?)+) in [\d.]+s", text, re.M)
     if any(re.search(r"\b(?:failed|errors?|skipped|xfailed|xpassed)\b|\b0 passed\b", row) for row in summaries):
         return True
-    if named:
-        return False  # exact criteria are checked separately below
+    if any(INCOMPLETE.search(line) or FAILURES.search(line) for line in LEGACY_SUMMARY.findall(text)):
+        return True
+    if explicit:
+        return False
     return not (re.search(r"^Ran [1-9]\d* tests? in [^\n]+\s+OK\s*$", text, re.M)
                 or any(re.search(r"\b[1-9]\d* passed\b", row) for row in summaries)
                 or re.search(r"^(?:FLOW-ACCEPTANCE: PASS|[ \t]*[1-9]\d* passing\b.*)$", text, re.M))
+
+
+def _verification(text, *, before):
+    """Read one generic result and require complete, internally consistent evidence."""
+    lines = [line for line in text.splitlines() if re.match(r"^FLOW-VERIFICATION(?:\s|:|$)", line)]
+    if not lines:
+        return None, ""
+    try:
+        line, = lines
+        if not line.startswith(VERIFICATION_PREFIX + " "):
+            raise ValueError
+        report = json.loads(line[len(VERIFICATION_PREFIX):], object_pairs_hook=_unique)
+        counts = ("executed", "passed", "failed", "skipped", "errors")
+        if not isinstance(report, dict) or set(report) != {"status", "failure_type", *counts}:
+            raise ValueError
+        if any(type(report[key]) is not int or report[key] < 0 for key in counts):
+            raise ValueError
+        if report["executed"] != report["passed"] + report["failed"] + report["errors"]:
+            raise ValueError
+    except (ValueError, RecursionError):
+        return None, "expected one valid FLOW-VERIFICATION JSON line with consistent result counts"
+    if report["errors"] or report["skipped"]:
+        return None, "FLOW-VERIFICATION reports errors or skipped checks"
+    if before:
+        if report["status"] != "failed" or report["failure_type"] != "product" or not report["failed"]:
+            return None, "FLOW-VERIFICATION must show a product assertion failure before implementation"
+    elif (report["status"] != "passed" or report["failure_type"] is not None
+          or report["failed"] or not report["passed"]):
+        return None, "FLOW-VERIFICATION must show passing checks at completion"
+    return report, ""
 
 
 def observed(commands):
@@ -65,13 +106,22 @@ def report_problem(result, commands, *, before):
     existing = _names(commands, "Acceptance existing")
     if getattr(result, "timed_out", False) or getattr(result, "output_truncated", False):
         return "acceptance report incomplete after timeout or truncated output"
-    if not before and _final_problem(result.out, required or existing):
-        return "acceptance needs passing tests without failures or skips, or an explicit FLOW-ACCEPTANCE: PASS"
-    if not (required or existing):
+    text = result.out
+    if before and (PASS_MARKER.search(text) or HTTP_ERROR.search(text)
+                   or any(INCOMPLETE.search(line) for line in LEGACY_SUMMARY.findall(text))):
+        return "acceptance output contains conflicting outcomes or a harness failure"
+    verification, problem = _verification(text, before=before)
+    if problem:
+        return problem
+    if before and verification and verification["passed"] and not (required or existing):
+        return "declare Acceptance criteria and Acceptance existing for a mixed red run"
+    if not before and (not result.ok or _final_problem(text, required or existing or verification)):
+        return "acceptance needs passing tests without failures or skips, or a consistent explicit verification report"
+    lines = [line[len(PREFIX):] for line in text.splitlines() if line.startswith(PREFIX)]
+    if not (required or existing or lines):
         return ""
-    if not required or required & existing:
+    if (required or existing) and (not required or required & existing):
         return "specify new, distinct Acceptance criteria separately from Acceptance existing in the plan"
-    lines = [line[len(PREFIX):] for line in result.out.splitlines() if line.startswith(PREFIX)]
     try:
         line, = lines
         report = json.loads(line, object_pairs_hook=_unique)
@@ -83,10 +133,17 @@ def report_problem(result, commands, *, before):
                 raise ValueError
     except (ValueError, RecursionError):
         return 'expected one FLOW-ACCEPTANCE JSON line with "failed" and "passed" arrays of criterion IDs'
+    if not (required or existing):
+        if bool(report["failed"]) != before or (not before and not report["passed"]):
+            return "FLOW-ACCEPTANCE criterion outcomes conflict with the run phase"
+        return ""
     expected_fail = required if before else set()
     if set(report["failed"]) != expected_fail or set(report["passed"]) != (existing | required) - expected_fail:
         return "criterion mismatch: expected failed [%s], passed [%s]" % (
             ", ".join(sorted(expected_fail)), ", ".join(sorted((existing | required) - expected_fail)))
+    if verification and (verification["failed"] < len(report["failed"])
+                         or verification["passed"] < len(report["passed"])):
+        return "FLOW-VERIFICATION counts conflict with the reported acceptance criteria"
     return ""
 
 
@@ -106,8 +163,12 @@ def initial_problem(result, commands):
     declared = _names(commands, "Acceptance missing")
     if _broken_run(text, declared):
         return "acceptance setup, discovery or import failed. Fix the harness before testing the feature"
-    if _names(commands, "Acceptance criteria") or _names(commands, "Acceptance existing"):
-        return report_problem(result, commands, before=True)
+    problem = report_problem(result, commands, before=True)
+    if problem:
+        return problem
+    if (_names(commands, "Acceptance criteria") or _names(commands, "Acceptance existing")
+            or any(line.startswith(VERIFICATION_PREFIX + " ") for line in text.splitlines())):
+        return ""
     last = text.splitlines()[-1] if text else ""
     runs = RAN.findall(text)
     if runs:

@@ -30,7 +30,9 @@ Only new files under `<folder>`, laid out the way the project's own tests are, i
 Run each of these yourself, now, from the top of the repo:
 
 1. `<acceptance>` must exit 1 with evidence for every unmet criterion. For Python, show the failing assertion traceback or an all-failing unittest or pytest assertion summary. A missing module counts only when the exact product module appears under `Acceptance missing:`. Fix syntax, discovery, setup and helper import errors. Timeouts and unexplained exits prove nothing.
-   For mixed suites or custom runners, use the plan's `Acceptance criteria:` and `Acceptance existing:` IDs. Report actual outcomes on one line, e.g. `FLOW-ACCEPTANCE {"passed":["filter"],"failed":["export"]}`. Before implementation, existing criteria must pass and each new one must fail on its product assertion. At completion all IDs must pass and the command must exit 0. Keep valid passing tests. Report an incomplete plan or broken harness instead of forcing a failure.
+   Custom runners can print a [FLOW-VERIFICATION result](../docs/verification-contract.md) with actual counts and the failure type. Record harness failures, including an HTTP 500 that prevents a product assertion from running, as errors.
+
+   For mixed suites or named criteria, use the plan's `Acceptance criteria:` and `Acceptance existing:` IDs. Report actual outcomes on one line, e.g. `FLOW-ACCEPTANCE {"passed":["filter"],"failed":["export"]}`. Before implementation, existing criteria must pass and each new one must fail on its product assertion. At completion all IDs must pass and the command must exit 0. Keep valid passing tests. Report an incomplete plan or broken harness instead of forcing a failure.
 2. commands.md's Test command: it **must still pass** with your tests in place. If it now picks your tests up, your files are in the wrong place or have the wrong names: move them so that only `<acceptance>` runs them. Never change the project's test config to get there.
 
 The conductor runs both again after you, and hands the work back to a fresh tester if either is wrong.
