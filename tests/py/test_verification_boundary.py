@@ -43,6 +43,7 @@ raise SystemExit(sys_exit)
         result = self.suite(case, named)
         c = Mock()
         c.all = {}
+        c.num_all.return_value = 0
         c.show_head.return_value = 'Acceptance: `python total.py`\n' + ('Acceptance criteria: total' if named else '')
         end = EndOfRun(c, None)
         end.run_acceptance = Mock(return_value=result)
@@ -59,6 +60,7 @@ raise SystemExit(sys_exit)
     def test_fresh_acceptance_after_runtime_change_never_creates_a_harness_ticket(self):
         c = Mock()
         c.all = {}
+        c.num_all.return_value = 0
         c.show_head.return_value = 'Acceptance: check'
         end = EndOfRun(c, None)
         def run():
