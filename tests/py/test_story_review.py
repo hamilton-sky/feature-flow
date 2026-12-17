@@ -179,6 +179,37 @@ class StoryReview(unittest.TestCase):
         self.assertIn("Status: resolved", self.repo.path(self.paths[2]).read_text(encoding="utf-8"))
         self.assertIn("Status: claimed", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
 
+    def test_repeated_api_conflict_requests_one_comparison_before_build(self):
+        self.to_review("strict", [("s1", [])], ("s1",))
+        prompt = self.flow("prompt")[1]
+        self.assertIn("Review story", prompt)
+        self.assertNotIn("built in fast mode", prompt)
+        fail = "1. major API-CONFLICT public callers require the old signature (ticket 01)\n\nREVIEW: FAIL\n"
+        for n in range(3):
+            self.answer(fail + "\n%s\n\n" % SECOND + base.PASS)
+            line = self.flow("next")[1]
+            if n == 1:
+                self.assertTrue(line.startswith("ASK architect "), line)
+                self.assertIn("combined regression", self.flow("prompt")[1])
+                self.answer("## Answer\nCover both calls on the same object.\n\nANSWER: GIVEN\n")
+                line = self.flow("next")[1]
+            self.assertTrue(line.startswith("BUILD "), line)
+            self.finish(1)
+            self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
+        self.answer(fail + "\n%s\n\n" % SECOND + base.PASS)
+        self.assertIn("after 3 round", self.flow("next")[1])
+        self.assertEqual(self.repo.log().count(",ASK-ARCHITECT-GIVEN"), 1)
+
+    def test_identical_minor_findings_keep_both_reviewer_sources(self):
+        self.to_review("strict", [("s1", [])], ("s1",))
+        minor = "1. minor api.py (ticket 01) remove unused helper\n\nREVIEW: PASS\n"
+        self.answer(minor + "\n%s\n\n" % SECOND + minor)
+        self.assertTrue(self.flow("next")[1].startswith("DONE"))
+        saved = self.repo.path("plans/f/followups.md").read_text()
+        self.assertEqual(saved.count("remove unused helper"), 1)
+        self.assertIn("s1 reviewer 1", saved)
+        self.assertIn("s1 reviewer 2", saved)
+
     def test_the_round_limit_stops_the_run(self):
         self.to_review("light")
         for _ in range(8):

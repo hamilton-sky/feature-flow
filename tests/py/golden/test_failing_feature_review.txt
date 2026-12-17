@@ -94,7 +94,7 @@ exit 0
 REVIEW plans/f all <sha>
 $ prompt
 exit 0
-Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02, 03.
+Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. Tickets without a review of their own: 01, 02, 03.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit.
 The conductor notes: this is round 2 of the feature review: the last round's findings are in the newest feature-review-fixes ticket. check that each blocker and major is fixed

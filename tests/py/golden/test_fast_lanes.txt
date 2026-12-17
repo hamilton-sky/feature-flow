@@ -25,7 +25,7 @@ exit 1
 STOP next 1: the feature review has no lane. run next without one
 $ prompt
 exit 0
-Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02.
+Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. Tickets without a review of their own: 01, 02.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit.
 The conductor notes: the conductor's gate did not pass the whole Test command at commit <sha> with verified current inputs. Check uncovered bullets yourself where this pass permits commands.

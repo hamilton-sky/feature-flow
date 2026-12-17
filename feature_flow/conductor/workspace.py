@@ -237,7 +237,7 @@ class Workspace:
     def add_due(self, key, items):
         """Remember follow-ups for when the ticket passes: tab separated in the state, one per item."""
         items = [" ".join(item.split()) for item in items if item.strip()]
-        self.st[key] = NOTE_SEP.join([n for n in self.get(key).split(NOTE_SEP) if n] + items)
+        self.st[key] = NOTE_SEP.join(dict.fromkeys([n for n in self.get(key).split(NOTE_SEP) if n] + items))
 
     def write_due(self, title):
         """Write the follow-ups remembered for this ticket (or the feature review) and forget them."""

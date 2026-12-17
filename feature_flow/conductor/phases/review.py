@@ -110,8 +110,18 @@ def record_verdict(ws, reply, final=False):
         state.write_text(ws.findings_file, text.rstrip("\n") + "\n", "findings")  # whole: the policy reads every line
     if found == "pass":
         source = "feature review" if final else "%s review" % ws.get("review_pass", "spec")
-        ws.st["reply_minors"] = NOTE_SEP.join("%s (%s)" % (" ".join(line.split()), source)
-                                              for line in text.splitlines() if FINDING.match(line))
+        story = stories.review(ws) if final else None
+        findings = {}
+        for index, part in enumerate(parts, 1):
+            label = story[0] if story else source
+            if pair:
+                label += " reviewer %d" % index
+            for line in part.splitlines():
+                if FINDING.match(line):
+                    finding = " ".join(line.split()).split(".", 1)[1].strip()
+                    findings.setdefault(finding, {})[label] = None
+        ws.st["reply_minors"] = NOTE_SEP.join("%d. %s (%s)" % (n, line, ", ".join(sources))
+                                              for n, (line, sources) in enumerate(findings.items(), 1))
     ws.st["verdict"] = found or "none"
     ws.save()
     event = "VERDICT-%s" % (found or "none").upper()

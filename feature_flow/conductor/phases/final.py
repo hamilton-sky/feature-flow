@@ -169,7 +169,7 @@ class Final(Phase):
                 tasks, ws.prompts_top, specialty=selected[0] if selected else None,
                 deferred=[(num, pick[0] if pick else None) for num, pick in deferred],
                 python=prompts.python_word(ws.at(ws.commands)), context=step_context.of(ws.c, "feature-review"),
-                ticket_rev=cls.ticket_rev(ws))
+                ticket_rev=cls.ticket_rev(ws), story=stories.review(ws))
             return text + prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
         try:
             text = one(0) + ("\n%s\n\n%s" % (SECOND, one(1)) if stories.pair(ws) else "")
@@ -204,6 +204,8 @@ class Final(Phase):
 
     @classmethod
     def final_note(cls, ws):
+        if stories.review(ws):
+            return ""
         round_no = ws.num("final_round")
         reviewed = [num for num, _ in cls.round_tickets(ws)]
         note = ("tickets %s had their own review as they were built. this review is of the whole round: look for what "

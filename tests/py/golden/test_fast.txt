@@ -42,7 +42,7 @@ Reply in the shape your role gives, and change nothing.
 # scout 1 replied
 $ prompt
 exit 0
-Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02.
+Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. Tickets without a review of their own: 01, 02.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit.
 The conductor notes: the conductor's gate ran the whole Test command (`"<python>" -c "pass"`) at commit <sha> and it passed. Count only this exact command and exit 0 as MET (conductor). Verify subsets, other flags, additional output requirements or changed inputs separately.
