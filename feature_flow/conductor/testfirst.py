@@ -146,5 +146,3 @@ def same_again(c, text):
                "if the ticket's failing test commit is already there, run `feature-flow resume %s %s --from "
                "<the commit just before it>`; if it is not, add one by hand, then resume"
                % (c.ticket_name(), " ".join(text.split())[:300], c.feature, c.get("num")))
-
-

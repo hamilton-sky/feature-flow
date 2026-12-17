@@ -329,8 +329,10 @@ _ASSERTION = re.compile(r"^(?:AssertionError(?::|$)|E[ \t]+(?:assert |AssertionE
 
 
 def _diagnostic(sha, code, output, duration, category):
-    clean = "".join(ch for ch in output if ch in "\n\t" or not unicodedata.category(ch).startswith("C"))
-    tail = gate.tail(redaction.text(clean), 8)[-1200:]
+    clean = "".join(ch for ch in redaction.diagnostic(output)
+                    if ch in "\n\t" or not unicodedata.category(ch).startswith("C"))
+    tail = gate.tail(redaction.diagnostic(clean), 8)[-1200:].rstrip()
+    tail = "\n".join("    " + line for line in tail.splitlines())
     return "%s (%s, exit %s, %.2fs)%s" % (
         sha[:10], category, code if code is not None else "unavailable", duration,
         "\n" + tail if tail else "")
