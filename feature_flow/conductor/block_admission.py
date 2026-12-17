@@ -210,12 +210,8 @@ def admit(c, files, revision):
     template = block_modes.mode_flow(mode)
     steps = flow["steps"]
     base_count = len(template["steps"])
-    if v2:
-        base, ownership = block_ratchet.base_steps(steps[:base_count], template["steps"])
-        intact = encode(base) == encode(template["steps"])
-    else:
-        base, ownership = _base_steps(steps[:base_count], template["steps"])
-        intact = encode(flow["version"]) == encode(template["version"]) and encode(base) == encode(template["steps"])
+    base, ownership = block_ratchet.base_steps(steps[:base_count], template["steps"])
+    intact = encode(base) == encode(template["steps"]) and (v2 or encode(flow["version"]) == encode(template["version"]))
     if not intact:
         raise Stop("Block Flow must keep the built-in %s template intact" % mode)
     if invalid:
@@ -259,33 +255,30 @@ def _admit_v3(c, flow, mode, commands, revision, invalid):
     if found["class"] == "forbidden":
         change = next(item for item in found["changes"] if item["class"] == "forbidden")
         raise Stop("Block Flow %s: %s" % (change["step"] or "flow", change["why"]))
-    after = [(step["id"], step["inputs"]["after_ticket"]) for step in flow["steps"]
-             if step["type"] == "tester" and "after_ticket" in step["inputs"]]
-    if after:
+    steps = flow["steps"]
+    _, ownership = block_ratchet.base_v3(steps, template["steps"])
+    original = {step["id"] for step in template["steps"]}
+    checks = []
+    tickets_due = {}
+    for step in steps:
+        ident, kind, inputs = step["id"], step["type"], step["inputs"]
+        if kind == "tester" and "after_ticket" in inputs:
+            tickets_due[ident] = inputs["after_ticket"]
+        elif ident not in original:
+            if kind == "consult" and ownership.get(ident) == "ticket":
+                continue
+            check = _extra(step, ownership, bindings)
+            if any(row["check_id"] == check["check_id"] for row in checks):
+                raise Stop("Block Flow check %s is already scheduled" % check["check_id"])
+            checks.append(check)
+            if "ticket" in check:
+                tickets_due[ident] = check["ticket"]
+    if tickets_due:
         numbers = _ticket_numbers(c, revision)
-        for ident, number in after:
+        for ident, number in tickets_due.items():
             if number not in numbers:
                 raise Stop("Block Flow step %s names unknown ticket %s" % (ident, number))
-    return Admission(mode, (), bindings, 3)
-
-
-def _base_steps(steps, template):
-    """Strip only appended ownership links. Every built-in field and link must still match."""
-    containers = {"build-approved": ("then", "feature"), "tickets": ("steps", "ticket")}
-    by_id = {item["id"]: item["inputs"] for item in template}
-    base = []
-    ownership = {}
-    for step in steps:
-        ident = step["id"]
-        if ident in containers and ident in by_id:
-            key, scope = containers[ident]
-            existing = by_id[ident][key]
-            supplied = step["inputs"].get(key, [])
-            if isinstance(supplied, list) and supplied[:len(existing)] == existing:
-                ownership.update((child, scope) for child in supplied[len(existing):])
-                step = dict(step, inputs=dict(step["inputs"], **{key: existing}))
-        base.append(step)
-    return base, ownership
+    return Admission(mode, tuple(checks), bindings, 3)
 
 
 def _extra(step, ownership, bindings):

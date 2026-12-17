@@ -9,6 +9,7 @@ registered check id is not built in: it keeps going through `block_runtime.route
 
 from feature_flow.conductor import buildchecks, guards
 from feature_flow.conductor.handlers._result import Result
+from feature_flow.conductor.errors import Stop
 
 
 def _approved(c, ctx):
@@ -74,4 +75,10 @@ def _check(c, step, ctx):
     return _run(c, step, ctx, due.pop(kind, None))
 
 
-HANDLES = {("ticket", "command"): _smoke, ("ticket", "gate"): _gate, ("ticket", "run_check"): _check}
+def _boundary(c, step, ctx):
+    # The scheduler applies the template's level-3 boundary after the diff is classified.
+    if step["id"] != "boundary":
+        raise Stop("unsupported ticket condition " + step["id"])
+
+
+HANDLES = {("ticket", "when"): _boundary, ("ticket", "command"): _smoke, ("ticket", "gate"): _gate, ("ticket", "run_check"): _check}

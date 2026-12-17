@@ -5,10 +5,11 @@ from pathlib import Path
 
 from feature_flow.conductor import block_admission as admission
 from feature_flow.conductor.errors import Stop
-from feature_flow.infra import git, state
+from feature_flow.infra import git, redaction, state
+from feature_flow.conductor import gateskip
 from feature_flow.infra.block_evidence import KEY, digest, encode, read_progress
 from feature_flow.plan import tickets
-from feature_flow.verify import checks
+from feature_flow.verify import checks, execution
 
 _OUTPUT_LIMIT = 64 * 1024
 _CONTINUE = "Run next to continue the conductor."
@@ -315,7 +316,8 @@ def _run_check(c, data, row, command, folder):
     command_digest = digest(command.encode("utf-8"))
     if last and last["command_digest"] != command_digest:
         raise Stop("saved evidence for Block Flow check %s does not match its approved binding" % row["id"])
-    if (last and last["checkout"] == checkout and last["status"] in ("passed", "failed")
+    stamp = gateskip._stamp(folder)
+    if (last and stamp is not None and last.get("inputs") == stamp and last["checkout"] == checkout and last["status"] in ("passed", "failed")
             and _same_inputs(c, data["path"], last, head)):
         if last["status"] == "failed":
             raise Stop(_failure(row))
@@ -325,7 +327,7 @@ def _run_check(c, data, row, command, folder):
     attempt = {
         "sequence": _sequence(data),
         "plan_revision": data["plan_revision"], "status": "running", "head": head, "checkout": checkout,
-        "command_digest": command_digest, "evidence": None,
+        "command_digest": command_digest, "inputs": stamp, "evidence": None,
     }
     attempts.append(attempt)
     row.update(status="running", evidence=None)
@@ -351,12 +353,18 @@ def _run_check(c, data, row, command, folder):
             or state.read_bytes(c.findings_file) != before_findings or c.flow_code()[0] != own_code):
         raise Stop("Block Flow check %s modified the conductor or its protected state" % row["id"])
     worktree_changed = bool(git.changes(cwd=folder)) or _head(c, folder) != head
+    issue = execution.problem(output, success=exit_code == 0)
+    if stamp != gateskip._stamp(folder):
+        issue = "verification inputs changed during execution"
+    output = redaction.text(output)
     evidence = {
         "head": head, "checkout": checkout, "command_digest": command_digest, "exit_code": exit_code,
         "timed_out": timed_out, "output": output, "output_truncated": truncated,
         "worktree_changed": worktree_changed, "output_digest": digest(output.encode("utf-8")),
     }
-    status = "passed" if exit_code == 0 and not timed_out and not worktree_changed else "failed"
+    if issue:
+        evidence["inconclusive"] = issue
+    status = "passed" if exit_code == 0 and not timed_out and not worktree_changed and not issue else "failed"
     row.update(status=status, evidence=evidence)
     attempt.update(status=status, evidence=evidence)
     data["next_action"] = _CONTINUE if status == "passed" else _failure(row)

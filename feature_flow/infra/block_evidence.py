@@ -65,6 +65,7 @@ def _verify_attempt(attempt, revisions):
     _need(evidence["output_digest"] == digest(evidence["output"].encode("utf-8")))
     _need((status == "passed") == (
         evidence["exit_code"] == 0 and not evidence["timed_out"] and not evidence["worktree_changed"]
+        and not evidence.get("inconclusive")
     ))
 
 
