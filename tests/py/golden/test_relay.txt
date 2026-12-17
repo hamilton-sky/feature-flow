@@ -49,6 +49,7 @@ DONE f is complete: 1 ticket(s) resolved in this run
 01,HANDOFF
 01,START
 01,DRIVER-PERSON
+01,DONEWHEN-PASS
 01,DONE <sha>
 === state keys ===
 ask_from

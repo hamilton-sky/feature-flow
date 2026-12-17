@@ -125,7 +125,6 @@ class ModeEquivalence(unittest.TestCase):
         expected = []
         full_gates = []
         handoff_after = int(re.search(r"hand off after (\d+) tickets", flow["tickets"]["reason"])[1])
-        ticket_ids_to_recheck = set()
         for i, (level, full, sensitive) in enumerate(cases, 1):
             if i > 1 and (i - 1) % handoff_after == 0:
                 expected.append(("handoff",))
@@ -133,8 +132,6 @@ class ModeEquivalence(unittest.TestCase):
             expected.append(("build", number))
             passes = project_ticket(flow, 3 if sensitive or full else level, full)
             if passes:
-                if i < len(cases):
-                    ticket_ids_to_recheck.add(number)
                 reviewed += 1
                 full_gates.append(number)
                 expected.extend(("review", number, size) for size in passes)
@@ -144,8 +141,6 @@ class ModeEquivalence(unittest.TestCase):
                 full_gates.append("all")
                 if batch_reviewers:
                     expected.append(("review", "all", len(batch_reviewers)))
-                if i < len(cases):
-                    ticket_ids_to_recheck.update("%02d" % n for n in range(1, i + 1))
                 reviewed = deferred = 0
         if deferred and final_gate:
             full_gates.append("all")
@@ -164,7 +159,8 @@ class ModeEquivalence(unittest.TestCase):
             projected = name in flow or any(name in gate["inputs"]["checks"] for gate in (batch, final_gate) if gate)
             expected = ticket_ids if projected else []
             if name == "done-when" and projected:
-                expected = expected + sorted(ticket_ids_to_recheck)
+                # Every fixture ticket has a check command, so completion also verifies it on the final revision.
+                expected = expected + ticket_ids
             self.assertCountEqual([num for num, seen in log if seen == event], expected)
         return log
 

@@ -79,6 +79,7 @@ all,VERDICT-PASS
 all,FEATURE-PASS
 01,DONEWHEN-PASS
 02,DONEWHEN-PASS
+03,DONEWHEN-PASS
 all,DONE <sha>
 === state keys ===
 ask_from

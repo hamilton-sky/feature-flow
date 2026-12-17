@@ -54,6 +54,7 @@ DONE f is complete: 2 ticket(s) resolved in this run
 02,REVIEW
 02,VERDICT-PASS
 01,DONEWHEN-PASS
+02,DONEWHEN-PASS
 02,DONE <sha>
 === state keys ===
 ask_from
