@@ -94,6 +94,27 @@ class FixPlanTests(unittest.TestCase):
         self.assertIn("backticks", err)
         self.assertFalse((self.repo.dir / "plans" / "bug").exists())
 
+    def test_fix_refuses_to_publish_credentials_in_an_executable_check(self):
+        secret = "synthetic password tail"
+        self.diag.write_text(DIAGNOSIS.replace('python -c "import sys; sys.exit(0)"', 'PASSWORD="' + secret + '" test'),
+                             encoding="utf-8")
+        code, out, err = self.run_fix(str(self.diag), "bug")
+        self.assertEqual(code, 1)
+        self.assertIn("credential in repro", err)
+        self.assertNotIn(secret, out + err)
+        self.assertFalse((self.repo.dir / "plans" / "bug").exists())
+
+    def test_generated_plan_redacts_credentials_in_diagnosis_findings(self):
+        self.diag.write_text(DIAGNOSIS.replace("Cause:", "Cause: Authorization: Bearer synthetic-fix-bearer,") +
+                             '\nPassword="synthetic quote tail" github_pat_syntheticfixpat\n', encoding="utf-8")
+        code, _, err = self.run_fix(str(self.diag), "bug")
+        self.assertEqual(code, 0, err)
+        for path in ("spec.md", "tasks/01-fix-csv-export-drops-the-last-row.md"):
+            text = self.plan("bug", path)
+            self.assertIn("[redacted]", text)
+            for secret in ("synthetic-fix-bearer", "synthetic quote tail", "github_pat_syntheticfixpat"):
+                self.assertNotIn(secret, text)
+
     def test_fix_never_overwrites_and_dry_run_writes_nothing(self):
         code, out, _ = self.run_fix(str(self.diag), "bug", "--dry-run")
         self.assertEqual(code, 0)

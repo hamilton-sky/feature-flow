@@ -31,7 +31,7 @@ from pathlib import Path
 
 from feature_flow.commands import importer
 from feature_flow.plan import commands as plan_commands
-from feature_flow.infra import git, plan_lock
+from feature_flow.infra import git, plan_lock, redaction
 
 USAGE = "usage: python3 scripts/flow-status.py <feature> --fix <diagnosis.md> [--dry-run]"
 HEADER = re.compile(r"^(Repro|Expect|Touches|Level|Cause|Fix):[ \t]*(.*?)\s*$")
@@ -132,7 +132,12 @@ def build(text, feature, top, plans, guides_root):
     """({relative path: text}, the plan whose commands were carried or None), or an error string."""
     d = parse(text)
     if isinstance(d, str):
-        return d
+        return redaction.text(d)
+    for key in ("repro", "expect", "touches"):
+        if redaction.text(d[key]) != d[key]:
+            return "the diagnosis includes a credential in %s. Supply a credential-free value" % key
+    for key in ("title", "cause", "fix", "evidence"):
+        d[key] = redaction.text(d[key])
     spec = ["# Spec: %s" % feature, "", "A one-ticket bug fix, from the session's diagnosis (guides/fix.md).", "",
             "## The bug", "", d["title"], "", "## Reproduce", "", "```", d["repro"], "```", "",
             "It fails now. Once fixed it %s." % ("prints %s" % d["expect"][len("prints "):] if d["expect"] else "exits 0"),

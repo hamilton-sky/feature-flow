@@ -32,7 +32,10 @@ Observed failure and supporting details
     diagnosis = fixer.parse(text)
     if isinstance(diagnosis, str) or not diagnosis["evidence"] or "ANSWER: USER" in text:
         raise Stop("clarification_required", "provide a reproducible failure and evidence of one cause", 10)
-    files, _ = fixer.build(text, feature, top, os.getenv("FLOW_DIR") or "plans", importer.guides_home(top))
+    built = fixer.build(text, feature, top, os.getenv("FLOW_DIR") or "plans", importer.guides_home(top))
+    if isinstance(built, str):
+        raise Stop("clarification_required", built, 10)
+    files, _ = built
     for name, body in files.items():
         path = draft / name
         if name.startswith("tasks/"):
