@@ -12,7 +12,6 @@ A tester with `after_ticket` is not a run step: the `tickets` step hands it out 
 
 from feature_flow.conductor import block_runtime, checkpoint, guards
 from feature_flow.conductor.handlers._result import Result
-from feature_flow.infra import git
 from feature_flow.plan import tickets
 
 
@@ -80,7 +79,7 @@ def _acceptance_run(c, step, ctx):
     if ctx.get("stage") != "end":
         return None
     end = ctx["end"]
-    if end.acceptance_command() and (c.all.get("accept_rulings") or c.all.get("accept_sha") != git.head()):
+    if end.acceptance_command():
         _log(c, step, ctx)
     line = end.check_acceptance()
     return None if line is None else Result(line, False)
@@ -90,7 +89,7 @@ def _fix_tickets(c, step, ctx):
     source, stage = step["inputs"].get("source"), ctx.get("stage")
     if (stage, source) == ("accept-fail", "acceptance"):
         _log(c, step, ctx)
-        return Result(ctx["end"].fix_acceptance(ctx["result"]), False)
+        return Result(ctx["end"].fix_acceptance(), False)
     if (stage, source) == ("review-fail", "feature-review"):
         from feature_flow.conductor.phases.final import Final
 

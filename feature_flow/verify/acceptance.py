@@ -148,7 +148,7 @@ def observed(commands):
     return "failed [%s], passed [%s]" % (", ".join(sorted(new)), ", ".join(sorted(existing))) if new else ""
 
 
-def report_problem(result, commands, *, before):
+def report_problem(result, commands, *, before, repair=False):
     """Optional explicit outcomes for mixed suites and runners with no standard assertion output."""
     required = _names(commands, "Acceptance criteria")
     existing = _names(commands, "Acceptance existing")
@@ -158,14 +158,14 @@ def report_problem(result, commands, *, before):
     if problem := _reported_harness_problem(text):
         return problem
     if before and (PASS_MARKER.search(text) or HTTP_ERROR.search(text) or COLLECTION_ERROR.search(text)
-                   or _red_summary_conflict(text, bool(required and existing))):
+                   or _red_summary_conflict(text, repair or bool(required and existing))):
         return "acceptance output contains conflicting outcomes or a harness failure"
     verification, problem = _verification(text, before=before)
     if problem:
         return problem
     if verification and _summary_count_conflict(text, verification):
         return "FLOW-VERIFICATION counts conflict with the runner summary"
-    if before and verification and verification["passed"] and not (required or existing):
+    if before and not repair and verification and verification["passed"] and not (required or existing):
         return "declare Acceptance criteria and Acceptance existing for a mixed red run"
     if not before and (not result.ok or _final_problem(text, required or existing or verification)):
         return "acceptance needs passing tests without failures or skips, or a consistent explicit verification report"
@@ -190,6 +190,10 @@ def report_problem(result, commands, *, before):
             return "FLOW-ACCEPTANCE criterion outcomes conflict with the run phase"
         return ""
     expected_fail = required if before else set()
+    if repair:
+        expected_fail = set(report["failed"])
+        if not expected_fail or not expected_fail <= (required | existing):
+            return "expected a failure against an approved acceptance criterion"
     if set(report["failed"]) != expected_fail or set(report["passed"]) != (existing | required) - expected_fail:
         return "criterion mismatch: expected failed [%s], passed [%s]" % (
             ", ".join(sorted(expected_fail)), ", ".join(sorted((existing | required) - expected_fail)))
@@ -199,7 +203,7 @@ def report_problem(result, commands, *, before):
     return ""
 
 
-def initial_problem(result, commands):
+def initial_problem(result, commands, *, repair=False):
     """Return an actionable retry reason, or empty for a supported, relevant failing run."""
     if getattr(result, "timed_out", False):
         return "acceptance timed out before it could prove a failure"
@@ -217,7 +221,7 @@ def initial_problem(result, commands):
     declared = _names(commands, "Acceptance missing")
     if _broken_run(text, declared):
         return "acceptance setup, discovery or import failed. Fix the harness before testing the feature"
-    problem = report_problem(result, commands, before=True)
+    problem = report_problem(result, commands, before=True, repair=repair)
     if problem:
         return problem
     if (_names(commands, "Acceptance criteria") or _names(commands, "Acceptance existing")
@@ -229,7 +233,8 @@ def initial_problem(result, commands):
         summary = re.fullmatch(r"FAILED \(failures=(\d+)\)", last)
         if len(runs) == 1 and int(runs[0]) > 0:
             count = int(runs[0])
-            if summary and int(summary[1]) == count and len(ASSERTION.findall(text)) == count:
+            if (summary and 0 < int(summary[1]) <= count and (repair or int(summary[1]) == count)
+                    and len(ASSERTION.findall(text)) == int(summary[1])):
                 return ""
         return ("expected every new test to fail on its assertion. Check errors, skips and existing passes. "
                 "Use Acceptance criteria and Acceptance existing for a mixed suite")

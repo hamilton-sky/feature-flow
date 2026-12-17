@@ -3,14 +3,14 @@ feature review for deferred tickets, and the DONE line."""
 
 
 from feature_flow.conductor import lanes
-from feature_flow.verify import acceptance, checks, gate, proof
+from feature_flow.verify import acceptance, checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
 from feature_flow.conductor import block_runtime, checkpoint, depth, fix_floor, guards, health, interpreter
 from feature_flow.conductor.handlers import run_steps
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.final import Final
-from feature_flow.conductor.phases.test import Test
+from feature_flow.conductor.phases.test import Test, _attempt_log
 
 
 class EndOfRun:
@@ -60,55 +60,59 @@ class EndOfRun:
         return result
 
     def check_acceptance(self):
-        """Every ticket is resolved: first the tests the product owner ruled wrong go back to the tester, then the
-        acceptance tests run. A failure becomes a fix ticket. Returns the next line, or None when they pass (or the
-        plan has no Acceptance command)."""
+        """Recheck at each completion boundary. HEAD cannot identify runtime or service inputs."""
         c = self.c
         if not self.acceptance_command():
             return None
         if c.all.get("accept_rulings"):
             return Test.hand_out(c)
         head = git.head()
-        if c.all.get("accept_sha") == head:
-            return None
+        c.all.pop("accept_sha", None)
         result = self.run_acceptance()
-        if result.ok:
-            problem = acceptance.report_problem(result, c.show_head(c.commands), before=False)
-            if problem:
-                result = checks.Result(1, problem)
+        if git.head() != head:
+            raise Stop("Acceptance changed the verified revision. Inspect the checkout before retrying.")
+        commands = c.show_head(c.commands)
+        problem = (acceptance.report_problem(result, commands, before=False) if result.ok else
+                   acceptance.initial_problem(result, commands, repair=True))
+        if problem:
+            c.log("ACCEPT-INCONCLUSIVE")
+            c.save()
+            log = _attempt_log(result.out)
+            raise Stop("Acceptance inconclusive: %s%s" % (problem, ". Private diagnostics: " + log if log else ""))
         if result.ok:
             c.log("ACCEPT-PASS " + self.acceptance_command())
             c.all["accept_sha"] = head
             c.save()
             return None
         c.log("ACCEPT-FAIL " + self.acceptance_command())
-        depth.retighten_all(c, "acceptance")
-        out = interpreter.walk(c, "run", {"stage": "accept-fail", "end": self, "result": result})
-        return out.line if out is not None else self.fix_acceptance(result)
+        log = _attempt_log(result.out)
+        fix_floor.require_authorized(c, "acceptance", log)
 
-    def fix_acceptance(self, result):
+        depth.retighten_all(c, "acceptance")
+        out = interpreter.walk(c, "run", {"stage": "accept-fail", "end": self})
+        return out.line if out is not None else self.fix_acceptance()
+
+    def fix_acceptance(self):
         """The acceptance run failed: write it as a fix ticket, commit it and go on with it."""
         c = self.c
         round_no = c.num_all("accept_round") + 1
         if round_no > c.max_rounds:
             raise Stop("the acceptance tests of %s still fail after %d round(s) of fixes. the user decides what happens "
                        "next: the last fix ticket says what failed" % (c.feature, c.max_rounds))
-        path = self.acceptance_ticket(round_no, result)
+        path = self.acceptance_ticket(round_no)
         if not git.commit_file(path, "chore(%s): acceptance test fixes, round %d" % (c.feature, round_no)):
             raise Stop("cannot commit %s. this session must be allowed to run git commit" % path.as_posix())
         c.all.update({"accept_round": round_no, "accept_num": tickets.number(str(path)), "phase": ""})
         c.save()
         return self.scheduler.resume()
 
-    def acceptance_ticket(self, round_no, result):
+    def acceptance_ticket(self, round_no):
         """Write the failing acceptance run as a new open ticket, numbered after the last one."""
         c = self.c
         folder = tickets.ticket_folder(c.plan)
         nums = [int(tickets.number(p)) for p in tickets.ticket_files(str(folder)) if tickets.number(p).isdigit()]
         path = folder / ("%02d-acceptance-fixes-%d.md" % (max(nums or [0]) + 1, round_no))
-        out = gate.tail(result.out + ("\nthe Acceptance command timed out after %d minutes\n" % c.gate_timeout
-                                      if getattr(result, "timed_out", False) else ""), 60)
-        quoted = "\n".join("    " + line for line in out.strip("\n").splitlines()) or "    (no output)"
+        quoted = "    The approved acceptance assertions failed. Rerun the acceptance command locally."
         tests = self.acceptance_folder()
         floor, allows = fix_floor.lines(folder)
         path.write_text(

@@ -113,8 +113,10 @@ raise SystemExit(0 if built else 1)
         self.assertTrue(self.flow("next")[1].startswith("BUILD "))
         self.assertIn("TEST-CRITERIA failed [new], passed [old]", repo.log())
         self.assertTrue(self.build(T1)[1].startswith("REVIEW "))
-        self.assertIn("02-acceptance-fixes", self.review_passes()[1])
-        self.assertIn("criterion mismatch", repo.path("plans/f/tasks/02-acceptance-fixes-1.md").read_text())
+        code, reason = self.review_passes()
+        self.assertNotEqual(code, 0)
+        self.assertIn("criterion mismatch", reason)
+        self.assertFalse(repo.path("plans/f/tasks/02-acceptance-fixes-1.md").exists())
 
     def test_the_tester_writes_the_tests_first_and_they_run_once_every_ticket_is_resolved(self):
         repo = self.setup()

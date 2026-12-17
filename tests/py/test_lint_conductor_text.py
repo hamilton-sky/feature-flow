@@ -137,7 +137,7 @@ class Passes(Plan):
                                               commands="plans/f/commands.md",
                                               show_head=lambda path: "Acceptance: `python3 -m unittest`\n"), None)
         self.ticket("01-a", ticket_text())
-        end.acceptance_ticket(1, types.SimpleNamespace(out="FAIL: test_x\nAssertionError", timed_out=False))
+        end.acceptance_ticket(1)
         Final.fix_ticket(types.SimpleNamespace(plan=Path("plans/f"), all={"final_base": "abc123"}), 1,
                          "1. major x.py (ticket 01): wrong - fix it")
         written = sorted(p.name for p in folder.glob("*fixes*"))

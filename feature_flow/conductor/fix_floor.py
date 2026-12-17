@@ -10,12 +10,21 @@ Status line and the Answer (`ticket-edit`), so a builder cannot grant it.
 
 import re
 
+from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.policy import engineering
 from feature_flow.infra import git
 from feature_flow.plan import tickets
 from feature_flow.verify import floorguard, proof
 
 # the names the conductor gives the tickets it writes (end.py, phases/final.py)
 WRITTEN = re.compile(r"^\d+-(acceptance|feature-review)-fixes-\d+$")
+
+
+def require_authorized(ws, source, log=""):
+    """An exact digest covers retries on approved tickets, never a newly generated ticket."""
+    if "approved_inputs" in ws.all:
+        extra = " Private diagnostics: " + log if log else ""
+        raise Stop(engineering.APPROVAL + " A new %s fix ticket would change the approved plan." % source + extra)
 
 
 def flow_edit_source(folder):

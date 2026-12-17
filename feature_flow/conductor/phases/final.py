@@ -107,6 +107,7 @@ class Final(Phase):
             from feature_flow.conductor import interpreter  # the handlers import the phases
 
             findings = state.read_text(ws.findings_file, "findings") or ""
+            fix_floor.require_authorized(ws, "feature review")
             fixed = interpreter.walk(ws, "run", {"stage": "review-fail", "round": round_no, "findings": findings})
             path = Path(fixed.line) if fixed is not None else cls.fix_ticket(ws, round_no, findings)
             if not git.commit_file(path, "chore(%s): fixes from the feature review, round %d" % (ws.feature, round_no)):
