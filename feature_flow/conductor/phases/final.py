@@ -147,7 +147,7 @@ class Final(Phase):
             "- The configured Test gate passes.\n\n"
             "## Verification\n\n"
             "The independent feature reviewer checks the findings against the repaired revision. The conductor records "
-            "the reviewed revision against this repair 
+            "the reviewed revision against this repair "
             "ticket only after that review passes.\n\n"
             "## Findings\n\n%s\n\n## Answer\n" % (round_no, floor, ws.all.get("final_base", ""), allows, quoted),
             encoding="utf-8")
