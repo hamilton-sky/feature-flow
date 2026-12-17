@@ -82,6 +82,13 @@ class HeadlessPlanning(unittest.TestCase):
             self.assertEqual(self.request(11, *old_approval, "--assessment", str(facts))["next_route"], "careful")
         self.assertEqual(self.request(11, *old_approval)["next_route"], "careful")
         self.assertFalse(self.fx.repo.path("plans/f").exists())
+        revised = self.fx.repo.path(".feature-flow/state/draft/f/spec.md")
+        revised.write_text("# Spec\nMode: careful\n")
+        stale = self.request(12, *old_approval, route="auto")
+        self.assertEqual(stale["status"], "planning_required")
+        fresh = self.request(10, route="auto")
+        self.assertEqual(fresh["selected_route"], "careful")
+        self.assertNotEqual(fresh["approval_digest"], first["approval_digest"])
 
     def test_failed_review_cannot_be_skipped_on_retry(self):
         self.fx.script.write_text(PREPARE.replace("PLAN-REVIEW: PASS", r"Missing constraint PRIVATE\nPLAN-REVIEW: FAIL") + FAKE)

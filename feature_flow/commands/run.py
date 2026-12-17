@@ -281,7 +281,7 @@ def existing_draft(top, args, task, draft, result):
     if args.assessment:
         updated = routing.assessment(args.assessment.read_text(encoding="utf-8"))
         routing.choose("auto", updated, args.scope, top)
-        facts = routing.reconcile(facts, updated, top)
+        facts = routing.reconcile(facts, updated, top, args.scope)
     required, scope, reason = routing.choose("auto", facts, args.scope, top)
     if args.assessment or args.scope:
         checkpoint.save(facts, required, scope, top)
@@ -331,7 +331,7 @@ def new_task(top, args, task, draft, result):
         facts = routing.assessment(args.assessment.read_text(encoding="utf-8"))
         routing.choose(args.route, facts, args.scope, top)
         if previous:
-            facts = routing.reconcile(previous, facts, top)
+            facts = routing.reconcile(previous, facts, top, args.scope)
         remember(facts)
         if facts.get("consult"):
             if not agents:

@@ -50,10 +50,10 @@ def implementation_route(facts, selected, scope, top):
     return "careful" if constrained == "careful" else facts.get("_required_route", "quick")
 
 
-def reconcile(previous, current, top):
+def reconcile(previous, current, top, allowed=()):
     """Carry implementation obligations through discovery and preserve established scope."""
     old, paths, _ = choose("auto", previous, [], top)
-    new, updated, _ = choose("auto", current, paths, top)
+    new, updated, _ = choose("auto", current, paths or list(allowed), top)
     if paths and set(updated) != set(paths):
         raise ValueError("consultation changed the assessed scope")
     levels = ("low", "normal", "high")
