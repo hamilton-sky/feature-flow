@@ -46,21 +46,6 @@ def lane_gate(ws, base, phase):
     return problem, result.out
 
 
-def verify_lane_head(c):
-    """Check a resumed or advanced branch even when every ticket had its own review."""
-    if not c.gate_on or not c.num("done") or c.deferred():
-        return
-    head = git.head()
-    if c.get("gate_at") in ("full " + head, "build " + head) and git.is_clean() and gateskip.current(c):
-        return
-    source, report, _ = buildchecks.Gate(quick=False).run(c)
-    if source:
-        raise Stop("the full gate failed on merged revision %s: %s" % (head, " ".join(report.split())[-500:]))
-    if git.head() != head or not git.is_clean():
-        raise Stop("the final gate changed the checkout at %s. Inspect the changes before retrying" % head)
-    c.save()
-
-
 def due(c, at_end=False):
     """True when a checkpoint runs now: a checkpointed gate, deferred tickets, and either every ticket is resolved
     (at_end), or N tickets are deferred and the feature review's last fix ticket (if one is open) is among them."""
@@ -199,7 +184,9 @@ def blame_gate(c, ends, base, home, head_report=""):
 def reopen(c, item, source, report):
     """Reopen the ticket of item with what failed, take it out of the deferred list, commit."""
     num, _, path, _ = item
-    round_no = c.num_all("checkpoint_round") + 1
+    story = stories.of(c, path) if stories.active(c) else None
+    counter = "story_round." + story.name if story else "checkpoint_round"
+    round_no = c.num_all(counter) + 1
     if round_no > c.max_rounds:
         raise Stop("the checkpoint of %s still fails after %d round(s): %s. the user decides what happens next"
                    % (c.feature, c.max_rounds, source))
@@ -209,8 +196,13 @@ def reopen(c, item, source, report):
     if not git.commit_paths([path] + later, "chore(%s): %s back to open from the checkpoint" % (c.feature, num)):
         raise Stop("cannot commit %s. this session must be allowed to run git commit" % path)
     nums = {num} | {tickets.number(p) for p in later}
+    for reopened in nums:
+        c.all.pop("ticket_pass." + reopened, None)
     c.all["deferred"] = " ".join(i for i in c.all.get("deferred", "").split() if i.split(":")[0] not in nums)
-    if not (stories.active(c) and stories.of(c, path)):  # a story ticket stays in its story's build
+    if story:
+        c.all[counter] = round_no
+        c.log("STORY-ROUND %s %d ticket %s %s" % (story.name, round_no, num, source))
+    else:
         c.all["no_batch"] = " ".join(c.all.get("no_batch", "").split() + [num])  # in fast mode: built alone
     c.all.update({"checkpoint_round": round_no, "phase": ""})
     c.save()
@@ -233,6 +225,9 @@ def run(c, only=None):
         only = [tickets.number(p) for p in stories.members(c, story.name)]
     items = [item for item in c.deferred() if only is None or item[0] in only]
     base = stories.oldest_base(items) if only else Final.feature_base(c)
+    if story and story.depth != "none":
+        # A rebuild replaces ticket bases for failure attribution. Review still covers the original story.
+        c.all.setdefault("story_review_base." + story.name, base)
     c.all.update({"num": "all", "ticket": "", "due_checks": ""})
     c.log("CHECKPOINT %d" % len(items))
     c.st["base"] = base
@@ -244,15 +239,12 @@ def run(c, only=None):
             raise Stop("the full gate fails at the checkpoint of %s, and no deferred ticket's commit was found to "
                        "blame: %s" % (c.feature, (report.strip().splitlines() or [""])[-1]))
         culprit, sure = found
+        if not sure:
+            raise Stop("checkpoint failure could not be attributed to a ticket. Inspect the combined gate log "
+                       "and rerun verification on the same revision. No ticket was reopened")
         depth.retighten_ticket(c, culprit[2], "full run")
-        if sure:
-            why = ("the full gate failed at the checkpoint. it passed before this ticket and fails after it with the "
-                   "failure below, so this ticket most likely broke it. fix it on top of the code as it is now.")
-        else:
-            why = ("the full gate failed at the checkpoint, and the conductor could not pin the failure below on one "
-                   "ticket (it changed between tickets, or appears only at HEAD). this ticket is the best guess: "
-                   "check first whether the failure comes from this ticket's change at all, and say so in your "
-                   "Answer if it does not. fix it on top of the code as it is now.")
+        why = ("the full gate failed at the checkpoint. it passed before this ticket and fails after it with the "
+               "failure below, so this ticket most likely broke it. fix it on top of the code as it is now.")
         reopen(c, culprit, source, why + "\n\n" + report)
         return REOPENED
     acceptance_notes = []
@@ -273,6 +265,8 @@ def run(c, only=None):
             reopen(c, item, failed, "the acceptance tests its `Acceptance:` line maps to it fail at the checkpoint, "
                    "with every ticket since the last one built.\n\n" + report)
             return REOPENED
+        if "ticket_pass." + num in c.all:
+            c.all["ticket_pass." + num] = git.head()
         acceptance_notes.extend("Ticket %s: %s" % (num, note) for note in notes)
         c.write_due("%s (left for later)" % tickets.name(path))
     if acceptance_notes:

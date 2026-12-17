@@ -65,9 +65,12 @@ The same command plans when `plans/csv-export/` does not exist yet and builds wh
                                                        the builder's prompt then carries
                                                        a root-cause debugging guide
 
- every ticket resolved: the acceptance tests run (script)     fail ─► fix ticket, built and
-                                                                      reviewed like any other
+ every ticket judged ─► run acceptance ─► confirm verification and reviews
+                             │
+                             └─ failure ─► classify the cause and check repair authority
 ```
+
+See [completion, verification and resume](completion.md) for the checks before success and the rules for authorizing repairs.
 
 `scripts/flow.py` is the conductor. The session asks it `next`, and it answers with one line: `TEST`, `BUILD`, `REVIEW`, `ASK`, `DONE`, `STOP` or `HANDOFF`. It prints the full prompt for each subagent from runtime-neutral guides, so the session never writes one itself.
 
@@ -147,7 +150,7 @@ FLOW_TRUST=<digest> FLOW_SESSION=<token> FLOW_INVOKE=/feature-flow feature-flow 
 It runs `scouts`, `prompt`, the agents, `verdict` and `next` in turn, and ends with two lines: `TRUST <digest>` (keep it) and `WAKE <reason>: <what to do>`.
 
 - **Launchers.** `claude` (the default) starts each role as a headless `claude -p` process with the role file's own tools (`--allowedTools`) and, for a read only role, its `PreToolUse` hook, so it keeps the limits it has as a subagent. `codex` runs `codex exec`: a role with Edit or Write gets `--sandbox workspace-write` and the repository's git folder, any other role `--sandbox read-only`. `subagent` starts nothing (below). Neither agent process sees the session token or the digest. [Model routing](model-routing.md) selects a capability tier by role and resolves it through the provider adapter.
-- **Wakes.** `done` (the feature is complete), `handoff` (the session's tickets are used up), `stop` (the conductor stopped the run), `replan` (a re-plan or repair is needed: it still needs your yes), `ask-user` (a question only the user can answer), `lanes` (the run has lanes: `drive` runs one lane at a time, so build them by hand), `launcher` (an agent could not be run or timed out) and `unknown` (a conductor line `drive` does not know). Any other failure ends in one `WAKE stop`. The skill says what the session does for each.
+- **Wakes.** `done` (the feature is complete), `handoff` (the session's tickets are used up), `waiting` (an assigned worker is still active), `stop` (the conductor stopped the run), `replan` (a re-plan or repair is needed: it still needs your yes), `ask-user` (a question only the user can answer), `lanes` (the run has lanes: `drive` runs one lane at a time, so build them by hand), `launcher` (an agent could not be run or timed out) and `unknown` (a conductor line `drive` does not know). Any other failure ends in one `WAKE stop`. The skill says what the session does for each.
 - **The subagent fallback.** With `FLOW_LAUNCHER=subagent`, `drive` writes each role's prompt to a file and its reply file's name, records the half-done step in `.feature-flow/state/spawn-<feature>.json` and wakes with `WAKE spawn`. The session spawns each named role as its own subagent, saves every reply into its reply file and runs `drive` again; `drive` reads the spawn file first, checks it, carries the step on and removes the file after its next `TRUST`.
 - **The handoff file.** `.feature-flow/state/handoff-<feature>.md` holds the line to run `drive` again (with the session token: the file is owner-only in the git-ignored state folder), the last wake, the flow files edited, where the run stands and the open follow-ups. A session that cleared its context reads it to carry on.
 - **The progress log.** While `drive` waits it prints `PROGRESS <feature> ticket <NN> <step> <n> min` every `FLOW_PROGRESS` seconds of the run (180 by default; a new step does not restart the count) and appends it, and every `WAKE`, to `.feature-flow/state/progress-<feature>.log`. The eval counts the wakes from it, and the `drive_status` MCP tool reads it ([MCP](block-integrations.md)).

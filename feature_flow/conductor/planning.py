@@ -3,18 +3,20 @@
 The facade's methods of the same names forward here, with the run's paths and settings.
 """
 
+import json
 import os
 import shutil
 import tempfile
 from pathlib import Path
 
-from feature_flow.conductor import contract, modefit, prompts, scouts, step_context
+from feature_flow.conductor import contract, modefit, plan_steps, prompts, role_events, scouts, step_context
 from feature_flow.verify import checks
-from feature_flow.plan import brainstorm_mode, commands, stories, tickets
+from feature_flow.plan import brainstorm_mode, commands, routing, stories, tickets
 from feature_flow.infra import git, plan_approval, plan_lock, state
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.base import lane_runner
+from feature_flow.conductor.policy import engineering
 
 
 BRAINSTORM = "brainstorm.md"  # the user's chosen approach, copied from the state folder into the draft and the plan
@@ -23,7 +25,7 @@ HELPERS = dict({"scout": "scout", "web": "scout", "architect": "consult", "desig
                 "skeptic": "skeptic"}, **{lens: "lens" for lens in LENSES})  # a brainstorm helper and its limit's group
 
 
-def one_scout(c, found, k, workdir=None, top=".", ws=None):
+def one_scout(c, found, k, workdir=None, top=".", ws=None, *, plan_key=None):
     """The whole prompt of scout k of found: a phase's scouts (the facade's scout_prompt) or the plan's."""
     if not k.isdigit() or not 1 <= int(k) <= len(found):
         raise Stop("no scout %s: there are %d" % (k, len(found)))
@@ -35,8 +37,11 @@ def one_scout(c, found, k, workdir=None, top=".", ws=None):
         raise Stop(str(err))
     if workdir is not None:  # a lane's scout: its role text as prompts gave it from the lane's folder
         role_text = lane_runner(role_text, c.scripts, python)
-    return scouts.prompt(role_text, role, question, workdir, codeintel=agent == "flow-scout" and c.settings.scout_code != "light",
-                         top=top, context=step_context.of(c, "scout", step_context.scout_phase(ws)) if ws is not None else "")
+    result = scouts.prompt(role_text, role, question, workdir,
+                           codeintel=agent == "flow-scout" and c.settings.scout_code != "light",
+                           top=top, context=step_context.of(c, "scout", step_context.scout_phase(ws)) if ws else "")
+    role_events.scout(ws if ws is not None else c, k, plan_key=plan_key)
+    return result
 
 
 class Planner:
@@ -198,7 +203,7 @@ class Planner:
         text = self.read_text(self.brief_file, "brief") if self.brief_file.is_file() else None
         if not self.scouts_on or text is None or key is None or key.strip() != scouts.brief_key(text):
             raise NoPhase("run plan-scouts first: no scouts are listed for the brief of %s" % self.feature)
-        return one_scout(self, self.plan_scout_list(text), k)
+        return one_scout(self, self.plan_scout_list(text), k, plan_key=key.strip())
 
     def plan_scout_list(self, text):
         return scouts.by_level(scouts.plan(text), self.scout_code, self.scout_web) if self.scouts_on else []
@@ -235,7 +240,8 @@ class Planner:
             found = ""
             key = state.read_text(self.plan_scout_key())
             if not findings and key is not None and key.strip() == scouts.brief_key(text):
-                found = scouts.section(self.state_file.parent, self.feature, "plan", len(self.plan_scout_list(text)))
+                found = scouts.section(self.state_file.parent, self.feature, "plan", len(self.plan_scout_list(text)),
+                                       on_reply=lambda k: role_events.scout(self, k, returned=True, plan_key=key.strip()))
             return prompts.plan("plan", self.scripts, self.feature, self.draft_text(), text, notes,
                                 brainstorm) + found
         except FileNotFoundError as err:
@@ -269,6 +275,67 @@ class Planner:
         except FileNotFoundError as err:
             raise Stop(str(err))
 
+    def cli_review(self, mode):
+        """Find a CLI receipt that covers the current draft at this layout."""
+        folder = self.state_file.parent
+        path = folder / ("reviewed-%s.json" % self.feature)
+        receipt = state.read_text(path)
+        if receipt is None:
+            return None, False, None
+        reviewed = json.loads(receipt)
+        if not isinstance(reviewed, dict):
+            raise ValueError("invalid plan review receipt")
+        published = self.plan.resolve()
+        if not state.local_path(self.plan) or not published.is_relative_to(self.conductor.top):
+            return None, False, None
+        plan_path = published.relative_to(self.conductor.top).as_posix()
+        ticket_path = tickets.ticket_folder(self.draft).relative_to(self.draft).as_posix()
+        if reviewed.get("stopped") and reviewed["stopped"] == plan_approval.review_digest(
+                self.draft, self.feature, "draft", plan_path, ticket_path):
+            return reviewed, True, None
+        if reviewed.get("route") == mode and reviewed.get("digest") == plan_approval.review_digest(
+                self.draft, self.feature, git.head(), plan_path, ticket_path):
+            return reviewed, False, path.stat().st_mtime_ns
+        return None, False, None
+
+    def check_review(self):
+        mode = modefit.plan_mode(self.draft)
+        folder = self.state_file.parent
+        checkpoint = routing.read_checkpoint(routing.checkpoint_path(folder, self.feature))
+        if checkpoint:
+            required, _, _ = routing.choose("auto", checkpoint["facts"], [], self.conductor.top)
+            if required == "explore":
+                raise Stop("resolve the saved assessment before accepting the draft")
+            if not routing.covers(mode, required):
+                raise Stop("revise the draft for the required %s route and obtain a new review" % required)
+            fit, suggested, reason = modefit.fit(self.draft)
+            if fit == "raise":
+                raise Stop("revise the draft for the required %s route and obtain a new review. %s" % (suggested, reason))
+        reviewed, stopped, cutoff = self.cli_review(mode)
+        if checkpoint and reviewed is None:
+            raise Stop("the exact draft must pass independent review before approval")
+        rows = {engineering.KEY: []}
+        if reviewed is not None:
+            engineering.merge(rows, reviewed.get(engineering.KEY, []))
+            engineering.guard({engineering.KEY: json.dumps(rows[engineering.KEY])})
+            if stopped:
+                raise Stop(engineering.INVALID)
+        review = None
+        for name, role in (("plan-reply", "planner"), ("plan-review", "plan-reviewer")):
+            path = folder / ("%s-%s.txt" % (name, self.feature))
+            if path.exists():
+                # A current CLI receipt supersedes older skill replies. A later skill review can still stop.
+                if cutoff is not None and path.stat().st_mtime_ns < cutoff:
+                    continue
+                reply = self.read_text(path, role + " reply")
+                engineering.merge(rows, engineering.reports(reply, role))
+                if role == "plan-reviewer":
+                    review = contract.parse(reply, role)
+        engineering.guard({engineering.KEY: json.dumps(rows[engineering.KEY])})
+        if (review is not None and (review.problem or review.status != "done")
+                and "STEP plan-review agent" in plan_steps.plan_steps(mode or plan_steps.DEFAULT)):
+            raise Stop("the saved plan review did not pass. Revise the draft and obtain a passing review")
+
     def plan_accept(self):
         """Copy a draft that passes the check into the plan folder. Never overwrites, never commits."""
         self.no_plan_yet()
@@ -287,6 +354,7 @@ class Planner:
         try:
             with plan_lock.lock(git.toplevel() or os.getcwd(), self.feature):
                 self.no_plan_yet()
+                self.check_review()
                 self.plan.parent.mkdir(parents=True, exist_ok=True)
                 if plan_approval.receipt(self.draft).exists():
                     plan_approval.check(self.draft)

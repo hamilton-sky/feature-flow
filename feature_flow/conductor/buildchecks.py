@@ -6,16 +6,15 @@ picks the checks of a build: the gate only with the gate on (a batch leaves it o
 when and test first only with the gate on. A checkpointed gate leaves the full gate and Done when to the checkpoint.
 """
 
-import hashlib
-import time
 import json
 import re
 import shlex
 
 from feature_flow.conductor import block_runtime, escalate, gateskip, lanes, ruledchecks
-from feature_flow.verify import checks, gate, proof
-from feature_flow.plan import commands, tickets
-from feature_flow.infra import git, state
+from feature_flow.conductor.testfirst import TestFirst
+from feature_flow.verify import checks, execution, gate, proof
+from feature_flow.plan import tickets
+from feature_flow.infra import git
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.policy import engineering
 from feature_flow.conductor.revisions import changed_files
@@ -35,8 +34,12 @@ def _at(c, path):
 def run_gate(c, quick, changed, *, log=True, base=None):
     """Run the selected checks in this worktree. Keep all lane attempt logs in the main tree."""
     folder = _folder(c)
-    return checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=folder, changed=changed,
-                       log=c.log if log else None, base=base, archive_cwd=c.top if folder is not None else None)
+    result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=folder, changed=changed,
+                         log=c.log if log else None, base=base, archive_cwd=c.top if folder is not None else None)
+    for item in result.outcomes:
+        if item.inconclusive:
+            raise Stop("%s verification inconclusive: %s" % (item.key, item.inconclusive))
+    return result
 
 
 def record_gate(c, result, quick, sha):
@@ -63,6 +66,15 @@ class Gate:
             c.log("GATE-SKIP-UNCHANGED " + green[:12])
             c.st["gate_reused"] = green
             return None, "", []
+        if not quick and (c.get("gate_green") or stamp is None):
+            reason = "revision-or-commands-changed"
+            if not key:
+                reason = "dirty-checkout"
+            elif stamp is None:
+                reason = "unverified-inputs"
+            elif stamp != c.get("gate_inputs"):
+                reason = "inputs-changed"
+            c.log("GATE-RERUN " + reason)
         if c.get("gate_reused"):
             c.st["gate_reused"] = ""
         start = git.head(cwd=_folder(c))
@@ -153,11 +165,14 @@ class DoneWhen:
                 "them again: %s. count them as MET (conductor)" % (len(same), "; ".join("`%s`" % x.command for x in same))]
                if same else [])
         found, ruled = ruledchecks.split(c, found)
-        met += ruledchecks.run(c, ruled, cwd=_folder(c))
-        if not found:
-            return None, "", met
         deferred = []
-        ok, report = proof.run_checks(found, c.gate_timeout, deferred, cwd=_folder(c))
+        try:
+            met += ruledchecks.run(c, ruled, cwd=_folder(c))
+            if not found:
+                return None, "", met
+            ok, report = proof.run_checks(found, c.gate_timeout, deferred, cwd=_folder(c))
+        except proof.Inconclusive as issue:
+            raise Stop("Done when verification of %s inconclusive: %s" % (c.ticket_name(), issue)) from issue
         dirty = git.changes(cwd=_folder(c))
         if dirty:
             raise Stop("a Done when check of %s changed the working tree: %s. a check command must not change it"
@@ -225,6 +240,8 @@ class TicketAcceptance:
         if dirty:
             raise Stop("the Acceptance line of %s changed the working tree: %s. it must not change it"
                        % (c.ticket_name(), " ".join(dirty[:5])))
+        if not result.timed_out and (issue := execution.problem(result.out, success=result.ok)):
+            raise Stop("Acceptance verification of %s inconclusive: %s" % (c.ticket_name(), issue))
         if result.ok:
             c.log("ACCEPT-GATE-PASS " + command)
             return None, "", ["the conductor ran this ticket's acceptance tests (`%s`) and they pass" % command]
@@ -261,105 +278,28 @@ class TicketAcceptance:
         return found
 
 
-class TestFirst:
-    """For a `Test first: yes` ticket, prove a test-only commit failed the Test command. The branch to go
-    back to is saved under the restore key while HEAD is detached. With a `Quick:` line it tries Quick first,
-    which only has to see the new test fail, and runs the whole Test command only when Quick does not."""
-
-    def run(self, c):
-        if not proof.wants_test_first(c.ticket_at_base()):
-            return None, "", []
-        if kept(c):
-            return None, "", []
-        document = commands.optional(_at(c, c.commands))
-        test = document.value("Test")
-        if not test:
-            c.log("TESTFIRST-SKIP")
-            return None, "", ["the conductor did not check test first: commands.md has no Test command"]
-
-        def remember(value):
-            c.st["restore"] = value
-            c.save()
-        quick = document.value("Quick")
-        began = time.monotonic()
-        try:
-            options = dict(plan_revision=c.get("plan_sha") or None, cwd=_folder(c))
-            ok, text = False, ""
-            if quick:
-                fill = proof.quick_filler(quick, _at(c, c.plan), cwd=_folder(c)) if proof.quick.has(quick) else None
-                ok, text = proof.test_first(c.get("base"), quick, _at(c, c.plan), c.gate_timeout, remember, fill=fill, **options)
-                text = text.replace("the Test command", "the Quick command")
-            if not ok and not (quick and fill and text != proof.SKIPPED):
-                ok, text = proof.test_first(c.get("base"), test, _at(c, c.plan), c.gate_timeout, remember, **options)
-        except proof.GitError as err:
-            raise Stop("test first check of %s: %s" % (c.ticket_name(), err))
-        c.log("TESTFIRST-TIME %d" % round(time.monotonic() - began))  # eval: how long proving test first takes
-        c.log("TESTFIRST-PASS" if ok else "TESTFIRST-FAIL")
-        if not ok:
-            lost_start(c)
-            same_again(c, text)
-            return "test first", text, []
-        if c.get("testfirst_seen"):
-            c.st["testfirst_seen"] = ""
-        return None, "", [text] if text else []
+def ticket_behavior():
+    """Checks owed by a ticket, which may run on its build or at the full checkpoint."""
+    return {"done-when": DoneWhen(), "ticket-acceptance": TicketAcceptance()}
 
 
-def kept(c):
-    """True, with TESTFIRST-KEPT logged, for a ticket reopened after its test-first check passed in this run: the
-    rebuild starts after its failing-test commit, so the check is not run again and keeps the pass."""
-    base, num = c.get("base"), c.get("num")
-    log_file = getattr(c, "log_file", None)  # a bare test handle has none
-    text = state.read_text(log_file) if log_file else ""
-    rows = state.parse_log(text) if text else []
-    if not base or ("TESTFIRST-PASS", num) not in {(event, who) for who, event, _ in rows}:
-        return False
-    test = proof.test_commit(c.feature, num, cwd=_folder(c))
-    if not (test and git.is_ancestor(test, base, cwd=_folder(c))):
-        return False
-    c.log("TESTFIRST-KEPT %s" % num)
-    return True
-
-
-def lost_start(c):
-    """Stop when the ticket's own failing-test commit is at or before its base: a reset or an upgrade moved the
-    base past it, so no rebuild can pass the check, and only the user can say where the ticket started."""
-    base = c.get("base")
-    test = proof.test_commit(c.feature, c.get("num"), cwd=_folder(c)) if base else None
-    if test and git.is_ancestor(test, base, cwd=_folder(c)):
-        c.log("TESTFIRST-LOST-START")
-        raise Stop("%s's failing test commit %s is before where this build started (%s), so the test-first check "
-                   "cannot see it. a reset or an upgrade moves the start like this. run `feature-flow resume %s %s`: "
-                   "it starts the ticket again just before that commit, and the check still runs the test there"
-                   % (c.ticket_name(), test[:10], base[:10], c.feature, c.get("num")))
-
-
-def same_again(c, text):
-    """Stop when the test-first check fails exactly as it did on the last build: another identical build would only
-    spend an attempt. The user says where the ticket's work starts, or how to redo its test commit."""
-    seen = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-    if c.get("testfirst_seen") != seen:
-        c.st["testfirst_seen"] = seen
-        return
-    c.log("TESTFIRST-SAME")
-    raise Stop("%s failed the test-first check the same way twice: %s ... another build would fail the same way. "
-               "if the ticket's failing test commit is already there, run `feature-flow resume %s %s --from "
-               "<the commit just before it>`; if it is not, add one by hand, then resume"
-               % (c.ticket_name(), " ".join(text.split())[:300], c.feature, c.get("num")))
+def required(c, gate=True):
+    """Ordered build checks due at the effective cadence, regardless of scheduler or flow template."""
+    checkpoint = c.checkpointing()
+    found = {}
+    if gate and c.gate_on and (not checkpoint or c.has_quick()):
+        found["gate"] = Gate(quick=True) if checkpoint else Gate()
+    found.update({"floor-guard": FloorGuard(), "footprint": Footprint()})
+    if c.gate_on:
+        if not checkpoint:
+            found.update(ticket_behavior())
+        found["test-first"] = TestFirst()
+    return found
 
 
 def pipeline(c, gate=True):
-    """The checks of a build, in order. gate=False leaves the gate out, as a batch does. At a checkpointed gate
-    (`Gate: batch N` or `end`) a ticket gets only the cheap ones: the gate with Quick in the place of Test (none
-    without a Quick command), the floor guard, the footprint and test first. The full gate and the Done when checks
-    run at the checkpoint."""
-    if c.checkpointing():
-        found = [Gate(quick=True)] if gate and c.has_quick() else []
-        return found + [FloorGuard(), Footprint(), TestFirst()]
-    found = [Gate()] if gate and c.gate_on else []
-    found += [FloorGuard(), Footprint()]
-    if c.gate_on:
-        found += [DoneWhen(), TicketAcceptance(), TestFirst()]
-    return found
+    """The checks of a build in their default order. A batch runs the gate separately."""
+    return list(required(c, gate).values())
 
 
 def run(c, found):
@@ -374,25 +314,6 @@ def run(c, found):
     return None, "", notes
 
 
-BUILT_IN = ("floor-guard", "footprint", "done-when", "ticket-acceptance", "test-first")
-FLOOR = ("floor-guard", "footprint", "test-first")
-
-
 def walk(c, gate=True):
-    """The checks of a build as the program's ticket steps run them, in the document's order: (source, report,
-    notes) as `run` returns them. gate=False leaves the gate out, as `pipeline` does. A ticket that would end
-    without reaching the floor steps stops, whatever the document says."""
-    from feature_flow.conductor import interpreter
-
-    program = interpreter.program_for(c)
-    if not program.ticket_steps:  # explore has no ticket loop: its built-in checks run as before
-        return run(c, pipeline(c, gate))
-    ctx = {"stage": "judge", "gate": gate, "notes": [], "approved": program.approved,
-           "has_ticket_gate": any(s["type"] == "gate" and s["id"] == "quick-gate" for s in program.ticket_steps)}
-    interpreter.walk(c, "ticket", ctx, program=program)
-    if "failed" in ctx:
-        return ctx["failed"][0], ctx["failed"][1], []
-    for name in FLOOR:
-        if name not in ctx.get("reached", ()):
-            raise Stop("Block Flow ticket step %s was not reached" % name)
-    return None, "", ctx["notes"]
+    from feature_flow.conductor.handlers import ticket_steps
+    return ticket_steps.judge(c, gate)

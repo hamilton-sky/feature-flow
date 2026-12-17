@@ -5,13 +5,16 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import drive_result, retro
+from feature_flow.commands import doctor, drive_result, retro
+from feature_flow.conductor import review_history
+from feature_flow.conductor.policy import engineering
 from feature_flow.infra import state
 
 
@@ -81,6 +84,81 @@ class Retrospective(unittest.TestCase):
         self.assertEqual(data["direct_attempt_totals"], {"agent_calls": 2, "gate_failures": 2, "repair_attempts": 1})
         self.assertNotIn("PRIVATE", self.cli("f", "--format", "markdown"))
 
+    def test_handoff_refreshes_counts_and_requires_a_current_terminal_event(self):
+        log = state.log_path(self.folder, "f")
+        state.log(log, "01", "BUILD")
+        drive_result.write(self.folder, "f", {"schema": 1, "feature": "f", "reason": "handoff",
+                                              "tickets": [{"num": "01", "status": "open"}]})
+        recorded = json.loads(drive_result.path(self.folder, "f").read_text())
+        self.assertEqual(recorded["event_cutoff"], 1)
+        state.log(log, "-", "RESET")
+        state.log(log, "02", "BUILD")
+        state.log(log, "all", "REVIEW")
+        with patch.object(drive_result, "ticket_list", return_value=[{"num": "01", "status": "resolved"}] * 6):
+            stale = json.loads(self.cli("f", "--format", "json"))
+            self.assertEqual(stale["status"], "stale")
+            self.assertIsNone(stale["feature_accepted"])
+            self.assertEqual(stale["event_cutoff"], 4)
+            self.assertEqual(stale["resolved"], 6)
+            self.assertEqual(stale["builds"], 2)
+            self.assertEqual(stale["reviews"], 1)
+            state.log(log, "all", "STOP " + engineering.BLOCKED)
+            blocked = json.loads(self.cli("f", "--format", "json"))
+            self.assertEqual(blocked["terminal_reason"], "engineering_prerequisite")
+            self.assertFalse(blocked["feature_accepted"])
+            self.assertEqual(blocked["event_cutoff"], 5)
+            self.assertEqual(blocked["stops"], 1)
+            self.assertEqual(blocked["attempts"][0]["status"], "paused")
+            state.log(log, "all", "STOP " + engineering.INVALID)
+            invalid = json.loads(self.cli("f", "--format", "json"))
+            self.assertEqual(invalid["terminal_reason"], "invalid_engineering_report")
+            self.assertFalse(invalid["feature_accepted"])
+            self.assertIn("ask or block", invalid["next_action"]["action"])
+
+    def test_doctor_recovers_local_review_history_and_engineering_reason(self):
+        ws = SimpleNamespace(state_file=state.state_path(self.folder, "f"), feature="f",
+                             folder=self.top, lane=2, get=lambda key: "03", num=lambda key: 1)
+        findings = "1. major: The web result needs keyboard navigation."
+        with patch.dict("os.environ", {"FLOW_SESSION": "abc-private-session"}):
+            review_history.save(ws, findings + " Session abc-private-session")
+        latest = state.file_path(self.folder, "f", "findings")
+        latest.write_text(findings)
+        latest.unlink()  # reset clears the transient reviewer handoff
+        decision = {"action": "block", "phase": "review", "summary": "Visibility conflict",
+                    "reason": "Anonymous visibility is unspecified", "evidence": "Plan and deployed behavior differ"}
+        ws.state_file.write_text(engineering.KEY + "=" + json.dumps([decision]) + "\n")
+        with patch.object(doctor, "trust_check", return_value=("unknown", "no digest")), \
+                patch.object(doctor.git, "changes", return_value=[]):
+            output = doctor.render("f", doctor.diagnose("f", self.top))
+        self.assertIn("Visibility conflict", output)
+        self.assertIn("Plan and deployed behavior differ", output)
+        self.assertIn("engineering has blocked this run", output)
+        paths = review_history.retained(self.folder, "f")
+        self.assertEqual(len(paths), 1)
+        self.assertIn(paths[0].name, output)
+        self.assertIn(findings, paths[0].read_text())
+        self.assertNotIn("abc-private-session", paths[0].read_text())
+
+    def test_review_block_is_retained_even_without_a_verdict(self):
+        from feature_flow.conductor.errors import Stop
+        from feature_flow.conductor.phases.review import record_verdict
+
+        run = {"story_review": "web light", "story_round.web": 2, "review_sha": "reviewed"}
+        ws = SimpleNamespace(state_file=state.state_path(self.folder, "f"), feature="f", folder=self.top,
+                             lane=0, all=run, get=run.get, num=lambda key: run.get(key, 0))
+        reply = self.folder / "reply.txt"
+        reply.write_text("Blocked on inaccessible evidence", encoding="utf-8")
+        with patch.object(engineering, "record", side_effect=Stop("blocked")), \
+                patch.object(review_history.git, "commit_sha", return_value="a" * 40) as commit:
+            with self.assertRaisesRegex(Stop, "blocked"):
+                record_verdict(ws, str(reply), final=True)
+        commit.assert_called_once_with("reviewed", cwd=self.top)
+        saved, = review_history.retained(self.folder, "f")
+        text = saved.read_text(encoding="utf-8")
+        self.assertIn("Subject: story web", text)
+        self.assertIn("Review round: 3", text)
+        self.assertIn("Blocked on inaccessible evidence", text)
+
     def test_review_limit_reports_blocker_even_when_all_tickets_resolved(self):
         result = {"schema": 1, "feature": "f", "reason": "stop",
                   "text": "the feature review of f still fails after 5 round(s). PRIVATE",
@@ -108,19 +186,24 @@ class Retrospective(unittest.TestCase):
         self.assertNotIn("private-title", json.dumps(snapshot))
 
     def test_driver_snapshot_includes_only_its_own_wrapper_metrics(self):
-        result = {"schema": 1, "feature": "f", "reason": "done",
+        result = {"schema": 1, "feature": "f", "reason": "done", "driver_agent_calls": 3,
                   "tickets": [{"status": status} for status in ("done", "closed", "resolved", "open")]}
-        with retro.wrapper({"agent_calls": 2, "requested_route": "feature", "consultations": ["po"]}):
+        with retro.wrapper({"direct_agent_calls": 2, "requested_route": "feature", "consultations": ["po"]}):
             drive_result.write(self.folder, "f", result)
-        drive_result.write(self.folder, "f", result)
+        drive_result.write(self.folder, "f", {**result, "driver_agent_calls": 1})
         data = json.loads(self.cli("f", "--format", "json"))
         first, second = data["attempts"]
-        self.assertEqual(first["agent_calls"], 2)
+        self.assertEqual(first["agent_calls"], 5)
+        self.assertEqual(first["direct_agent_calls"], 2)
+        self.assertEqual(first["driver_agent_calls"], 3)
         self.assertEqual(first["requested_route"], "feature")
         self.assertEqual(first["consultations"], {"po": 1})
-        self.assertEqual(data["run_agent_calls_total"], 2)
+        self.assertEqual(data["run_agent_calls_total"], 6)
+        self.assertEqual(data["direct_agent_calls_total"], 2)
+        self.assertEqual(data["driver_agent_calls_total"], 4)
         self.assertEqual(second["resolved"], 3)
-        self.assertNotIn("agent_calls", second)
+        self.assertEqual(second["agent_calls"], 1)
+        self.assertNotIn("direct_agent_calls", second)
 
     def test_review_evidence_keeps_placeholder_for_sanitized_feature(self):
         report = retro.summary("café export", {"status": "planning_required", "terminal_reason": "plan_review_failed"})

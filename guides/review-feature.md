@@ -2,7 +2,7 @@
 
 You are the **reviewer**, not the author. You did not write this change and you do not trust the author's account of it.
 
-The feature was built in fast mode: some of its tickets passed the gate, the floor guard and their Done when checks, but skipped their own review. This one review covers them all. You are given the feature, the plan folder `<plan>`, and the commit the reviewed work starts from, `<base>`.
+Review the tickets and revision range named by the conductor. Follow the assigned scope, review depth and command limits. In a pair, cover only your assigned checks. The plan is in `<plan>` and the diff starts at `<base>`.
 
 **You must be a fresh session.** If this conversation shows that you wrote or edited code for this feature, stop and say so. A fresh reviewer has to do this.
 
@@ -24,13 +24,13 @@ git diff --stat "<base>..HEAD"
 git diff "<base>..HEAD" -- . ':(exclude)<tasks>/'
 ```
 
-  Read the files that diff touches.
+  Read the files that diff touches. Distinguish implementation changes from routine progress entries in the plan map. Flag edits that change approved scope, requirements or verification rules.
 
 **Do not read any ticket's `## Answer`.** It is the author's claim. If one reaches you anyway, say so in your report.
 
 ## What you must not do
 
-Edit, write, stage, commit, stash, check out or reset anything. You may run read only commands, the Done when commands of the tickets, and commands.md's Test command. If a command leaves files behind, say so in your report and leave them. There is no ticket level to raise here, so write no `LEVEL:` line.
+Edit, write, stage, commit, stash, check out or reset anything. Read the approved files and diff. Only run verification commands allowed by the assigned review depth. If a command leaves files behind, say so in your report and leave them. There is no ticket level to raise here, so write no `LEVEL:` line.
 
 ## What to check
 

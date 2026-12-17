@@ -7,20 +7,20 @@ with FLOW_UNATTENDED=1 or `drive --exit-codes`, since an orchestrating session r
 
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 import feature_flow
+from feature_flow.infra import redaction
 from feature_flow.plan import tickets as plan_tickets
 from feature_flow.conductor.policy import engineering
 from feature_flow.infra import state
 
 SCHEMA = 1
 EXIT_CODES = {"done": 0, "ask-user": 10, "replan": 11, "stop": 12, "limit": 13, "time": 14, "handoff": 15,
-              "launcher": 16}
+              "launcher": 16, "waiting": 18}
 OTHER = 17  # lanes, spawn, unknown: whatever else hands the run back
 SESSION_VARIABLES = ("FLOW_SESSION", "FLOW_TRUST", "FLOW_TRUST_ACCEPT", "FLOW_TAKEOVER")
 
@@ -60,16 +60,21 @@ def ticket_list(top, feature, environ):
 
 
 def run_eval(top, feature, environ):
-    """`feature-flow eval <feature>` in a child without the session's variables: (eval.json path or None, error)."""
+    """Evaluate an unattended run without introducing files into the feature's checkout."""
+    out = top.resolve() / state.STATE_DIR / "eval" / feature
+    found = out / "eval.json"
+    if (not state.plain_feature(feature) or out.resolve() != out
+            or found.is_symlink() or (out / "eval-verdict.md").is_symlink()):
+        return None, "eval output path is redirected"
     env = {k: v for k, v in environ.items() if k not in SESSION_VARIABLES}
     code = "import sys; sys.path.insert(0, %r); from feature_flow.command import main; sys.exit(main(sys.argv[1:]))"
-    argv = [sys.executable, "-I", "-c", code % str(Path(feature_flow.__file__).resolve().parents[1]), "eval", feature]
+    argv = [sys.executable, "-I", "-c", code % str(Path(feature_flow.__file__).resolve().parents[1]),
+            "eval", feature, "--out", str(out)]
     try:
         done = subprocess.run(argv, cwd=str(top), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, encoding="utf-8", errors="replace", timeout=600)
     except (OSError, subprocess.TimeoutExpired) as err:
         return None, "eval did not run: %s" % err
-    found = plan_folder(top, feature, environ) / "eval.json"
     if done.returncode != 0 or not found.is_file():
         return None, "eval failed (exit %s): %s" % (done.returncode, " ".join((done.stderr or done.stdout).split())[:400])
     return found, None
@@ -77,7 +82,10 @@ def run_eval(top, feature, environ):
 
 def record(top, feature, environ, wake, code, when, evaluate=False):
     """The result as a dict. With evaluate, a done run is evaluated first so `eval` names its eval.json."""
+    from feature_flow.commands import retro_events
+
     top = Path(top)
+    cutoff = retro_events.evidence(top / state.STATE_DIR, feature)
     found, error = None, None
     if wake.reason == "done":
         if evaluate:
@@ -85,7 +93,7 @@ def record(top, feature, environ, wake, code, when, evaluate=False):
         else:
             candidate = plan_folder(top, feature, environ) / "eval.json"
             found = candidate if candidate.is_file() else None
-    result = {"schema": SCHEMA, "feature": feature, "version": feature_flow.__version__, "reason": wake.reason,
+    result = {**cutoff, "schema": SCHEMA, "feature": feature, "version": feature_flow.__version__, "reason": wake.reason,
               "text": wake.text, "line": wake.line, "exit_code": code, "tickets": ticket_list(top, feature, environ),
               "eval": found.relative_to(top).as_posix() if found is not None and _inside(found, top) else
               (str(found) if found is not None else None),
@@ -100,21 +108,7 @@ def record(top, feature, environ, wake, code, when, evaluate=False):
 
     result["assumptions"], result["repairs"] = drive_unattended.listed(top / ".feature-flow" / "state", feature)
     engineering.merge(result, engineering.saved(state.load(state.state_path(top / state.STATE_DIR, feature))))
-    token = environ.get("FLOW_SESSION")
-
-    def redact(value):
-        if isinstance(value, str):
-            value = re.sub(r"[0-9a-f]{16}\.[0-9a-f]{16}", "[redacted]", value)
-            if token:
-                value = re.sub(r"(?<!\w)" + re.escape(token) + r"(?!\w)", "[redacted]", value)
-            return value
-        if isinstance(value, dict):
-            return {key: redact(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [redact(item) for item in value]
-        return value
-
-    return redact(result)
+    return redaction.public(result, environ.get("FLOW_SESSION"))
 
 
 def _inside(found, top):
@@ -128,9 +122,13 @@ def _inside(found, top):
 def write(state_dir, feature, result):
     """Write the result atomically; the folder is the run's state folder."""
     target = path(state_dir, feature)
+    standard = target.parent.parts[-2:] == (".feature-flow", "state")
+    if standard:
+        from feature_flow.commands import retro, retro_events
+        if "event_digest" not in result:
+            result = {**result, **retro_events.evidence(target.parent, feature)}
     write_json(target, result)
-    if target.parent.parts[-2:] == (".feature-flow", "state"):
-        from feature_flow.commands import retro
+    if standard:
         retro.record(target.parents[2], feature, result, drive=True)
 
 

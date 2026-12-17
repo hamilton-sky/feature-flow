@@ -12,9 +12,21 @@ import tempfile
 import time
 from pathlib import Path
 
+from feature_flow.infra import redaction
+
 STATE_DIR = Path(".feature-flow") / "state"
 KINDS = ("state", "log", "findings")
 SEEN = {}  # "state"/"findings" -> the bytes this process last wrote or read there, None: no file
+
+
+def local_path(path):
+    """Resolve checkout aliases (including Windows short names), but reject links below the checkout."""
+    path = Path(path)
+    try:
+        relative = path.absolute().relative_to(Path.cwd())
+        return ".." not in relative.parts and path.resolve() == Path.cwd().resolve() / relative
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 def _remember(kind, data):
@@ -152,4 +164,4 @@ def parse_log(text):
 
 def log(path, num, event):
     with open(path, "a", encoding="utf-8") as handle:
-        handle.write("%s,%s,%s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), num or "-", event))
+        handle.write("%s,%s,%s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), num or "-", redaction.text(event)))

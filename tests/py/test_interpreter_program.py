@@ -146,17 +146,17 @@ class CompileTest(unittest.TestCase):
 
 
 class HandlersTest(unittest.TestCase):
-    def test_every_scope_and_type_has_a_handler(self):
-        for scope in ("pre_plan", "run", "ticket"):
-            for kind in ("command", "gate", "run_check", "review", "agent", "when", "decide", "ask_human",
-                         "for_each_ticket", "parallel", "scout", "consult", "brainstorm", "plan_repair",
-                         "handoff", "tester", "acceptance_run", "fix_tickets"):
-                self.assertIn((scope, kind), HANDLERS)
+    def test_only_supported_steps_have_handlers(self):
+        for mode in ORDER:
+            program = compile_program(mode_flow_v3(mode))
+            for scope, steps in (("pre_plan", program.pre_plan), ("run", program.run_steps),
+                                 ("ticket", program.ticket_steps)):
+                for item in steps:
+                    self.assertIn((scope, item["type"]), HANDLERS, (mode, item))
+        self.assertNotIn(("run", "ask_human"), HANDLERS)
+        self.assertNotIn(("ticket", "parallel"), HANDLERS)
 
-    def test_the_default_handler_does_nothing(self):
-        self.assertIsNone(HANDLERS[("run", "gate")](FakeConductor(), step("x", "gate"), {}))
-
-    def test_two_non_default_modules_claiming_one_key_is_an_import_error(self):
+    def test_two_modules_claiming_one_key_is_an_import_error(self):
         from feature_flow.conductor import handlers
 
         def fake_path(names):
@@ -166,29 +166,11 @@ class HandlersTest(unittest.TestCase):
         def module(name):
             return SimpleNamespace(HANDLES={("run", "gate"): lambda c, s, x: None})
 
-        with mock.patch.object(handlers, "Path", fake_path(["_default", "a", "b"])), \
+        with mock.patch.object(handlers, "Path", fake_path(["a", "b"])), \
                 mock.patch.object(handlers.importlib, "import_module",
-                                  side_effect=lambda full: module(full) if not full.endswith("_default")
-                                  else SimpleNamespace(HANDLES={("run", "gate"): None})):
+                                  side_effect=module):
             with self.assertRaises(ImportError):
                 handlers._build()
-
-    def test_a_module_replaces_the_default(self):
-        from feature_flow.conductor import handlers
-
-        def fake_path(names):
-            files = [SimpleNamespace(stem=name) for name in names]
-            return lambda _file: SimpleNamespace(parent=SimpleNamespace(glob=lambda pattern: files))
-
-        def mine(c, s, x):
-            return None
-
-        modules = {"_default": SimpleNamespace(HANDLES={("run", "gate"): None}),
-                   "mine": SimpleNamespace(HANDLES={("run", "gate"): mine})}
-        with mock.patch.object(handlers, "Path", fake_path(["mine", "_default"])), \
-                mock.patch.object(handlers.importlib, "import_module",
-                                  side_effect=lambda full: modules[full.rsplit(".", 1)[1]]):
-            self.assertIs(handlers._build()[("run", "gate")], mine)
 
 
 class WalkTest(unittest.TestCase):

@@ -5,7 +5,9 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from test_drive import Fixture, FAKE
 
@@ -48,6 +50,14 @@ class HeadlessPlanning(unittest.TestCase):
 
     def test_draft_approval_and_drive(self):
         first = self.request(10)
+        repo = self.fx.repo
+        receipt = repo.path(".feature-flow/state/reviewed-f.json")
+        path = repo.path(".feature-flow/state/plan-review-f.txt")
+        path.write_text(
+            'ENGINEERING: {"action":"block","summary":"Stale review","reason":"Old draft",'
+            '"evidence":"Different context"}\nSTATUS: blocked\nEVIDENCE: See decision\n')
+        earlier = receipt.stat().st_mtime_ns - 2_000_000_000
+        os.utime(path, ns=(earlier, earlier))
         self.assertEqual(first["status"], "approval_required")
         self.assertFalse(self.fx.repo.path("plans/f").exists())
         self.assertEqual(self.request(10, "--approve", "old")["status"], "approval_required")
@@ -58,8 +68,109 @@ class HeadlessPlanning(unittest.TestCase):
         report = json.loads(self.fx.repo.path(".feature-flow/state/reports/f.json").read_text())
         self.assertEqual([item["status"] for item in report["attempts"]],
                          ["approval_required", "approval_required", "completed"])
-        self.assertEqual(report["run_agent_calls_total"], 2)
+        self.assertEqual(report["direct_agent_calls_total"], 2)
+        self.assertEqual(final["driver_agent_calls"], len(self.fx.calls()))
+        self.assertEqual(report["driver_agent_calls_total"], final["driver_agent_calls"])
+        self.assertEqual(report["run_agent_calls_total"], 2 + len(self.fx.calls()))
         self.assertEqual(report["requested_route"], "feature")
+
+    def test_later_saved_skill_review_can_stop_acceptance_of_the_same_draft(self):
+        self.request(10)
+        repo = self.fx.repo
+        receipt = repo.path(".feature-flow/state/reviewed-f.json")
+        path = repo.path(".feature-flow/state/plan-review-f.txt")
+        path.write_text("Found a missing check.\nPLAN-REVIEW: FAIL\n", encoding="utf-8")
+        later = receipt.stat().st_mtime_ns + 2_000_000_000
+        os.utime(path, ns=(later, later))
+        rc, out = repo.flow("plan-accept")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("saved plan review did not pass", out)
+        self.assertFalse(repo.path("plans/f").exists())
+
+    def test_pending_user_consultation_survives_planless_retry_with_explicit_route(self):
+        with tempfile.TemporaryDirectory() as directory:
+            facts = Path(directory) / "assessment.json"
+            facts.write_text(json.dumps(dict(route="feature", risk="low", consult="user",
+                                             question="Which result should the widget return?")))
+            first = self.request(10, "--assessment", str(facts), route="auto")
+        self.assertEqual(first["status"], "clarification_required")
+        retry = self.request(10)
+        self.assertEqual(retry["status"], "clarification_required")
+        self.assertIn("Which result should the widget return?", retry["reason"])
+        self.assertEqual(retry["consultations"], ["user"])
+        self.assertEqual(retry["agent_calls"], 0)
+        self.assertFalse(self.fx.repo.path(".feature-flow/state/draft/f").exists())
+
+    def test_updated_assessment_blocks_approval_and_persists_across_retries(self):
+        first = self.request(10)
+        old_approval = ("--approve", first["approval_digest"])
+        with tempfile.TemporaryDirectory() as directory:
+            facts = Path(directory) / "assessment.json"
+            for invalid in (dict(route="careful", scope=["../outside"]),
+                            dict(route="feature", consult="unknown", question="Which scope?")):
+                facts.write_text(json.dumps(invalid))
+                self.assertEqual(self.request(12, *old_approval, "--assessment", str(facts))["status"], "blocked")
+            facts.write_text(json.dumps(dict(route="feature", consult="user", question="Which scope?")))
+            pause = self.request(10, *old_approval, "--assessment", str(facts))
+            self.assertEqual((pause["status"], pause["reason"]), ("clarification_required", "Which scope?"))
+            facts.write_text(json.dumps(dict(route="careful", risk="high")))
+            updated = self.request(11, *old_approval, "--assessment", str(facts))
+            self.assertEqual((updated["status"], updated["next_route"]), ("escalation_required", "careful"))
+            facts.write_text(json.dumps(dict(route="quick", risk="low")))
+            self.assertEqual(self.request(11, *old_approval, "--assessment", str(facts))["next_route"], "careful")
+        self.assertEqual(self.request(11, *old_approval)["next_route"], "careful")
+        self.assertFalse(self.fx.repo.path("plans/f").exists())
+        revised = self.fx.repo.path(".feature-flow/state/draft/f/spec.md")
+        revised.write_text("# Spec\nMode: careful\n")
+        stale = self.request(12, *old_approval, route="auto")
+        self.assertEqual(stale["status"], "planning_required")
+        fresh = self.request(10, route="auto")
+        self.assertEqual(fresh["selected_route"], "careful")
+        self.assertNotEqual(fresh["approval_digest"], first["approval_digest"])
+
+    def test_conductor_cannot_publish_a_draft_pending_risk_escalation(self):
+        first = self.request(10)
+        with tempfile.TemporaryDirectory() as directory:
+            facts = Path(directory) / "assessment.json"
+            facts.write_text(json.dumps(dict(route="careful", risk="high")))
+            self.request(11, "--approve", first["approval_digest"], "--assessment", str(facts))
+        repo = self.fx.repo
+        rc, out = repo.flow("plan-accept")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("required careful route", out)
+        self.assertFalse(repo.path("plans/f").exists())
+        repo.path(".feature-flow/state/draft/f/spec.md").write_text("# Spec\nMode: careful\n")
+        rc, out = repo.flow("plan-accept")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("exact draft must pass independent review", out)
+        self.assertEqual(self.request(10, route="auto")["selected_route"], "careful")
+
+    def test_new_scope_cannot_be_ignored_when_approving_a_draft(self):
+        first = self.request(10)
+        approval = ("--approve", first["approval_digest"])
+        path = ".github/workflows/check.yml"
+        updated = self.request(11, *approval, "--scope", path)
+        self.assertEqual((updated["next_route"], updated["scope"]), ("careful", [path]))
+        self.assertEqual(self.request(11, *approval)["next_route"], "careful")
+        self.assertFalse(self.fx.repo.path("plans/f").exists())
+
+    def test_mode_fit_escalation_can_obtain_a_fresh_review(self):
+        self.fx.script.write_text(PREPARE.replace("Mode: feature", "Mode: small").replace(
+            'Test first: no\\nCheck:', 'Test first: no\\nLevel: 3\\nCheck:') + FAKE)
+        initial = self.request(11, route="small")
+        self.assertEqual(initial["next_route"], "feature")
+        repo = self.fx.repo
+        rc, out = repo.flow("plan-accept")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("required feature route", out)
+        repo.path(".feature-flow/state/draft/f/spec.md").write_text("# Spec\nMode: feature\n")
+        with tempfile.TemporaryDirectory() as directory:
+            facts = Path(directory) / "assessment.json"
+            facts.write_text(json.dumps(dict(route="feature", risk="normal")))
+            reviewed = self.request(10, "--assessment", str(facts), route="auto")
+        self.assertEqual(reviewed["selected_route"], "feature")
+        self.assertEqual(reviewed["agent_calls"], 1)
+        self.assertTrue(reviewed["approval_digest"])
 
     def test_failed_review_cannot_be_skipped_on_retry(self):
         self.fx.script.write_text(PREPARE.replace("PLAN-REVIEW: PASS", r"Missing constraint PRIVATE\nPLAN-REVIEW: FAIL") + FAKE)

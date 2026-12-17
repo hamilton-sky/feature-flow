@@ -195,6 +195,20 @@ class CheckpointBlame(unittest.TestCase):
     def test_a_failure_only_at_head_is_the_last_ticket_and_unsure(self):
         self.assertEqual(self.blame(["", "", "", ""], red("t_c"))[:2], ("04", False))
 
+    def test_uncertain_checkpoint_keeps_tickets_and_review_budget(self):
+        c = Mock(st={}, all={})
+        c.deferred.return_value = [("01", "base")]
+        with patch.object(checkpoint.git, "is_clean", return_value=True), \
+                patch.object(checkpoint.git, "_git", return_value=Mock(stdout="main")), \
+                patch.object(checkpoint.buildchecks.Gate, "run", return_value=("full gate", "failure", [])), \
+                patch.object(checkpoint, "ticket_ends", return_value=[("01", "base", "path", "sha")]), \
+                patch.object(checkpoint, "gate_at", return_value=(None, "")), \
+                patch.object(checkpoint, "reopen") as reopen:
+            with self.assertRaisesRegex(checkpoint.Stop, "could not be attributed"):
+                checkpoint.run(c, only=["01"])
+        reopen.assert_not_called()
+        self.assertNotIn("checkpoint_round", c.all)
+
     def test_a_failure_unlike_heads_everywhere_is_unsure(self):
         self.assertEqual(self.blame([red("t_a"), red("t_a"), red("t_a"), red("t_a")], red("t_z"))[1], False)
 

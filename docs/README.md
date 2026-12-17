@@ -14,6 +14,7 @@ The README covers what feature-flow is and how to start. These pages hold the re
 | | [Interactive and CI comparison](interactive-ci-comparison.md) | you want diagrams of the routing and approval changes since 0.69.0 |
 | | [Repository checks](repository-checks.md) | you want to use existing project checks, PyRepnix or RepNix |
 | | [Model routing](model-routing.md) | you want to preview specialist, model and effort assignments |
+| | [Completion and recovery](completion.md) | you want to understand verification, resume, repairs and approval across execution paths |
 | | [Routing](routing.md) | you have a task, ticket, plan or saved session |
 | | [Retrospectives](retro.md) | you want a terminal report, JSON or Markdown for a CI job |
 | | [Running in CI](ci.md) | you want to build a feature in GitHub Actions with nobody watching: `drive --start`, exit codes, carrying a run to the next job |

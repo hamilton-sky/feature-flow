@@ -118,6 +118,8 @@ class TicketStepsTest(unittest.TestCase):
                 self.assertIn("BLOCK-STEP quick-gate", c.events)
                 self.assertNotIn("BLOCK-STEP checkpoint", c.events)
                 self.assertEqual(ran.count("test-first"), 1)
+                self.assertEqual(ran, ["gate", "floor-guard", "footprint",
+                                       *([] if checkpoint else ["done-when", "ticket-acceptance"]), "test-first"])
         _, ran, result = self.run_walk(program, fail="gate", checkpoint=True, quick=True)
         self.assertEqual(ran, ["gate"])
         self.assertEqual(result[0], "gate")

@@ -113,8 +113,43 @@ raise SystemExit(0 if built else 1)
         self.assertTrue(self.flow("next")[1].startswith("BUILD "))
         self.assertIn("TEST-CRITERIA failed [new], passed [old]", repo.log())
         self.assertTrue(self.build(T1)[1].startswith("REVIEW "))
-        self.assertIn("02-acceptance-fixes", self.review_passes()[1])
-        self.assertIn("criterion mismatch", repo.path("plans/f/tasks/02-acceptance-fixes-1.md").read_text())
+        code, reason = self.review_passes()
+        self.assertNotEqual(code, 0)
+        self.assertIn("criterion mismatch", reason)
+        self.assertFalse(repo.path("plans/f/tasks/02-acceptance-fixes-1.md").exists())
+
+    def test_native_acceptance_keeps_child_summary_separate_from_outer_red_and_green(self):
+        repo = self.setup(criteria="Acceptance criteria: new\nAcceptance existing: old\n")
+        self.assertTrue(self.flow("next")[1].startswith("TEST "))
+        self.write_tests("""from pathlib import Path
+import json
+import subprocess
+import sys
+
+child_code = (
+    "import unittest\\n"
+    "class Child(unittest.TestCase):\\n"
+    "    def test_value(self): self.assertEqual(2 + 2, 4)\\n"
+    "unittest.main()"
+)
+child = subprocess.run([sys.executable, "-c", child_code],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+print("FLOW-VERIFICATION-CHILD " + json.dumps(dict(exit=child.returncode, output=child.stdout)))
+built = Path('feature.txt').is_file()
+print("FLOW-VERIFICATION " + json.dumps(dict(status="passed" if built else "failed",
+      failure_type=None if built else "product", executed=2, passed=2 if built else 1,
+      failed=0 if built else 1, skipped=0, errors=0)))
+print("FLOW-ACCEPTANCE " + json.dumps(dict(passed=["new", "old"] if built else ["old"],
+      failed=[] if built else ["new"])))
+raise SystemExit(0 if built else 1)
+""")
+        self.assertTrue(self.flow("next")[1].startswith("BUILD "))
+        self.assertIn("TEST-CRITERIA failed [new], passed [old]", repo.log())
+        self.assertTrue(self.build(T1)[1].startswith("REVIEW "))
+        rc, out = self.review_passes()
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(out.startswith("DONE f is complete"), out)
+        self.assertIn("ACCEPT-PASS", repo.log())
 
     def test_the_tester_writes_the_tests_first_and_they_run_once_every_ticket_is_resolved(self):
         repo = self.setup()
@@ -214,8 +249,13 @@ raise SystemExit(0 if built else 1)
         fix = "plans/f/tasks/02-acceptance-fixes-1.md"
         self.assertTrue(line.startswith("BUILD %s 02 " % fix), line)
         self.assertIn("ACCEPT-FAIL", repo.log())
+        self.assertNotIn("ACCEPT-REPAIR-PROOF", repo.log())
         text = repo.path(fix).read_text(encoding="utf-8")
         self.assertIn("Make the acceptance tests pass, round 1", text)
+        self.assertIn("## Verification", text)
+        self.assertIn("commands.md` at feature completion", text)
+        self.assertNotIn(TEST_FILE, text)
+        self.assertNotIn("```check", text)
         self.assertIn("## Ask: po", text)
         self.assertNotIn("Floor:", text)  # the plan allows no flow-edit, so the fix ticket allows nothing
         self.assertEqual(repo.porcelain(), "")
@@ -223,6 +263,7 @@ raise SystemExit(0 if built else 1)
         rc, out = self.review_passes()
         self.assertTrue(out.startswith("DONE f is complete"), out)
         self.assertEqual(repo.log().count("ACCEPT-PASS"), 1)
+        self.assertIn("ACCEPT-REPAIR-PROOF 02 " + repo.head(), repo.log())
 
     def test_a_fix_ticket_takes_only_flow_edit_from_the_plan(self):
         repo = self.setup(floor="flow-edit, skip")  # the plan lets this feature change feature-flow's own code
@@ -276,6 +317,8 @@ raise SystemExit(0 if built else 1)
         rc, out = self.flow("next")
         self.assertTrue(out.startswith("DONE f is complete"), out)
         self.assertIn("TEST-FIXED", repo.log())
+        proof = "ACCEPT-REPAIR-PROOF 02 " + repo.head()
+        self.assertGreater(repo.log().find(proof), repo.log().find("TEST-FIXED"))
         self.assertIn("ACCEPT-PASS", repo.log())
 
     def test_a_code_wrong_ruling_changes_no_test(self):

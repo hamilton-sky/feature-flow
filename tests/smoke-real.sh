@@ -102,6 +102,7 @@ Test first: yes
 Review: full
 
 Create `hello.py` in the repo root with a function `greet(name)` that returns `Hello, <name>!`, and `test_hello.py` with a unittest for it.
+Have the test assert that the module exists before importing it inside the test method so discovery works at the test-only commit.
 
 ## Not in this ticket
 

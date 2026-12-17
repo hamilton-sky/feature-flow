@@ -68,7 +68,7 @@ Run `python3 <repo>/scripts/flow-status.py f --next`.
 Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user).
 - Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
-Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked and EVIDENCE only, without a verdict or consultation.
+Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". With STATUS: blocked include exactly one ask or block report, then STATUS and EVIDENCE without a verdict or consultation. An inform report alone cannot explain a stop. If the worker cannot run a required check, use block and include the command and observed failure in the evidence field.
 - When Done when holds, set `Status: submitted` for a claimed story ticket or `Status: resolved` otherwise. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
 
 Don't:
@@ -122,7 +122,7 @@ Run `python3 <repo>/scripts/flow-status.py f --next`.
 Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done -> `REVIEW: PASS`, fail -> `REVIEW: FAIL`, ask -> `REVIEW: ASK <role>`.
 - Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
-Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked and EVIDENCE only, without a verdict or consultation.
+Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". With STATUS: blocked include exactly one ask or block report, then STATUS and EVIDENCE without a verdict or consultation. An inform report alone cannot explain a stop. If the worker cannot run a required check, use block and include the command and observed failure in the evidence field.
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
@@ -210,11 +210,20 @@ DONE f is complete: 3 ticket(s) resolved in this run
 03,VERDICT-PASS
 -,MERGE-GATE-FULL-PASS
 03,MERGED-1
--,DONE
+all,GATE-FULL
+all,GATE-PASS
+01,DONEWHEN-PASS
+02,DONEWHEN-PASS
+03,DONEWHEN-PASS
+-,DONE <sha>
 === state keys ===
+completion_base
+completion_verified
 done
 findings_for
 gate_at
+gate_green
+gate_inputs
 lanes
 limit
 owner
@@ -225,3 +234,6 @@ session_done
 slowest
 specialty_sha
 spent
+ticket_pass.01
+ticket_pass.02
+ticket_pass.03

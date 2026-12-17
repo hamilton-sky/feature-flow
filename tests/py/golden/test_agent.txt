@@ -53,7 +53,9 @@ DONE f is complete: 2 ticket(s) resolved in this run
 02,REVIEW-SINGLE
 02,REVIEW
 02,VERDICT-PASS
-02,DONE
+01,DONEWHEN-PASS
+02,DONEWHEN-PASS
+02,DONE <sha>
 === state keys ===
 ask_from
 ask_role
@@ -63,6 +65,8 @@ base
 check_rounds
 code_files
 code_sha
+completion_base
+completion_verified
 done
 driver
 due_checks
@@ -70,6 +74,7 @@ due_minors
 edit_note
 gate_at
 gate_green
+gate_inputs
 lanes
 level
 level_note
@@ -95,4 +100,6 @@ specialty_sha
 spent
 ticket
 ticket_clock
+ticket_pass.01
+ticket_pass.02
 verdict

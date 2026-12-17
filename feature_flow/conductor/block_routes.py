@@ -141,7 +141,7 @@ class _Walk:
         output where a build can still follow, joins the findings of a failure on its way back, and stops the
         run elsewhere."""
         folder = Path(self.ws.folder or self.c.top).resolve()
-        row, output = block_runtime.routed_check(self.c, self.data, self.approved, step, self.ticket, folder)
+        row, output = block_runtime.routed_check(self.c, self.data, self.approved, step, self.ticket, folder, self.boundary)
         if output is None:
             return None
         if self.boundary == "on_fail":

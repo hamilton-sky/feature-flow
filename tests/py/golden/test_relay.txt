@@ -49,7 +49,8 @@ DONE f is complete: 1 ticket(s) resolved in this run
 01,HANDOFF
 01,START
 01,DRIVER-PERSON
-01,DONE
+01,DONEWHEN-PASS
+01,DONE <sha>
 === state keys ===
 ask_from
 ask_role
@@ -59,12 +60,15 @@ base
 check_rounds
 code_files
 code_sha
+completion_base
+completion_verified
 done
 due_checks
 due_minors
 edit_note
 gate_at
 gate_green
+gate_inputs
 lanes
 level
 level_note
@@ -90,4 +94,5 @@ specialty_sha
 spent
 ticket
 ticket_clock
+ticket_pass.01
 verdict

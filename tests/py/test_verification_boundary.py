@@ -13,7 +13,8 @@ import test_run_planning as planner_fixture
 sys.path.insert(0, str(ROOT))
 from feature_flow.verify import acceptance, checks, proof
 from feature_flow.conductor.schedulers.end import EndOfRun
-from feature_flow.conductor import checkpoint, gatenote
+from feature_flow.conductor.errors import Stop
+from feature_flow.conductor import completion, gatenote
 
 class AcceptanceAudit(unittest.TestCase):
 
@@ -42,14 +43,53 @@ raise SystemExit(sys_exit)
         result = self.suite(case, named)
         c = Mock()
         c.all = {}
+        c.num_all.return_value = 0
         c.show_head.return_value = 'Acceptance: `python total.py`\n' + ('Acceptance criteria: total' if named else '')
         end = EndOfRun(c, None)
         end.run_acceptance = Mock(return_value=result)
         module = EndOfRun.__module__
         with patch(module + '.git.head', return_value='abc123'), patch(module + '.depth.retighten_all'), patch(module + '.interpreter.walk', return_value=Mock(line='retry')):
-            end.check_acceptance()
+            if case == "green":
+                end.check_acceptance()
+            else:
+                with self.assertRaisesRegex(Stop, "inconclusive"):
+                    end.check_acceptance()
         end.run_acceptance.assert_called_once()
         self.assertEqual(c.all.get('accept_sha'), 'abc123' if case == 'green' else None, result.out)
+
+    def test_fresh_acceptance_after_runtime_change_never_creates_a_harness_ticket(self):
+        c = Mock()
+        c.all = {}
+        c.num_all.return_value = 0
+        c.show_head.return_value = 'Acceptance: check'
+        end = EndOfRun(c, None)
+        def run():
+            if os.environ["SERVICE"] == "online":
+                return checks.Result(0, "FLOW-ACCEPTANCE: PASS")
+            return checks.Result(1, 'FLOW-ACCEPTANCE {"errors":["startup"]}')
+        end.run_acceptance = Mock(side_effect=run)
+        with patch(EndOfRun.__module__ + ".git.head", return_value="same"), patch.dict(os.environ, SERVICE="online"), \
+                patch.object(end, "fix_acceptance") as ticket:
+            end.check_acceptance()
+            os.environ["SERVICE"] = "offline"
+            with self.assertRaisesRegex(Stop, "startup"):
+                end.check_acceptance()
+            ticket.assert_not_called()
+            self.assertFalse(c.all.get("accept_sha"))
+
+    def test_approved_product_failure_requires_review_before_creating_a_ticket(self):
+        c = Mock()
+        c.all = {"approved_inputs": "digest"}
+        c.show_head.return_value = 'Acceptance: check\nAcceptance criteria: a b'
+        end = EndOfRun(c, None)
+        result = checks.Result(1, 'FLOW-ACCEPTANCE {"passed":["a"],"failed":["b"]}')
+        end.run_acceptance = Mock(return_value=result)
+        with patch(EndOfRun.__module__ + ".git.head", return_value="same"), \
+                patch(EndOfRun.__module__ + "._attempt_log", return_value="private.log"), \
+                patch.object(end, "acceptance_ticket") as ticket:
+            with self.assertRaisesRegex(Stop, "approval required"):
+                end.check_acceptance()
+            ticket.assert_not_called()
 
     def test_final_controls(self):
         for named in (False, True):
@@ -92,16 +132,11 @@ class VerificationEvidence(unittest.TestCase):
         self.assertIsNone(f.full()[0])
         p.unlink()
         note = gatenote.gate_note(f.c, f.repo.head())
-        f.c.num = lambda key: 1
-        f.c.deferred = lambda: False
-        f.c.save = lambda: None
-        stopped = False
-        try:
-            checkpoint.verify_lane_head(f.c)
-        except checkpoint.Stop:
-            stopped = True
+        f.c.all = f.c.st
+        with self.assertRaises(Stop):
+            completion.verify(f.c, [])
         self.assertEqual(f.full()[0], 'gate (full)')
-        self.assertEqual((stopped, 'MET (conductor)' in note), (True, False))
+        self.assertNotIn('MET (conductor)', note)
 
     def test_unchanged_ignored_dependency_reuses_only_matching_evidence(self):
         f = self.f
@@ -173,7 +208,7 @@ class GitReview(unittest.TestCase):
         r.path('result').unlink()
         r.commit('remove output')
         live.write_text('unsaved')
-        code, log = proof._replay(r.dir, old, '"%s" -c "open(\'result\',\'w\').write(\'changed\')"' % sys.executable, 15)
+        code, log, _, _ = proof._replay(r.dir, old, '"%s" -c "open(\'result\',\'w\').write(\'changed\')"' % sys.executable, 15)
         self.assertIn(code, (0, None) if linked else (0,), log)
         self.assertEqual(live.read_text(), 'unsaved')
 
@@ -184,7 +219,7 @@ class GitReview(unittest.TestCase):
         except OSError:
             self.skipTest("Symlinks unavailable")
         repo.commit("loop")
-        code, message = proof._replay(repo.dir, repo.head(), "exit 0", 1)
+        code, message, _, _ = proof._replay(repo.dir, repo.head(), "exit 0", 1)
         self.assertIsNone(code)
         self.assertIn("cannot be resolved", message)
 

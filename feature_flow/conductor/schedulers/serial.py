@@ -4,7 +4,7 @@ from feature_flow.conductor import lanes
 from feature_flow.verify import checks
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import checkpoint, guards, repair, resume as run_resume, stories
+from feature_flow.conductor import checkpoint, completion, guards, repair, resume as run_resume, stories
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.build import Build
 from feature_flow.conductor.phases.final import Final
@@ -25,6 +25,7 @@ class SerialScheduler:
         return self.pick_ticket()
 
     def on_passed(self, ws):
+        completion.record(ws, ws.get("num"), git.head(cwd=ws.folder))
         ws.st["phase"] = ""
         ws.st["done"] = ws.num("done") + 1
         ws.st["session_done"] = ws.num("session_done") + 1
@@ -64,6 +65,9 @@ class SerialScheduler:
         if dirty:
             raise Stop("working tree is not clean, commit or stash first: %s%s"
                        % (" ".join(dirty[:5]), " and %d more" % (len(dirty) - 5) if len(dirty) > 5 else ""))
+        if c.all.get("replan_sha"):
+            guards.check_replan(c)
+        managed = completion.finished(c)
         if self.end.checkpoint_before_end() and checkpoint.run(c) == checkpoint.PASSED:  # every N tickets: gate and review them
             if stories.begin_review(c):  # not a `none` story: its review is next
                 return Final.hand_out(c)
@@ -72,7 +76,7 @@ class SerialScheduler:
         if before is not None:
             return before.line
         if nxt.code == 10:
-            return self.end.finish()
+            return self.end.finish(managed)
         if nxt.code == 11:
             raise Stop("stuck: unfinished tickets remain but none is ready. run: python3 scripts/flow-status.py %s"
                        % c.feature)
@@ -94,6 +98,7 @@ class SerialScheduler:
         """Fresh per-ticket state for the ticket at path, based at HEAD, in ws (the main worktree when None), then
         the smoke test."""
         c = ws if ws is not None else self.c
+        c.all.pop("ticket_pass." + tickets.number(path), None)
         c.st["limit"] = c.run_limit()
         c.st.update({"ticket": path, "num": tickets.number(path), "base": git.head(cwd=c.folder), "phase": "",
                      "attempt": 0, "review_attempt": 0, "round": 0, "check_rounds": 0, "review_rounds": 0, "review_sha": "", "review_notes": "", "review_pass": "spec",

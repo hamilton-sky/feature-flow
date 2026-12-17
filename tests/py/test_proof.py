@@ -124,6 +124,11 @@ def py(code):
 
 
 class RunChecks(unittest.TestCase):
+    def test_a_zero_execution_check_is_inconclusive(self):
+        check = proof.Check(py("print('Ran 0 tests in 0.001s')"))
+        with self.assertRaisesRegex(ValueError, "no checks executed"):
+            proof.run_checks([check], 1)
+
     def test_a_check_that_sleeps_past_the_timeout_is_reported_as_timed_out(self):
         ok, report = proof.run_checks([proof.Check(py("import time; time.sleep(30)"))], 0.02)
         self.assertFalse(ok)
@@ -352,8 +357,43 @@ class TestFirst(unittest.TestCase):
                 self.assertFalse(ok)
                 self.assertIn("inconclusive", text)
 
+    def test_a_discovery_import_error_does_not_prove_red_even_when_head_is_green(self):
+        self.prepare()
+        base = self.repo.head()
+        self.repo.path("test_example.py").write_text("import unittest\nimport module_added_by_implementation\n"
+                   "class T(unittest.TestCase):\n"
+                   "    def test_value(self): self.assertEqual(module_added_by_implementation.value, 7)\n")
+        self.repo.commit("test")
+        self.repo.path("module_added_by_implementation.py").write_text("value = 7\n")
+        self.repo.commit("implementation")
+        command = "%s -m unittest test_example" % PY
+        ok, text = proof.test_first(base, command, self.repo.path("plans/f"), 1, lambda _: None)
+        self.assertFalse(ok)
+        self.assertIn("setup or runner failure", text)
+        self.assertIn("ModuleNotFoundError", text)
+
+    def test_structured_red_is_evidence(self):
+        report = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
+                  '"executed":1,"passed":0,"failed":1,"skipped":0,"errors":0}')
+        with mock.patch.object(proof, "_replay", wraps=proof._replay) as replay:
+            command = py("print(bytes.fromhex(%r).decode()); print('x' * 70000); raise SystemExit(1)"
+                         % report.encode().hex())
+            ok, text, _ = self.fill_run(lambda sha, seen: command)
+        self.assertTrue(ok, text)
+        self.assertEqual(replay.call_count, 1)
+
+    def test_setup_diagnostics_are_bounded_and_sanitized(self):
+        output = "x" * 5000 + "\nsetup failed password=secret-value\n"
+        with mock.patch.object(proof, "_replay", return_value=(1, output, False, "")):
+            ok, text, _ = self.fill_run(lambda sha, seen: TEST_CMD)
+        self.assertFalse(ok)
+        self.assertIn("setup or runner failure", text)
+        self.assertIn("password=[redacted]", text)
+        self.assertNotIn("secret-value", text)
+        self.assertLess(len(text), 1600)
+
     def test_an_assertion_failure_is_evidence_without_a_second_replay(self):
-        with mock.patch.object(proof, "_replay", return_value=(1, "AssertionError: missing feature\n")) as replay:
+        with mock.patch.object(proof, "_replay", return_value=(1, "AssertionError: missing feature\n", False, "")) as replay:
             ok, text, _ = self.fill_run(lambda sha, seen: TEST_CMD)
         self.assertTrue(ok, text)
         self.assertEqual(replay.call_count, 1)

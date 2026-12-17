@@ -7,7 +7,7 @@ from feature_flow.verify import checks, proof
 from feature_flow.conductor.revisions import changed_files
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, buildchecks, escalate, repair, stories
+from feature_flow.conductor import block_runtime, buildchecks, completion, escalate, gateskip, repair, stories
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import specialty
 from feature_flow.conductor.phases.ask import Ask
@@ -117,11 +117,15 @@ class BatchScheduler(SerialScheduler):
         gated = built and (c.has_quick() or not c.checkpointing())
         batch_base = c.get("base")
         head = git.head()
-        gate = buildchecks.run_gate(c, quick, changed_files(c, batch_base, head), base=batch_base) if gated else None
+        gate, stable = None, False
         if gated:
+            changed = changed_files(c, batch_base, head)
+            before = gateskip.candidate(c, changed)
+            gate = buildchecks.run_gate(c, quick, changed, base=batch_base)
+            stable = gate.ok and gateskip.record(c, before, changed)
             c.log("GATE-PASS" if gate.ok else "GATE-FAIL")
             escalate.after_gate(c, gate.ok, quick)
-        buildchecks.record_gate(c, gate, quick, head)
+        buildchecks.record_gate(c, gate if stable else None, quick, head)
         broke = None
         results = []
         start = batch_base
@@ -175,6 +179,7 @@ class BatchScheduler(SerialScheduler):
                 continue
             c.write_due("%s (left for later)" % c.ticket_name())
             c.record_deferred()
+            completion.record(c, c.get("num"), revisions[path])
             c.st["done"] = c.num("done") + 1
             c.st["session_done"] = c.num("session_done") + 1
         left = [path for path, end in ends if not end]  # the builder stopped before these: each is built alone

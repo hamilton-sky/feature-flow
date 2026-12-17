@@ -7,13 +7,14 @@ caller, and prints exactly one line per command.
 import contextlib
 import os
 import secrets
-import time
 from pathlib import Path
 
 from feature_flow.plan import commands
-from feature_flow.conductor import codehash
+from feature_flow.conductor import codehash, completion
 from feature_flow.infra import git, state
 from feature_flow.conductor import budget as time_budget, guards, repair, reset as run_reset
+from feature_flow.conductor import paired, role_events
+from feature_flow.conductor.replies import SECOND
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.guards import owner_hash  # the package exports it
 from feature_flow.conductor.phases import REGISTRY, specialty
@@ -21,7 +22,7 @@ from feature_flow.conductor.planning import Planner, one_scout
 from feature_flow.conductor.policy.review import followups_only
 from feature_flow.conductor.replies import demote, prompt_files, section_after  # the package exports them
 from feature_flow.conductor.schedulers import BatchScheduler, LaneScheduler
-from feature_flow.conductor.settings import Settings, check_project_commands, mode_ok
+from feature_flow.conductor.settings import Settings, check_project_commands
 from feature_flow.conductor.store import RunState
 from feature_flow.conductor.workspace import Workspace
 
@@ -130,6 +131,7 @@ class Conductor(Workspace):
             return self.emit("PLAN")
         if self.commands == commands.project():
             self.check_project_commands()
+        completion.start(self)
         takeover, wanted, driver = guards.before_start(self)
         token = secrets.token_hex(8)
         if driver:
@@ -137,14 +139,7 @@ class Conductor(Workspace):
         self.all["owner"] = owner_hash(token)
         self.all["session_done"] = 0
         self.all["lanes"] = wanted if wanted > 1 else ""
-        fast = os.environ.get("FLOW_FAST", "")
-        mode_ok("fast", fast=fast)
-        if fast and not self.all.get("escalated"):
-            self.all["fast"] = "1" if fast == "1" else ""
-        budget = os.environ.get("FLOW_BUDGET", "")
-        if budget:
-            time_budget.set_budget(self, budget)
-        self.all["seen"] = int(time.time())  # the time between sessions is not spent on the feature
+        guards.session_settings(self)
         self.save()
         self.log("TAKEOVER" if takeover else "START")
         guards.log_resumes(self)
@@ -212,7 +207,9 @@ class Conductor(Workspace):
         wide = self.run_wide("prompt", lane)
         with self.pending_phase("prompt", lane) as ws:
             text = wide.prompt(self) if wide is not None else ws.prompt_text()
-            return specialty.deliver(ws, text, lane=lane, to_file=to_file)
+            result = specialty.deliver(ws, text, lane=lane, to_file=to_file)
+            role_events.assigned(ws, len(text.split("\n%s\n" % SECOND)))
+            return result
 
     def consult_prompt(self, role, question_file):
         """A consultant's prompt for the planner's question: before the plan exists, or during a repair of it."""
@@ -261,6 +258,7 @@ class Conductor(Workspace):
         reply = Path(reply).resolve()
         wide = REGISTRY.get(self.all.get("phase"))
         if wide is not None and not wide.lane_scoped:
+            paired.reject_outside_review(self, reply)
             if wide.takes_verdict:
                 if lane is not None:
                     raise Stop("verdict for lane %s: the %s has no lane. run verdict without one" % (lane, wide.who))
@@ -270,10 +268,12 @@ class Conductor(Workspace):
             sched = self.lane_sched()
             k = sched.lane_number(lane, "verdict")
             with sched.workspace(k).entered() as ws:
+                paired.reject_outside_review(ws, reply)
                 line = ws.pending().record(ws, reply)
             self.all["findings_for"] = str(k)
             self.save()
             return line
+        paired.reject_outside_review(self, reply)
         return self.pending().record(self, reply)
 
     # ---- lanes: tickets side by side in their own worktrees ---------------

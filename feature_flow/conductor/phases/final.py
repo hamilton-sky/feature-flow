@@ -3,6 +3,7 @@ reviewed once. It is no ticket's phase and has no lane; a failure becomes a fix 
 
 from pathlib import Path
 
+from feature_flow.infra import redaction
 from feature_flow.conductor import fix_floor, paired, prompts, scouts, step_context, stories
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
@@ -25,7 +26,7 @@ class Final(Phase):
     def round_tickets(cls, ws):
         """[(NN, base)] of the tickets that had their own review in this run, when the whole round is reviewed at the
         end (FLOW_ROUND_REVIEW=on), else []."""
-        if not ws.round_review or stories.review(ws):
+        if stories.review(ws):
             return []
         return [tuple(item.split(":", 1)) for item in ws.all.get("reviewed", "").split() if ":" in item]
 
@@ -33,8 +34,8 @@ class Final(Phase):
     def feature_base(cls, ws):
         """The oldest base of the deferred tickets and the round's reviewed ones: the review covers from there to
         HEAD."""
-        if stories.review(ws):
-            return stories.oldest_base(stories.review_items(ws))
+        if story := stories.review(ws):
+            return ws.all.get("story_review_base." + story[0]) or stories.oldest_base(stories.review_items(ws))
         bases = sorted({base for _, base in ws.deferred() + cls.round_tickets(ws)})
         if len(bases) == 1:
             return bases[0]
@@ -80,14 +81,24 @@ class Final(Phase):
             return Outcome(cls.hand_out(ws, retry=True))
         ws.all["edit_note"] = ""
         verdict = take_verdict(ws, ws.feature)
-        if verdict == "pass" and stories.review(ws):
+        story = stories.review(ws)
+        if verdict == "pass" and story:
+            ws.all.pop("story_scout_scope", None)
             ws.write_due("story review (left for later)")
             stories.passed(ws)
             return Outcome(ws.scheduler().resume())
-        if verdict == "fail" and stories.review(ws):
+        if verdict == "fail" and story:
+            if ws.get("scout_key") == ws.phase_key() and scouts.section(
+                    ws.state_file.parent, ws.feature, ws.scout_slot(), ws.num("scout_n")):
+                ws.all["story_scout_scope"] = cls.story_scout_scope(ws, story[0])
             stories.failed(ws, state.read_text(ws.findings_file, "findings") or "")
             return Outcome(ws.scheduler().resume())
         if verdict == "pass":
+            if ws.num("final_round"):
+                review_sha = ws.all.get("review_sha")
+                if not review_sha or review_sha != git.head():
+                    raise Stop("feature repair review does not cover the current revision")
+                fix_floor.record_verified(ws, "feature-review", review_sha)
             ws.write_due("feature review (left for later)")
             for key in ("phase", "deferred", "reviewed", "final_base", "final_round", "review_attempt", "review_sha",
                         "scout_key"):
@@ -106,6 +117,7 @@ class Final(Phase):
             from feature_flow.conductor import interpreter  # the handlers import the phases
 
             findings = state.read_text(ws.findings_file, "findings") or ""
+            fix_floor.require_authorized(ws, "feature review")
             fixed = interpreter.walk(ws, "run", {"stage": "review-fail", "round": round_no, "findings": findings})
             path = Path(fixed.line) if fixed is not None else cls.fix_ticket(ws, round_no, findings)
             if not git.commit_file(path, "chore(%s): fixes from the feature review, round %d" % (ws.feature, round_no)):
@@ -127,17 +139,21 @@ class Final(Phase):
         nums = [int(tickets.number(p)) for p in tickets.ticket_files(str(folder)) if tickets.number(p).isdigit()]
         num = "%02d" % (max(nums or [0]) + 1)
         path = folder / ("%s-feature-review-fixes-%d.md" % (num, round_no))
-        quoted = "\n".join("> " + line if line else ">" for line in findings.strip("\n").splitlines()) or "> (none)"
+        quoted = "\n".join("> " + line if line else ">" for line in redaction.diagnostic(findings).strip("\n").splitlines()) or "> (none)"
         floor, allows = fix_floor.lines(folder)
         path.write_text(
             "# Fix the findings of the feature review, round %d\n\n"
             "Type: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n%s"
-            "Check: none the feature review that follows checks these fixes\n\n"
+            "Check: none the findings require independent feature review of the repaired revision\n\n"
             "The review of the whole feature (from commit %s) failed. Fix each finding below that is a blocker or a "
-            "major, in the files it names. A minor is optional. If a finding is wrong, say why in the Answer instead.\n\n%s"
+            "major, in the files it names. A minor is optional.\n\n%s"
             "## Not in this ticket\n\n- Anything the findings do not name.\n\n"
-            "## Done when\n\n- Every blocker and major finding below is fixed, or the Answer says why it stays.\n"
-            "- commands.md's Test command passes.\n\n"
+            "## Done when\n\n- The independent reviewer confirms each blocker and major finding is fixed or does not apply.\n"
+            "- The configured Test gate passes.\n\n"
+            "## Verification\n\n"
+            "The independent feature reviewer checks the findings against the repaired revision. The conductor records "
+            "the reviewed revision against this repair "
+            "ticket only after that review passes.\n\n"
             "## Findings\n\n%s\n\n## Answer\n" % (round_no, floor, ws.all.get("final_base", ""), allows, quoted),
             encoding="utf-8")
         return path
@@ -158,9 +174,10 @@ class Final(Phase):
                 tasks, ws.prompts_top, specialty=selected[0] if selected else None,
                 deferred=[(num, pick[0] if pick else None) for num, pick in deferred],
                 python=prompts.python_word(ws.at(ws.commands)), context=step_context.of(ws.c, "feature-review"),
-                ticket_rev=cls.ticket_rev(ws))
-            return text + prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
+                ticket_rev=cls.ticket_rev(ws), story=stories.review(ws))
+            return text + guidance
         try:
+            guidance = prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
             text = one(0) + ("\n%s\n\n%s" % (SECOND, one(1)) if stories.pair(ws) else "")
         except FileNotFoundError as err:
             raise Stop(str(err))
@@ -193,6 +210,8 @@ class Final(Phase):
 
     @classmethod
     def final_note(cls, ws):
+        if stories.review(ws):
+            return ""
         round_no = ws.num("final_round")
         reviewed = [num for num, _ in cls.round_tickets(ws)]
         note = ("tickets %s had their own review as they were built. this review is of the whole round: look for what "
@@ -209,13 +228,21 @@ class Final(Phase):
         return record_verdict(ws, reply, final=True)
 
     @classmethod
+    def story_scout_scope(cls, ws, story):
+        return scouts.review_scope(story, ws.get("final_base"), ws.get("review_sha"),
+                                   tickets.ticket_folder(ws.plan).as_posix(), ws.folder)
+
+    @classmethod
     def scout_questions(cls, ws):
         """The first round of the feature review."""
-        if not ws.scouts_on:
+        if not ws.scouts_on or ws.num("review_attempt") != 1 or ws.num("final_round"):
             return []
-        first = ws.num("review_attempt") == 1 and not ws.num("final_round")
+        story = stories.review(ws)
+        previous = ws.all.get("story_scout_scope")
+        if story and previous and previous == cls.story_scout_scope(ws, story[0]):
+            return []
         tasks = tickets.ticket_folder(ws.plan).as_posix()
-        return scouts.review(ws.get("final_base"), tasks) if first else []
+        return scouts.review(ws.get("final_base"), tasks)
 
     @classmethod
     def key(cls, ws):

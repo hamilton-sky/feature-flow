@@ -1,4 +1,5 @@
 """Pre-build evidence must distinguish a product failure from a failed test command."""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -9,7 +10,7 @@ from zipfile import ZipFile
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.verify import acceptance, checks
+from feature_flow.verify import acceptance, checks, execution
 from feature_flow.conductor.phases import test as tester
 
 
@@ -72,6 +73,7 @@ class AcceptanceProof(unittest.TestCase):
         self.assertTrue(acceptance.initial_problem(result, ""))
         self.assertTrue(acceptance.initial_problem(result, "Acceptance missing: csv"))
         self.assertFalse(acceptance.initial_problem(result, "Acceptance missing: csv_export"))
+        self.assertIn("import failed", acceptance.initial_problem(result, "Acceptance missing: csv_export", repair=True))
 
     def test_generic_verification_reports_prove_both_phases(self):
         red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
@@ -97,7 +99,7 @@ class AcceptanceProof(unittest.TestCase):
                         "Ran 7 tests in 0.3s\nFAILED (failures=7)", "7 failed in 0.3s"):
             result = checks.Result(1, summary + "\n" + red)
             self.assertTrue(acceptance.initial_problem(result, ""), summary)
-        for summary in ("=== 1 error during collection ===", "ERROR: No tests found",
+        for summary in ("=== 1 error during collection ===", "ERROR: No tests found", "TAP version 13\n1..0",
                         "7 passed in 0.3s", "[city-search] AssertionError: GET / returned HTTP 500"):
             result = checks.Result(0, summary + "\n" + green)
             self.assertTrue(acceptance.report_problem(result, "", before=False), summary)
@@ -105,6 +107,31 @@ class AcceptanceProof(unittest.TestCase):
                         "expect HTTP 500 for malformed payload"):
             result = checks.Result(0, summary + "\n" + green)
             self.assertFalse(acceptance.report_problem(result, "", before=False), summary)
+
+    def test_contradictions_override_both_named_and_generic_evidence(self):
+        for before in (True, False):
+            counts = ('"status":"failed","failure_type":"product","passed":0,"failed":1' if before else
+                      '"status":"passed","failure_type":null,"passed":1,"failed":0')
+            report = 'FLOW-VERIFICATION {' + counts + ',"executed":1,"skipped":0,"errors":0}'
+            named = ('FLOW-ACCEPTANCE {"passed":[],"failed":["search"]}' if before else
+                     'FLOW-ACCEPTANCE {"passed":["search"],"failed":[]}')
+            for commands, text in (("", report), ("Acceptance criteria: search", report + "\n" + named)):
+                def problem(output):
+                    result = checks.Result(int(before), output)
+                    if before:
+                        return acceptance.initial_problem(result, commands)
+                    return acceptance.report_problem(result, commands, before=False)
+
+                self.assertFalse(problem(text))
+                for error in ("GET /api/search 500 Internal Server Error", "Error: Cannot find module 'runtime'",
+                              "Error: listen EADDRINUSE: address already in use",
+                              "The operation was aborted due to timeout", "Error: No tests found",
+                              "1 test skipped", "Error: connect ECONNREFUSED 127.0.0.1:4010",
+                              "Error: page.goto: net::ERR_CONNECTION_REFUSED", "HTTP/1.1 503 Unavailable"):
+                    with self.subTest(before=before, commands=commands, error=error):
+                        self.assertTrue(problem(error + "\n" + text))
+                if not before:
+                    self.assertFalse(problem("asserted injected 503, retry recovered\n" + text))
 
     def test_generic_and_named_evidence_work_together(self):
         red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
@@ -114,6 +141,62 @@ class AcceptanceProof(unittest.TestCase):
         self.assertFalse(acceptance.initial_problem(checks.Result(1, red + criteria), commands))
         self.assertTrue(acceptance.initial_problem(checks.Result(1, red), commands))
         self.assertTrue(acceptance.initial_problem(checks.Result(1, red + criteria), ""))
+
+    def test_passing_child_output_requires_explicit_boundary_and_exact_outer_evidence(self):
+        commands = "Acceptance criteria: export\nAcceptance existing: filters"
+        child = "Ran 1 test in 0.02s\nOK"
+        frame = "FLOW-VERIFICATION-CHILD " + json.dumps({"exit": 0, "output": child})
+        red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product","executed":2,'
+               '"passed":1,"failed":1,"skipped":0,"errors":0}\n'
+               'FLOW-ACCEPTANCE {"passed":["filters"],"failed":["export"]}')
+
+        def problem(output, code=1, plan=commands):
+            return acceptance.initial_problem(checks.Result(code, output), plan)
+
+        self.assertTrue(problem(child + "\n" + red))
+        self.assertFalse(problem(frame + "\n" + red))
+        tap = "FLOW-VERIFICATION-CHILD " + json.dumps({"exit": 0, "output": "TAP version 13\n1..1\nok 1"})
+        self.assertFalse(problem(tap + "\n" + red))
+        for outer in (red.replace('"export"', '"unknown"'), red.replace('["export"]', '[]'),
+                      red.replace('"executed":2', '"executed":3').replace('"passed":1', '"passed":2'),
+                      red.replace('"skipped":0', '"skipped":1'), red.replace('"errors":0', '"errors":1'),
+                      red.replace('"failed"', '"passed"', 1), red.splitlines()[0], red.splitlines()[1],
+                      child + "\n" + red, "GET /export 503 Unavailable\n" + red,
+                      "1 failed in 0.1s\n1 failed in 0.2s\n" + red):
+            with self.subTest(outer=outer):
+                self.assertTrue(problem(frame + "\n" + outer))
+        for output, exit_code in ((child, 1), ("Ran 0 tests in 0.02s\nOK", 0),
+                                  ("1 passed, 1 skipped in 0.08s", 0), ("Cannot find module package\n" + child, 0),
+                                  ("GET /export 503 Unavailable\n" + child, 0), ("1 failed in 0.1s", 0),
+                                  ("TAP version 13\n1..2\nok 1\nok 2 # SKIP flaky", 0),
+                                  ("TAP version 13\n1..1\nnot ok 1", 0), (frame, 0)):
+            nested = "FLOW-VERIFICATION-CHILD " + json.dumps({"exit": exit_code, "output": output})
+            self.assertTrue(problem(nested + "\n" + red))
+        for malformed in ('FLOW-VERIFICATION-CHILD {}', 'FLOW-VERIFICATION-CHILD {"exit":0,"exit":1,"output":""}',
+                          'FLOW-VERIFICATION-CHILD: ' + child):
+            self.assertTrue(problem(malformed + "\n" + red))
+        self.assertTrue(problem(frame + "\n" + red, code=0))
+        self.assertTrue(problem(frame + "\n" + red, plan=""))
+
+    def test_nested_final_result_cannot_hide_failed_or_truncated_children(self):
+        commands = "Acceptance criteria: export"
+        green = ('FLOW-VERIFICATION {"status":"passed","failure_type":null,"executed":1,'
+                 '"passed":1,"failed":0,"skipped":0,"errors":0}\n'
+                 'FLOW-ACCEPTANCE {"passed":["export"],"failed":[]}')
+        child = "FLOW-VERIFICATION-CHILD " + json.dumps({"exit": 0, "output": "1 passed in 0.1s"})
+        self.assertTrue(execution.problem(child + "\n" + green))
+        closed = checks.Result(0, child + "\n" + green)
+        self.assertFalse(acceptance.report_problem(closed, commands, before=False))
+        closed.output_truncated = True
+        self.assertIn("truncated", acceptance.report_problem(closed, commands, before=False))
+        detail = "private-prompt-or-token"
+        failed = "FLOW-VERIFICATION-CHILD " + json.dumps({"exit": 2, "output": detail})
+        result = checks.Result(0, failed + "\n" + green)
+        problem = acceptance.report_problem(result, commands, before=False)
+        self.assertIn("nested acceptance child", problem)
+        self.assertNotIn(detail, problem)
+        contradictory = checks.Result(0, child + "\n" + green + "\n1 failed in 0.1s")
+        self.assertTrue(acceptance.report_problem(contradictory, commands, before=False))
 
     def test_reported_pass_cannot_hide_other_outcomes(self):
         for summary in ("1 passing, 1 pending", "1 passing, 1 failing",
@@ -145,3 +228,17 @@ class AcceptanceProof(unittest.TestCase):
         self.assertFalse(acceptance.report_problem(checks.Result(0, final), commands, before=False))
         for broken in ("Ran 0 tests in 0s", "SyntaxError: bad setup", "1 passed, 1 skipped in 0.1s"):
             self.assertTrue(acceptance.report_problem(checks.Result(0, broken + "\n" + final), commands, before=False))
+
+    def test_runner_failures_and_overlapping_ids_cannot_pass_as_acceptance(self):
+        green = ('FLOW-VERIFICATION {"status":"passed","failure_type":null,'
+                 '"executed":1,"passed":1,"failed":0,"skipped":0,"errors":0}')
+        for summary in ("TAP version 13\nnot ok 1\n1..1",
+                        "1 failed in 0.1s\n1 passed in 0.2s",
+                        "2 passed in 0.1s\n1 passed in 0.2s"):
+            self.assertTrue(acceptance.report_problem(checks.Result(0, summary + "\n" + green),
+                                                      "", before=False))
+        for criteria in ('{"passed":[],"failed":["a","b"]}', '{"passed":["a"],"failed":["a"]}'):
+            red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
+                   '"executed":1,"passed":0,"failed":1,"skipped":0,"errors":0}\n'
+                   'FLOW-ACCEPTANCE ' + criteria)
+            self.assertTrue(acceptance.initial_problem(checks.Result(1, red), ""))

@@ -229,10 +229,10 @@ class Session:
         self.note("spent %d minute(s)" % minutes)
 
     def text(self):
-        # GATE-TIME holds wall-clock seconds, which differ from run to run: test_gate.py and test_buildchecks.py
-        # check it, the recordings leave it out
+        # Diagnostic events vary with the host and job identities. Keep all actual gate and review decisions.
+        diagnostics = (",GATE-TIME ", ",GATE-RERUN ", ",ROLE-ASSIGNED ", ",ROLE-RETURNED ")
         events = [self.clean(line.split(",", 1)[1]) for line in self.repo.log().splitlines()
-                  if "," in line and ",GATE-TIME " not in line]
+                  if "," in line and not any(event in line for event in diagnostics)]
         path = self.repo.path(".feature-flow/state/flow-f.state")
         keys = []
         if path.is_file():

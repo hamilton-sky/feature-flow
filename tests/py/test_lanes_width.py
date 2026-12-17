@@ -120,6 +120,20 @@ class Command(unittest.TestCase):
                              "2 ready, 1 compatible, 1 starting: 02 (no Lanes setting, default 1)\n"
                              "Plan conflicts at full width\n  03 waits for 02: it touches a Shared: path\n")
 
+    def test_inter_story_level_three_wait_explains_file_independence_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_plan(tmp, {1: ("first", 3, "app/a.txt", "", "open"),
+                             2: ("second", 3, "app/b.txt", "", "open")})
+            folder = Path(tmp) / "plans/csv"
+            (folder / "commands.md").write_text("Lanes: 2\nStory first: strict\nStory second: strict\n")
+            for path in (folder / "tasks").iterdir():
+                path.write_text(path.read_text().replace("Level:", "Story: %s\nLevel:" % path.stem[3:]))
+            out = io.StringIO()
+            self.assertEqual(status.run(["csv", "--width"], out, io.StringIO(), cwd=tmp), 0)
+            self.assertIn("2 ready, 1 compatible, 1 starting", out.getvalue())
+            self.assertIn("02 waits for 01: level 3 shares the folder app/", out.getvalue())
+            self.assertIn("even when individual files differ", out.getvalue())
+
     def test_settings_and_occupied_lanes_are_read_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             write_plan(tmp, CSV)

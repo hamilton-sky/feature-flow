@@ -76,9 +76,9 @@ class ResultFile(unittest.TestCase):
         done = ok.drive("--launcher", ok.fake(), FLOW_UNATTENDED="1")
         self.assertEqual(done.returncode, 0, brief(done))
         found = result(ok)
-        self.assertTrue(found["eval"] or found.get("eval_error"), found)
-        if found["eval"]:
-            self.assertTrue(ok.repo.path(found["eval"]).is_file(), found)
+        self.assertEqual(found["eval"], ".feature-flow/state/eval/f/eval.json", found)
+        self.assertTrue(ok.repo.path(found["eval"]).is_file(), found)
+        self.assertEqual(ok.repo.porcelain(), "")
 
 
 class Limit(unittest.TestCase):

@@ -2,9 +2,11 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 
+from feature_flow.infra import redaction
 from feature_flow.conductor import contract
 from feature_flow.conductor.errors import Stop
 from feature_flow.plan import commands, tickets
@@ -21,8 +23,10 @@ PROMPT = (
     'Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...",'
     '"reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of '
     '"recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" '
-    '(minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked '
-    "and EVIDENCE only, without a verdict or consultation."
+    '(minimal, focused refactor or later), "impact" and "recommendation". With STATUS: blocked include exactly '
+    "one ask or block report, then STATUS and EVIDENCE without a verdict or consultation. An inform report "
+    "alone cannot explain a stop. If the worker cannot run a required check, use block and include the "
+    "command and observed failure in the evidence field."
 )
 APPROVAL = ("Engineering approval required. Preserve this checkout. Review a revised plan in a clean worktree "
             "with feature-flow run --plan <folder> --dry-run and explicitly approve its digest.")
@@ -30,8 +34,7 @@ BLOCKED = ("Engineering prerequisite missing. Preserve this checkout. Resolve th
            "a fresh verified run in a clean worktree.")
 INVALID = "Invalid engineering report. Inspect the reply and preserve existing work."
 _MARK = re.compile(r"^\s*ENGINEERING\s*:", re.I)
-_SECRET = re.compile(r"(?i)\b(?:bearer\s+\S+|(?:[\w-]*(?:secret|password|token|api[_-]?key)|FLOW_TRUST|FLOW_SESSION)"
-                     r"\s*[:=]\s*\S+|[a-f0-9]{16}(?:\.[a-f0-9]{16})?|[a-f0-9]{32,}|gh[pousr]_\w+|sk-[\w-]+)\b")
+_IDENTIFIER = re.compile(r"(?i)\b(?:[a-f0-9]{16}|[a-f0-9]{32,})\b")
 
 
 def marked(text):
@@ -67,7 +70,7 @@ def _validate(row, phase):
     for key, value in row.items():
         if not isinstance(value, str) or not value.strip() or not value.isprintable() or len(value) > 400:
             raise ValueError
-        row[key] = _SECRET.sub("[redacted]", " ".join(value.split()))
+        row[key] = _IDENTIFIER.sub("[redacted]", redaction.text(" ".join(value.split())))
     return dict(row, phase=phase)
 
 
@@ -98,6 +101,24 @@ def reports(text, role):
         return rows
     except (ValueError, RecursionError):
         raise ValueError(INVALID) from None
+
+
+def completed_negative(text):
+    """Return the completed form of a negative report missing only its final verdict line."""
+    from feature_flow.conductor.policy.review import FINDING
+
+    if not marked(text) or not any((finding := FINDING.match(line)) and
+                                   finding.group(1).lower() in ("major", "blocker")
+                                   for line in contract._live(text)):
+        return None
+    complete = text + ("" if text.endswith("\n") else "\n") + "REVIEW: FAIL"
+    if contract.review_problem(complete):
+        return None
+    try:
+        rows = reports(complete, "reviewer")
+    except ValueError:
+        return None
+    return complete if any(row["action"] == "inform" for row in rows) else None
 
 
 def merge(result, rows):
@@ -195,9 +216,16 @@ def check_plan(c, *, start=False):
                     guard(c.all)
     if "approved_inputs" not in c.all:
         return
+    if os.environ.get("FLOW_GATE") == "off":
+        raise Stop(APPROVAL + " An approved run requires its gate. Remove the FLOW_GATE override.")
     if (c.all["approved_inputs"] != plan_key(c.plan) or
             (c.all.get("phase") != "test" and c.all.get("approved_acceptance") != acceptance_key(c.plan))):
         raise Stop(APPROVAL + " Approved plan inputs changed. Restore them or review a new plan.")
+    if start:
+        c.all.setdefault("approved_gate_every", str(c.settings.gate_every))
+    cadence = c.all.get("approved_gate_every")
+    if cadence is not None and cadence != str(c.settings.gate_every):
+        raise Stop(APPROVAL + " Restore the approved gate cadence before continuing.")
 
 
 def guard(data):

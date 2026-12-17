@@ -159,7 +159,12 @@ def notes(ws, part=0):
     if not found:
         return []
     out = ["this is the review of story `%s`, not of the whole feature: only its tickets are in scope" % found[0]]
+    out.append("When two API requirements conflict, start a numbered major or blocker finding with "
+               "API-CONFLICT and name both behaviors. Require one regression exercising them together.")
     out += storylevel.checklist(storylevel.of_story(ws, _numbers(_conductor(ws), found[0])))
+    if ws.all.get("compared." + found[0]):
+        out.append("Verify the combined regression for the conflicting API requirements. "
+                   "Fail the review if either behavior lacks evidence.")
     if found[1] == "lightest":
         out.append(LIGHTEST)
     if found[1] == "strict":
@@ -177,6 +182,7 @@ def begin_review(c):
     if found.depth == "none":
         c.all["stories_closed"] = " ".join(c.all.get("stories_closed", "").split() + [name])
         c.all.update({"checkpoint_round": "", "checkpoint_story": ""})
+        c.all.pop("story_round." + name, None)
         c.all.pop("story_lane." + name, None)
         c.save()
         c.log("STORY-DONE %s none" % name)
@@ -199,7 +205,11 @@ def _leave(ws):
 def passed(ws):
     """The story's review passed: its tickets leave the deferred list, its review state is cleared."""
     nums = {num for num, _ in review_items(ws)}
+    ws.all.pop("story_review_base." + review(ws)[0], None)
+    ws.all.pop("story_round." + review(ws)[0], None)
     ws.all.pop("story_lane." + review(ws)[0], None)
+    ws.all.pop("review_failed." + review(ws)[0], None)
+    ws.all.pop("compared." + review(ws)[0], None)
     ws.log("STORY-DONE %s %s" % review(ws))
     ws.all["deferred"] = " ".join(i for i in ws.all.get("deferred", "").split() if i.split(":")[0] not in nums)
     _leave(ws)
@@ -224,6 +234,11 @@ def failed(ws, findings):
     base = dict(c.deferred()).get(target, git.head())
     from feature_flow.conductor import depth  # depth imports this module
     depth.retighten(c, name, "story review")
+    # An explicit conflict finding is a request for advice, never authority to revise the plan.
+    if (c.all.get("review_failed." + name) and not c.all.get("compared." + name)
+            and re.search(r"(?mi)^\s*\d+\.\s+(?:major|blocker)\s+API-CONFLICT\b", findings)):
+        c.all["comparison." + target] = name
+    c.all["review_failed." + name] = "1"
     checkpoint.reopen(c, (target, base, checkpoint.ticket_path(c, target), None), "story review of %s" % name,
                       findings)
     _leave(ws)

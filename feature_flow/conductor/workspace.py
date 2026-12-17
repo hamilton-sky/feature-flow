@@ -12,7 +12,8 @@ import contextlib
 import os
 from pathlib import Path
 
-from feature_flow.conductor import codehash, codeintel, levelcalc, scouts, stories
+from feature_flow.infra import redaction
+from feature_flow.conductor import codehash, codeintel, levelcalc, role_events, scouts, stories
 from feature_flow.verify import checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
@@ -77,7 +78,10 @@ class Workspace:
         state.log(self.log_file, self.get("num"), event)
 
     def emit(self, line):
-        self.log(line.split(" ", 1)[0])
+        event = line.split(" ", 1)[0]
+        if event == "DONE" and (revision := git.commit_sha("HEAD", cwd=self.folder)):
+            event += " " + revision
+        self.log(event)
         return line
 
     def ticket(self):
@@ -181,7 +185,8 @@ class Workspace:
         """The scout replies saved for the phase handed out last, as a section for its prompt, or ""."""
         if self.get("scout_key") != self.phase_key():
             return ""
-        text = scouts.section(self.state_file.parent, self.feature, self.scout_slot(), self.num("scout_n"))
+        text = scouts.section(self.state_file.parent, self.feature, self.scout_slot(), self.num("scout_n"),
+                              on_reply=lambda k: role_events.scout(self, k, returned=True))
         codeintel.keep_lines(state.file_path(self.state_file.parent, self.feature, "codeintel"), self.phase_key(), text)
         return text
 
@@ -233,7 +238,7 @@ class Workspace:
     def add_due(self, key, items):
         """Remember follow-ups for when the ticket passes: tab separated in the state, one per item."""
         items = [" ".join(item.split()) for item in items if item.strip()]
-        self.st[key] = NOTE_SEP.join([n for n in self.get(key).split(NOTE_SEP) if n] + items)
+        self.st[key] = NOTE_SEP.join(dict.fromkeys([n for n in self.get(key).split(NOTE_SEP) if n] + items))
 
     def write_due(self, title):
         """Write the follow-ups remembered for this ticket (or the feature review) and forget them."""
@@ -257,7 +262,7 @@ class Workspace:
             "Each is a candidate for a cleanup ticket.\n" % (self.feature, FULL_ROUNDS))
         text += "\n## %s\n\n%s\n" % (title, "\n".join("- " + item for item in items))
         with open(str(self.at(path)), "a", encoding="utf-8") as handle:
-            handle.write(text)
+            handle.write(redaction.diagnostic(text))
         if not git.commit_file(path, message, cwd=self.folder):
             raise Stop("cannot commit %s. this session must be allowed to run git commit" % path.as_posix())
 

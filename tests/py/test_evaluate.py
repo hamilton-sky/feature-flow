@@ -10,6 +10,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.commands import eval_counts, evaluate, stop_kinds  # the package under test, from this checkout
+from feature_flow.conductor import codeintel
 from feature_flow.infra import state
 
 LOG = """2026-10-23T10:00:00Z,-,START
@@ -321,6 +322,21 @@ class EvalCommandTests(unittest.TestCase):
         record = json.loads((self.repo.dir / "plans" / "f" / "eval.json").read_text(encoding="utf-8"))
         self.assertEqual(record["verdict"]["would_use_again"], "yes")
         self.assertIn("your verdict", out)
+
+    def test_public_report_redacts_private_scout_findings(self):
+        folder = state.state_dir(self.repo.dir)
+        diagnostics = state.file_path(folder, "f", "codeintel")
+        secret = "ghp_syntheticevalabc"
+        codeintel.keep_lines(diagnostics, "scout", "codeintel: symbol sample: wrong, used " + secret)
+        codeintel.keep_lines(diagnostics, "scout", "codeintel: " + secret + " sample: helped")
+        code, out, err = self.run_eval("f")
+        self.assertEqual(code, 0, err)
+        self.assertIn(secret, diagnostics.read_text(encoding="utf-8"))
+        report = (self.repo.dir / "plans/f/eval.json").read_text(encoding="utf-8")
+        self.assertNotIn(secret, report + out + err)
+        findings = json.loads(report)["codeintel"]
+        self.assertEqual(findings["wrong"][0]["why"], "used [redacted]")
+        self.assertEqual(findings["queries"], {"symbol": 1, "[redacted]": 1})
 
     def test_later_finds_fix_commits_on_touched_paths(self):
         ticket = self.repo.dir / "plans" / "f" / "tasks" / "01-a.md"

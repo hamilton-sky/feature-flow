@@ -179,6 +179,82 @@ class StoryReview(unittest.TestCase):
         self.assertIn("Status: resolved", self.repo.path(self.paths[2]).read_text(encoding="utf-8"))
         self.assertIn("Status: claimed", self.repo.path(self.paths[3]).read_text(encoding="utf-8"))
 
+    def test_first_ticket_repair_keeps_original_story_diff_for_both_reviewers(self):
+        first = self.to_review("strict", [("s1", []), ("s1", [])], names=("s1",))
+        original = first.split()[3]
+        self.answer(FAIL_02.replace("ticket 02", "ticket 01") + "\n%s\n\n" % SECOND + base.PASS)
+        for number in (1, 2):
+            self.advance(number)
+            self.finish(number)
+        code, second = self.flow("next")
+        self.assertEqual((code, second), (0, first))
+        parts = self.flow("prompt")[1].split(SECOND)
+        self.assertEqual(len(parts), 2)
+        for part in parts:
+            self.assertIn(f"from commit `{original}` to HEAD", part)
+        self.answer(base.PASS + "\n%s\n\n" % SECOND + base.PASS)
+        self.assertTrue(self.flow("next")[1].startswith("DONE"))
+        self.assertNotIn("story_review_base.s1", self.repo.state())
+
+    def test_story_repair_scouts_when_orientation_is_missing_or_scope_changes(self):
+        for returned, repaired_file in ((True, "x.txt"), (True, "added.txt"), (False, "x.txt")):
+            with self.subTest(returned=returned, repaired_file=repaired_file):
+                self.d.setup([("s1", [])], depths=[("s1", "strict")], FLOW_SCOUTS="on")
+                self.assertTrue(self.drive(until=lambda line: line.startswith("REVIEW"))[-1].endswith(" pair"))
+                rc, listed = self.flow("scouts")
+                self.assertEqual(rc, 0, listed)
+                self.assertTrue(listed.startswith("SCOUT 1 flow-scout "), listed)
+                if returned:
+                    self.repo.path(listed.split(maxsplit=3)[3]).write_text("Original scout findings\n", encoding="utf-8")
+                    self.assertEqual(self.flow("prompt")[1].count("Original scout findings"), 2)
+                self.answer(FAIL_NONE + "\n%s\n\n" % SECOND + base.PASS)
+                self.advance(1)
+                self.finish(1, name=repaired_file)
+                rc, review = self.flow("next")
+                self.assertEqual(rc, 0, review)
+                self.assertTrue(review.endswith(" pair"), review)
+                rc, listed = self.flow("scouts")
+                self.assertEqual(rc, 0, listed)
+                if returned and repaired_file == "x.txt":
+                    self.assertEqual(listed, "NONE")
+                else:
+                    self.assertTrue(listed.startswith("SCOUT 1 flow-scout "), listed)
+                prompt = self.flow("prompt")[1]
+                self.assertEqual(prompt.count(SECOND), 1)
+                self.assertNotIn("Original scout findings", prompt)
+                self.assertEqual(self.events().count("GATE-FULL"), 2)
+
+    def test_repeated_api_conflict_requests_one_comparison_before_build(self):
+        self.to_review("strict", [("s1", [])], ("s1",))
+        prompt = self.flow("prompt")[1]
+        self.assertIn("Review story", prompt)
+        self.assertNotIn("built in fast mode", prompt)
+        fail = "1. major API-CONFLICT public callers require the old signature (ticket 01)\n\nREVIEW: FAIL\n"
+        for n in range(3):
+            self.answer(fail + "\n%s\n\n" % SECOND + base.PASS)
+            line = self.flow("next")[1]
+            if n == 1:
+                self.assertTrue(line.startswith("ASK architect "), line)
+                self.assertIn("combined regression", self.flow("prompt")[1])
+                self.answer("## Answer\nCover both calls on the same object.\n\nANSWER: GIVEN\n")
+                line = self.flow("next")[1]
+            self.assertTrue(line.startswith("BUILD "), line)
+            self.finish(1)
+            self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
+        self.answer(fail + "\n%s\n\n" % SECOND + base.PASS)
+        self.assertIn("after 3 round", self.flow("next")[1])
+        self.assertEqual(self.repo.log().count(",ASK-ARCHITECT-GIVEN"), 1)
+
+    def test_identical_minor_findings_keep_both_reviewer_sources(self):
+        self.to_review("strict", [("s1", [])], ("s1",))
+        minor = "1. minor api.py (ticket 01) remove unused helper\n\nREVIEW: PASS\n"
+        self.answer(minor + "\n%s\n\n" % SECOND + minor)
+        self.assertTrue(self.flow("next")[1].startswith("DONE"))
+        saved = self.repo.path("plans/f/followups.md").read_text()
+        self.assertEqual(saved.count("remove unused helper"), 1)
+        self.assertIn("s1 reviewer 1", saved)
+        self.assertIn("s1 reviewer 2", saved)
+
     def test_the_round_limit_stops_the_run(self):
         self.to_review("light")
         for _ in range(8):
@@ -192,6 +268,17 @@ class StoryReview(unittest.TestCase):
             self.finish(3)
             self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
         self.fail("the run never stopped")
+
+    def test_another_story_does_not_consume_the_active_review_limit(self):
+        self.to_review("light")
+        path = self.repo.path(".feature-flow/state/flow-f.state")
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write("checkpoint_round=3\nstory_round.s2=3\n")
+        self.answer(FAIL_02)
+        self.assertTrue(self.flow("next")[1].startswith("BUILD"))
+        state = self.repo.state()
+        self.assertEqual(state["story_round.s1"], "1")
+        self.assertEqual(state["story_round.s2"], "3")
 
     def test_the_rounds_are_counted_per_story(self):
         self.to_review("light")

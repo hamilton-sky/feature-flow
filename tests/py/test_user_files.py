@@ -82,6 +82,7 @@ class ResetKeepsWork(unittest.TestCase):
         note.write_text("keep", encoding="utf8")
         rc, out = self.repo.flow("reset", "01")
         self.assertEqual(rc, 1, out)
+        self.assertIn("ignored files", out)
         self.assertIn("private.log", out)
         self.assertEqual(note.read_text(), "keep")
         note.unlink()

@@ -130,6 +130,17 @@ class RouteByFacts(unittest.TestCase):
         self.assertEqual(self.marks(), ["compat"])
         self.assertEqual(len(self.progress()["routes"]), 1)
 
+    def test_required_routed_check_is_rechecked_at_a_later_revision(self):
+        self.write_flow(when("auth-touch", "after_build", {"touches": "src/auth/"}, ["auth-check"]),
+                        check("auth-check"))
+        self.flow("next")
+        self.build({"src/auth/login.py": "x = 1\n"})
+        self.assertIn("DONE f", self.pass_reviews(self.flow("next")))
+        self.repo.path("failure").touch()
+        self.repo.commit("introduce regression")
+        self.assertIn("Block Flow check auth-check@01 failed", self.flow("next", want=1))
+        self.assertEqual(self.marks(), ["compat", "compat"])
+
     def test_a_ticket_that_does_not_touch_the_path_records_otherwise(self):
         self.write_flow(when("auth-touch", "after_build", {"touches": "src/auth/"}, ["auth-check"], ["other-check"]),
                         check("auth-check"), check("other-check", "boundary"))

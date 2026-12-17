@@ -29,9 +29,9 @@ Status: open
 Blocked by: —
 Test first: no
 Level: 2
-Check: none the feature review that follows checks these fixes
+Check: none the findings require independent feature review of the repaired revision
 
-The review of the whole feature (from commit <sha>) failed. Fix each finding below that is a blocker or a major, in the files it names. A minor is optional. If a finding is wrong, say why in the Answer instead.
+The review of the whole feature (from commit <sha>) failed. Fix each finding below that is a blocker or a major, in the files it names. A minor is optional.
 
 ## Not in this ticket
 
@@ -39,8 +39,12 @@ The review of the whole feature (from commit <sha>) failed. Fix each finding bel
 
 ## Done when
 
-- Every blocker and major finding below is fixed, or the Answer says why it stays.
-- commands.md's Test command passes.
+- The independent reviewer confirms each blocker and major finding is fixed or does not apply.
+- The configured Test gate passes.
+
+## Verification
+
+The independent feature reviewer checks the findings against the repaired revision. The conductor records the reviewed revision against this repair ticket only after that review passes.
 
 ## Findings
 
@@ -78,7 +82,7 @@ Run `python3 scripts/flow-status.py f --next`.
 Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user).
 - Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
-Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked and EVIDENCE only, without a verdict or consultation.
+Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". With STATUS: blocked include exactly one ask or block report, then STATUS and EVIDENCE without a verdict or consultation. An inform report alone cannot explain a stop. If the worker cannot run a required check, use block and include the command and observed failure in the evidence field.
 - When Done when holds, set `Status: submitted` for a claimed story ticket or `Status: resolved` otherwise. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
 
 Don't:
@@ -90,7 +94,7 @@ exit 0
 REVIEW plans/f all <sha>
 $ prompt
 exit 0
-Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. These tickets were built in fast mode without a review of their own: 01, 02, 03.
+Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. Tickets without a review of their own: 01, 02, 03.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit.
 The conductor notes: this is round 2 of the feature review: the last round's findings are in the newest feature-review-fixes ticket. check that each blocker and major is fixed
@@ -117,7 +121,7 @@ Run `python3 scripts/flow-status.py f --next`.
 Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. For non-blocked replies finish with the matching last line for done -> `REVIEW: PASS`, fail -> `REVIEW: FAIL`.
 - Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
-Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked and EVIDENCE only, without a verdict or consultation.
+Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". With STATUS: blocked include exactly one ask or block report, then STATUS and EVIDENCE without a verdict or consultation. An inform report alone cannot explain a stop. If the worker cannot run a required check, use block and include the command and observed failure in the evidence field.
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
@@ -166,8 +170,11 @@ all,FEATURE-FAIL
 03,REVIEW-DEFERRED
 all,REVIEW
 all,VERDICT-PASS
+all,FEATURE-REPAIR-PROOF 03 <sha>
 all,FEATURE-PASS
-all,DONE
+01,DONEWHEN-PASS
+02,DONEWHEN-PASS
+all,DONE <sha>
 === state keys ===
 ask_from
 ask_role
@@ -177,6 +184,8 @@ base
 check_rounds
 code_files
 code_sha
+completion_base
+completion_verified
 deferred
 deferring
 done
@@ -189,6 +198,7 @@ final_round
 findings_for
 gate_at
 gate_green
+gate_inputs
 lanes
 level
 level_note
@@ -216,4 +226,7 @@ specialty_sha
 spent
 ticket
 ticket_clock
+ticket_pass.01
+ticket_pass.02
+ticket_pass.03
 verdict

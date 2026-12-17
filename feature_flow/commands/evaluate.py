@@ -25,7 +25,7 @@ from feature_flow import __version__
 from feature_flow.commands import eval_blocks, eval_counts, report, stop_kinds
 from feature_flow.conductor import codeintel, lanes
 from feature_flow.plan import brainstorm_mode, tickets
-from feature_flow.infra import git, state, suggest, usage
+from feature_flow.infra import git, redaction, state, suggest, usage
 
 USAGE = "usage: feature-flow eval <feature> [--later] [--out DIR] [--claude-home DIR] [--compare <eval.json> ...]"
 CATCHES = report.FAILS + ("FOOTPRINT-FAIL", "FEATURE-FAIL", "ACCEPT-FAIL")
@@ -652,6 +652,7 @@ def main(argv, out=None, err=None):
         err.write(suggest.hint(feature, [p.name[5:-4] for p in path.parent.glob("flow-*.log")]))
         return 2
     record, catches = built
+    record = redaction.public(record, os.environ.get("FLOW_SESSION"))
     out_dir.mkdir(parents=True, exist_ok=True)
     form = out_dir / VERDICT_FILE
     wrote_form = not form.exists()

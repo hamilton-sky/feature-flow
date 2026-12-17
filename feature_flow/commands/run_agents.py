@@ -1,6 +1,5 @@
 """Bounded agent calls before a plan exists. Planned builds retain drive's agent loop."""
 
-import copy
 import hashlib
 import json
 import os
@@ -54,19 +53,17 @@ class Agents:
         agent = self.launcher
         if agent.name == "subagent":
             raise Stop("planning_required", "supply an assessment or a reviewed plan from the external agent")
-        if role in ("ticket-builder", "flow-scout") and agent.name == "claude":
-            definition = agent.role(role, self.top)
-            definition["body"] = (routing.ASSESS if role == "flow-scout" else
-                                  "Implement one scoped edit. Follow project Rules, keep the code simple, "
-                                  "preserve verification and return the requested evidence.")
-            agent = copy.copy(agent)
-            agent.role = lambda *_: definition
+        role_prompt = None
+        if role == "flow-scout":
+            role_prompt = routing.ASSESS
+        elif role == "ticket-builder":
+            role_prompt = ("Implement one scoped edit. Follow project Rules, keep the code simple, "
+                           "preserve verification and return the requested evidence.")
         before = git.head(self.top)
         prompt += "\nTask data: " + json.dumps(self.task) + "\nPrior decisions: " + json.dumps(self.answers)
-        self.result["agent_calls"] += 1
         with tempfile.TemporaryDirectory() as folder:
             reply = Path(folder) / "answer"
-            argv = agent.command(role, prompt, self.top, reply)
+            argv = agent.command(role, prompt, self.top, reply, role_prompt=role_prompt)
             call = model_metrics.start(self.result.setdefault("model_usage", []), agent, role)
             try:
                 child = subprocess.Popen(launch.resolved(argv), cwd=self.top, env=launch._environment(),
@@ -74,6 +71,7 @@ class Agents:
                                          encoding="utf-8", errors="replace", start_new_session=sys.platform != "win32")
             except OSError:
                 raise Stop("blocked", "agent launcher unavailable", 16)
+            self.result["direct_agent_calls"] += 1
             try:
                 stdout, stderr = child.communicate(prompt, timeout=self.timeout)
             except BaseException as error:
@@ -86,7 +84,7 @@ class Agents:
             model_metrics.finish(call, agent, role, done, self.top, self.result["feature"], "run")
             if launch.failed(agent, done):
                 raise Stop("blocked", "agent launcher failed", 16)
-            text = reply.read_text(encoding="utf-8") if agent.name == "codex" else agent.reply(done, reply)
+            text = agent.reply(done, reply)
         if readonly and (git.head(self.top) != before or not direct.clean(self.top)):
             raise Stop("blocked", "workspace changed during read-only assessment or consultation")
         return text
@@ -94,7 +92,7 @@ class Agents:
     def consult(self, role, question):
         if not isinstance(question, str) or not question.strip():
             raise ValueError("missing consultation question")
-        if role not in ("user", "po", "architect", "designer", "tester"):
+        if role not in routing.CONSULTANTS:
             raise ValueError("unknown consultation role")
         key = (role, " ".join(question.lower().split()))
         if key in self.seen or len(self.seen) >= 3:
@@ -114,14 +112,22 @@ class Agents:
         self.answers.append(dict(role=role, question=question, answer=answer))
         drive_result.write_json(self.record, dict(context=self.context, answers=self.answers))
 
-    def assess(self, previous=None):
+    def assess(self, previous=None, remember=None):
+        resuming = True
         while True:
             if previous and previous.get("consult"):
-                self.consult(previous["consult"], previous.get("question"))
+                role, question = previous["consult"], previous["question"]
+                answered = resuming and any(item["question"] == question and item["role"] in (role, "user")
+                                            for item in self.answers)
+                if not answered:
+                    self.consult(role, question)
+            resuming = False
             text = self.call("flow-scout", routing.ASSESS, True)
             current = routing.assessment(text)
             if previous:
                 current = routing.reconcile(previous, current, self.top)
+            if remember:
+                remember(current)
             if not current.get("consult"):
                 return current
             previous = current

@@ -26,6 +26,17 @@ class RunDrive(unittest.TestCase):
         self.assertEqual(result["exit_code"], expected)
         return result
 
+    def test_external_assignment_is_pending_and_not_a_failed_run(self):
+        fx = Fixture(self)
+        plan = ("--plan", "plans/f", "--launcher", "subagent")
+        digest = self.invoke(fx, 0, *plan, "--dry-run")["approval_digest"]
+        result = self.invoke(fx, 17, *plan, "--approve", digest)
+        self.assertEqual(result["status"], "paused")
+        self.assertEqual(result["terminal_reason"], "dispatch_required")
+        self.assertFalse(result["feature_accepted"])
+        self.assertEqual(result["agent_calls"], 0)
+        self.assertIn("spawn-f.json", result["next_action"]["evidence"])
+
     def test_preview_approval_handoff_and_resume(self):
         fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
         with fx.repo.path("plans/f/commands.md").open("a") as handle:
@@ -39,6 +50,9 @@ class RunDrive(unittest.TestCase):
         self.assertEqual(fx.calls(), [])
         first = self.invoke(fx, 15, *plan, "--approve", preview["approval_digest"])
         self.assertEqual(first["status"], "paused")
+        self.assertEqual(first["direct_agent_calls"], 0)
+        self.assertGreater(first["agent_calls"], 0)
+        self.assertEqual(first["agent_calls"], first["driver_agent_calls"])
         self.assertIn("HANDOFF", drive_session.read(folder, "f"))
         self.assertIn("Status: resolved", fx.read(T1))
         self.assertIn("Status: open", fx.read(T2))
@@ -55,9 +69,34 @@ class RunDrive(unittest.TestCase):
         self.assertEqual(fx.calls(), calls)
         final = self.invoke(fx, 0, "--resume", "f")
         self.assertEqual(final["status"], "completed")
+        self.assertGreater(final["agent_calls"], 0)
+        self.assertEqual(final["agent_calls"], len(fx.calls()) - len(calls))
+        self.assertEqual(final["driver_agent_calls"], final["agent_calls"])
+        report = json.loads((folder / "reports" / "f.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["driver_agent_calls_total"], len(fx.calls()))
+        self.assertEqual(report["run_agent_calls_total"], len(fx.calls()))
         self.assertNotIn("HANDOFF", drive_session.read(folder, "f"))
         self.assertIn("Status: resolved", fx.read(T2))
         self.assertEqual(fx.counts()["ticket-builder"], 2)
+
+    def test_review_inaccessible_plan_stops_before_build(self):
+        fx = Fixture(self)
+        ticket = fx.repo.path(T1)
+        original = ticket.read_text()
+        hidden = original.replace("## Done when", "## Done when\n\n- Answer contains the observed gate evidence.")
+        ticket.write_text(hidden)
+        fx.repo.commit("approval evidence is private")
+        plan = ("--plan", "plans/f")
+        result = self.invoke(fx, 12, *plan, "--approve", "0" * 64)
+        self.assertEqual(result["terminal_reason"], "answer_only_proof")
+        self.assertEqual(result["plan_issues"][0]["ticket"], "tasks/01-a.md")
+        self.assertIn("independently runnable", result["plan_issues"][0]["correction"])
+        self.assertFalse(fx.repo.path(".feature-flow/state/session-f").exists())
+        self.assertEqual(fx.calls(), [])
+        ticket.write_text(hidden.replace("Answer contains the observed gate evidence.",
+                                         "The approved Test command exits 0."))
+        fx.repo.commit("make proof runnable by review")
+        self.assertEqual(self.invoke(fx, 0, *plan, "--dry-run")["status"], "preview")
 
     def test_project_command_change_invalidates_plan_approval(self):
         fx = Fixture(self)

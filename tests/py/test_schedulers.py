@@ -188,7 +188,7 @@ class EndOrder(unittest.TestCase):
         run.repo.resolve(T % "01-a")
         run.c.st.update({"owner": "someone", "phase": "build"})
         with mock.patch.object(lanes, "remove_all") as remove:
-            line = SerialScheduler(run.c).end.finish()
+            line = SerialScheduler(run.c).end.finish([])
         self.assertTrue(line.startswith("DONE "), line)
         self.assertEqual((run.c.all.get("owner"), run.c.all.get("phase")), ("", ""))
         remove.assert_not_called()
@@ -200,7 +200,7 @@ class EndOrder(unittest.TestCase):
         sched = run.c.scheduler()
         self.assertNotIsInstance(sched, BatchScheduler)
         with mock.patch.object(lanes, "remove_all") as remove:
-            line = sched.end.finish()
+            line = sched.end.finish([])
         self.assertTrue(line.startswith("DONE "), line)
         self.assertEqual(run.c.all.get("owner"), "")
         remove.assert_called_once_with(run.c.top, "f")

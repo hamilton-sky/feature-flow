@@ -61,6 +61,13 @@ class Modes(unittest.TestCase):
             resolved = routing.reconcile(dict(previous, risk=risk), current, ROOT)
             self.assertEqual(routing.choose("auto", resolved, [], ROOT)[0], expected)
 
+    def test_multiple_consultations_preserve_review_obligations(self):
+        initial = dict(route="careful", risk="low", consult="architect", scope=["a.py"])
+        unclear = routing.reconcile(initial, dict(route="explore", risk="low", consult="user"), ROOT)
+        self.assertEqual(routing.choose("auto", unclear, [], ROOT)[0], "explore")
+        resolved = routing.reconcile(unclear, dict(route="quick", risk="low"), ROOT)
+        self.assertEqual(routing.choose("auto", resolved, [], ROOT)[:2], ("careful", ["a.py"]))
+
     def test_user_answers_are_restored_only_for_the_same_context(self):
         from helpers import Repo
         from feature_flow.commands.run_agents import Agents

@@ -6,7 +6,7 @@ then each `Check <path>:` command, and stops at the first one that fails. A `Che
 run e2e`) runs only for a build that changed a path it names (a folder ends with /, a * glob crosses folders);
 run by hand, every one runs. empty values and placeholders in angle brackets are skipped.
 the commands run from the current directory and must exit non zero on failure.
-exit 0 everything passed or nothing to run, 1 a command failed, 2 usage error.
+exit 0 everything passed or nothing to run, 1 a command failed, 2 invalid or inconclusive verification.
 
 Each attempt log in .feature-flow/state/gate-attempts/ can be read while it runs and stays until removed by hand.
 The conductor stores lane attempts in its main worktree. .feature-flow/state/gate-<feature>.log in the worktree
@@ -23,8 +23,9 @@ import time
 from pathlib import Path
 from typing import NamedTuple, Optional
 
-from feature_flow.infra import proc
+from feature_flow.infra import proc, redaction
 from feature_flow.plan import commands
+from feature_flow.verify import execution
 
 KEYS = ("Build", "Test", "Lint", "Typecheck", "Security")
 TAIL = 40
@@ -47,6 +48,7 @@ class Outcome(NamedTuple):
     code: Optional[int]
     timed_out: bool
     seconds: float
+    inconclusive: str = ""
 
 
 def command(path, key):
@@ -224,9 +226,10 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
         if where is not None:
             out("gate: attempt output in %s\n" % where)
         for key, cmd in todo:
-            out("gate: " + key + ": " + cmd + "\n")
+            display = redaction.text(cmd)
+            out("gate: " + key + ": " + display + "\n")
             if announce and progress is not None:
-                progress("gate: %s: %s%s\n" % (key, cmd, "" if where is None else " (output in %s)" % where))
+                progress("gate: %s: %s%s\n" % (key, display, "" if where is None else " (output in %s)" % where))
             log.seek(0, os.SEEK_END)  # after the last command's output, which its process wrote past our position
             log.write(("==== gate: %s: %s\n" % (key, cmd)).encode("utf-8", "surrogateescape"))
             log.flush()
@@ -241,17 +244,24 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
                                        tick=tick if progress is not None else None, every=every)
             seconds = time.monotonic() - began
             took.append((key, seconds))
+            log.seek(mark)
+            lines = (line.decode("utf-8", "surrogateescape") for line in log)
+            problem = "" if timed_out else execution.problem_lines(lines, success=code == 0)
             if outcomes is not None:
-                outcomes.append(Outcome(key, cmd, code, timed_out, seconds))
+                outcomes.append(Outcome(key, cmd, code, timed_out, seconds, problem))
             if timings is not None:
                 timings.append((key, seconds))
             if timed_out:
-                out("gate: %s timed out after %s minutes, stopped: %s\n" % (key, format(timeout, "g"), cmd))
+                out("gate: %s timed out after %s minutes, stopped: %s\n" % (key, format(timeout, "g"), display))
                 return 1
+            if problem:
+                out("gate: %s inconclusive: %s\n" % (key, problem))
+                return 2
             if code != 0:
                 log.seek(mark)
+                output = log.read().decode("utf-8", "surrogateescape")
                 out("gate: %s failed after %s. the last lines of its output:\n" % (key, clock(seconds)))
-                out(tail(log.read().decode("utf-8", "surrogateescape")))
+                out(tail(redaction.text(output)))
                 return 1
     out("gate: %d command(s) passed in %s (%s)\n" % (
         len(took), clock(time.monotonic() - started), ", ".join("%s %s" % (k, clock(t)) for k, t in took)))

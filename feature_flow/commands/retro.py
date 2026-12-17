@@ -5,27 +5,35 @@ from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 import json
+import os
 import math
 from pathlib import Path
 import re
 import sys
 
-from feature_flow.commands import drive_result, evaluate, model_metrics
+from feature_flow.infra import redaction
+from feature_flow.commands import drive_result, model_metrics, retro_events
+from feature_flow.commands.retro_events import STORY_EVENTS, event_evidence
+from feature_flow.commands.retro_render import render
 from feature_flow.conductor import contract
-from feature_flow.infra import plan_lock, state
+from feature_flow.conductor.policy import engineering
+from feature_flow.infra import git, plan_lock, state
 from feature_flow.plan import modes, tickets as plan_tickets
 
 _WRAPPER = ContextVar("retro_wrapper", default=None)
 
 ROUTES = ("auto", "quick", *modes.ORDER)
 ROLES = ("architect", "designer", "po", "tester", "advisor", "user")
-STATUSES = ("completed", "failed", "blocked", "paused", "planning_required", "approval_required",
+STATUSES = ("stale", "waiting", "completed", "failed", "blocked", "paused", "planning_required", "approval_required",
             "clarification_required", "escalation_required", "verification_required", "consultation_required")
 WAKE = {"done": "completed", "ask-user": "clarification_required", "replan": "planning_required",
-        "time": "paused", "limit": "paused", "handoff": "paused"}
-METRICS = ("duration_seconds", "tickets", "resolved", "agent_calls", "builds", "reviews", "repair_attempts",
+        "time": "paused", "limit": "paused", "handoff": "paused", "waiting": "waiting", "spawn": "paused"}
+METRICS = ("duration_seconds", "tickets", "resolved", "agent_calls", "builds", "reviews", "gate_passes", "repair_attempts",
+           "direct_agent_calls", "driver_agent_calls",
            "plan_repairs", "assumptions", "catches", "gate_failures", "quality_guard_failures", "gate_seconds", "escalations",
-           "questions_to_user", "handoffs", "takeovers")
+           "questions_to_user", "handoffs", "takeovers", "consultation_requests", "stops", "review_failures",
+           "external_assignments", "external_returns", "external_retries", "external_rejections",
+           "external_scout_assignments", "external_scout_returns")
 
 
 ACTIONS = {
@@ -39,6 +47,8 @@ ACTIONS = {
                         "Local run result"),
     "plan_review_failed": ("Revise the draft using the local plan-review findings, then request independent review again.",
                            ".feature-flow/state/plan-review-<feature>.json"),
+    "story_review_limit": ("Inspect the retained story findings and get an operator decision before any further repair.",
+                           "feature-flow doctor <feature>"),
     "review_limit": ("Inspect the last review findings, address the unresolved findings, then decide how to resume.",
                      ".feature-flow/state/flow-<feature>.findings or the lane findings named by the driver handoff"),
     "verification_failed": ("Inspect the first failed check in the gate log and fix its cause before resuming.",
@@ -50,12 +60,20 @@ ACTIONS = {
     "clarification_required": ("Answer the pending question before continuing.", "Local run result or driver handoff"),
     "route_escalation": ("Review the work that exceeded the selected route before approving a deeper route.",
                          "Local run result or driver handoff"),
+    "engineering_approval": ("Review the local engineering decision and approve the revised plan before a fresh run.", "feature-flow doctor <feature>"),
+    "engineering_prerequisite": ("Resolve the local engineering prerequisite before a fresh run.", "feature-flow doctor <feature>"),
+    "invalid_engineering_report": ("Preserve the work and inspect the agent reply. A blocked status needs one ask or block report with evidence.",
+                                   "Local engineering reply and driver handoff"),
+    "interrupted_builder": ("Inspect and preserve the unfinished work before resuming.", "feature-flow doctor <feature>"),
+    "dispatch_required": ("Dispatch the pending assignments and resume after saving each reply.", ".feature-flow/state/spawn-<feature>.json"),
+    "worker_pending": ("Wait for the active worker to return, then check the conductor again.", "feature-flow doctor <feature>"),
+    "stale_evidence": ("Inspect the current local run state for the next verified outcome.", "feature-flow doctor <feature>"),
     "paused": ("Check the local result for the pause reason and resume when ready.", "Local run result or driver handoff"),
     "blocked": ("Inspect the local result for the blocker before retrying.", "Local run result or driver handoff"),
 }
 STATUS_REASON = {"planning_required": "plan_required", "approval_required": "approval_required",
                  "clarification_required": "clarification_required", "escalation_required": "route_escalation",
-                 "paused": "paused", "blocked": "blocked", "failed": "blocked"}
+                 "paused": "paused", "waiting": "worker_pending", "blocked": "blocked", "failed": "blocked"}
 
 
 def _review_limit(text):
@@ -96,11 +114,25 @@ def _drive_outcome(folder, feature, result):
             "operation": "drive", "tickets": len(tickets),
             "resolved": sum(t.get("status") in plan_tickets.DONE for t in tickets),
             "plan_repairs": len(items("repairs")), "assumptions": len(items("assumptions"))}
+    if reason == "spawn":
+        data["terminal_reason"] = "dispatch_required"
+    wake_text = result.get("text")
+    if reason in ("stop", "ask-user") and isinstance(wake_text, str) and wake_text.startswith(engineering.APPROVAL):
+        data.update(status="approval_required", terminal_reason="engineering_approval")
     if reason == "stop":
-        wake_text = result.get("text")
         if isinstance(wake_text, str) and wake_text.startswith("the tester of ") and "did not finish after" in wake_text:
             data["terminal_reason"] = ("acceptance_startup" if "during application startup" in wake_text
                                        else "acceptance_inconclusive")
+        if isinstance(wake_text, str) and wake_text.startswith(engineering.BLOCKED):
+            data["terminal_reason"] = "engineering_prerequisite"
+        if isinstance(wake_text, str) and wake_text.startswith(engineering.INVALID):
+            data["terminal_reason"] = "invalid_engineering_report"
+        if isinstance(wake_text, str) and wake_text.startswith(("unfinished story ticket ", "working tree is dirty after ")):
+            data["terminal_reason"] = "interrupted_builder"
+        story_stop = retro_events.story_review_stop(wake_text)
+        if story_stop:
+            data.update(terminal_reason="story_review_limit", review_scope="story",
+                        affected_story=story_stop[0], review_round_limit=story_stop[1])
         match = _review_limit(wake_text)
         if match or (isinstance(wake_text, str) and "at its review limit" in wake_text):
             data["terminal_reason"] = "review_limit"
@@ -118,47 +150,17 @@ def _drive_outcome(folder, feature, result):
     return data
 
 
-STORY_EVENTS = {"STORY-CLAIM": "claims", "STORY-RESUME": "resumes", "TICKET-CLAIM": "attempts",
-                "TICKET-INTERRUPTED": "interruptions", "TICKET-REJECT": "rejections",
-                "TICKET-VERIFIED": "verifications", "STORY-TEST-FALLBACK": "full_test_fallbacks",
-                "STORY-FAIL": "review_failures", "STORY-DONE": "completions"}
-
-
-def _story_counts(rows):
-    counts = {}
-    for _, _, event, detail in rows:
-        if event in STORY_EVENTS:
-            name = detail.partition(" ")[0]
-            counts.setdefault(name, Counter())[STORY_EVENTS[event]] += 1
-    return counts
-
-
-def _drive_data(folder, feature, result):
+def _drive_data(folder, feature, result, current=None):
     data = _drive_outcome(folder, feature, result)
     data.update(model_policy=result.get("model_policy"), model_usage=result.get("model_usage"))
-    log = state.log_path(folder, feature)
-    if not log.is_file() or log.is_symlink():
+    if _count(result.get("driver_agent_calls")):
+        data.update(agent_calls=result["driver_agent_calls"], driver_agent_calls=result["driver_agent_calls"])
+    rows, metadata = event_evidence(folder, feature) if current is None else current
+    data.update({key: result.get(key, value) for key, value in metadata.items()})
+    data["revision"] = result.get("revision")
+    if not rows or data["event_digest"] != metadata["event_digest"]:
         return data
-    rows = evaluate.timed(log.read_text(encoding="utf-8"))
-    data["stories"] = _story_counts(rows)
-    per, totals, human, window = evaluate.run_summary(rows)
-    events = [event for _, _, event, _ in rows]
-    for event in events:
-        if event.startswith("MODE-") and event[5:].lower() in ROUTES:
-            data["route"] = event[5:].lower()
-    data.update({k: totals[k] for k in ("builds", "reviews", "catches")})
-    data.update({k: human[k] for k in ("questions_to_user", "handoffs", "takeovers")})
-    data["escalations"] = totals["mode_escalations"]
-    data["gate_failures"] = sum(e == "GATE-FAIL" or e.endswith("-GATE-FAIL") or
-                                e == "MERGE-GATE-FULL-FAIL" for e in events)
-    data["quality_guard_failures"] = events.count("GUARD-FAIL")
-    data["consultations"] = [e.split("-")[1].lower() for e in events if e.startswith("ASK-")
-                             and e.endswith(("-GIVEN", "-USER"))]
-    if window:
-        data["duration_seconds"] = int((window[1] - window[0]).total_seconds())
-    timing = evaluate.timing(rows, per)
-    if timing and timing.get("gate_runs"):
-        data["gate_seconds"] = timing["gate_runs"]["total_seconds"]
+    data.update(retro_events.metrics(rows, ROUTES))
     return data
 
 
@@ -170,14 +172,20 @@ def _snapshot(feature, result):
     status = result.get("status")
     status = status if status in STATUSES else "unknown"
     report = {"schema": 1, "feature": feature, "status": status}
+    for key in ("revision", "event_digest"):
+        value = result.get(key)
+        if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value):
+            report[key] = value
+    if _count(result.get("event_cutoff")):
+        report["event_cutoff"] = result["event_cutoff"]
     for key in ("requested_route", "route"):
         value = result.get(key, result.get("selected_route") if key == "route" else None)
         if value in ROUTES:
             report[key] = value
-    if result.get("operation") in ("run", "resume", "drive"):
+    if result.get("operation") in ("run", "resume", "drive", "conductor"):
         report["operation"] = result["operation"]
-    if report.get("operation") == "drive":
-        report["feature_accepted"] = status == "completed"
+    if report.get("operation") in ("drive", "conductor"):
+        report["feature_accepted"] = None if status == "stale" else status == "completed"
     if result.get("model_policy") in ("balanced", "economy", "quality"):
         report["model_policy"] = result["model_policy"]
     assignments = model_metrics.safe(result.get("model_usage"))
@@ -215,12 +223,16 @@ def _snapshot(feature, result):
     if reason:
         report["terminal_reason"] = reason
         action, evidence = ACTIONS[reason]
+        if reason == "story_review_limit":
+            story = result.get("affected_story")
+            if isinstance(story, str) and re.fullmatch(r"[a-z0-9-]{1,100}", story):
+                report.update(affected_story=story, review_scope="story", operator_decision_required=True)
         if reason == "review_limit" and result.get("review_scope") == "feature":
             report["review_scope"] = "feature"
             evidence = ".feature-flow/state/flow-review-<feature>.txt"
         report["next_action"] = {"action": action, "evidence": evidence}
         tips.append(action)
-    if reason == "review_limit":
+    if reason in ("review_limit", "story_review_limit"):
         if _count(result.get("review_round_limit")):
             report["review_round_limit"] = result["review_round_limit"]
         ticket = result.get("affected_ticket")
@@ -246,7 +258,7 @@ def summary(feature, result):
     if isinstance(attempts, list):
         history = [_attempt(feature, item) for item in attempts if isinstance(item, dict)]
         report["attempts"] = history
-        direct = [item for item in history if item.get("operation") != "drive"]
+        direct = [item for item in history if item.get("operation") in ("run", "resume")]
         totals = {key: sum(item[key] for item in direct if key in item)
                   for key in ("gate_failures", "agent_calls", "repair_attempts")
                   if any(key in item for item in direct)}
@@ -255,6 +267,10 @@ def summary(feature, result):
         commands = [item["agent_calls"] for item in history if "agent_calls" in item]
         if commands:
             report["run_agent_calls_total"] = sum(commands)
+        for key in ("direct_agent_calls", "driver_agent_calls"):
+            counts = [item[key] for item in history if key in item]
+            if counts:
+                report[key + "_total"] = sum(counts)
     return report
 
 
@@ -264,9 +280,13 @@ def drive_summary(top, feature, result):
         return {}
     if not state.plain_feature(feature) or not feature.isprintable():
         return {}
-    report = _snapshot(feature, _drive_outcome(Path(top) / state.STATE_DIR, feature, result))
+    report = _snapshot(feature, _drive_data(Path(top) / state.STATE_DIR, feature, result))
+    if action := report.get("next_action"):
+        action["evidence"] = action["evidence"].replace("<feature>", feature)
     return {key: report[key] for key in
-            ("terminal_reason", "review_round_limit", "affected_ticket", "next_action", "feature_accepted")
+            ("terminal_reason", "review_round_limit", "affected_ticket", "affected_story",
+             "operator_decision_required", "next_action", "feature_accepted",
+             "reviews", "review_failures", "gate_passes", "gate_failures", "resolved", "stops", "driver_agent_calls")
             if key in report}
 
 
@@ -303,9 +323,12 @@ def wrapper(result):
 def _with_wrapper(feature, data, outer):
     report = _snapshot(feature, data)
     extra = _snapshot(feature, outer)
-    for key in ("requested_route", "agent_calls"):
-        if key in extra:
-            report[key] = extra[key]
+    if "requested_route" in extra:
+        report["requested_route"] = extra["requested_route"]
+    direct = extra.get("direct_agent_calls", extra.get("agent_calls"))
+    if direct is not None:
+        report["direct_agent_calls"] = direct
+        report["agent_calls"] = direct + report.get("driver_agent_calls", 0)
     if extra.get("model_usage"):
         report["model_usage"] = extra["model_usage"] + report.get("model_usage", [])
     for role, count in extra.get("consultations", {}).items():
@@ -331,10 +354,94 @@ def record(top, feature, result, *, drive=False):
         with plan_lock.lock(top, "retro/" + feature):
             report = _snapshot(feature, data)
             history = _history(target, feature)
+            if drive and history and "event_cutoff" in history[-1]:
+                rows, metadata = event_evidence(folder, feature)
+                if metadata["event_digest"] == report.get("event_digest"):
+                    # The new driver attempt accounts for its own terminal event.
+                    rows_before_wake = rows[:-1] if rows and _event_outcome(rows[-1], report.get("revision")).get(
+                        "reason") == result.get("reason") else rows
+                    history += _manual_attempts(folder, feature, rows_before_wake, history[-1]["event_cutoff"])
             report["attempts"] = history + [_attempt(feature, data)]
-            drive_result.write_json(target, summary(feature, report))
+            drive_result.write_json(target, redaction.public(summary(feature, report)))
     except Exception:
         print("feature-flow: retrospective unavailable", file=sys.stderr)
+
+
+def _event_outcome(last, revision, *, historical=False):
+    _, _, event, detail = last
+    if event == "STOP":
+        return {"reason": "stop", "text": detail}
+    if (event == "DONE" and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", detail)
+            and (historical or detail == revision)):
+        return {"reason": "done"}
+    if event == "WAIT":
+        return {"reason": "waiting"}
+    if event == "HANDOFF":
+        return {"reason": "handoff"}
+    return {}
+
+
+def _manual_attempts(folder, feature, rows, cutoff):
+    cutoff = int(cutoff)
+    start = cutoff
+    history = []
+    previous = None
+    for index, row in enumerate(rows[cutoff:], cutoff):
+        _, ticket, event, detail = row
+        if event not in ("STOP", "RESET", "HANDOFF", "DONE"):
+            continue
+        if index == start and previous == (ticket, event, detail):
+            start = index + 1
+            continue
+        outcome = _event_outcome(row, None, historical=True)
+        data = _drive_outcome(folder, feature, outcome)
+        data.update(retro_events.metrics(rows[start:index + 1], ROUTES))
+        data.update(operation="conductor", event_cutoff=index + 1)
+        if event == "RESET" or not outcome:
+            data.update(status="stale", terminal_reason="stale_evidence")
+        for key in ("tickets", "resolved", "plan_repairs", "assumptions"):
+            data.pop(key, None)
+        history.append(_attempt(feature, data))
+        previous = (ticket, event, detail)
+        start = index + 1
+    return history
+
+
+def _current_drive(folder, feature, source=None, snapshot=None):
+    rows, metadata = event_evidence(folder, feature)
+    if snapshot is None and not rows:
+        raise ValueError
+    top = folder.parents[1]
+    revision = git.commit_sha("HEAD", cwd=top)
+    log = state.log_path(folder, feature)
+    saved = snapshot or {}
+    cutoff = saved.get("event_cutoff", 0)
+    advanced = (snapshot is None or
+                (saved["event_digest"] != metadata["event_digest"] if "event_digest" in saved
+                 else log.is_file() and log.stat().st_mtime_ns > source.stat().st_mtime_ns))
+    drifted = saved.get("revision") is not None and saved["revision"] != revision
+    dirty_completion = bool(saved.get("revision") and saved.get("feature_accepted")
+                            and not git.is_clean(cwd=top))
+    if not advanced and not drifted and not dirty_completion:
+        return saved
+    rows_for_status = [row for row in rows[int(cutoff):] if row[2] not in ("ROLE-ASSIGNED", "ROLE-RETURNED")]
+    result = {"tickets": drive_result.ticket_list(top, feature, os.environ), "revision": revision}
+    if advanced and rows_for_status and len(rows) > cutoff:
+        outcome = _event_outcome(rows_for_status[-1], revision)
+        if outcome.get("reason") != "done" or git.is_clean(cwd=top):
+            result.update(outcome)
+    data = _drive_data(folder, feature, result, current=(rows, metadata))
+    if snapshot is None:
+        data["operation"] = "conductor"
+    for key in ("plan_repairs", "assumptions"):
+        data.pop(key, None)
+    if "reason" not in result:
+        data.update(status="stale", terminal_reason="stale_evidence")
+    if event_evidence(folder, feature)[1] != metadata or git.commit_sha("HEAD", cwd=top) != revision:
+        data = {**data, "status": "stale", "terminal_reason": "stale_evidence"}
+    history = saved.get("attempts", [saved] if saved else [])
+    data["attempts"] = history + _manual_attempts(folder, feature, rows, cutoff)
+    return summary(feature, data)
 
 
 def _read(folder, feature):
@@ -345,79 +452,63 @@ def _read(folder, feature):
     source = latest
     if old.is_file() and (not latest.is_file() or old.stat().st_mtime_ns > latest.stat().st_mtime_ns):
         source = old
-    if source.is_symlink() or not source.is_file():
+    if source.is_symlink():
         raise ValueError
-    data = json.loads(source.read_text(encoding="utf-8"))
-    if data.get("feature") != feature or data.get("schema") != 1:
-        raise ValueError
+    if not source.is_file():
+        return _current_drive(folder, feature)
+    try:
+        data = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return _current_drive(folder, feature)
+    if not isinstance(data, dict) or data.get("feature") != feature or data.get("schema") != 1:
+        return _current_drive(folder, feature)
     if source == old:
-        data = _drive_data(folder, feature, data)
+        rows, metadata = event_evidence(folder, feature)
+        captured = {key: data[key] for key in metadata if key in data}
+        recorded = _drive_data(folder, feature, data, current=(rows, metadata))
+        log = state.log_path(folder, feature)
+        if not captured and log.is_file() and log.stat().st_mtime_ns > source.stat().st_mtime_ns:
+            for key in metadata:
+                recorded.pop(key, None)
+        recorded.update(captured)
+        data = recorded
         data["attempts"] = _history(latest, feature) + [_attempt(feature, data)]
-    return summary(feature, data)
-
-
-def render(report, fmt):
-    if fmt == "json":
-        return json.dumps(report, indent=2, sort_keys=True)
-    name = re.sub(r"[^A-Za-z0-9._ -]", "_", report["feature"])
-    title = "Feature Flow retrospective — " + name
-    lines = ["### " + title, "", "| Metric | Value |", "|---|---|"] if fmt == "markdown" else [title]
-    for key, value in report.items():
-        if key in ("schema", "feature", "recommendations", "attempts", "next_action", "model_usage"):
-            continue
-        if key == "stories":
-            for story, counts in value.items():
-                detail = ", ".join("%s %s" % (k.replace("_", " "), v) for k, v in counts.items())
-                lines.append(f"| Story {story} | {detail} |" if fmt == "markdown" else f"Story {story}  {detail}")
-            continue
-        if isinstance(value, dict):
-            value = ", ".join("%s %s" % pair for pair in sorted(value.items())) or "none"
-        label = key.replace("_", " ").capitalize()
-        lines.append("| %s | %s |" % (label, value) if fmt == "markdown" else "%-24s %s" % (label, value))
-    if report.get("model_usage"):
-        lines += model_metrics.lines(report["model_usage"], fmt == "markdown")
-    if report.get("attempts"):
-        lines += ["", "Run attempts", ""]
-        for number, attempt in enumerate(report["attempts"], 1):
-            detail = [attempt["status"].replace("_", " ")]
-            if attempt.get("route"):
-                detail.append(attempt["route"])
-            if attempt.get("terminal_reason"):
-                detail.append(attempt["terminal_reason"].replace("_", " "))
-            for field in ("gate_failures", "repair_attempts", "review_round_limit"):
-                if field in attempt:
-                    detail.append(field.replace("_", " ") + " " + str(attempt[field]))
-            lines.append(f"{number}. " + " · ".join(detail))
-    if report.get("next_action"):
-        evidence = report["next_action"]["evidence"]
-        if name == report["feature"]:
-            evidence = evidence.replace("<feature>", name)
-        if fmt == "markdown" and evidence.startswith(".feature-flow/"):
-            path, space, remainder = evidence.partition(" or ")
-            evidence = "`" + path + "`" + space + remainder
-        lines += ["", "Evidence location", "", evidence]
-    if report["recommendations"]:
-        lines += ["", "Recommendations", ""] + ["- " + tip for tip in report["recommendations"]]
-    return "\n".join(lines)
+    snapshot = summary(feature, data)
+    is_drive = snapshot.get("operation") == "drive"
+    log = state.log_path(folder, feature)
+    native_later = (log.is_file() and not log.is_symlink() and log.stat().st_mtime_ns > source.stat().st_mtime_ns)
+    return _current_drive(folder, feature, source, snapshot) if is_drive or native_later else snapshot
 
 
 def main(argv):
     parser = argparse.ArgumentParser(prog="feature-flow retro")
     parser.add_argument("feature", nargs="?")
     parser.add_argument("--format", choices=("json", "markdown", "terminal"), default="terminal")
+    parser.add_argument("--strict", action="store_true", help="fail when the current outcome cannot be verified")
     args = parser.parse_args(argv)
     folder = Path.cwd() / state.STATE_DIR
     try:
         feature = args.feature
         if feature is None:
             files = list((folder / "reports").glob("*.json")) + list(folder.glob("result-*.json"))
-            recent = max(files, key=lambda p: p.stat().st_mtime_ns)
-            feature = recent.stem if recent.parent != folder else recent.stem[len("result-"):]
+            files.extend(folder.glob("flow-*.log"))
+            recent = max((path for path in files if path.is_file() and not path.is_symlink()),
+                         key=lambda p: p.stat().st_mtime_ns)
+            if recent.parent != folder:
+                feature = recent.stem
+            else:
+                feature = recent.stem[len("flow-" if recent.suffix == ".log" else "result-"):]
         if not state.plain_feature(feature) or not feature.isprintable():
             parser.error("expected a plain feature name")
-        print(render(_read(folder, feature), args.format))
+        report = _read(folder, feature)
+        print(render(report, args.format))
+        missing_log = report.get("operation") in ("drive", "conductor") and not report.get("event_cutoff")
+        if args.strict and (report["status"] in ("stale", "unknown") or missing_log):
+            print("feature-flow: current retrospective evidence is stale or incomplete", file=sys.stderr)
+            return 2
     except (OSError, ValueError, TypeError, AttributeError, KeyError, RecursionError):
         print("feature-flow: no readable retrospective available", file=sys.stderr)
         if args.format == "json":
             print("null")
+        return 2 if args.strict else 0
     return 0

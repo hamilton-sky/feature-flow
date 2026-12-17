@@ -5,6 +5,7 @@
 `walk(c, scope, ctx)` runs the steps of one scope in program order and returns the first `Result`.
 """
 
+from dataclasses import replace
 import json
 
 from feature_flow.conductor import block_admission as admission
@@ -12,7 +13,7 @@ from feature_flow.conductor.block_runtime import active
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.handlers import HANDLERS
 from feature_flow.plan import block_modes_v3
-from feature_flow.plan.block_program import Program, compile_program
+from feature_flow.plan.block_program import compile_program
 
 _SCOPES = {"pre_plan": "pre_plan", "run": "run_steps", "ticket": "ticket_steps"}
 
@@ -33,7 +34,12 @@ def program_for(c):
     data = active(c)
     flow = None if data is None else _approved_v3(c, data)
     if flow is not None:
-        return Program(**{**compile_program(flow).__dict__, "approved": True})
+        program = compile_program(flow)
+        # Named checks are already scheduled by block_runtime at their approved verification boundary.
+        scheduled = {row["id"] for row in data.get("checks", ()) if not row.get("routed")}
+        return replace(program, approved=True,
+                       run_steps=tuple(s for s in program.run_steps if s["id"] not in scheduled),
+                       ticket_steps=tuple(s for s in program.ticket_steps if s["id"] not in scheduled))
     mode = (data["mode"] if data is not None else c.settings.mode) or "fix"
     return compile_program(block_modes_v3.mode_flow_v3(mode))
 

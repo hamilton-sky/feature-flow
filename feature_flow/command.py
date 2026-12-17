@@ -40,7 +40,7 @@ usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [-
        feature-flow blocks propose FEATURE FILE | --approve DIGEST | --discard DIGEST
        feature-flow blocks mcp [--repo PATH] [--write]
        feature-flow run (--task TEXT | --ticket FILE | --plan DIR | --resume FEATURE) [--route ROUTE] [--dry-run]
-       feature-flow retro [FEATURE] [--format terminal|markdown|json]
+       feature-flow retro [FEATURE] [--format terminal|markdown|json] [--strict]
        feature-flow drive <feature> [--launcher claude|codex|fake:<script>] [--exit-codes] [--start | --from-state]
        feature-flow brainstorm-page <feature> [--style NAME] [--fragment] [--out FILE]
        feature-flow brainstorm-page <feature> --live DIR | --asks STATE | --answer STATE <n> <text> | --apply STATE <figure> <version> | --picks STATE

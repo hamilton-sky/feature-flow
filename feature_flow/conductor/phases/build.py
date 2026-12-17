@@ -36,6 +36,14 @@ class Build(Phase):
             ws.st.root.pop(ws.st.key("block_wait_user"), None)
         ws.st["phase"] = "build"
         ws.st["attempt"] = ws.num("attempt") + 1
+        story = ws.all.pop("comparison." + ws.get("num"), "")
+        if story:
+            ws.all["compared." + story] = "1"
+            return ask_phase.Ask.hand_out(
+                ws, "build", "architect",
+                "Compare the conflicting API requirements in the ticket's review findings against the approved "
+                "contract. Describe one combined regression covering both behaviors for the builder to add. "
+                "Give read-only advice. If the contract must change, return ANSWER: USER.")
         storychecks.claim(ws)
         guards.mark_relay(ws, ws.st)
         ws.save()
@@ -173,6 +181,9 @@ class Build(Phase):
         story = stories.of(ws.c, ws.ticket()) if stories.active(ws.c) else None
         note = stories.handoff_text(ws.c, story.name) if story else ""
         if story:
+            if ws.all.get("compared." + story.name):
+                note += ("\nUse the architect comparison in the reviewed ticket. Add one combined regression "
+                         "covering both API behaviors. Ask the user before any change of scope.")
             paths = stories.members(ws.c, story.name)
             note += ("\nThe conductor owns the claim for story %s. Story order for context only: %s. "
                      "Work only on %s, currently claimed. Commit Status: submitted and stop. "

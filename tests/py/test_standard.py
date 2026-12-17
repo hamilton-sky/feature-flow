@@ -96,21 +96,31 @@ class StandardDrive(unittest.TestCase):
         repo = self.pair(FLOW_MAX_RETRIES="6")
         passed = "STATUS: done\nREVIEW: PASS\n"
         bad = "REVIEW: PASS\nSTATUS: done\nREVIEW: PASS\n"
-        self.assertTrue(self.verdict(bad)[1].startswith("RETRY"))
+        self.assertEqual(self.verdict(passed), (1, "STOP submit the first assigned paired review reply file"))
+        self.assertEqual(repo.state()["verdict"], "")
+        self.assertEqual(self.flow("next"), (2, ""))  # still waiting for the current pair
         for first, second in ((bad, passed), (passed, "REVIEW: INVALID\n"), (passed, "")):
-            self.assertTrue(self.flow("next")[1].endswith(" pair"))
             old = repo.paired_replies(first, second)
-            self.assertTrue(self.flow("verdict", old)[1].startswith("RETRY"))
-        self.assertTrue(self.flow("next")[1].endswith(" pair"))
-        self.assertTrue(self.flow("verdict", old)[1].startswith("RETRY"))
-        self.assertNotEqual(repo.state()["verdict"], "pass")
+            rc, line = self.flow("verdict", old)
+            self.assertEqual(rc, 0, line)
+            self.assertTrue(line.startswith("RETRY "), line)
+            self.assertEqual(repo.state()["verdict"], "none")
+            rc, line = self.flow("next")
+            self.assertEqual(rc, 0, line)
+            self.assertTrue(line.endswith(" pair"), line)
+        self.assertEqual(self.flow("verdict", old), (1, "STOP submit the first assigned paired review reply file"))
+        self.assertEqual(repo.state()["verdict"], "")
+        self.assertEqual(self.flow("verdict", repo.paired_replies(passed, passed)), (0, "OK"))
+        self.assertEqual(repo.state()["verdict"], "pass")
 
     def test_pair_refuses_replies_for_a_revision_that_moved(self):
         repo = self.pair()
         path = repo.paired_replies("REVIEW: PASS", "REVIEW: PASS")
+        assigned = repo.state()["review_jobs"]
         repo.git("commit", "-qm", "unreviewed change", "--allow-empty")
-        self.assertTrue(self.flow("verdict", path)[1].startswith("RETRY"))
-        self.assertNotEqual(repo.state()["verdict"], "pass")
+        self.assertEqual(self.flow("verdict", path), (1, "STOP missing or stale review assignment"))
+        self.assertEqual(repo.state()["verdict"], "")
+        self.assertEqual(repo.state()["review_jobs"], assigned)
 
     def test_assigned_pair_paths_accept_identical_replies_once(self):
         self.pair()
@@ -148,11 +158,19 @@ class StandardDrive(unittest.TestCase):
         self.assertIn("a long function", repo.path("plans/f/followups.md").read_text(encoding="utf-8"))
 
     def test_one_reply_of_two_is_not_a_verdict(self):
-        self.pair()
-        self.verdict("fine\nREVIEW: PASS\n")
+        repo = self.pair()
+        passed = "fine\nREVIEW: PASS\n"
+        first = Path(repo.paired_replies(passed, passed))
+        _, _, second = repo.state()["review_jobs"].split()
+        first.with_name("prompt-f-%s.reply" % second).unlink()
+        rc, line = self.flow("verdict", str(first))
+        self.assertEqual(rc, 0, line)
+        self.assertEqual(line, "RETRY save a separate reply for each assigned review job")
+        self.assertEqual(repo.state()["verdict"], "none")
         rc, line = self.flow("next")
-        self.assertNotEqual(line.split()[0], "BUILD")
-        self.assertNotIn("DONE", line)
+        self.assertEqual(rc, 0, line)
+        self.assertTrue(line.startswith("REVIEW ") and line.endswith(" pair"), line)
+        self.assertEqual(self.flow("verdict", repo.paired_replies(passed, passed)), (0, "OK"))
 
     def test_the_whole_round_is_reviewed_once_at_the_end(self):
         repo = self.pair()

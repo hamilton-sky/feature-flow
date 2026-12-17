@@ -229,7 +229,7 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
 
 
 def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", top=".",
-                   *, specialty=None, deferred=(), python="python3", context="", ticket_rev=None):
+                   *, specialty=None, deferred=(), python="python3", context="", ticket_rev=None, story=None):
     """The prompt for the one review of a whole feature that fast mode defers the reviews of tickets nums to. base
     starts the diff range; ticket_rev is the commit the tickets' text is read at (`<ticket-rev>`, base when None)."""
     role_text = role(scripts, ROLES["review-feature"], top, python)
@@ -237,11 +237,12 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
     for placeholder, value in (("<feature>", feature), ("<tasks>", plan + "/" + tasks), ("<plan>", plan),
                                ("<ticket-rev>", ticket_rev or base), ("<base>", base)):
         guide = guide.replace(placeholder, value)
-    task = ("Your task: review the whole feature `%s` (feature pass), from commit `%s` to HEAD. The plan is in `%s`. "
-            "These tickets were built in fast mode without a review of their own: %s.\n"
+    scope = ("Review story `%s` (%s review) in" % story if story else "review the whole feature")
+    task = ("Your task: %s `%s` (feature pass), from commit `%s` to HEAD. The plan is in `%s`. "
+            "Tickets without a review of their own: %s.\n"
             "Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began "
             "can be stale.\nDo not edit any file or create a commit."
-            % (feature, base, plan, ", ".join(nums) or "none"))
+            % (scope, feature, base, plan, ", ".join(nums) or "none"))
     for note in notes:
         task += "\nThe conductor notes: %s" % note
     task += codeintel.note("reviewer", top, base)

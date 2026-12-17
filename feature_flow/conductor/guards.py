@@ -7,11 +7,12 @@ import hashlib
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 from feature_flow.conductor import lane_policy, prompts
 from feature_flow.verify import checks, floorguard, gate
-from feature_flow.plan import modes, repaircheck, status, tickets
+from feature_flow.plan import modes, proof, repaircheck, status, tickets
 from feature_flow.infra import git
 from feature_flow.conductor import block_repair, block_runtime, budget, health, planning, repair, specialty_plan, stories
 from feature_flow.conductor.errors import Stop
@@ -43,6 +44,9 @@ def before_start(c):
     """start's checks before it takes the feature: the owner (FLOW_TAKEOVER), the lanes, the driver. Returns
     (takeover, the FLOW_LANES wanted, FLOW_DRIVER)."""
     engineering.check_plan(c, start=True)
+    problems = proof.plan_issues(c.at(c.plan))
+    if problems:
+        raise Stop(proof.describe(problems[0]))
     owner = c.get("owner")
     takeover = bool(owner)
     if owner and os.environ.get("FLOW_TAKEOVER", "0") != "1":
@@ -74,6 +78,18 @@ def before_start(c):
     if not c.all.get("specialty_sha"):
         specialty_plan.pin(c, allow_unborn=True)
     return takeover, wanted, driver
+
+
+def session_settings(c):
+    """Apply startup overrides and reset the work-time clock for the new session."""
+    fast = os.environ.get("FLOW_FAST", "")
+    mode_ok("fast", fast=fast)
+    if fast and not c.all.get("escalated"):
+        c.all["fast"] = "1" if fast == "1" else ""
+    value = os.environ.get("FLOW_BUDGET", "")
+    if value:
+        budget.set_budget(c, value)
+    c.all["seen"] = int(time.time())  # time between sessions does not count as feature work
 
 
 def log_resumes(c):

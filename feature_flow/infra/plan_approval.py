@@ -28,6 +28,12 @@ def digest(folder, feature, changes=None):
     return hashlib.sha256(json.dumps([feature, entries]).encode()).hexdigest()
 
 
+def review_digest(folder, feature, revision, published, tickets):
+    """Bind a CLI review to the draft content, revision and approved plan layout."""
+    key = "\0".join((revision, digest(folder, feature), published, tickets))
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
 def receipt(draft):
     return Path(draft).parent.parent / ("live-approval-%s.state" % draft.name)
 

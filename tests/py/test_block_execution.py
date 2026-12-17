@@ -165,6 +165,47 @@ class BlockExecution(unittest.TestCase):
         self.assertEqual(builder["outcome"]["revision"], built)
         self.assertEqual(progress["checks"][0]["status"], "passed")
 
+    def test_v3_named_check_is_scheduled_and_blocks_completion(self):
+        from feature_flow.plan.block_modes_v3 import mode_flow_v3
+
+        self.repo.path("failure").write_text("regression\n", encoding="utf-8")
+        self.write_flow(extra("compatibility", "compat"), flow=mode_flow_v3("fix"))
+        self.start()
+        self.assertIn("Block Flow check compatibility failed", self.run_flow("next", want=1))
+        self.assertEqual(self.marks(), ["compat"])
+        self.assertEqual(self.progress()["checks"][0]["status"], "failed")
+
+    def test_v3_ticket_verification_uses_validated_dependencies(self):
+        from feature_flow.plan.block_modes_v3 import mode_flow_v3
+
+        check = extra("ticket-proof", "compat", ticket="01")
+        check["needs"] = ["test-first"]
+        self.write_flow(check, flow=mode_flow_v3("fix"))
+        self.start()
+        self.assertIn("DONE f", self.run_flow("next"))
+        self.assertEqual(self.marks(), ["compat"])
+
+    def test_completed_ticket_check_is_invalidated_by_runtime_drift(self):
+        self.repo.path("verify_feature.py").write_text(
+            'import os\nassert not os.getenv("CHANGED_RUNTIME")\n', encoding="utf-8")
+        self.write_flow(extra("ticket-proof", "compat", ticket="01"))
+        self.start()
+        self.assertIn("DONE f", self.run_flow("next"))
+        self.environment["CHANGED_RUNTIME"] = "1"
+        self.assertIn("Block Flow check ticket-proof failed", self.run_flow("next", want=1))
+        attempts = self.progress()["checks"][0]["attempts"]
+        self.assertEqual([a["status"] for a in attempts], ["passed", "failed"])
+
+    def test_zero_execution_cannot_pass_named_verification(self):
+        self.repo.path("verify_feature.py").write_text(
+            'print("Ran 0 tests in 0.01s")\nprint("OK")\n', encoding="utf-8")
+        self.write_flow(extra("compatibility", "compat"))
+        self.start()
+        self.assertIn("Block Flow check compatibility failed", self.run_flow("next", want=1))
+        evidence = self.progress()["checks"][0]["evidence"]
+        self.assertEqual(evidence["exit_code"], 0)
+        self.assertIn("no checks executed", evidence["inconclusive"])
+
     def test_feature_check_and_real_repair_reuse_prior_success(self):
         compat = extra("compatibility", "compat")
         boundary = extra("boundary-check", "boundary", reason="Verify the documented version boundary.")
@@ -291,9 +332,10 @@ class BlockExecution(unittest.TestCase):
         self.assertNotEqual(approved, initial)
         self.assertEqual(self.repo.git("diff", "--name-only", initial, approved), FLOW)
         self.assertEqual(self.repo.porcelain(), "")
-        self.assertEqual(self.marks(), ["compat", "boundary"])
+        self.assertEqual(self.marks(), ["compat", "compat", "boundary"])
         data = self.progress()
-        self.assertEqual(data["checks"][0], saved)
+        self.assertEqual(data["checks"][0]["id"], saved["id"])
+        self.assertEqual(data["checks"][0]["evidence"]["head"], approved)
         self.assertEqual(data["checks"][1]["status"], "passed")
         self.assertEqual(data["checks"][1]["evidence"]["head"], approved)
         self.assertEqual(data["revisions"], [{
@@ -307,7 +349,7 @@ class BlockExecution(unittest.TestCase):
         self.assertEqual(duplicate.returncode, 0, duplicate.stdout + duplicate.stderr)
         self.assertEqual(self.repair_files(), paths)
         self.assertEqual(self.repo.head(), approved)
-        self.assertEqual(self.marks(), ["compat", "boundary"])
+        self.assertEqual(self.marks(), ["compat", "compat", "boundary"])
 
     def test_add_check_requires_a_trusted_session_and_an_approved_binding(self):
         self.write_flow()
@@ -669,3 +711,13 @@ class BlockExecution(unittest.TestCase):
         self.repo.commit("plan(f): approve flow")
         self.assertIn("scripts/flow-trust.py", self.run_flow("start", want=1, trusted=False))
         self.assertEqual(self.marks(), [])
+
+    def test_truncated_check_output_cannot_pass(self):
+        check = self.repo.path("verify_feature.py")
+        check.write_text("print('x' * 70000)\nprint('HTTP/1.1 503 Unavailable')\n", encoding="utf-8")
+        self.write_flow(extra("compatibility", "compat"))
+        self.start()
+        self.assertIn("Block Flow check compatibility failed", self.run_flow("next", want=1))
+        row = self.progress()["checks"][0]
+        self.assertEqual(row["status"], "failed")
+        self.assertTrue(row["evidence"]["output_truncated"])

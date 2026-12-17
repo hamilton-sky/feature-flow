@@ -3,14 +3,14 @@ feature review for deferred tickets, and the DONE line."""
 
 
 from feature_flow.conductor import lanes
-from feature_flow.verify import acceptance, checks, gate, proof
+from feature_flow.verify import acceptance, checks, proof
 from feature_flow.plan import tickets
 from feature_flow.infra import git
-from feature_flow.conductor import block_runtime, checkpoint, depth, fix_floor, guards, health, interpreter
+from feature_flow.conductor import block_runtime, checkpoint, completion, depth, fix_floor, guards, health, interpreter
 from feature_flow.conductor.handlers import run_steps
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases.final import Final
-from feature_flow.conductor.phases.test import Test
+from feature_flow.conductor.phases.test import Test, _attempt_log
 
 
 class EndOfRun:
@@ -60,75 +60,84 @@ class EndOfRun:
         return result
 
     def check_acceptance(self):
-        """Every ticket is resolved: first the tests the product owner ruled wrong go back to the tester, then the
-        acceptance tests run. A failure becomes a fix ticket. Returns the next line, or None when they pass (or the
-        plan has no Acceptance command)."""
+        """Recheck at each completion boundary. HEAD cannot identify runtime or service inputs."""
         c = self.c
         if not self.acceptance_command():
             return None
         if c.all.get("accept_rulings"):
             return Test.hand_out(c)
         head = git.head()
-        if c.all.get("accept_sha") == head:
-            return None
+        c.all.pop("accept_sha", None)
         result = self.run_acceptance()
-        if result.ok:
-            problem = acceptance.report_problem(result, c.show_head(c.commands), before=False)
-            if problem:
-                result = checks.Result(1, problem)
+        if git.head() != head:
+            raise Stop("Acceptance changed the verified revision. Inspect the checkout before retrying.")
+        commands = c.show_head(c.commands)
+        problem = (acceptance.report_problem(result, commands, before=False) if result.ok else
+                   acceptance.initial_problem(result, commands, repair=True))
+        if problem:
+            c.log("ACCEPT-INCONCLUSIVE")
+            c.save()
+            log = _attempt_log(result.out)
+            raise Stop("Acceptance inconclusive: %s%s" % (problem, ". Private diagnostics: " + log if log else ""))
         if result.ok:
             c.log("ACCEPT-PASS " + self.acceptance_command())
+            if c.num_all("accept_round"):
+                fix_floor.record_verified(c, "acceptance", head)
             c.all["accept_sha"] = head
             c.save()
             return None
         c.log("ACCEPT-FAIL " + self.acceptance_command())
-        depth.retighten_all(c, "acceptance")
-        out = interpreter.walk(c, "run", {"stage": "accept-fail", "end": self, "result": result})
-        return out.line if out is not None else self.fix_acceptance(result)
+        log = _attempt_log(result.out)
+        fix_floor.require_authorized(c, "acceptance", log)
 
-    def fix_acceptance(self, result):
+        depth.retighten_all(c, "acceptance")
+        out = interpreter.walk(c, "run", {"stage": "accept-fail", "end": self})
+        return out.line if out is not None else self.fix_acceptance()
+
+    def fix_acceptance(self):
         """The acceptance run failed: write it as a fix ticket, commit it and go on with it."""
         c = self.c
         round_no = c.num_all("accept_round") + 1
         if round_no > c.max_rounds:
             raise Stop("the acceptance tests of %s still fail after %d round(s) of fixes. the user decides what happens "
                        "next: the last fix ticket says what failed" % (c.feature, c.max_rounds))
-        path = self.acceptance_ticket(round_no, result)
+        path = self.acceptance_ticket(round_no)
         if not git.commit_file(path, "chore(%s): acceptance test fixes, round %d" % (c.feature, round_no)):
             raise Stop("cannot commit %s. this session must be allowed to run git commit" % path.as_posix())
         c.all.update({"accept_round": round_no, "accept_num": tickets.number(str(path)), "phase": ""})
         c.save()
         return self.scheduler.resume()
 
-    def acceptance_ticket(self, round_no, result):
+    def acceptance_ticket(self, round_no):
         """Write the failing acceptance run as a new open ticket, numbered after the last one."""
         c = self.c
         folder = tickets.ticket_folder(c.plan)
         nums = [int(tickets.number(p)) for p in tickets.ticket_files(str(folder)) if tickets.number(p).isdigit()]
         path = folder / ("%02d-acceptance-fixes-%d.md" % (max(nums or [0]) + 1, round_no))
-        out = gate.tail(result.out + ("\nthe Acceptance command timed out after %d minutes\n" % c.gate_timeout
-                                      if getattr(result, "timed_out", False) else ""), 60)
-        quoted = "\n".join("    " + line for line in out.strip("\n").splitlines()) or "    (no output)"
+        quoted = "    The approved acceptance assertions failed. Rerun the acceptance command locally."
         tests = self.acceptance_folder()
         floor, allows = fix_floor.lines(folder)
         path.write_text(
             "# Make the acceptance tests pass, round %d\n\n"
             "Type: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n%s"
-            "Check: none the conductor runs the acceptance tests again once every ticket is resolved\n\n"
+            "Check: none acceptance runs at feature completion so the product owner dispute can be resolved first\n\n"
             "Every ticket is resolved, but the acceptance tests fail. The tester wrote them in `%s` from spec.md "
             "before the build, so they check what the product owner asked for, not how it was built. Fix the code "
-            "so they pass. You may run them with `%s`.\n\n%s"
+            "so they pass. You may run the Acceptance command from `commands.md`.\n\n%s"
             "If you are sure a test asks for something spec.md does not say, do not work around it, and do not "
             "change the test: the floor guard fails any change under `%s`. Add a `## Ask: po` section to this ticket "
             "that names the test, what it expects and the spec.md line it disagrees with, and stop. The product owner "
             "rules on it. A test it rules wrong is left failing here and goes back to the tester once this ticket is "
             "resolved.\n\n"
             "## Not in this ticket\n\n- Any file under `%s`.\n\n"
-            "## Done when\n\n- `%s` passes, apart from tests the product owner ruled wrong in this ticket.\n"
-            "- commands.md's Test command passes.\n\n"
+            "## Done when\n\n- The acceptance assertions pass, apart from tests the product owner ruled wrong in this ticket.\n"
+            "- The configured Test gate passes.\n\n"
+            "## Verification\n\n"
+            "The conductor reruns the Acceptance command from `commands.md` at feature completion. If the product "
+            "owner rules a test wrong, the tester updates it before that run. The conductor records the passing "
+            "revision against this repair ticket.\n\n"
             "## The failing run\n\n%s\n\n## Answer\n"
-            % (round_no, floor, tests, self.acceptance_command(), allows, tests, tests, self.acceptance_command(),
-               quoted),
+            % (round_no, floor, tests, allows, tests, tests, quoted),
             encoding="utf-8")
         return path
 
@@ -139,7 +148,7 @@ class EndOfRun:
         c = self.c
         return checkpoint.due(c) and not (c.num_all("final_round") and not Final.tickets_left(c))
 
-    def finish(self):
+    def finish(self, managed):
         """Every ticket is resolved (and, with lanes, merged): the run steps after the tickets (the last checkpoint of
         a checkpointed gate, the acceptance run, the feature review for the deferred tickets), then DONE. Serial runs
         check tests due before they ask for the next ticket, lane runs only when no lane is busy, so the tester is not
@@ -155,6 +164,8 @@ class EndOfRun:
             block_runtime.finish(c)
         if c.deferred() or Final.round_tickets(c):
             return Final.hand_out(c)
+        health.end(c)  # the second audit and the check of the changed files; may stop a careful run
+        completion.verify(c, managed)
         if self.lanes:
             try:
                 lanes.remove_all(c.top, c.feature)
@@ -167,7 +178,6 @@ class EndOfRun:
         else:
             c.st["phase"] = ""
             c.st["owner"] = ""
-        health.end(c)  # the second audit and the check of the changed files; may stop a careful run
         block_runtime.done(c)
         c.save()
         return c.emit("DONE %s is complete: %d ticket(s) resolved in this run%s" % (

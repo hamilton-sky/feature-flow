@@ -5,13 +5,15 @@ from pathlib import Path
 
 from feature_flow.conductor import block_admission as admission
 from feature_flow.conductor.errors import Stop
-from feature_flow.infra import git, state
+from feature_flow.infra import git, redaction, state
+from feature_flow.conductor import gateskip
 from feature_flow.infra.block_evidence import KEY, digest, encode, read_progress
 from feature_flow.plan import tickets
-from feature_flow.verify import checks
+from feature_flow.verify import checks, execution
 
 _OUTPUT_LIMIT = 64 * 1024
 _CONTINUE = "Run next to continue the conductor."
+_COMPLETE = "Feature complete."
 
 
 def active(c):
@@ -155,6 +157,9 @@ def before_next(c):
         if _flow_present(c):
             raise Stop("start the approved Block Flow through scripts/flow-trust.py before running next")
         return
+    if data.get("next_action") == _COMPLETE:
+        data["next_action"] = _CONTINUE
+        _save(c, data)
     _restore_checkout(c)
     if c.all.get("block_stop"):  # a route to stop ended the run: every next prints it
         raise Stop(c.all["block_stop"])
@@ -261,12 +266,10 @@ def finish(c):
     data = active(c)
     if data is None:
         return
-    rows = _plain(data)
+    rows = [row for row in data["checks"] if not row.get("routed") or row.get("required_at_end")]
     approved = _pinned(c, data) if rows else None
     for row in rows:
         if row["boundary"] == "ticket":
-            if row["status"] == "passed":
-                continue
             resolved = any(tickets.number(path) == row["ticket"] and tickets.status(path) in tickets.DONE
                            for path in tickets.ticket_files(str(c.plan / "tasks")))
             if not resolved:
@@ -277,7 +280,7 @@ def finish(c):
     block_routes.at(c, "after_tickets")
 
 
-def routed_check(c, data, approved, step, num, folder):
+def routed_check(c, data, approved, step, num, folder, boundary):
     """Run the registered check a route reached, for ticket `num` (None for the feature), in its own row of the
     evidence: (row, None) when it passed, (row, its output) when it failed."""
     ident = step["id"] if num is None else "%s@%s" % (step["id"], num)
@@ -289,6 +292,8 @@ def routed_check(c, data, approved, step, num, folder):
         if num is not None:
             row["ticket"] = num
         data["checks"].append(row)
+    if boundary in ("after_build", "after_review"):
+        row["required_at_end"] = True
     try:
         _run_check(c, data, row, approved.commands[row["check_id"]], folder)
     except Stop:
@@ -301,7 +306,7 @@ def routed_check(c, data, approved, step, num, folder):
 def done(c):
     data = active(c)
     if data is not None:
-        data["next_action"] = "Feature complete."
+        data["next_action"] = _COMPLETE
         c.all[KEY] = encode(data)
 
 
@@ -315,7 +320,9 @@ def _run_check(c, data, row, command, folder):
     command_digest = digest(command.encode("utf-8"))
     if last and last["command_digest"] != command_digest:
         raise Stop("saved evidence for Block Flow check %s does not match its approved binding" % row["id"])
-    if (last and last["checkout"] == checkout and last["status"] in ("passed", "failed")
+    stamp = gateskip._stamp(folder, [command])
+    if (last and stamp is not None and last.get("inputs") == stamp and last["checkout"] == checkout and last["status"] in ("passed", "failed")
+            and not (last["status"] == "passed" and last["evidence"].get("output_truncated"))
             and _same_inputs(c, data["path"], last, head)):
         if last["status"] == "failed":
             raise Stop(_failure(row))
@@ -325,7 +332,7 @@ def _run_check(c, data, row, command, folder):
     attempt = {
         "sequence": _sequence(data),
         "plan_revision": data["plan_revision"], "status": "running", "head": head, "checkout": checkout,
-        "command_digest": command_digest, "evidence": None,
+        "command_digest": command_digest, "inputs": stamp, "evidence": None,
     }
     attempts.append(attempt)
     row.update(status="running", evidence=None)
@@ -351,12 +358,19 @@ def _run_check(c, data, row, command, folder):
             or state.read_bytes(c.findings_file) != before_findings or c.flow_code()[0] != own_code):
         raise Stop("Block Flow check %s modified the conductor or its protected state" % row["id"])
     worktree_changed = bool(git.changes(cwd=folder)) or _head(c, folder) != head
+    issue = ("verification output was truncated" if truncated else
+             execution.problem(output, success=exit_code == 0))
+    if stamp != gateskip._stamp(folder, [command]):
+        issue = "verification inputs changed during execution"
+    output = redaction.text(output)
     evidence = {
         "head": head, "checkout": checkout, "command_digest": command_digest, "exit_code": exit_code,
         "timed_out": timed_out, "output": output, "output_truncated": truncated,
         "worktree_changed": worktree_changed, "output_digest": digest(output.encode("utf-8")),
     }
-    status = "passed" if exit_code == 0 and not timed_out and not worktree_changed else "failed"
+    if issue:
+        evidence["inconclusive"] = issue
+    status = "passed" if exit_code == 0 and not timed_out and not worktree_changed and not issue else "failed"
     row.update(status=status, evidence=evidence)
     attempt.update(status=status, evidence=evidence)
     data["next_action"] = _CONTINUE if status == "passed" else _failure(row)

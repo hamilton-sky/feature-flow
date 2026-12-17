@@ -11,6 +11,7 @@ from feature_flow.infra.block_evidence import KEY
 from feature_flow.conductor import block_runtime, repair, resume as run_resume
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import specialty
+from feature_flow.conductor.policy import engineering
 from feature_flow.conductor.store import RunState
 from feature_flow.conductor.workspace import Workspace
 
@@ -40,6 +41,16 @@ def reset(c, num=None):
                    % (c.feature, "; ".join(problems)))
     reopened = [path for path in chosen if tickets.status(path) != "open"]
     if reopened:
+        if any(not state.local_path(p) or not Path(p).is_file() for p in reopened):
+            raise Stop("reset requires regular ticket files inside the checkout")
+        indexed = git._git("--literal-pathspecs", "ls-files", "-v", "-z", "--error-unmatch",
+                           "--", *reopened, check=False)
+        if (indexed.returncode
+                or git._git("--literal-pathspecs", "status", "--porcelain", "--", *reopened).stdout):
+            raise Stop("selected tickets have uncommitted changes. Save or commit them before reset")
+        if any(entry and (entry[0] == "S" or entry[0].islower()) for entry in indexed.stdout.split("\0")):
+            raise Stop("reset cannot inspect selected tickets marked assume-unchanged or skip-worktree. "
+                       "Clear those Git index flags before reset")
         nums = ", ".join(tickets.number(p) for p in reopened)
         # A path-only commit does not stage files first. Preserve pre-existing index entries on failure.
         original = {Path(path): Path(path).read_bytes() for path in reopened}
@@ -47,7 +58,7 @@ def reset(c, num=None):
             for path in reopened:
                 tickets.set_open(path)
             message = "chore(%s): reset %s to open" % (c.feature, nums)
-            if git._git("commit", "--only", "-q", "-m", message, "--", *reopened, check=False).returncode:
+            if git._git("--literal-pathspecs", "commit", "--only", "-q", "-m", message, "--", *reopened, check=False).returncode:
                 raise Stop("could not commit reset of %s. Check Git hooks and permissions before retrying" % nums)
         except Exception:
             for path, data in original.items():
@@ -56,7 +67,11 @@ def reset(c, num=None):
     dropped = c.lane_sched().drop_lanes()
     had_run = c.state_file.is_file()
     keys = (KEY, run_resume.STARTS, run_resume.FORGOT, repair.SUSPENDED, repair.CONFLICT, "deferred", "reviewed", "fast",
-            "accept_round", "accept_num", "accept_rulings", "accept_ruled")
+            "accept_round", "accept_num", "accept_rulings", "accept_ruled",
+            "approved_inputs", "approved_acceptance", "approved_gate_every", engineering.KEY, "engineering_error")
+    reopened_nums = {tickets.number(p) for p in reopened}
+    keys += tuple(k for k in c.all if k == "completion_base" or
+                  (k.startswith("ticket_pass.") and k.split(".", 1)[1] not in reopened_nums))
     if c.all.get("budget"):
         keys += ("budget", "spent", "budget_offer")
     kept = {k: c.all[k] for k in keys if c.all.get(k)}  # a deferred ticket still owes its review,
@@ -87,6 +102,8 @@ def reset(c, num=None):
             path.unlink()
     if not reopened and not had_run and not dropped:
         return "OK nothing to reset for %s. run %s %s" % (c.feature, c.invoke, c.feature)
+    if any(event == "ROLE-ASSIGNED" for _, event, _ in state.parse_log(state.read_text(c.log_file) or "")):
+        kept["role_generation"] = str(c.num_all("role_generation") + 1)
     c.all = RunState(c.state_file, kept)
     lost = []  # tickets whose own commits stop counting: their next build starts at HEAD
     for num_, base in sorted(bases.items()):

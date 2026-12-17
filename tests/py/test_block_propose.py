@@ -311,7 +311,11 @@ class BlockPropose(unittest.TestCase):
         self.assertTrue(out.startswith("BUILD "), out)
         self.repo.resolve("plans/f/tasks/02-b.md")
         self.pass_reviews(self.run_flow("next"))
-        self.assertEqual(self.marks(), ["compat", "compat"])
+        # Ticket 02 changed the tree. Its check still proves HEAD, but ticket 01 must be rechecked.
+        rows = {r["ticket"]: r["attempts"] for r in self.progress()["checks"] if r.get("routed")}
+        self.assertEqual(self.marks(), ["compat"] * 3)
+        self.assertEqual({t: len(a) for t, a in rows.items()}, {"01": 2, "02": 1})
+        self.assertTrue(all(a[-1]["head"] == self.repo.head() for a in rows.values()))
 
     def test_a_stricter_proposal_that_adds_a_scheduled_check_extends_the_evidence(self):
         self.start(self.base())

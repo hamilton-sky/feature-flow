@@ -17,13 +17,15 @@ For task or ticket input, use [the entry router](routing.md) with `feature-flow 
 
 | Setting | Use |
 |---|---|
-| `FLOW_UNATTENDED=1` | exit codes on, the session file kept after every call, a `done` run evaluated so the result names its `eval.json` |
+| `FLOW_UNATTENDED=1` | exit codes on, the session file kept after every call, automatic evaluation under `.feature-flow/state/eval/<feature>/`, with the path in the result’s `eval` field |
 | `FLOW_DRIVE_MINUTES=<n>` | hand back with `WAKE time` between steps after n minutes. Set it below the job's `timeout-minutes`, leaving room for one gate run (often 15 to 20 minutes), so the job never kills a conductor call halfway |
 | `FLOW_ON_ASK_USER=po` | the product owner answers a ticket's question; the answer is logged as an assumption |
 | `FLOW_ON_REPAIR=allow` | a plan gap gets a plan repair that may not relax any check (`FLOW_REPAIR_MAX`, default 3) |
 | `FLOW_ON_REPLAN` | always `stop`: a re-plan waits for a person |
 
 Leave the last three at `stop` until you have read a few runs' assumptions and repairs.
+
+Unattended gates rerun unless the worker declares all external inputs. See [verification reuse](verification-contract.md#reusing-a-successful-gate). A readable `feature-flow retro <feature> --strict --format json` can still report a blocked or waiting run. Require a successful execution, `completed` status, a current revision and `feature_accepted: true` for a planned feature.
 
 ## Exit codes
 
@@ -37,11 +39,15 @@ Leave the last three at `stop` until you have read a few runs' assumptions and r
 | 14 | `time` | push, save state, start the next job with `--from-state` |
 | 15 | `handoff` | as `time` |
 | 16 | `launcher` | the agent CLI is missing or failed to start: fix the runner |
+| 17 | `spawn` | dispatch the pending roles from the private assignment file and resume with their saved replies |
 | 17 | other | show `text` to a person |
+| 18 | `waiting` | wait for the active worker to return, then resume the session |
 
 The optional [engineering decisions](routing.md#engineering-decisions) in `engineering_decisions` include deferred work. A request for engineering approval wakes the driver with `ask-user` and a missing prerequisite with `stop`. Preserve the private result and worktree. Unattended repairs cannot expand the approved inputs.
 
 The result file holds `reason`, `text`, `tickets` (number, title, status, story, level), `eval`, `limit_reset`, `assumptions` and `repairs`. Session credentials are redacted. Keep agent text private and review any excerpts before publication.
+
+`driver_agent_calls` counts agent launcher processes started during this driver invocation. In `run --ci` output, `agent_calls` is the sum of `direct_agent_calls` started by `run` and `driver_agent_calls` started by `drive`. A resume counts new launches only. The counters exclude external handoffs and provider requests made within a launcher process.
 
 ## What the next job needs
 
@@ -119,8 +125,15 @@ jobs:
           case "${{ steps.drive.outputs.code }}" in
             0) echo "done" ;;
             13|14|15) echo "run this workflow again with resume: true" ;;
+            18) echo "wait for the active worker to return, then resume: true" ;;
             *) exit 1 ;;
           esac
 ```
 
 Adapt the PR step to your own setup. The draft PR should list `assumptions` and `repairs` from the result file, so the reviewer reads them first.
+
+## Completing a truncated paired reply
+
+When the conductor reports that one paired reply is missing its final `REVIEW: FAIL` line, have the reviewer assigned to that reply add the line to the original file. Keep both replies in their assigned files and submit the pair again through its first reply file. With the external launcher, rerun the driver using the original session.
+
+The conductor preserves the negative findings while the verdict is incomplete. It checks the original prompts, reviewed revision and approved plan before it uses the completed pair. An engineering approval or prerequisite stop still requires the action stated by the conductor.

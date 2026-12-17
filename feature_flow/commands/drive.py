@@ -32,9 +32,11 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from feature_flow.infra import redaction
 from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch, model_metrics, model_policy
 from feature_flow.infra import proc as processes
 from feature_flow.infra import state
+from feature_flow.conductor import paired
 from feature_flow.conductor.policy import engineering
 
 USAGE = "usage: FLOW_TRUST=<digest> FLOW_SESSION=<token> feature-flow drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] [--start | --from-state] | feature-flow drive <feature> --print-timeout"
@@ -63,7 +65,7 @@ def wake_for(line, feature):
     words = line.split()
     kind = words[0] if words else ""
     lane = {"BUILD": len(words) > 4, "REVIEW": len(words) > 4 and words[-1] != "pair", "TEST": False,
-            "ASK": len(words) > ASK_WORDS, "DECIDE": len(words) > DECIDE_WORDS, "WAIT": True}
+            "ASK": len(words) > ASK_WORDS, "DECIDE": len(words) > DECIDE_WORDS}
     if kind == "DONE":
         return "done", "%s. Record the run with flow-status.py %s --eval and report it, as the skill says" % (line, feature)
     if kind == "HANDOFF":
@@ -79,6 +81,8 @@ def wake_for(line, feature):
         if "replan-prompt" in reason:
             return "replan", "%s. Run the re-plan or repair the skill describes, then drive again" % reason
         return "stop", "%s. Report it and show python3 scripts/flow-status.py %s" % (reason, feature)
+    if kind == "WAIT":
+        return "waiting", "Wait for the active worker, then check the conductor again"
     if kind in lane and lane[kind]:
         return "lanes", "%s. drive runs one lane: start with FLOW_LANES=1 to use it, or run the lanes by hand" % line
     if kind in ("BUILD", "REVIEW", "ASK", "TEST", "DECIDE") and len(words) >= {"BUILD": 4, "REVIEW": 4, "ASK": 5,
@@ -146,7 +150,7 @@ class Driver:
         self.digest = "new" if start else environ["FLOW_TRUST"]
         self.trusted = True  # false once the runner printed something other than TRUST first
         self.edits = []
-        self.model_usage = []
+        self.model_usage, self.driver_agent_calls = [], 0
         self.state = state.state_dir(top)
         self.handoff = self.state / ("handoff-%s.md" % feature)
         self.progress_log = self.state / ("progress-%s.log" % feature)
@@ -165,7 +169,7 @@ class Driver:
 
     def log(self, text):
         with open(str(self.progress_log), "a", encoding="utf-8") as out:
-            out.write("%s %s\n" % (_utc_now(), text))
+            out.write("%s %s\n" % (_utc_now(), redaction.text(text)))
 
     def tick(self):
         now = time.monotonic()
@@ -198,6 +202,7 @@ class Driver:
         before = ["--after-build", after[0], after[1]] if after else []
         argv = [sys.executable, "-I", "-c", blocks._RUNNER_LOADER, str(self.runner), blocks._RUNNER_PIN]
         env = dict(self.environ, FLOW_TRUST=self.digest)
+        env["FLOW_ROLE_DISPATCH"] = "external" if getattr(self.launcher, "name", "") == "subagent" else "local"
         try:
             proc = subprocess.Popen(argv + before + [self.feature] + list(args), stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace", env=env,
@@ -212,20 +217,24 @@ class Driver:
             raise Wake("stop", "flow-trust.py did not answer in %d seconds" % self.call_timeout, "")
         except (OSError, ValueError) as err:
             raise Wake("stop", "cannot run flow-trust.py: %s" % err, "")
-        done = subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
-        lines = done.stdout.splitlines()
+        lines = stdout.splitlines()
         found = blocks._TRUST_LINE.match(lines[0] + "\n") if lines else None
         if not found:
             self.trusted = False
-            text = done.stdout.strip() or done.stderr.strip() or "flow-trust.py printed no TRUST line"
+            text = stdout.strip() or stderr.strip() or "flow-trust.py printed no TRUST line"
             for line in text.splitlines():
-                print(line)
+                print(redaction.text(line))
             raise Wake("stop", text, text)
         self.trusted = True
-        self.digest = found.group(1)
-        if self.pending:  # the first call after a pick-up printed TRUST: the pending spawn file has done its work
-            self.pending = False
-            drive_spawn.remove(self.state, self.feature)
+        previous_digest, self.digest = self.digest, found.group(1)
+        if self.pending:
+            # A truncated paired verdict still belongs to the original external dispatch.
+            if any(line.startswith(paired.RETRY) for line in lines[1:]):
+                if previous_digest != self.digest:
+                    drive_spawn.refresh_digest(self.state, self.feature, previous_digest, self.digest)
+            else:
+                self.pending = False
+                drive_spawn.remove(self.state, self.feature)
         self.released = args[0] == "next" and any(line.startswith("HANDOFF ") for line in lines[1:])
         self.write_resume()
         if self.keep_session and self.environ.get("FLOW_SESSION"):
@@ -238,11 +247,11 @@ class Driver:
         for line in lines:
             if line.startswith("FLOW-EDIT"):
                 self.edits.append(line)
-                print(line)
+                print(redaction.text(line))
             elif line.strip():
                 rest.append(line)
         line = rest[0] if rest else ""
-        print(line)
+        print(redaction.text(line))
         found = wake_for(line, self.feature)
         if found:
             raise Wake(found[0], found[1], line)
@@ -252,7 +261,7 @@ class Driver:
         """The lines of a call that must not stop the run: a STOP among them is a wake."""
         for line in lines:
             if line.startswith("STOP"):
-                print(line)
+                print(redaction.text(line))
                 found = wake_for(line, self.feature)
                 raise Wake(found[0], found[1], line)
         return lines
@@ -264,9 +273,8 @@ class Driver:
         return self.state / ("reply-%s-%d.txt" % (self.feature, self.replies))
 
     def start_all(self, jobs, targets=None):
-        """Start every (agent, prompt) at once, wait for all; the replies come back in order. Each agent runs as its
-        own process with its prompt and its output in files, so none waits on another's pipe. With the subagent
-        launcher nothing starts: the step is handed back as WAKE spawn."""
+        """Run agents concurrently with file-backed I/O and return replies in order.
+        The subagent launcher hands off the step as WAKE spawn without starting a process."""
         calls = [model_metrics.start(self.model_usage, self.launcher, agent, self.ticket) for agent, _ in jobs]
         if self.launcher.name == "subagent":
             raise Wake("spawn", drive_spawn.hand_out(self.state, self.feature, self.digest, self.step, self.line, jobs,
@@ -274,7 +282,7 @@ class Driver:
         files = [self.reply_file() for _ in jobs]
         procs, streams = [], []
         completed = False
-        env = {k: v for k, v in os.environ.items() if k not in launch.SESSION_VARIABLES}
+        env = launch._environment()
         try:
             for (agent, prompt), reply in zip(jobs, files):
                 if reply.is_file():
@@ -286,6 +294,7 @@ class Driver:
                 stdin.seek(0)
                 procs.append(subprocess.Popen(launch.resolved(argv), stdin=stdin, stdout=stdout, stderr=stderr,
                                               cwd=str(self.top), env=env, start_new_session=sys.platform != "win32"))
+                self.driver_agent_calls += 1
             deadline = time.monotonic() + AGENT_TIMEOUT
             cut = self.deadline is not None and self.deadline < deadline  # FLOW_DRIVE_MINUTES ends first
             deadline = min(deadline, self.deadline) if cut else deadline
@@ -303,10 +312,7 @@ class Driver:
                 if launch.failed(self.launcher, done):
                     raise Wake("launcher", "%s through %s failed (exit %s)" %
                                (agent, self.launcher.name, done.returncode), "")
-                text = self.launcher.reply(done, reply)
-                if reply.is_file():  # a launcher that writes its reply to the file it was given (codex -o)
-                    text = reply.read_text(encoding="utf-8", errors="replace")
-                replies.append(text or "")
+                replies.append(self.launcher.reply(done, reply) or "")
             completed = True
             return replies
         except (OSError, ValueError) as err:
@@ -409,7 +415,14 @@ class Driver:
             else:
                 path = self.state / saved
                 drive_spawn.write_private(path, "\n".join(replies))
-            self.checked(self.call("verdict", str(path), after=after))
+            lines = self.checked(self.call("verdict", str(path), after=after))
+            correction = next((line for line in lines if line.startswith(paired.RETRY)), "")
+            if correction:
+                if self.launcher.name == "subagent":
+                    action = "Then rerun the driver with the original session."
+                else:
+                    action = "Submit verdict %s with the original session, then resume." % path
+                raise Wake("stop", correction + " " + action, self.line)
 
     # -- the loop
 
@@ -532,15 +545,7 @@ class Driver:
 
     def write_atomic(self, text):
         self.state.mkdir(parents=True, exist_ok=True)
-        handle, name = tempfile.mkstemp(dir=str(self.state), prefix=".handoff-", suffix=".tmp")  # mode 0600
-        try:
-            with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
-                out.write(text)
-            os.replace(name, str(self.handoff))
-        except BaseException:
-            if os.path.exists(name):
-                os.unlink(name)
-            raise
+        drive_spawn.write_private(self.handoff, text)
 
     def write_resume(self):
         if not self.handoff.is_file() or self.handoff.is_symlink():
@@ -581,9 +586,9 @@ class Driver:
 
     def finish(self, wake):
         self.interval = 0  # no PROGRESS line comes after the WAKE line
-        line = "WAKE %s: %s" % (wake.reason, wake.text)
+        line = redaction.text("WAKE %s: %s" % (wake.reason, wake.text), self.environ.get("FLOW_SESSION"))
         try:
-            self.write_handoff(line, wake.line)
+            self.write_handoff(line, redaction.text(wake.line))
         except (Exception, KeyboardInterrupt) as err:
             line += " (handoff not written: %s)" % " ".join(str(err).split())
         try:
@@ -597,7 +602,7 @@ class Driver:
             if getattr(self.launcher, "router", None):
                 result.update(model_policy=self.launcher.router.policy, model_usage=model_metrics.safe(self.model_usage),
                               model_binding=self.launcher.router.fingerprint())
-            drive_result.write(self.state, self.feature, result)
+            drive_result.write(self.state, self.feature, dict(result, driver_agent_calls=self.driver_agent_calls))
         except (Exception, KeyboardInterrupt) as err:
             line += " (result file not written: %s)" % " ".join(str(err).split())
         if self.trusted:
@@ -687,7 +692,8 @@ def main(argv):
         if not runner.is_file():
             raise Usage("flow-trust.py is not installed: %s" % runner)
     except Usage as err:
-        sys.stderr.write("feature-flow drive: %s\n%s\n" % (err, USAGE))
+        sys.stderr.write("feature-flow drive: %s\n%s\n" %
+                         (redaction.text(str(err), os.environ.get("FLOW_SESSION")), USAGE))
         return 2
     return Driver(feature, top, runner.resolve(), launcher, environ, interval, depths, "--exit-codes" in flags,
                   "--start" in flags, "--from-state" in flags, resume_handoff).run()

@@ -72,7 +72,8 @@ accept,TEST-WRITTEN
 01,REVIEW
 01,VERDICT-PASS
 accept,ACCEPT-PASS "<python>" plans/f/acceptance/check.py
-accept,DONE
+01,DONEWHEN-PASS
+accept,DONE <sha>
 === state keys ===
 accept_rulings
 accept_sha
@@ -84,12 +85,15 @@ base
 check_rounds
 code_files
 code_sha
+completion_base
+completion_verified
 done
 due_checks
 due_minors
 edit_note
 gate_at
 gate_green
+gate_inputs
 lanes
 level
 level_note
@@ -119,4 +123,5 @@ test_mode
 test_note
 ticket
 ticket_clock
+ticket_pass.01
 verdict

@@ -561,6 +561,12 @@ class UsageErrors(unittest.TestCase):
     def test_a_bad_launcher_exits_2_naming_it(self):
         self.refused(self.fx.drive("--launcher", "bogus-launcher"), ["bogus-launcher"])
 
+    def test_a_bad_launcher_diagnostic_redacts_credentials(self):
+        secret = "ghp_syntheticCredential123"
+        done = self.fx.drive("--launcher", secret)
+        self.refused(done, ["unknown launcher", "[redacted]"])
+        self.assertNotIn(secret, done.stderr + done.stdout)
+
     def test_a_missing_agent_cli_wakes_launcher_before_any_conductor_call(self):
         # git's own folder: a copied git.exe does not run on Windows, where it looks for its other files
         bare = os.path.dirname(shutil.which("git"))
@@ -620,7 +626,7 @@ class Classify(unittest.TestCase):
         self.assertEqual(self.reason("STOP fix the plan (replan-prompt repair), not the build"), "replan")
 
     def test_lane_words_and_wait(self):
-        self.assertEqual(self.reason("WAIT 1,2"), "lanes")
+        self.assertEqual(self.reason("WAIT 1,2"), "waiting")
         self.assertEqual(self.reason("BUILD plans/f/tasks/01-a.md 01 abc 1"), "lanes")
         self.assertEqual(self.reason("REVIEW plans/f/tasks/01-a.md 01 abc 2"), "lanes")
         self.assertEqual(self.reason("ASK po plans/f/tasks/01-a.md 01 abc 1"), "lanes")

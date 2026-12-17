@@ -116,7 +116,7 @@ def _flow_fields(old, new):
     return out
 
 
-def _base_v3(steps, template):
+def base_v3(steps, template):
     """Like base_steps for version 3: the children of a container are not compared, each step is."""
     by_id = {item["id"]: item["inputs"] for item in template}
     base = []
@@ -232,8 +232,8 @@ def classify(old, new, *, checks=None, tickets=()):
     except ValueError:
         template = []
     template_ids = {item["id"] for item in template}
-    old_base, old_own = (_base_v3 if v3 else base_steps)(old.get("steps", []), template)
-    new_base, new_own = (_base_v3 if v3 else base_steps)(new.get("steps", []), template)
+    old_base, old_own = (base_v3 if v3 else base_steps)(old.get("steps", []), template)
+    new_base, new_own = (base_v3 if v3 else base_steps)(new.get("steps", []), template)
     old_by = {item.get("id"): item for item in old_base}
     new_by = {item.get("id"): item for item in new_base}
     changes = []

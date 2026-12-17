@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 
+from feature_flow.infra import redaction
 from feature_flow.conductor import block_routes, block_targets, contract, prompts, scouts, step_context
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
@@ -288,7 +289,7 @@ class Ask(Phase):
         text += "\n## %s, asked by the %s, answered by the %s\n\n- **Question:** %s\n- **Answer:** %s\n- **Why:** %s\n" % (
             ws.ticket_name(), asker, role, " ".join(question.split())[:800], " ".join(answer.split())[:1500], why)
         with open(str(ws.at(path)), "a", encoding="utf-8") as handle:
-            handle.write(text)
+            handle.write(redaction.text(text))
         ws.log("DECISION")
         return path
 

@@ -1,6 +1,7 @@
 """`flow.py <feature> reset [NN]`, `feature-flow reset`, and the did-you-mean hints on a typo."""
 
 import io
+import json
 import os
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 from feature_flow import cli, command  # noqa: E402
+from feature_flow.conductor.policy import engineering  # noqa: E402
 
 T1 = "plans/f/tasks/01-a.md"
 T2 = "plans/f/tasks/02-b.md"
@@ -24,6 +26,7 @@ class Reset(unittest.TestCase):
         self.repo.close()
 
     def test_reset_clears_the_run_and_reopens_a_claimed_ticket(self):
+        baseline = self.repo.head()
         rc, out = self.repo.flow("start")
         token = out.split()[1]
         self.repo.flow("next", FLOW_SESSION=token)
@@ -33,7 +36,9 @@ class Reset(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("reopened 01-a", out)
         self.assertIn("Status: open", self.repo.path(T1).read_text(encoding="utf-8"))
-        self.assertFalse(self.repo.path(".feature-flow/state/flow-f.state").exists())
+        saved = self.repo.state()
+        self.assertEqual(saved["completion_base"], baseline)
+        self.assertFalse({"owner", "phase", "ticket"} & saved.keys())
         self.assertEqual(self.repo.porcelain(), "")
         self.assertEqual(self.repo.git("log", "-1", "--format=%s"), "chore(f): reset 01 to open")
         rc, out = self.repo.flow("start")
@@ -62,6 +67,30 @@ class Reset(unittest.TestCase):
         self.assertIn("no ticket 07", out)
         self.assertTrue(self.repo.path(".feature-flow/state/flow-f.state").exists())
 
+    def test_selected_dirty_ticket_refused_before_any_reopen(self):
+        repo = self.repo
+        for path in (T1, T2):
+            repo.set_status(path, "claimed")
+        repo.commit("claims")
+        head = repo.head()
+        original = repo.path(T2).read_text(encoding="utf-8")
+        for stage in ("unstaged", "staged", "both"):
+            with self.subTest(stage=stage):
+                repo.path(T2).write_text(original + stage, encoding="utf-8")
+                if stage != "unstaged":
+                    repo.git("add", "--", T2)
+                if stage == "both":
+                    repo.path(T2).write_text(original + "separate change", encoding="utf-8")
+                def snapshot():
+                    return repo.git("show", ":" + T2), repo.path(T2).read_bytes(), repo.porcelain()
+                before = snapshot()
+                code, message = repo.flow("reset")
+                self.assertEqual(code, 1, message)
+                self.assertIn("uncommitted", message)
+                self.assertEqual(repo.head(), head)
+                self.assertEqual(snapshot(), before)
+                self.assertIn("Status: claimed", repo.path(T1).read_text())
+
     def test_reset_commits_only_the_ticket(self):
         self.repo.set_status(T1, "claimed")
         self.repo.commit("claim")
@@ -70,6 +99,64 @@ class Reset(unittest.TestCase):
         rc, out = self.repo.flow("reset")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.repo.porcelain(), "A  mine.txt")
+
+    def test_reset_refuses_tickets_with_git_index_flags_that_hide_edits(self):
+        self.repo.set_status(T1, "claimed")
+        self.repo.commit("claim")
+        path = self.repo.path(T1)
+        head = self.repo.head()
+        original = path.read_text(encoding="utf-8")
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                self.repo.git("update-index", "--" + flag, "--", T1)
+                expected = original + "\nPrivate working notes\n"
+                path.write_text(expected, encoding="utf-8")
+                before = self.repo.git("ls-files", "-v", "--", T1)
+                self.assertEqual(self.repo.porcelain(), "")
+                rc, out = self.repo.flow("reset", "01")
+                self.assertEqual(rc, 1, out)
+                self.assertIn(flag, out)
+                self.assertEqual(self.repo.head(), head)
+                self.assertEqual(path.read_text(encoding="utf-8"), expected)
+                self.assertEqual(self.repo.git("ls-files", "-v", "--", T1), before)
+                self.repo.git("update-index", "--no-" + flag, "--", T1)
+                path.write_text(original, encoding="utf-8")
+
+    def test_reset_preserves_the_approved_gate_and_plan(self):
+        self.repo.resolve(T1)
+        self.repo.resolve(T2)
+        approved = self.repo.head()
+        plan = self.repo.path("plans/f")
+        bindings = {
+            "approved_inputs": engineering.plan_key(plan),
+            "approved_acceptance": engineering.acceptance_key(plan),
+            "approved_gate_every": "1",
+        }
+        path = self.repo.path(".feature-flow/state/flow-f.state")
+        path.parent.mkdir(parents=True)
+        state = dict(bindings, completion_base=approved)
+        state.update({"ticket_pass.01": approved, "ticket_pass.02": approved})
+        path.write_text("".join(f"{k}={v}\n" for k, v in state.items()), encoding="utf-8")
+
+        self.assertEqual(self.repo.flow("reset")[0], 0)
+        self.assertEqual({k: self.repo.state().get(k) for k in bindings}, bindings)
+        rc, out = self.repo.flow("next", FLOW_GATE="off")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("An approved run requires its gate", out)
+
+    def test_reset_preserves_mandatory_engineering_decisions(self):
+        pending = [{"action": "block", "summary": "Need runtime access", "reason": "Required for checks",
+                    "evidence": "Connection failed", "phase": "implementation"}]
+        path = self.repo.path(".feature-flow/state/flow-f.state")
+        path.parent.mkdir(parents=True)
+        for key, value, message in ((engineering.KEY, json.dumps(pending), engineering.BLOCKED),
+                                    ("engineering_error", "1", engineering.INVALID)):
+            with self.subTest(key=key):
+                path.write_text(f"{key}={value}\n", encoding="utf-8")
+                self.assertEqual(self.repo.flow("reset")[0], 0)
+                rc, out = self.repo.flow("next")
+                self.assertEqual(rc, 1, out)
+                self.assertIn(message, out)
 
     def test_reset_preserves_other_features_and_recovery_patches(self):
         folder = self.repo.path(".feature-flow/state")

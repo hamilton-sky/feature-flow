@@ -70,10 +70,12 @@ class Reports(unittest.TestCase):
         for final in (False, True):
             ws = SimpleNamespace(all={}, save=Mock(), get=lambda key: "pair")
             parts = ["1. major - unauthorized change\n" + ASK + STOP, "REVIEW: PASS"]
-            with patch.object(review.stories, "pair", return_value=True), \
+            with patch.object(review.review_history, "save") as retain, \
+                    patch.object(review.stories, "pair", return_value=True), \
                     patch.object(review.paired, "read", return_value=(parts, "no verdict")):
                 with self.assertRaisesRegex(Stop, "approval required"):
                     review.record_verdict(ws, "ignored", final)
+            retain.assert_called_once_with(ws, "\n".join(parts), final=final)
             with self.assertRaises(Stop):
                 policy.record(ws, ["REVIEW: PASS"], "reviewer")
             self.assertEqual(policy.saved(ws.all)[0]["phase"], "review")

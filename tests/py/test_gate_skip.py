@@ -13,6 +13,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.conductor import buildchecks, gatenote, gateskip
+from feature_flow.infra import proc
 
 
 class Handle:
@@ -74,6 +75,26 @@ class GateSkip(unittest.TestCase):
     def full(self, c=None):
         return buildchecks.Gate(quick=False).run(c or self.c)
 
+    def test_windows_shell_contents_are_a_reuse_input(self):
+        shell = self.counter.parent / "cmd.exe"
+        shell.write_bytes(b"original shell")
+        checks = ('"%s" -c "pass"' % sys.executable,)
+        with mock.patch.object(gateskip.sys, "platform", "win32"), mock.patch.dict(
+            os.environ, {"ComSpec": str(shell)}
+        ):
+            with mock.patch.object(proc.subprocess, "Popen") as popen:
+                popen.return_value.wait.return_value = 0
+                self.assertEqual(proc.run(checks[0], True, None, None), (0, False))
+                self.assertEqual(popen.call_args.kwargs["executable"], str(shell))
+            before = gateskip._external(self.repo.dir, checks)
+            self.assertIsNotNone(before)
+            shell.write_bytes(b"replacement shell")
+            after = gateskip._external(self.repo.dir, checks)
+            self.assertIsNotNone(after)
+            self.assertNotEqual(after, before)
+            shell.unlink()
+            self.assertIsNone(gateskip._external(self.repo.dir, checks))
+
     def test_a_second_full_run_at_the_same_commit_is_skipped_and_logged(self):
         self.assertEqual(self.full(), (None, "", []))
         self.assertEqual(self.runs(), 1)
@@ -99,13 +120,13 @@ class GateSkip(unittest.TestCase):
         commit, _, digest = self.c.st["gate_green"].partition(" ")
         self.assertEqual(commit, self.repo.head())
         self.assertRegex(digest, r"^[0-9a-f]{64}$")
-        self.assertEqual(self.c.st["gate_green"], gateskip.key(self.c, None))
+        self.assertEqual(self.c.st["gate_green"], gateskip.candidate(self.c, None)[0])
         self.assertNotEqual(gateskip.key(self.c, ["a.txt"]), gateskip.key(self.c, []))
         self.assertEqual(gateskip.key(self.c, ["b", "a"]), gateskip.key(self.c, ["a", "b"]))
         self.assertNotEqual(gateskip.key(self.c, None), gateskip.key(self.c, []))
         self.assertNotEqual(gateskip.key(self.c, ["a\nb"]), gateskip.key(self.c, ["a", "b"]))
         self.commands("exit(0)")  # other commands.md text at the same commit
-        self.assertNotEqual(self.c.st["gate_green"], gateskip.key(self.c, None))
+        self.assertNotEqual(self.c.st["gate_green"], gateskip.candidate(self.c, None)[0])
 
     def test_empty_diff_cannot_skip_required_checks_when_range_is_unknown(self):
         with self.c.commands.open("a", encoding="utf-8") as commands:
@@ -136,6 +157,24 @@ class GateSkip(unittest.TestCase):
         self.assertIsNone(gateskip.fingerprint(self.repo.dir))
         extra.unlink()
         self.assertEqual(gateskip.fingerprint(self.repo.dir), second)
+
+    @unittest.skipIf(os.name == "nt", "requires POSIX execute permissions")
+    def test_ignored_input_permission_change_reruns_at_the_same_revision(self):
+        self.repo.path(".gitignore").write_text("local-tool\n", encoding="utf-8")
+        self.commands("import os; assert os.access('local-tool', os.X_OK)")
+        self.repo.commit("check an ignored local executable")
+        head = self.repo.head()
+        tool = self.repo.path("local-tool")
+        tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        tool.chmod(0o755)
+        self.assertIsNone(self.full()[0])
+        self.assertEqual(self.runs(), 1)
+
+        tool.chmod(0o644)
+        self.assertEqual(self.repo.head(), head)
+        self.assertEqual(self.repo.porcelain(), "")
+        self.assertEqual(self.full()[0], "gate (full)")
+        self.assertEqual(self.runs(), 2)
 
     def test_a_new_commit_runs_again(self):
         self.full()

@@ -336,6 +336,42 @@ class RealChecks(unittest.TestCase):
         self.assertIn(branch, c.saved)
         self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
 
+    def test_reopened_merge_keeps_exact_red_only_after_fresh_green(self):
+        self.test_first_yes()
+        self.commands(test=py("import os,sys; sys.exit(0 if os.path.exists('code.txt') else 1)"))
+        c = self.base()
+        original = c.get("base")
+        main = self.repo.git("symbolic-ref", "--short", "HEAD")
+        self.repo.git("checkout", "-b", "ticket")
+        self.work("tests/t.txt", "test")
+        red = self.repo.head()
+        self.work("code.txt", "code")
+        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
+
+        self.repo.git("checkout", main)
+        self.work("other.txt")
+        self.repo.git("merge", "--no-ff", "--no-edit", "ticket")
+        c.st["base"] = self.repo.head()
+        self.assertNotIn(red, self.repo.git("rev-list", "--first-parent", "HEAD"))
+        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
+        self.assertIn("TESTFIRST-KEPT 01", c.events)
+        record = c.st["testfirst_red_01"]
+        self.repo.path("code.txt").unlink()
+        self.repo.commit("break integrated tests")
+        source, report, _ = buildchecks.TestFirst().run(c)
+        self.assertEqual(source, "test first")
+        self.assertIn("failed green run", report)
+
+        self.work("code.txt")
+        self.repo.path("tests/t.txt").write_text("rewritten\n", encoding="utf-8")
+        self.repo.commit("rewrite the red test")
+        self.assertEqual(buildchecks.TestFirst().run(c)[0], "test first")
+        self.assertNotIn("testfirst_red_01", c.st)
+
+        self.repo.git("checkout", "-b", "unrelated", original)
+        c.st.update(base=original, testfirst_red_01=record)
+        self.assertEqual(buildchecks.TestFirst().run(c)[0], "test first")
+
     def test_test_first_fails_skips_and_is_off(self):
         c = self.base()
         self.assertEqual(buildchecks.TestFirst().run(c), (None, "", []))

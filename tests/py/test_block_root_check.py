@@ -110,8 +110,11 @@ class RootCheck(unittest.TestCase):
         self.start(root_check("each", "after_build"), root_check("last", "after_tickets"))
         out = self.drive()
         self.assertTrue(out.startswith("DONE"), out)
-        self.assertEqual(self.marks(), ["compat", "compat", "compat"])
+        self.assertEqual(self.marks(), ["compat"] * 4)
         rows = read_progress(self.repo.state())["checks"]
+        self.assertEqual({row["id"]: len(row["attempts"]) for row in rows},
+                         {"each@01": 2, "each@02": 1, "last": 1})
+        self.assertTrue(all(row["attempts"][-1]["head"] == self.repo.head() for row in rows))
         self.assertEqual(sorted((row["id"], row["boundary"], row["status"]) for row in rows),
                          [("each@01", "ticket", "passed"), ("each@02", "ticket", "passed"),
                           ("last", "feature", "passed")])

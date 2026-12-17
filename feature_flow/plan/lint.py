@@ -7,7 +7,7 @@ import re
 import shlex
 import shutil
 
-from feature_flow.plan import commands as plan_commands, floor_patterns, specialties, stories, tickets
+from feature_flow.plan import commands as plan_commands, floor_patterns, proof, specialties, stories, tickets
 
 
 def _env(name, default):
@@ -54,6 +54,7 @@ def lint(g, plan_dir, cwd=None):
     says `Check: none <why>`, and commands.md names a Test command that can be found. Paths are read under
     cwd when given."""
     errors, warnings = [], []
+    errors += [proof.describe(issue) for issue in proof.plan_issues(_under(cwd, plan_dir))]
     for t in g.order:
         lab = g.lab[t]
         if g.typ.get(t) == "settle":

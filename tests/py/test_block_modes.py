@@ -157,7 +157,11 @@ class ModeEquivalence(unittest.TestCase):
         checks = {"floor-guard": "GUARD-PASS", "footprint": "FOOTPRINT-PASS", "done-when": "DONEWHEN-PASS"}
         for name, event in checks.items():
             projected = name in flow or any(name in gate["inputs"]["checks"] for gate in (batch, final_gate) if gate)
-            self.assertCountEqual([num for num, seen in log if seen == event], ticket_ids if projected else [])
+            expected = ticket_ids if projected else []
+            if name == "done-when" and projected:
+                # Every fixture ticket has a check command, so completion also verifies it on the final revision.
+                expected = expected + ticket_ids
+            self.assertCountEqual([num for num, seen in log if seen == event], expected)
         return log
 
     def test_fix_uses_an_immediate_single_review_and_full_final_ticket_gate(self):

@@ -1,12 +1,14 @@
 """Exercise claims and recovery through the real scheduler and Git worktrees."""
 
+import sys
 import unittest
 
-from helpers import Repo
+from helpers import ROOT, Repo
 import test_story_drive as base
 from test_lanes_drive import Drive, git
 
-from feature_flow.commands import retro
+sys.path.insert(0, str(ROOT))
+from feature_flow.commands import retro, retro_events
 from feature_flow.plan import stories
 
 
@@ -72,7 +74,7 @@ class StoryClaims(unittest.TestCase):
 
     def test_retro_counts_without_free_text(self):
         rows = [(None, "01", e, "a private detail") for e in ("STORY-CLAIM", "TICKET-VERIFIED", "STORY-RESUME")]
-        counts = retro._story_counts(rows)
+        counts = retro_events.story_counts(rows)
         counts["a"]["secret"] = 4
         report = retro.summary("f", {"stories": counts})
         self.assertEqual(report["stories"]["a"], dict(claims=1, verifications=1, resumes=1))
