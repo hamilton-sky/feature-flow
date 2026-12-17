@@ -20,7 +20,7 @@ from feature_flow.conductor import budget as time_budget
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import REGISTRY, Phase
 from feature_flow.conductor.phases.build import Build
-from feature_flow.conductor.policy import limits
+from feature_flow.conductor.policy import engineering, limits
 from feature_flow.conductor.policy.levels import CONVERT
 from feature_flow.conductor.policy.review import FINDING, FULL_ROUNDS
 from feature_flow.conductor.store import NOTE_SEP, TicketState
@@ -233,6 +233,11 @@ class Workspace:
     def write_due(self, title):
         """Write the follow-ups remembered for this ticket (or the feature review) and forget them."""
         items = [n for key in ("due_checks", "due_minors") for n in self.get(key).split(NOTE_SEP) if n]
+        deferred = ["%(summary)s - %(reason)s" % r for r in engineering.saved(self.all) if r["action"] == "defer"]
+        if deferred:
+            path = self.at(self.plan / "followups.md")
+            existing = set(path.read_text(encoding="utf-8").splitlines()) if path.is_file() else set()
+            items.extend(item for item in dict.fromkeys(deferred) if "- " + item not in existing)
         self.st["due_checks"] = self.st["due_minors"] = ""
         if items:
             self.write_followups(title, items, "chore(%s): %s follow-ups" % (self.feature, self.get("num")))

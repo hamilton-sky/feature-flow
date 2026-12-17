@@ -10,8 +10,8 @@ from feature_flow.conductor import block_routes, block_runtime, buildchecks, dep
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import ask as ask_phase
 from feature_flow.conductor.phases import specialty
-from feature_flow.conductor.phases.base import Outcome, Phase, ticket_prompt
-from feature_flow.conductor.policy import review
+from feature_flow.conductor.phases.base import Outcome, Phase, read_reply, ticket_prompt
+from feature_flow.conductor.policy import engineering, review
 from feature_flow.conductor.store import NOTE_SEP
 from feature_flow.infra.block_evidence import KEY
 
@@ -20,7 +20,16 @@ class Build(Phase):
     name = "build"
 
     @classmethod
+    def record(cls, ws, reply):
+        text = read_reply(reply)
+        if not engineering.marked(text):
+            return super().record(ws, reply)
+        engineering.record(ws, [text], "planner" if ws.get("repair_sha") else "builder")
+        return "OK"
+
+    @classmethod
     def hand_out(cls, ws):
+        engineering.check_plan(ws)
         block_routes.at(ws, "before_build")
         ws.count_run()
         if KEY in ws.all:

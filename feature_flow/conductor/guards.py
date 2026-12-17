@@ -15,6 +15,7 @@ from feature_flow.plan import modes, repaircheck, status, tickets
 from feature_flow.infra import git
 from feature_flow.conductor import block_repair, block_runtime, budget, health, planning, repair, specialty_plan, stories
 from feature_flow.conductor.errors import Stop
+from feature_flow.conductor.policy import engineering
 from feature_flow.conductor.settings import mode_ok
 
 
@@ -41,6 +42,7 @@ def check_owner(c):
 def before_start(c):
     """start's checks before it takes the feature: the owner (FLOW_TAKEOVER), the lanes, the driver. Returns
     (takeover, the FLOW_LANES wanted, FLOW_DRIVER)."""
+    engineering.check_plan(c, start=True)
     owner = c.get("owner")
     takeover = bool(owner)
     if owner and os.environ.get("FLOW_TAKEOVER", "0") != "1":
@@ -75,6 +77,7 @@ def before_start(c):
 
 
 def before_next(c):
+    engineering.check_plan(c)
     if c.all.get("specialty_sha") == "awaiting-first-commit":
         specialty_plan.pin(c)
         c.save()

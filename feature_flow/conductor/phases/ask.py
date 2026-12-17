@@ -174,6 +174,9 @@ class Ask(Phase):
 
     @classmethod
     def record_answer(cls, ws, text):
+        from feature_flow.conductor.policy import engineering
+        if engineering.marked(text):
+            engineering.record(ws, [text], "consultant")
         got = contract.parse(text, "consultant")
         found = "" if got.problem else got.legacy.groups[0].lower()
         ruling = "" if got.problem else got.ruling

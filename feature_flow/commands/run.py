@@ -9,7 +9,8 @@ import sys
 import time
 
 from feature_flow.commands import decisions, drive, drive_result, drive_session, preflight, retro, routing, run_planning
-from feature_flow.commands.run_agents import Agents, Stop
+from feature_flow.commands.run_agents import Agents, Stop, check_pending
+from feature_flow.conductor.policy import engineering
 from feature_flow.conductor import modefit, settings
 from feature_flow.infra import git, plan_lock, state
 from feature_flow.plan import commands
@@ -75,9 +76,8 @@ def quick(top, args, result, agents, scope):
     if not agents:
         raise Stop("planning_required", "configure a launcher to implement the scoped task")
     prompt = ("This is a direct single task, with no ticket file. Edit and commit only these files: "
-              + json.dumps(scope) + ". Read .feature-flow/commands.md and its Rules first. Use the simplest "
-              "correct change. Avoid redundant comments and abstractions. Preserve checks, tests and standards. "
-              "If broader work is needed stop with STATUS: blocked. End with STATUS: done and EVIDENCE: <proof>.")
+              + json.dumps(scope) + ". Read .feature-flow/commands.md and its Rules first. "
+              "On success end with STATUS: done and EVIDENCE: <proof>.\n" + engineering.PROMPT)
     marker = state.state_dir(top) / ("direct-" + result["feature"] + ".json")
     with marker.open("x", encoding="utf-8") as handle:
         marker_data = dict(base=base, scope=scope, execution_mode=result["execution_mode"])
@@ -89,9 +89,13 @@ def quick(top, args, result, agents, scope):
         try:
             agents.work("ticket-builder", prompt, "builder")
         except (Stop, OSError, ValueError, RuntimeError):
-            if git.head(top) == base and direct.clean(top):
+            if engineering.pending(result.get(engineering.KEY, [])):
+                drive_result.write_json(marker, dict(marker_data, ready=False, engineering_decisions=result[engineering.KEY]))
+            elif git.head(top) == base and direct.clean(top):
                 marker.unlink()
             raise
+        if engineering.KEY in result:
+            marker_data[engineering.KEY] = result[engineering.KEY]
         drive_result.write_json(marker, dict(marker_data, ready=True))
         findings = verify_change(top, result, marker, repair=attempt == 0)
         if findings is None:
@@ -119,8 +123,13 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
             if not isinstance(stored, dict):
                 raise Stop("blocked", "invalid saved layout")
             mode_key.require_match(stored.pop("execution_mode", mode_key))
+            engineering.merge(result, stored.pop(engineering.KEY, []))
+            approved = stored.pop("approved_inputs", None)
+            stored.pop("approved_acceptance", None)
             if stored != layout:
                 raise Stop("blocked", "restore the approved FLOW_DIR and FLOW_TICKETS to resume")
+            if approved and approved != engineering.plan_key(folder):
+                raise Stop("approval_required", "Approved plan inputs changed. " + engineering.APPROVAL, 10)
     if not resume or binding.exists():
         if os.environ.get("FLOW_LANES") not in (None, "", "1"):
             raise Stop("blocked", "run uses a serial driver, unset FLOW_LANES or use the interactive conductor")
@@ -140,8 +149,11 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
         digest = routing.digest(folder, feature, revision=revision)
         if draft:
             receipt = folder.parent.parent / ("reviewed-" + feature + ".json")
-            if not receipt.is_file() or json.loads(receipt.read_text(encoding="utf-8")) != dict(digest=digest, route=mode):
+            reviewed = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else {}
+            if not isinstance(reviewed, dict) or reviewed.get("digest") != digest or reviewed.get("route") != mode:
                 raise Stop("planning_required", "the exact draft must pass independent review before approval")
+            engineering.merge(result, reviewed.get(engineering.KEY, []))
+            check_pending(result)
         result.update(approval_digest=digest, plan=str(folder.relative_to(top)))
         fit, suggested, why = modefit.fit(folder)
         if fit == "raise":
@@ -149,6 +161,8 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
             raise Stop("escalation_required", why, 11)
         if args.dry_run:
             return finish(result, "preview", "review the plan and its configuration before approval")
+        if not args.ci and not args.approve and sys.stderr.isatty():
+            explain(result)
         decisions.approve(result["execution_mode"], args.approve, digest, folder, mode)
         if digest != routing.digest(folder, feature) or not direct.clean(top):
             raise Stop("approval_required", "checkout changed during approval", 10)
@@ -173,7 +187,9 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     elif args.dry_run:
         return finish(result, "preview", "continue the saved session")
     if not resume:
-        drive_result.write_json(binding, dict(layout, execution_mode=mode_key))
+        drive_result.write_json(binding, dict(layout, execution_mode=mode_key, approved_inputs=engineering.plan_key(folder),
+                                             approved_acceptance=engineering.acceptance_key(folder),
+                                             engineering_decisions=result.get(engineering.KEY, [])))
     flags = [feature, "--from-state" if resume else "--start", "--exit-codes"]
     if args.launcher:
         flags += ["--launcher", args.launcher]
@@ -189,17 +205,25 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     result["driver_result"] = str(path)
     wake = json.loads(path.read_text(encoding="utf-8"))
     result.update(retro.drive_summary(top, feature, wake))
+    engineering.merge(result, wake.get(engineering.KEY, []))
+    check_pending(result)
     message = result.get("next_action", {}).get("action", "see driver_result for the decision and next action")
     if code == 10:
+        if wake.get("text", "").startswith(engineering.APPROVAL):
+            status = "approval_required"
         message = wake.get("text", "Decision required")
     return finish(result, status, message, code)
 
 
 def recheck(top, args, marker, result):
     saved = json.loads(marker.read_text(encoding="utf-8"))
-    if not isinstance(saved, dict) or saved.get("ready") is not True:
-        raise Stop("blocked", "interrupted builder, inspect and recover the original change manually")
+    if not isinstance(saved, dict):
+        raise Stop("blocked", "invalid direct checkpoint")
     result["execution_mode"].require_match(saved.get("execution_mode", result["execution_mode"]))
+    engineering.merge(result, saved.get(engineering.KEY, []))
+    check_pending(result)
+    if saved.get("ready") is not True:
+        raise Stop("blocked", "interrupted builder, inspect and recover the original change manually")
     base, scope = saved.get("base"), saved.get("scope")
     if (not isinstance(base, str) or len(base) not in (40, 64) or any(c not in "0123456789abcdef" for c in base)
             or not isinstance(scope, list) or not scope or not all(isinstance(x, str) for x in scope)):
@@ -238,6 +262,10 @@ def existing_draft(top, args, task, draft, result):
     reviewed = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else {}
     if not isinstance(reviewed, dict):
         raise ValueError("malformed review record")
+    if reviewed.get("stopped") == routing.digest(draft, feature, revision="draft"):
+        engineering.merge(result, reviewed.get(engineering.KEY, []))
+        check_pending(result)
+        raise Stop("blocked", engineering.INVALID + " Revise the draft before retrying.")
     if (not args.approve and not args.dry_run and args.launcher and
             reviewed.get("digest") != routing.digest(draft, feature)):
         preflight.check(top, commands.project(top), args.launcher, result)
@@ -330,6 +358,13 @@ def route(top, args, task, plan, result):
     return new_task(top, args, task, draft, result)
 
 
+def explain(result):
+    for row in result.get(engineering.KEY, []):
+        if row["action"] != "proceed":
+            print(row["action"], " - ".join(row[k] for k in ("summary", "reason", "evidence", "alternatives",
+                  "impact", "recommendation") if k in row), file=sys.stderr)
+
+
 def main(argv):
     args = options(argv)
     result = dict(execution_mode=decisions.Mode.CI if args.ci else decisions.Mode.INTERACTIVE, schema_version=1,
@@ -378,6 +413,7 @@ def main(argv):
     if not args.dry_run and "feature" in result and "driver_result" not in result:
         retro.record(top, result["feature"], result)
     if not args.ci and sys.stderr.isatty():
+        explain(result)
         print(f"{result['status']}: {result['reason']}", file=sys.stderr)
     print(json.dumps(result, sort_keys=True))
     return code

@@ -21,6 +21,7 @@ import subprocess
 from pathlib import Path
 
 from feature_flow.infra import state as run_state
+from feature_flow.conductor.policy import engineering
 
 POLICIES = {"FLOW_ON_ASK_USER": ("stop", "po"), "FLOW_ON_REPAIR": ("stop", "allow"), "FLOW_ON_REPLAN": ("stop",)}
 REPAIR_MAX = 3
@@ -103,6 +104,8 @@ class Unattended:
                               stderr=subprocess.PIPE, universal_newlines=True, encoding="utf-8", errors="replace")
 
     def handle(self, wake):
+        if wake.text.startswith((engineering.APPROVAL, engineering.BLOCKED, engineering.INVALID)):
+            return False
         if wake.reason == "ask-user" and self.policy["FLOW_ON_ASK_USER"] == "po":
             return self.assume(wake)
         if wake.reason in ("stop", "replan") and self.policy["FLOW_ON_REPAIR"] == "allow" and GAP.search(wake.text):
@@ -130,6 +133,8 @@ class Unattended:
                   % (self.d.feature, ticket, rel, question, advice[-4000:]))
         self.d.mark("ask")
         reply = self.d.start_all([("flow-po", prompt)])[0]
+        if engineering.marked(reply):
+            return False
         answer = reply.rpartition("## Answer")[2].strip() if "## Answer" in reply else reply.strip()
         lines = [line for line in answer.splitlines() if line.strip()]
         if not lines or lines[-1].strip() != "ANSWER: GIVEN":
@@ -163,11 +168,19 @@ class Unattended:
             return False
         why = " ".join(wake.text.split())[:300]
         text = "\n".join(self.d.checked(self.d.call("replan-prompt", "repair"))) + "\n"
+        text += "\nFor a successful engineering report end with STATUS: done, EVIDENCE: <proof> and PLAN: READY."
+        from feature_flow.commands.drive import Wake
+        baseline = engineering.plan_key(self.plan_rel(), repair=True)
+        revision = self.git("rev-parse", "HEAD").stdout.strip()
         rounds, report = 0, ""
         while True:
             rounds += 1
             self.d.mark("repair")
-            self.d.start_all([("feature-planner", text + (("\n\nrepair-check said:\n" + report) if report else ""))])
+            replies = self.d.start_all([("feature-planner", text + (("\n\nrepair-check said:\n" + report) if report else ""))])
+            if any(engineering.marked(reply) for reply in replies):
+                self.d.checked(self.d.call("verdict", str(self.save_reply(replies[0]))))
+            if self.git("rev-parse", "HEAD").stdout.strip() != revision:
+                raise Wake("stop", "Repair agent committed changes. Inspect the preserved checkout.")
             report = "\n".join(self.d.checked(self.d.call("repair-check")))
             if report.startswith("OK"):
                 break
@@ -181,6 +194,8 @@ class Unattended:
         if bad:
             self.note("REPAIR-REFUSED %s %s" % (ticket, bad))
             return self.undo(False)
+        if engineering.plan_key(plan, repair=True) != baseline:
+            raise Wake("ask-user", engineering.APPROVAL + " The proposed repair changes approved inputs.")
         self.git("add", "-A", "--", plan)
         committed = self.git("commit", "-q", "-m", "plan(%s): repair the plan" % self.d.feature, "--", plan)
         if committed.returncode != 0:
@@ -191,6 +206,12 @@ class Unattended:
         self.save()
         self.note("REPAIR-UNATTENDED %s %s" % (ticket, why))
         return True
+
+    def save_reply(self, text):
+        from feature_flow.commands import drive_spawn
+        path = self.d.state / ("flow-repair-%s.txt" % self.d.feature)
+        drive_spawn.write_private(path, text)
+        return path
 
     def plan_rel(self):
         return "%s/%s" % ((self.d.environ.get("FLOW_DIR") or "plans").strip("/"), self.d.feature)

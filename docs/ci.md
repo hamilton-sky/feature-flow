@@ -39,7 +39,9 @@ Leave the last three at `stop` until you have read a few runs' assumptions and r
 | 16 | `launcher` | the agent CLI is missing or failed to start: fix the runner |
 | 17 | other | show `text` to a person |
 
-The result file holds `reason`, `text`, `tickets` (number, title, status, story, level), `eval`, `limit_reset`, `assumptions` and `repairs`. It never holds the session token or the digest, so it is safe to upload as an artifact or paste in a PR.
+The optional [engineering decisions](routing.md#engineering-decisions) in `engineering_decisions` include deferred work. A request for engineering approval wakes the driver with `ask-user` and a missing prerequisite with `stop`. Preserve the private result and worktree. Unattended repairs cannot expand the approved inputs.
+
+The result file holds `reason`, `text`, `tickets` (number, title, status, story, level), `eval`, `limit_reset`, `assumptions` and `repairs`. Session credentials are redacted. Keep agent text private and review any excerpts before publication.
 
 ## What the next job needs
 

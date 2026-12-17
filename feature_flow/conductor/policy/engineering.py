@@ -1,0 +1,213 @@
+"""Shared engineering policy. Agents assess impact, the engine owns the phase and stop semantics."""
+
+import hashlib
+import json
+from pathlib import Path
+import re
+
+from feature_flow.conductor import contract
+from feature_flow.conductor.errors import Stop
+from feature_flow.plan import commands, tickets
+from feature_flow.verify import floorguard
+
+KEY = "engineering_decisions"
+PHASE = {"planner": "planning", "plan-reviewer": "plan_review", "builder": "implementation", "reviewer": "review"}
+PROMPT = (
+    "Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, "
+    "checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, "
+    "including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to "
+    "scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a "
+    "required prerequisite. Advice never grants permission. Preserve partial work.\n"
+    'Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...",'
+    '"reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of '
+    '"recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" '
+    '(minimal, focused refactor or later), "impact" and "recommendation". For either stop use STATUS: blocked '
+    "and EVIDENCE only, without a verdict or consultation."
+)
+APPROVAL = ("Engineering approval required. Preserve this checkout. Review a revised plan in a clean worktree "
+            "with feature-flow run --plan <folder> --dry-run and explicitly approve its digest.")
+BLOCKED = ("Engineering prerequisite missing. Preserve this checkout. Resolve the prerequisite and start "
+           "a fresh verified run in a clean worktree.")
+INVALID = "Invalid engineering report. Inspect the reply and preserve existing work."
+_MARK = re.compile(r"^\s*ENGINEERING\s*:", re.I)
+_SECRET = re.compile(r"(?i)\b(?:bearer\s+\S+|(?:[\w-]*(?:secret|password|token|api[_-]?key)|FLOW_TRUST|FLOW_SESSION)"
+                     r"\s*[:=]\s*\S+|[a-f0-9]{16}(?:\.[a-f0-9]{16})?|[a-f0-9]{32,}|gh[pousr]_\w+|sk-[\w-]+)\b")
+
+
+def marked(text):
+    return any(_MARK.match(line) for line in contract._live(text))
+
+
+def _unique(items):
+    if len(dict(items)) != len(items):
+        raise ValueError
+    return dict(items)
+
+
+def _item(line, phase):
+    if not line.startswith("ENGINEERING: ") or len(line) > 4096:
+        raise ValueError
+    return _validate(json.loads(line.removeprefix("ENGINEERING: "), object_pairs_hook=_unique), phase)
+
+
+def _validate(row, phase):
+    if not isinstance(row, dict) or row.get("action") not in ("proceed", "inform", "defer", "ask", "block"):
+        raise ValueError
+    fields = {"action", "summary", "reason"}
+    if row["action"] == "defer":
+        fields.add("kind")
+        if row.get("kind") not in ("recommendation", "debt"):
+            raise ValueError
+    if row["action"] in ("ask", "block"):
+        fields.add("evidence")
+    if row["action"] == "ask":
+        fields.update(("alternatives", "impact", "recommendation"))
+    if set(row) != fields:
+        raise ValueError
+    for key, value in row.items():
+        if not isinstance(value, str) or not value.strip() or not value.isprintable() or len(value) > 400:
+            raise ValueError
+        row[key] = _SECRET.sub("[redacted]", " ".join(value.split()))
+    return dict(row, phase=phase)
+
+
+def reports(text, role):
+    """An absent extension is legacy. Reject the whole set on any malformed line or conflicting ending."""
+    lines = [line for line in contract._live(text) if line.strip()]
+    found = [line for line in lines if _MARK.match(line)]
+    if not found:
+        return []
+    try:
+        if role not in PHASE or len(found) > 8:
+            raise ValueError
+        rows = [_item(line, PHASE[role]) for line in found]
+        reply = contract.parse(text, role)
+        stops = [r for r in rows if r["action"] in ("ask", "block")]
+        statuses = [line for line in lines if line.startswith("STATUS:")]
+        endings = [line for line in lines if line.startswith(("REVIEW:", "PLAN:", "PLAN-REVIEW:", "ANSWER:", "ASK:"))]
+        if (len(statuses) != 1 or not reply.evidence or statuses[0].strip() != "STATUS: " + str(reply.status)
+                or len({r["summary"] for r in rows}) != len(rows)):
+            raise ValueError
+        if stops:
+            if len(stops) != 1 or reply.status != "blocked" or endings:
+                raise ValueError
+        elif (reply.problem or reply.status not in ("done", "fail")
+              or endings != ([reply.legacy.text] if reply.legacy else [])
+              or (endings and endings[0] != lines[-1])):
+            raise ValueError
+        return rows
+    except (ValueError, RecursionError):
+        raise ValueError(INVALID) from None
+
+
+def merge(result, rows):
+    if not isinstance(rows, list):
+        raise ValueError(INVALID)
+    for row in rows:
+        if not isinstance(row, dict) or row.get("phase") not in PHASE.values():
+            raise ValueError(INVALID)
+        data = row.copy()
+        phase = data.pop("phase")
+        try:
+            row = _validate(data, phase)
+        except ValueError:
+            raise ValueError(INVALID) from None
+        records = result.setdefault(KEY, [])
+        if row not in records:
+            records.append(row)
+
+
+def pending(rows):
+    return next((r for action in ("block", "ask") for r in rows if r["action"] == action), None)
+
+
+def saved(data):
+    result = {KEY: []}
+    merge(result, json.loads(data.get(KEY, "[]")))
+    return result[KEY]
+
+
+def acceptance_key(plan):
+    folder = Path(plan) / "acceptance"
+    entries = []
+    for path in [folder, *sorted(folder.rglob("*"))]:
+        if path.is_symlink():
+            raise ValueError("cannot verify linked acceptance inputs")
+        if path.is_file() and "__pycache__" not in path.parts:
+            entries.append((path.relative_to(folder).as_posix(), commands.digest(path)))
+    return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
+
+
+def plan_key(plan, *, repair=False):
+    """Hold the approved inputs stable while allowing normal Status, Answer and follow-up writes."""
+    plan = Path(plan)
+    config = commands.resolve(plan)
+    paths = [config, plan / "spec.md", plan / "flow.json"]
+    folder = tickets.ticket_folder(plan)
+    if not folder.is_relative_to(plan) or any(p.absolute().resolve() != p.absolute() for p in [folder, *paths]):
+        raise ValueError("cannot verify redirected plan inputs")
+    if config.is_file():
+        source = commands.read(config).value("Requirements").strip()
+        if source:
+            path = Path(source)
+            if path.anchor or ".." in path.parts or path.resolve() != path.absolute():
+                raise ValueError("invalid Requirements path")
+            paths.append(path)
+    entries = [(p.name, commands.digest(p) if p.is_file() else None) for p in paths]
+    entries.append((folder.relative_to(plan).as_posix(), config.parent == plan))
+    for name in tickets.ticket_files(folder):
+        p = Path(name)
+        if p.is_symlink():
+            raise ValueError("cannot verify linked ticket")
+        text = p.read_text(encoding="utf-8")
+        entries.append((p.name, floorguard.frozen(text), tickets.status_of_text(text) if repair else None))
+    if repair:
+        entries.append(acceptance_key(plan))
+    return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
+
+
+def check_plan(c, *, start=False):
+    guard(c.all)
+    if start and "approved_inputs" not in c.all:
+        binding = c.state_file.with_name("layout-" + c.feature + ".json")
+        if binding.is_file():
+            saved_layout = json.loads(binding.read_text(encoding="utf-8"))
+            if "approved_inputs" in saved_layout:
+                c.all["approved_inputs"] = saved_layout["approved_inputs"]
+                c.all["approved_acceptance"] = saved_layout["approved_acceptance"]
+                result = {KEY: saved(c.all)}
+                merge(result, saved_layout.get(KEY, []))
+                if result[KEY]:
+                    c.all[KEY] = json.dumps(result[KEY])
+                    guard(c.all)
+    if "approved_inputs" not in c.all:
+        return
+    if (c.all["approved_inputs"] != plan_key(c.plan) or
+            (c.all.get("phase") != "test" and c.all.get("approved_acceptance") != acceptance_key(c.plan))):
+        raise Stop(APPROVAL + " Approved plan inputs changed. Restore them or review a new plan.")
+
+
+def guard(data):
+    if data.get("engineering_error"):
+        raise Stop(INVALID)
+    stop = pending(saved(data))
+    if stop:
+        raise Stop(APPROVAL if stop["action"] == "ask" else BLOCKED)
+
+
+def record(ws, parts, role):
+    """Save through the conductor so a retry or handoff cannot skip a stop, even for a paired review."""
+    guard(ws.all)
+    try:
+        rows = [item for part in parts for item in reports(part, role)]
+    except ValueError:
+        ws.all["engineering_error"] = "1"
+        ws.save()
+        raise Stop(INVALID)
+    if not rows:
+        return
+    result = {KEY: saved(ws.all)}
+    merge(result, rows)
+    ws.all[KEY] = json.dumps(result[KEY], separators=(",", ":"))
+    ws.save()
+    guard(ws.all)
