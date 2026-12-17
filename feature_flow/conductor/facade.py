@@ -7,7 +7,6 @@ caller, and prints exactly one line per command.
 import contextlib
 import os
 import secrets
-import time
 from pathlib import Path
 
 from feature_flow.plan import commands
@@ -23,7 +22,7 @@ from feature_flow.conductor.planning import Planner, one_scout
 from feature_flow.conductor.policy.review import followups_only
 from feature_flow.conductor.replies import demote, prompt_files, section_after  # the package exports them
 from feature_flow.conductor.schedulers import BatchScheduler, LaneScheduler
-from feature_flow.conductor.settings import Settings, check_project_commands, mode_ok
+from feature_flow.conductor.settings import Settings, check_project_commands
 from feature_flow.conductor.store import RunState
 from feature_flow.conductor.workspace import Workspace
 
@@ -140,14 +139,7 @@ class Conductor(Workspace):
         self.all["owner"] = owner_hash(token)
         self.all["session_done"] = 0
         self.all["lanes"] = wanted if wanted > 1 else ""
-        fast = os.environ.get("FLOW_FAST", "")
-        mode_ok("fast", fast=fast)
-        if fast and not self.all.get("escalated"):
-            self.all["fast"] = "1" if fast == "1" else ""
-        budget = os.environ.get("FLOW_BUDGET", "")
-        if budget:
-            time_budget.set_budget(self, budget)
-        self.all["seen"] = int(time.time())  # the time between sessions is not spent on the feature
+        guards.session_settings(self)
         self.save()
         self.log("TAKEOVER" if takeover else "START")
         guards.log_resumes(self)

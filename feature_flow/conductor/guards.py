@@ -7,6 +7,7 @@ import hashlib
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 from feature_flow.conductor import lane_policy, prompts
@@ -77,6 +78,18 @@ def before_start(c):
     if not c.all.get("specialty_sha"):
         specialty_plan.pin(c, allow_unborn=True)
     return takeover, wanted, driver
+
+
+def session_settings(c):
+    """Apply startup overrides and reset the work-time clock for the new session."""
+    fast = os.environ.get("FLOW_FAST", "")
+    mode_ok("fast", fast=fast)
+    if fast and not c.all.get("escalated"):
+        c.all["fast"] = "1" if fast == "1" else ""
+    value = os.environ.get("FLOW_BUDGET", "")
+    if value:
+        budget.set_budget(c, value)
+    c.all["seen"] = int(time.time())  # time between sessions does not count as feature work
 
 
 def log_resumes(c):

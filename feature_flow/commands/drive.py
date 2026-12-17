@@ -217,12 +217,11 @@ class Driver:
             raise Wake("stop", "flow-trust.py did not answer in %d seconds" % self.call_timeout, "")
         except (OSError, ValueError) as err:
             raise Wake("stop", "cannot run flow-trust.py: %s" % err, "")
-        done = subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
-        lines = done.stdout.splitlines()
+        lines = stdout.splitlines()
         found = blocks._TRUST_LINE.match(lines[0] + "\n") if lines else None
         if not found:
             self.trusted = False
-            text = done.stdout.strip() or done.stderr.strip() or "flow-trust.py printed no TRUST line"
+            text = stdout.strip() or stderr.strip() or "flow-trust.py printed no TRUST line"
             for line in text.splitlines():
                 print(redaction.text(line))
             raise Wake("stop", text, text)
@@ -546,15 +545,7 @@ class Driver:
 
     def write_atomic(self, text):
         self.state.mkdir(parents=True, exist_ok=True)
-        handle, name = tempfile.mkstemp(dir=str(self.state), prefix=".handoff-", suffix=".tmp")  # mode 0600
-        try:
-            with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
-                out.write(text)
-            os.replace(name, str(self.handoff))
-        except BaseException:
-            if os.path.exists(name):
-                os.unlink(name)
-            raise
+        drive_spawn.write_private(self.handoff, text)
 
     def write_resume(self):
         if not self.handoff.is_file() or self.handoff.is_symlink():
