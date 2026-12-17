@@ -23,7 +23,10 @@ def public(value, token=None):
     if isinstance(value, str):
         return text(value, token)
     if isinstance(value, dict):
-        return {key: public(item, token) for key, item in value.items()}
+        return {
+            text(key, token) if isinstance(key, str) else key: public(item, token)
+            for key, item in value.items()
+        }
     if isinstance(value, list):
         return [public(item, token) for item in value]
     return value
