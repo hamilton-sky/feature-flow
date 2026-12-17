@@ -265,9 +265,16 @@ def _admit_v3(c, flow, mode, commands, revision, invalid):
         if kind == "tester" and "after_ticket" in inputs:
             tickets_due[ident] = inputs["after_ticket"]
         elif ident not in original:
-            if kind == "consult" and ownership.get(ident) == "ticket":
+            if kind in ("consult", "scout") and ownership.get(ident) == "ticket":
                 continue
-            check = _extra(step, ownership, bindings)
+            if kind == "handoff" and ownership.get(ident) != "ticket":
+                continue
+            # V3 validates dependency order against the floor before scheduling the check.
+            scope = ownership.get(ident)
+            if (kind != "run_check" or scope not in ("ticket", "feature") or not step["reason"].strip()
+                    or set(inputs) != ({"check_id", "ticket"} if scope == "ticket" else {"check_id"})):
+                raise _unsupported(ident, "expected a registered check at a ticket or feature boundary")
+            check = _check(ident, scope, inputs, step["reason"], bindings)
             if any(row["check_id"] == check["check_id"] for row in checks):
                 raise Stop("Block Flow check %s is already scheduled" % check["check_id"])
             checks.append(check)

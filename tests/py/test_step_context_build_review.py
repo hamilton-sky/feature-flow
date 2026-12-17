@@ -133,21 +133,25 @@ class ReviewPrompt(unittest.TestCase):
         self.assertEqual(got, want)
 
     def test_an_extra_review_uses_its_own_context(self):
-        """v3 `when` steps are not routed yet, so the parked extra review is written into the state as the route
-        leaves it (block_targets.review): the step id, and the single pass."""
+        from unittest.mock import patch
+        from feature_flow.conductor import interpreter
+
         security = dict(SECURITY, inputs=dict(SECURITY["inputs"], context=EXTRA))
-        s = self.reviewed(flow_of(extra=(AUTH_TOUCH, security), **{"ticket-review": REVIEW}))
-        s.call("next")
-        parked = {"step": "security-review", "reason": "Probe it.", "boundary": "after_review", "specialty": "",
-                  "rounds": 2, "on_fail": "build"}
-        path = s.repo.path(".feature-flow/state/flow-f.state")
-        with open(str(path), "a", encoding="utf-8") as handle:
-            handle.write("block_extra=%s\nreview_pass=single\n" % json.dumps(parked))
-        text = s.clean(s.call("prompt")[1])
-        self.assertIn("security-review", text)
-        self.assertEqual(text.count(EXTRA), 1, text[:800])
+        flow = flow_of(extra=(AUTH_TOUCH, security), **{"ticket-review": REVIEW})
+        with patch.object(interpreter, "_approved_v3", return_value=flow), patch.object(interpreter, "active"):
+            text = step_context.of(None, "review", "security-review")
+        self.assertEqual(text.count(EXTRA), 1)
         self.assertEqual(text.count(HEADING), 1)
         self.assertNotIn(REVIEW, text)
+
+    def test_unimplemented_v3_conditional_reviews_stop_before_build(self):
+        flow = flow_of(extra=(AUTH_TOUCH, SECURITY))
+        s = Session(self, ONE, commands="Mode: careful\n", spec=SPEC)
+        s.write("plans/f/flow.json", json.dumps(flow) + "\n")
+        s.repo.commit("plan(f): unsupported route")
+        rc, out = s.call("start")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("unsupported Block Flow step auth-touch", out)
 
 
 @unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")

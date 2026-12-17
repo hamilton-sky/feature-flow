@@ -13,6 +13,7 @@ from feature_flow.verify import checks, execution
 
 _OUTPUT_LIMIT = 64 * 1024
 _CONTINUE = "Run next to continue the conductor."
+_COMPLETE = "Feature complete."
 
 
 def active(c):
@@ -156,6 +157,9 @@ def before_next(c):
         if _flow_present(c):
             raise Stop("start the approved Block Flow through scripts/flow-trust.py before running next")
         return
+    if data.get("next_action") == _COMPLETE:
+        data["next_action"] = _CONTINUE
+        _save(c, data)
     _restore_checkout(c)
     if c.all.get("block_stop"):  # a route to stop ended the run: every next prints it
         raise Stop(c.all["block_stop"])
@@ -262,12 +266,10 @@ def finish(c):
     data = active(c)
     if data is None:
         return
-    rows = _plain(data)
+    rows = [row for row in data["checks"] if not row.get("routed") or row.get("required_at_end")]
     approved = _pinned(c, data) if rows else None
     for row in rows:
         if row["boundary"] == "ticket":
-            if row["status"] == "passed":
-                continue
             resolved = any(tickets.number(path) == row["ticket"] and tickets.status(path) in tickets.DONE
                            for path in tickets.ticket_files(str(c.plan / "tasks")))
             if not resolved:
@@ -278,7 +280,7 @@ def finish(c):
     block_routes.at(c, "after_tickets")
 
 
-def routed_check(c, data, approved, step, num, folder):
+def routed_check(c, data, approved, step, num, folder, boundary):
     """Run the registered check a route reached, for ticket `num` (None for the feature), in its own row of the
     evidence: (row, None) when it passed, (row, its output) when it failed."""
     ident = step["id"] if num is None else "%s@%s" % (step["id"], num)
@@ -290,6 +292,8 @@ def routed_check(c, data, approved, step, num, folder):
         if num is not None:
             row["ticket"] = num
         data["checks"].append(row)
+    if boundary in ("after_build", "after_review"):
+        row["required_at_end"] = True
     try:
         _run_check(c, data, row, approved.commands[row["check_id"]], folder)
     except Stop:
@@ -302,7 +306,7 @@ def routed_check(c, data, approved, step, num, folder):
 def done(c):
     data = active(c)
     if data is not None:
-        data["next_action"] = "Feature complete."
+        data["next_action"] = _COMPLETE
         c.all[KEY] = encode(data)
 
 
