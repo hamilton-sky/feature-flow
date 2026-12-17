@@ -60,16 +60,21 @@ def ticket_list(top, feature, environ):
 
 
 def run_eval(top, feature, environ):
-    """`feature-flow eval <feature>` in a child without the session's variables: (eval.json path or None, error)."""
+    """Evaluate an unattended run without introducing files into the feature's checkout."""
+    out = top.resolve() / state.STATE_DIR / "eval" / feature
+    found = out / "eval.json"
+    if (not state.plain_feature(feature) or out.resolve() != out
+            or found.is_symlink() or (out / "eval-verdict.md").is_symlink()):
+        return None, "eval output path is redirected"
     env = {k: v for k, v in environ.items() if k not in SESSION_VARIABLES}
     code = "import sys; sys.path.insert(0, %r); from feature_flow.command import main; sys.exit(main(sys.argv[1:]))"
-    argv = [sys.executable, "-I", "-c", code % str(Path(feature_flow.__file__).resolve().parents[1]), "eval", feature]
+    argv = [sys.executable, "-I", "-c", code % str(Path(feature_flow.__file__).resolve().parents[1]),
+            "eval", feature, "--out", str(out)]
     try:
         done = subprocess.run(argv, cwd=str(top), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, encoding="utf-8", errors="replace", timeout=600)
     except (OSError, subprocess.TimeoutExpired) as err:
         return None, "eval did not run: %s" % err
-    found = plan_folder(top, feature, environ) / "eval.json"
     if done.returncode != 0 or not found.is_file():
         return None, "eval failed (exit %s): %s" % (done.returncode, " ".join((done.stderr or done.stdout).split())[:400])
     return found, None
