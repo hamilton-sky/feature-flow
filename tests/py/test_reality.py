@@ -36,10 +36,10 @@ class RealityFromRows(unittest.TestCase):
         items, run = reality.collect(self.repo.path("plans/f"), rows)
         first = items[0]
         self.assertEqual(first["changed"], ["app/a.py"])  # the last build counts
-        self.assertEqual(first["unplanned"], [])
+        self.assertEqual(first["unplanned"], ["docs/x.md", "plans/f/tasks/01-a.md"])
         self.assertEqual(first["untouched"], ["tests/test_a.py"])
         said = reality.notes(first)
-        for phrase in ("sent back 1 time for leaving Touches", "planned but not changed: tests/test_a.py",
+        for phrase in ("sent back 1 time for leaving Touches", "planned but never observed changed: tests/test_a.py",
                        "level raised 2 to 3", "built 2 times", "1 question decided", "2 findings left for later"):
             self.assertTrue(any(phrase in s for s in said), (phrase, said))
         self.assertEqual(run["replan"], 1)
@@ -49,7 +49,7 @@ class RealityFromRows(unittest.TestCase):
         self.assertIn("changed: not built yet", out)
         self.assertIn("re-planned 1 time", out)
         md = reality.markdown(items, run)
-        self.assertIn("| 01 A | app/, tests/test_a.py | app/a.py |", md)
+        self.assertIn("| 01 A | app/, tests/test_a.py | app/a.py | app/a.py, docs/x.md, plans/f/tasks/01-a.md |", md)
 
     def test_a_change_outside_touches_is_named(self):
         rows = state.parse_log('t,01,CHANGED ["app/a.py", "web/b.js"]')
@@ -94,6 +94,23 @@ class RealityDrive(unittest.TestCase):
 
     def tearDown(self):
         self.repo.close()
+
+    def test_integrated_net_change_accounts_for_additions_deletions_and_reversions(self):
+        self.repo.path("reverted.txt").write_text("base")
+        self.repo.path("deleted.txt").write_text("old")
+        self.repo.commit("baseline")
+        baseline = self.repo.git("rev-parse", "HEAD")
+        folder = state.state_dir(self.repo.dir)
+        state.state_path(folder, "f").write_text("completion_base=" + baseline + "\n")
+        self.repo.path("reverted.txt").write_text("attempt one")
+        self.repo.path("deleted.txt").unlink()
+        self.repo.path("added.txt").write_text("new")
+        self.repo.commit("attempt one")
+        self.repo.path("reverted.txt").write_text("base")
+        self.repo.commit("attempt two")
+        result = reality.net_change(self.repo.dir, "f", self.repo.path("plans/f"))
+        self.assertEqual(result[0], baseline)
+        self.assertEqual(set(result[1]), {"added.txt", "deleted.txt"})
 
     def test_the_footprint_check_logs_what_changed_and_report_shows_it(self):
         self.repo.flow("next")

@@ -5,13 +5,16 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import drive_result, retro
+from feature_flow.commands import doctor, drive_result, retro
+from feature_flow.conductor import review_history
+from feature_flow.conductor.policy import engineering
 from feature_flow.infra import state
 
 
@@ -80,6 +83,56 @@ class Retrospective(unittest.TestCase):
         self.assertEqual(data["attempts"][0]["terminal_reason"], "verification_failed")
         self.assertEqual(data["direct_attempt_totals"], {"agent_calls": 2, "gate_failures": 2, "repair_attempts": 1})
         self.assertNotIn("PRIVATE", self.cli("f", "--format", "markdown"))
+
+    def test_handoff_refreshes_counts_and_requires_a_current_terminal_event(self):
+        log = state.log_path(self.folder, "f")
+        state.log(log, "01", "BUILD")
+        drive_result.write(self.folder, "f", {"schema": 1, "feature": "f", "reason": "handoff",
+                                              "tickets": [{"num": "01", "status": "open"}]})
+        recorded = json.loads(drive_result.path(self.folder, "f").read_text())
+        self.assertEqual(recorded["event_cutoff"], 1)
+        state.log(log, "-", "RESET")
+        state.log(log, "02", "BUILD")
+        state.log(log, "all", "REVIEW")
+        with patch.object(drive_result, "ticket_list", return_value=[{"num": "01", "status": "resolved"}] * 6):
+            stale = json.loads(self.cli("f", "--format", "json"))
+            self.assertEqual(stale["status"], "stale")
+            self.assertIsNone(stale["feature_accepted"])
+            self.assertEqual(stale["event_cutoff"], 4)
+            self.assertEqual(stale["resolved"], 6)
+            self.assertEqual(stale["builds"], 2)
+            self.assertEqual(stale["reviews"], 1)
+            state.log(log, "all", "STOP " + engineering.BLOCKED)
+            blocked = json.loads(self.cli("f", "--format", "json"))
+            self.assertEqual(blocked["terminal_reason"], "engineering_prerequisite")
+            self.assertFalse(blocked["feature_accepted"])
+            self.assertEqual(blocked["event_cutoff"], 5)
+            self.assertEqual(blocked["stops"], 1)
+            self.assertEqual(blocked["attempts"][0]["status"], "paused")
+
+    def test_doctor_recovers_local_review_history_and_engineering_reason(self):
+        ws = SimpleNamespace(state_file=state.state_path(self.folder, "f"), feature="f",
+                             folder=self.top, lane=2, get=lambda key: "03", num=lambda key: 1)
+        findings = "1. major: The web result needs keyboard navigation."
+        with patch.dict("os.environ", {"FLOW_SESSION": "abc-private-session"}):
+            review_history.save(ws, findings + " Session abc-private-session")
+        latest = state.file_path(self.folder, "f", "findings")
+        latest.write_text(findings)
+        latest.unlink()  # reset clears the transient reviewer handoff
+        decision = {"action": "block", "phase": "review", "summary": "Visibility conflict",
+                    "reason": "Anonymous visibility is unspecified", "evidence": "Plan and deployed behavior differ"}
+        ws.state_file.write_text(engineering.KEY + "=" + json.dumps([decision]) + "\n")
+        with patch.object(doctor, "trust_check", return_value=("unknown", "no digest")), \
+                patch.object(doctor.git, "changes", return_value=[]):
+            output = doctor.render("f", doctor.diagnose("f", self.top))
+        self.assertIn("Visibility conflict", output)
+        self.assertIn("Plan and deployed behavior differ", output)
+        self.assertIn("engineering has blocked this run", output)
+        paths = review_history.retained(self.folder, "f")
+        self.assertEqual(len(paths), 1)
+        self.assertIn(paths[0].name, output)
+        self.assertIn(findings, paths[0].read_text())
+        self.assertNotIn("abc-private-session", paths[0].read_text())
 
     def test_review_limit_reports_blocker_even_when_all_tickets_resolved(self):
         result = {"schema": 1, "feature": "f", "reason": "stop",

@@ -2,7 +2,7 @@
 
 
 from feature_flow.conductor.gatenote import gate_note
-from feature_flow.conductor import block_routes, block_targets, contract, paired, scouts, stories
+from feature_flow.conductor import block_routes, block_targets, contract, paired, review_history, scouts, stories
 from feature_flow.infra import git, state
 from feature_flow.plan import tickets
 from feature_flow.conductor import guards
@@ -78,6 +78,7 @@ def record_verdict(ws, reply, final=False):
             ask_phase.Ask.write_part(ws, "question", question + "\n")
             found = "ask:" + role
     if found == "fail":
+        review_history.save(ws, text, final=final)
         state.write_text(ws.findings_file, text.rstrip("\n") + "\n", "findings")  # whole: the policy reads every line
     if found == "pass":
         source = "feature review" if final else "%s review" % ws.get("review_pass", "spec")

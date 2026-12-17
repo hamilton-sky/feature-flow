@@ -125,5 +125,15 @@ def main(argv, out=None, err=None):
     if tickets.ticket_folder(plan).is_dir():
         from feature_flow.plan import reality  # plan vs reality, from the same log
         out.write("\n" + reality.text(*reality.collect(plan, state.parse_log(text))))
+        try:
+            net = reality.net_change(Path(top), feature, plan)
+        except (OSError, RuntimeError, ValueError):
+            net = None
+        if net is None:
+            out.write("Integrated net change unavailable (feature baseline could not be verified).\n")
+        else:
+            base, paths = net
+            out.write("Integrated net change from %s to HEAD (outside the plan)\n" % base[:12])
+            out.write("".join("  %s\n" % path for path in sorted(paths)) if paths else "  no changed paths\n")
     out.write(block_flow(top, feature))
     return 0

@@ -2,7 +2,7 @@
 
 The plan is the ticket as approved: its `Touches:` line and its `Level:`, header lines the floor guard keeps a
 builder from editing. The reality is the run's log (.feature-flow/state/flow-<feature>.log): the paths the
-footprint check saw changed (`CHANGED [...]`, its last build), the level each review ran at (`LEVEL-<n>`),
+footprint check saw changed (`CHANGED [...]`, latest and cumulative), the level each review ran at (`LEVEL-<n>`),
 the builds, a file outside Touches the builder named (`FOOTPRINT-EXTRA`), a build sent back for leaving Touches
 (`FOOTPRINT-FAIL`), the questions the roles decided (`DECISION`, in the plan's decisions.md), the findings left
 for later (`FOLLOWUPS <n>`, in followups.md) and the re-plans and repairs. Read-only; nothing here is a source
@@ -11,16 +11,29 @@ of truth of its own. `feature-flow report` prints it, and the guided flow's Buil
 
 import json
 import os
+import re
 from pathlib import Path
 
 from feature_flow.plan import tickets
-from feature_flow.infra import state
+from feature_flow.infra import git, state
 
 
 def log_rows(top, feature):
     """The run log's rows for the feature, [] when there is no log yet."""
     text = state.read_text(state.log_path(Path(top) / state.STATE_DIR, feature))
     return state.parse_log(text) if text else []
+
+
+def net_change(top, feature, plan_folder):
+    """The integrated checkout's net change since the conductor's feature baseline."""
+    folder = Path(top) / state.STATE_DIR
+    record = state.state_path(folder, feature)
+    if any(path.is_symlink() for path in (folder.parent, folder, record)) or not record.is_file():
+        return None
+    base = state.load(record).get("completion_base", "")
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base) or not git.is_ancestor(base, "HEAD", cwd=top):
+        return None
+    return base, git.changed_paths(base, "HEAD", cwd=top, exclude=Path(plan_folder).relative_to(top).as_posix())
 
 
 def collect(plan_folder, rows, environ=None):
@@ -35,11 +48,14 @@ def collect(plan_folder, rows, environ=None):
             run["repair"] += 1
         if num in ("", "-"):
             continue
-        row = seen.setdefault(num, {"changed": None, "builds": 0, "levels": set(), "extra": 0, "outside": 0,
+        row = seen.setdefault(num, {"changed": None, "observed": set(), "builds": 0, "levels": set(), "extra": 0, "outside": 0,
                                     "decisions": 0, "followups": 0})
         if event == "CHANGED":
             try:
-                row["changed"] = [str(p) for p in json.loads(detail)]
+                paths = json.loads(detail)
+                if isinstance(paths, list) and all(isinstance(path, str) for path in paths):
+                    row["changed"] = paths
+                    row["observed"].update(paths)
             except ValueError:
                 pass
         elif event == "BUILD":
@@ -60,16 +76,17 @@ def collect(plan_folder, rows, environ=None):
         got = seen.get(lab, {})
         touches = g.touches.get(t)
         changed = got.get("changed")
+        observed = sorted(got.get("observed", ())) if changed is not None else None
         planned_level = g.level.get(t, "")
         ran = max(got.get("levels") or [0])
         item = {"num": lab, "title": g.title[t], "status": g.stat[t], "touches": touches, "changed": changed,
-                "unplanned": [], "untouched": [], "planned_level": planned_level,
+                "unplanned": [], "untouched": [], "observed": observed, "planned_level": planned_level,
                 "level": str(ran) if ran else "", "builds": got.get("builds", 0), "extra": got.get("extra", 0),
                 "outside": got.get("outside", 0), "decisions": got.get("decisions", 0),
                 "followups": got.get("followups", 0)}
-        if touches is not None and changed is not None:
-            item["unplanned"] = [p for p in changed if not tickets.matches_sensitive(p, touches)]
-            item["untouched"] = [p for p in touches if not any(tickets.matches_sensitive(c, [p]) for c in changed)]
+        if touches is not None and observed is not None:
+            item["unplanned"] = [p for p in observed if not tickets.matches_sensitive(p, touches)]
+            item["untouched"] = [p for p in touches if not any(tickets.matches_sensitive(c, [p]) for c in observed)]
         out.append(item)
     return out, run
 
@@ -84,7 +101,7 @@ def notes(item):
     if item["extra"]:
         said.append("one extra file named by the builder")
     if item["untouched"]:
-        said.append("planned but not changed: %s" % ", ".join(item["untouched"][:5]))
+        said.append("planned but never observed changed: %s" % ", ".join(item["untouched"][:5]))
     if item["level"] and item["planned_level"].isdigit() and int(item["level"]) > int(item["planned_level"]):
         said.append("level raised %s to %s" % (item["planned_level"], item["level"]))
     if item["builds"] > 1:
@@ -117,7 +134,8 @@ def text(items, run):
     for item in items:
         out.append("%s %s (%s)" % (item["num"], item["title"], item["status"]))
         out.append("  planned: %s" % _paths(item["touches"], "no Touches line"))
-        out.append("  changed: %s" % _paths(item["changed"], "not built yet"))
+        out.append("  last recorded attempt changed: %s" % _paths(item["changed"], "not built yet"))
+        out.append("  observed across attempts: %s" % _paths(item["observed"], "no footprints recorded"))
         said = notes(item)
         out.append("  " + ("; ".join(said) if said else ("as planned" if item["changed"] is not None else "-")))
     out += ["", run_line(run)]
@@ -128,12 +146,13 @@ def markdown(items, run):
     """The Build tab's plan vs reality table."""
     if not items:
         return ""
-    rows = ["| Ticket | Planned | Changed | Differences |", "|---|---|---|---|"]
+    rows = ["| Ticket | Planned | Last recorded attempt | Observed across attempts | Differences |", "|---|---|---|---|---|"]
     for item in items:
         said = notes(item)
-        rows.append("| %s %s | %s | %s | %s |" % (
+        rows.append("| %s %s | %s | %s | %s | %s |" % (
             item["num"], item["title"].replace("|", "/"), _paths(item["touches"], "no Touches line"),
             _paths(item["changed"], "not built yet"),
+            _paths(item["observed"], "no footprints recorded"),
             "; ".join(said).replace("|", "/") if said else ("as planned" if item["changed"] is not None else "")))
     return ("What each ticket planned to change, next to what its build changed, from the run's log. "
             "Read only: the plan files stay the source of truth.\n\n" + "\n".join(rows) + "\n\n" + run_line(run))

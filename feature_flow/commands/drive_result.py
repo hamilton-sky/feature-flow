@@ -82,7 +82,10 @@ def run_eval(top, feature, environ):
 
 def record(top, feature, environ, wake, code, when, evaluate=False):
     """The result as a dict. With evaluate, a done run is evaluated first so `eval` names its eval.json."""
+    from feature_flow.commands import retro
+
     top = Path(top)
+    cutoff = retro.evidence(top / state.STATE_DIR, feature)
     found, error = None, None
     if wake.reason == "done":
         if evaluate:
@@ -90,7 +93,7 @@ def record(top, feature, environ, wake, code, when, evaluate=False):
         else:
             candidate = plan_folder(top, feature, environ) / "eval.json"
             found = candidate if candidate.is_file() else None
-    result = {"schema": SCHEMA, "feature": feature, "version": feature_flow.__version__, "reason": wake.reason,
+    result = {**cutoff, "schema": SCHEMA, "feature": feature, "version": feature_flow.__version__, "reason": wake.reason,
               "text": wake.text, "line": wake.line, "exit_code": code, "tickets": ticket_list(top, feature, environ),
               "eval": found.relative_to(top).as_posix() if found is not None and _inside(found, top) else
               (str(found) if found is not None else None),
@@ -119,9 +122,13 @@ def _inside(found, top):
 def write(state_dir, feature, result):
     """Write the result atomically; the folder is the run's state folder."""
     target = path(state_dir, feature)
-    write_json(target, result)
-    if target.parent.parts[-2:] == (".feature-flow", "state"):
+    standard = target.parent.parts[-2:] == (".feature-flow", "state")
+    if standard:
         from feature_flow.commands import retro
+        if "event_digest" not in result:
+            result = {**result, **retro.evidence(target.parent, feature)}
+    write_json(target, result)
+    if standard:
         retro.record(target.parents[2], feature, result, drive=True)
 
 
