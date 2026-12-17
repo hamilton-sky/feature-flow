@@ -89,6 +89,11 @@ class Final(Phase):
             stories.failed(ws, state.read_text(ws.findings_file, "findings") or "")
             return Outcome(ws.scheduler().resume())
         if verdict == "pass":
+            if ws.num("final_round"):
+                review_sha = ws.all.get("review_sha")
+                if not review_sha or review_sha != git.head():
+                    raise Stop("feature repair review does not cover the current revision")
+                fix_floor.record_verified(ws, "feature-review", review_sha)
             ws.write_due("feature review (left for later)")
             for key in ("phase", "deferred", "reviewed", "final_base", "final_round", "review_attempt", "review_sha",
                         "scout_key"):
@@ -129,17 +134,21 @@ class Final(Phase):
         nums = [int(tickets.number(p)) for p in tickets.ticket_files(str(folder)) if tickets.number(p).isdigit()]
         num = "%02d" % (max(nums or [0]) + 1)
         path = folder / ("%s-feature-review-fixes-%d.md" % (num, round_no))
-        quoted = "\n".join("> " + line if line else ">" for line in redaction.text(findings).strip("\n").splitlines()) or "> (none)"
+        quoted = "\n".join("> " + line if line else ">" for line in redaction.diagnostic(findings).strip("\n").splitlines()) or "> (none)"
         floor, allows = fix_floor.lines(folder)
         path.write_text(
             "# Fix the findings of the feature review, round %d\n\n"
             "Type: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n%s"
-            "Check: none the feature review that follows checks these fixes\n\n"
+            "Check: none the findings require independent feature review of the repaired revision\n\n"
             "The review of the whole feature (from commit %s) failed. Fix each finding below that is a blocker or a "
             "major, in the files it names. A minor is optional. If a finding is wrong, say why in the Answer instead.\n\n%s"
             "## Not in this ticket\n\n- Anything the findings do not name.\n\n"
             "## Done when\n\n- Every blocker and major finding below is fixed, or the Answer says why it stays.\n"
-            "- commands.md's Test command passes.\n\n"
+            "- The configured Test gate passes.\n\n"
+            "## Verification\n\n"
+            "The independent feature reviewer checks each blocker and major finding against the repaired revision, "
+            "including any reason given in Answer. The conductor records the reviewed revision against this repair "
+            "ticket only after that review passes.\n\n"
             "## Findings\n\n%s\n\n## Answer\n" % (round_no, floor, ws.all.get("final_base", ""), allows, quoted),
             encoding="utf-8")
         return path

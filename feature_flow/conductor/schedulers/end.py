@@ -81,6 +81,8 @@ class EndOfRun:
             raise Stop("Acceptance inconclusive: %s%s" % (problem, ". Private diagnostics: " + log if log else ""))
         if result.ok:
             c.log("ACCEPT-PASS " + self.acceptance_command())
+            if c.num_all("accept_round"):
+                fix_floor.record_verified(c, "acceptance", head)
             c.all["accept_sha"] = head
             c.save()
             return None
@@ -118,21 +120,24 @@ class EndOfRun:
         path.write_text(
             "# Make the acceptance tests pass, round %d\n\n"
             "Type: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n%s"
-            "Check: none the conductor runs the acceptance tests again once every ticket is resolved\n\n"
+            "Check: none acceptance runs at feature completion so the product owner dispute can be resolved first\n\n"
             "Every ticket is resolved, but the acceptance tests fail. The tester wrote them in `%s` from spec.md "
             "before the build, so they check what the product owner asked for, not how it was built. Fix the code "
-            "so they pass. You may run them with `%s`.\n\n%s"
+            "so they pass. You may run the Acceptance command from `commands.md`.\n\n%s"
             "If you are sure a test asks for something spec.md does not say, do not work around it, and do not "
             "change the test: the floor guard fails any change under `%s`. Add a `## Ask: po` section to this ticket "
             "that names the test, what it expects and the spec.md line it disagrees with, and stop. The product owner "
             "rules on it. A test it rules wrong is left failing here and goes back to the tester once this ticket is "
             "resolved.\n\n"
             "## Not in this ticket\n\n- Any file under `%s`.\n\n"
-            "## Done when\n\n- `%s` passes, apart from tests the product owner ruled wrong in this ticket.\n"
-            "- commands.md's Test command passes.\n\n"
+            "## Done when\n\n- The acceptance assertions pass, apart from tests the product owner ruled wrong in this ticket.\n"
+            "- The configured Test gate passes.\n\n"
+            "## Verification\n\n"
+            "The conductor reruns the Acceptance command from `commands.md` at feature completion. If the product "
+            "owner rules a test wrong, the tester updates it before that run. The conductor records the passing "
+            "revision against this repair ticket.\n\n"
             "## The failing run\n\n%s\n\n## Answer\n"
-            % (round_no, floor, tests, self.acceptance_command(), allows, tests, tests, self.acceptance_command(),
-               quoted),
+            % (round_no, floor, tests, allows, tests, tests, quoted),
             encoding="utf-8")
         return path
 

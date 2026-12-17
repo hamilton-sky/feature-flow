@@ -251,6 +251,10 @@ raise SystemExit(0 if built else 1)
         self.assertIn("ACCEPT-FAIL", repo.log())
         text = repo.path(fix).read_text(encoding="utf-8")
         self.assertIn("Make the acceptance tests pass, round 1", text)
+        self.assertIn("## Verification", text)
+        self.assertIn("commands.md` at feature completion", text)
+        self.assertNotIn(TEST_FILE, text)
+        self.assertNotIn("```check", text)
         self.assertIn("## Ask: po", text)
         self.assertNotIn("Floor:", text)  # the plan allows no flow-edit, so the fix ticket allows nothing
         self.assertEqual(repo.porcelain(), "")
@@ -258,6 +262,7 @@ raise SystemExit(0 if built else 1)
         rc, out = self.review_passes()
         self.assertTrue(out.startswith("DONE f is complete"), out)
         self.assertEqual(repo.log().count("ACCEPT-PASS"), 1)
+        self.assertIn("ACCEPT-REPAIR-PROOF 02 " + repo.head(), repo.log())
 
     def test_a_fix_ticket_takes_only_flow_edit_from_the_plan(self):
         repo = self.setup(floor="flow-edit, skip")  # the plan lets this feature change feature-flow's own code

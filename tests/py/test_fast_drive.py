@@ -121,6 +121,10 @@ class FastDrive(unittest.TestCase):
         fix = repo.path("plans/f/tasks/03-feature-review-fixes-1.md").read_text(encoding="utf-8")
         self.assertIn("Status: resolved", fix)
         self.assertIn("> 1. major x.py (ticket 01): wrong - fix it", fix)
+        self.assertIn("## Verification", fix)
+        self.assertIn("independent feature reviewer", fix)
+        self.assertNotIn("```check", fix)
+        self.assertIn("FEATURE-REPAIR-PROOF 03 " + repo.head(), repo.log())
         self.assertIn("Level: 2", fix)
         self.assertNotIn("Floor:", fix)  # the plan allows no flow-edit, so the fix ticket allows nothing
         self.assertIn("FEATURE-FAIL", repo.log())

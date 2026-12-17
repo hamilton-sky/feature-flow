@@ -29,7 +29,7 @@ Status: open
 Blocked by: —
 Test first: no
 Level: 2
-Check: none the feature review that follows checks these fixes
+Check: none the findings require independent feature review of the repaired revision
 
 The review of the whole feature (from commit <sha>) failed. Fix each finding below that is a blocker or a major, in the files it names. A minor is optional. If a finding is wrong, say why in the Answer instead.
 
@@ -40,7 +40,11 @@ The review of the whole feature (from commit <sha>) failed. Fix each finding bel
 ## Done when
 
 - Every blocker and major finding below is fixed, or the Answer says why it stays.
-- commands.md's Test command passes.
+- The configured Test gate passes.
+
+## Verification
+
+The independent feature reviewer checks each blocker and major finding against the repaired revision, including any reason given in Answer. The conductor records the reviewed revision against this repair ticket only after that review passes.
 
 ## Findings
 
@@ -142,6 +146,7 @@ DONE f is complete: 3 ticket(s) resolved in this run
 01,CHANGED ["work-01-a.txt"]
 01,DONEWHEN-PASS
 01,LEVEL-1
+01,ROLE-RETURNED a63d5f0bcfab4e5caacfdbb441b5f7967ad343597de0a49c143b40f582bbb432 received
 01,REVIEW-DEFERRED
 02,BUILD
 02,CHECKS
@@ -151,11 +156,14 @@ DONE f is complete: 3 ticket(s) resolved in this run
 02,CHANGED ["work-02-b.txt"]
 02,DONEWHEN-PASS
 02,LEVEL-2
+02,ROLE-RETURNED 99609448070384180f0695bb67a283c8188020bf0c1de6795c9a8d6f624737c2 received
 02,REVIEW-DEFERRED
 all,REVIEW
+all,ROLE-RETURNED 52359c20b0da6571edd81fb49c4142224585dd2c4cae0039699df771391d12b1 received
 all,VERDICT-FAIL
 all,FEATURE-FAIL
 03,BUILD
+03,ROLE-ASSIGNED 1f6c6a868ee6a39263cd8f3379ad4d5431ba41ac6ef4e02b0ef15cdcb3ba981f initial
 03,CHECKS
 03,GATE-FULL
 03,GATE-PASS
@@ -163,9 +171,13 @@ all,FEATURE-FAIL
 03,CHANGED ["work-03-feature-review-fixes-1.txt"]
 03,DONEWHEN-SKIP
 03,LEVEL-2
+03,ROLE-RETURNED 1f6c6a868ee6a39263cd8f3379ad4d5431ba41ac6ef4e02b0ef15cdcb3ba981f received
 03,REVIEW-DEFERRED
 all,REVIEW
+all,ROLE-ASSIGNED a93bd08dc74731caf0d759dde1fc809e9eeaa07aa78826995d25df68abac68ae initial
+all,ROLE-RETURNED a93bd08dc74731caf0d759dde1fc809e9eeaa07aa78826995d25df68abac68ae received
 all,VERDICT-PASS
+all,FEATURE-REPAIR-PROOF 03 <sha>
 all,FEATURE-PASS
 01,DONEWHEN-PASS
 02,DONEWHEN-PASS
