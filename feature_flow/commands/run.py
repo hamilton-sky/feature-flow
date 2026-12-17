@@ -276,15 +276,32 @@ def existing_draft(top, args, task, draft, result):
     reviewed = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else {}
     if not isinstance(reviewed, dict):
         raise ValueError("malformed review record")
+    checkpoint = routing.Checkpoint(folder, feature, task, args.dry_run)
+    facts = checkpoint.load() or dict(route=brief.splitlines()[0].removeprefix("Mode: "), risk="low")
+    if args.assessment:
+        updated = routing.assessment(args.assessment.read_text(encoding="utf-8"))
+        routing.choose("auto", updated, args.scope, top)
+        facts = routing.reconcile(facts, updated, top)
+    required, scope, reason = routing.choose("auto", facts, args.scope, top)
+    if args.assessment or args.scope:
+        checkpoint.save(facts, required, scope, top)
+    result.update(scope=scope, routing_reason=reason)
+    if facts.get("consult") or required == "explore":
+        raise Stop("clarification_required", facts.get("question") or "resolve the assessment before approving", 10)
     if reviewed.get("stopped") == routing.digest(draft, feature, revision="draft"):
         engineering.merge(result, reviewed.get(engineering.KEY, []))
         check_pending(result)
         raise Stop("blocked", engineering.INVALID + " Revise the draft before retrying.")
+    mode = modefit.plan_mode(draft)
+    if not mode:
+        raise Stop("planning_required", "draft mode differs from selected route")
+    if mode != required and mode != "careful":
+        result.update(selected_route=mode, next_route=required)
+        raise Stop("escalation_required", f"revise the draft for the required {required} route and obtain a new review", 11)
     if (not args.approve and not args.dry_run and args.launcher and
             reviewed.get("digest") != routing.digest(draft, feature)):
         preflight.check(top, commands.project(top), args.launcher, result)
         agents = Agents(top, args.launcher, result, task)
-        mode = brief.splitlines()[0].removeprefix("Mode: ")
         run_planning.review_draft(top, feature, draft, agents, mode)
     return planned(top, args, result, draft, draft=True, task=task)
 
@@ -294,32 +311,56 @@ def new_task(top, args, task, draft, result):
     if args.launcher and not args.dry_run:
         preflight.check(top, commands.project(top), args.launcher, result)
     agents = Agents(top, args.launcher, result, task) if args.launcher and not args.dry_run else None
+    checkpoint = routing.Checkpoint(draft.parent.parent, feature, task, args.dry_run)
+    previous = checkpoint.load()
+
+    def select(facts):
+        selected, scope, reason = routing.choose(args.route, facts, args.scope, top)
+        if previous and selected != facts.get("route"):
+            adjusted = routing.reconcile(previous, dict(facts, route=selected, scope=scope), top)
+            if adjusted["route"] != selected:
+                return routing.choose("auto", adjusted, args.scope, top)
+        return selected, scope, reason
+
+    def remember(facts):
+        if facts.get("consult"):
+            selected, scope, _ = select(facts)
+            checkpoint.save(facts, selected, scope, top)
+
     if args.assessment:
         facts = routing.assessment(args.assessment.read_text(encoding="utf-8"))
+        routing.choose(args.route, facts, args.scope, top)
+        if previous:
+            facts = routing.reconcile(previous, facts, top)
+        remember(facts)
         if facts.get("consult"):
-            if not isinstance(facts.get("question"), str) or not facts["question"].strip():
-                raise ValueError("missing consultation question")
-            routing.choose(args.route, facts, args.scope, top)
             if not agents:
                 raise Stop("clarification_required", facts["question"], 10)
             if not direct.clean(top):
                 raise Stop("blocked", "consultation requires a clean working tree")
-            facts = agents.assess(facts)
+            facts = agents.assess(facts, remember)
     elif args.route == "auto" or (args.route == "quick" and not args.scope):
         if not agents:
-            raise Stop("planning_required", "supply --assessment, a launcher or an explicit route and scope")
-        if not direct.clean(top):
-            raise Stop("blocked", "assessment requires a clean working tree")
-        facts = agents.assess()
+            if not previous:
+                raise Stop("planning_required", "supply --assessment, a launcher or an explicit route and scope")
+            facts = previous
+        else:
+            if not direct.clean(top):
+                raise Stop("blocked", "assessment requires a clean working tree")
+            facts = agents.assess(previous or None, remember)
     else:
         facts = {}
-    selected, scope, reason = routing.choose(args.route, facts, args.scope, top)
+        if previous:
+            facts = routing.reconcile(previous, dict(route=args.route, risk="low", scope=args.scope or
+                                                      previous.get("scope", [])), top)
+    selected, scope, reason = select(facts)
     if selected == "quick" and (preflight.requirements(task) or
                                commands.optional(commands.project(top)).value("Requirements")):
         selected, reason = "feature", "declared requirements need named acceptance checks"
     result.update(selected_route=selected, scope=scope, routing_reason=reason,
                   source="assessment" if facts else "override")
     result["strategy"] = {"quick": "direct", "explore": "discovery"}.get(selected, "planned")
+    checkpoint.save(facts, selected, scope, top)
     if result["strategy"] == "direct":
         return quick(top, args, result, agents, scope)
     if selected != args.route and args.route != "auto":

@@ -94,7 +94,7 @@ class Agents:
     def consult(self, role, question):
         if not isinstance(question, str) or not question.strip():
             raise ValueError("missing consultation question")
-        if role not in ("user", "po", "architect", "designer", "tester"):
+        if role not in routing.CONSULTANTS:
             raise ValueError("unknown consultation role")
         key = (role, " ".join(question.lower().split()))
         if key in self.seen or len(self.seen) >= 3:
@@ -114,7 +114,7 @@ class Agents:
         self.answers.append(dict(role=role, question=question, answer=answer))
         drive_result.write_json(self.record, dict(context=self.context, answers=self.answers))
 
-    def assess(self, previous=None):
+    def assess(self, previous=None, remember=None):
         while True:
             if previous and previous.get("consult"):
                 self.consult(previous["consult"], previous.get("question"))
@@ -122,6 +122,8 @@ class Agents:
             current = routing.assessment(text)
             if previous:
                 current = routing.reconcile(previous, current, self.top)
+            if remember:
+                remember(current)
             if not current.get("consult"):
                 return current
             previous = current

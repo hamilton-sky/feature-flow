@@ -5,7 +5,9 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from test_drive import Fixture, FAKE
 
@@ -60,6 +62,26 @@ class HeadlessPlanning(unittest.TestCase):
                          ["approval_required", "approval_required", "completed"])
         self.assertEqual(report["run_agent_calls_total"], 2)
         self.assertEqual(report["requested_route"], "feature")
+
+    def test_updated_assessment_blocks_approval_and_persists_across_retries(self):
+        first = self.request(10)
+        old_approval = ("--approve", first["approval_digest"])
+        with tempfile.TemporaryDirectory() as directory:
+            facts = Path(directory) / "assessment.json"
+            for invalid in (dict(route="careful", scope=["../outside"]),
+                            dict(route="feature", consult="unknown", question="Which scope?")):
+                facts.write_text(json.dumps(invalid))
+                self.assertEqual(self.request(12, *old_approval, "--assessment", str(facts))["status"], "blocked")
+            facts.write_text(json.dumps(dict(route="feature", consult="user", question="Which scope?")))
+            pause = self.request(10, *old_approval, "--assessment", str(facts))
+            self.assertEqual((pause["status"], pause["reason"]), ("clarification_required", "Which scope?"))
+            facts.write_text(json.dumps(dict(route="careful", risk="high")))
+            updated = self.request(11, *old_approval, "--assessment", str(facts))
+            self.assertEqual((updated["status"], updated["next_route"]), ("escalation_required", "careful"))
+            facts.write_text(json.dumps(dict(route="quick", risk="low")))
+            self.assertEqual(self.request(11, *old_approval, "--assessment", str(facts))["next_route"], "careful")
+        self.assertEqual(self.request(11, *old_approval)["next_route"], "careful")
+        self.assertFalse(self.fx.repo.path("plans/f").exists())
 
     def test_failed_review_cannot_be_skipped_on_retry(self):
         self.fx.script.write_text(PREPARE.replace("PLAN-REVIEW: PASS", r"Missing constraint PRIVATE\nPLAN-REVIEW: FAIL") + FAKE)
