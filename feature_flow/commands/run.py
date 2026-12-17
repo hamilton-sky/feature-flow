@@ -42,13 +42,19 @@ def finish(result, status, reason, code=0):
 
 def verify_change(top, result, marker, *, repair=False):
     checked = direct.verify(result["feature"], result["base"], result["scope"], cwd=top)
-    passed = sum(item.code == 0 and not item.timed_out for item in checked.outcomes)
-    result.update(head=git.head(top), verification=dict(passed=passed, failed=len(checked.outcomes)-passed,
+    inconclusive = sum(bool(item.inconclusive) for item in checked.outcomes)
+    passed = sum(item.code == 0 and not item.timed_out and not item.inconclusive for item in checked.outcomes)
+    result.update(head=git.head(top), verification=dict(passed=passed, failed=len(checked.outcomes)-passed-inconclusive,
                                                       checks=[item.key for item in checked.outcomes]))
+    if inconclusive:
+        result["verification"]["inconclusive"] = inconclusive
     result["gate_seconds"] = result.get("gate_seconds", 0) + sum(item.seconds for item in checked.outcomes)
     if checked.ok:
         marker.unlink()
         return None
+    if inconclusive:
+        reason = next(item.inconclusive for item in checked.outcomes if item.inconclusive)
+        raise Stop("blocked", reason)
     if checked.code == 1 and repair:
         result["gate_failures"] = 1
         return checked.out[-3000:]

@@ -4,9 +4,10 @@ import json
 import re
 
 from feature_flow.plan import tickets
+from feature_flow.verify import execution
 
 PREFIX = "FLOW-ACCEPTANCE "
-VERIFICATION_PREFIX = "FLOW-VERIFICATION"
+VERIFICATION_PREFIX = execution.VERIFICATION_PREFIX
 ASSERTION = re.compile(r"^AssertionError(?::.*)?$", re.M)
 MISSING = re.compile(r"^ModuleNotFoundError: No module named '([^']+)'$", re.M)
 RAN = re.compile(r"^Ran (\d+) tests? in .+$", re.M)
@@ -95,23 +96,9 @@ def _final_problem(text, explicit):
 
 def _verification(text, *, before):
     """Read one generic result and require complete, internally consistent evidence."""
-    lines = [line for line in text.splitlines() if re.match(r"^FLOW-VERIFICATION(?:\s|:|$)", line)]
-    if not lines:
-        return None, ""
-    try:
-        line, = lines
-        if not line.startswith(VERIFICATION_PREFIX + " "):
-            raise ValueError
-        report = json.loads(line[len(VERIFICATION_PREFIX):], object_pairs_hook=_unique)
-        counts = ("executed", "passed", "failed", "skipped", "errors")
-        if not isinstance(report, dict) or set(report) != {"status", "failure_type", *counts}:
-            raise ValueError
-        if any(type(report[key]) is not int or report[key] < 0 for key in counts):
-            raise ValueError
-        if report["executed"] != report["passed"] + report["failed"] + report["errors"]:
-            raise ValueError
-    except (ValueError, RecursionError):
-        return None, "expected one valid FLOW-VERIFICATION JSON line with consistent result counts"
+    report, problem = execution.report(text)
+    if report is None:
+        return None, problem
     if report["errors"] or report["skipped"]:
         return None, "FLOW-VERIFICATION reports errors or skipped checks"
     if before:
