@@ -1,0 +1,130 @@
+"""Public retrospectives consume native progress without a driver snapshot."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+from helpers import ROOT, Repo
+
+from feature_flow.commands import doctor, drive, drive_result
+from unittest.mock import patch
+from feature_flow.infra import state
+
+
+class NativeRetrospective(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo(tickets=(("01-a", "A", "—"),))
+        self.addCleanup(self.repo.close)
+        self.folder = self.repo.dir / state.STATE_DIR
+
+    def retro(self, *flags, fmt="json"):
+        return subprocess.run([sys.executable, "-m", "feature_flow", "retro", "f", "--format", fmt, *flags],
+                              cwd=self.repo.dir, env={**os.environ, "PYTHONPATH": str(ROOT)},
+                              text=True, capture_output=True)
+
+    def test_completed_native_run_and_external_roles_have_distinct_evidence(self):
+        for name in ("agents", "guides"):
+            shutil.copytree(ROOT / name, self.repo.dir / name)
+        self.repo.commit("local prompt material")
+        self.assertTrue(self.repo.flow("next")[1].startswith("BUILD "))
+        for _ in range(2):
+            self.assertTrue(self.repo.flow("prompt", "file")[1].startswith("PROMPT-FILE "))
+        self.repo.resolve("plans/f/tasks/01-a.md")
+        self.assertTrue(self.repo.flow("next")[1].startswith("REVIEW "))
+        self.assertTrue(self.repo.flow("prompt", "file")[1].startswith("PROMPT-FILE "))
+        reply = self.folder / "test-review-reply.txt"
+        reply.write_text("private project prompt token=very-secret\nREVIEW: FAIL\n")
+        self.assertEqual(self.repo.flow("verdict", str(reply))[0], 0)
+        draft = self.retro("--strict")
+        self.assertEqual(draft.returncode, 2)
+        observed = json.loads(draft.stdout)
+        self.assertEqual(observed["review_failures"], 1)
+        self.assertEqual(observed["gate_failures"], 0)
+        self.assertEqual(observed["external_assignments"], 2)
+        self.assertEqual(observed["external_returns"], 2)
+        self.assertNotIn("agent_calls", observed)
+        reply.write_text("REVIEW: PASS\n")
+        for _ in range(2):
+            self.assertEqual(self.repo.flow("verdict", str(reply))[0], 0)
+            code, line = self.repo.flow("next")
+            self.assertEqual(code, 0)
+        self.assertTrue(line.startswith("DONE "))
+        self.assertFalse(drive_result.path(self.folder, "f").exists())
+        checked = self.retro("--strict")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        final = json.loads(checked.stdout)
+        self.assertEqual(final["status"], "completed")
+        self.assertEqual(final["revision"], self.repo.head())
+        self.assertTrue(final["feature_accepted"])
+        for output in (checked.stdout, self.retro(fmt="markdown").stdout):
+            self.assertNotIn("very-secret", output)
+            self.assertNotIn("private project prompt", output)
+        self.repo.path("work-01-a.txt").write_text("dirty interruption after verified revision")
+        self.assertEqual(self.retro("--strict").returncode, 2)
+
+    def test_live_wait_is_distinct_from_owner_policy_stop(self):
+        flags = {"FLOW_LANES": "2", "FLOW_MODE": "feature"}
+        code, line = self.repo.flow("start", **flags)
+        self.assertEqual(code, 0)
+        flags["FLOW_SESSION"] = line.split()[-1]
+        self.assertTrue(self.repo.flow("next", **flags)[1].startswith("BUILD "))
+        code, line = self.repo.flow("next", **flags)
+        self.assertEqual(code, 0)
+        self.assertTrue(line.startswith("WAIT "))
+        self.assertEqual(drive.wake_for(line, "f")[0], "waiting")
+        self.assertEqual(drive_result.exit_code("waiting"), 18)
+        report = json.loads(self.retro("--strict").stdout)
+        self.assertEqual(report["status"], "waiting")
+        self.assertEqual(report["stops"], 0)
+        flags.pop("FLOW_SESSION")
+        code, line = self.repo.flow("next", **flags)
+        self.assertEqual(code, 1)
+        self.assertTrue(line.startswith("STOP "))
+        report = json.loads(self.retro("--strict").stdout)
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["stops"], 1)
+
+    def test_exhausted_story_counts_the_terminal_verdict_and_requires_a_decision(self):
+        state.state_dir(self.repo.dir)
+        log = state.log_path(self.folder, "f")
+        for _ in range(3):
+            state.log(log, "all", "VERDICT-FAIL")
+            state.log(log, "all", "STORY-FAIL example-story")
+        state.log(log, "all", "VERDICT-FAIL")
+        stop = "the checkpoint of f still fails after 3 round(s): story review of example-story. the user decides what happens next"
+        state.log(log, "all", "STOP " + stop)
+        state.log(log, "all", "STOP " + stop)
+        report = json.loads(self.retro("--strict").stdout)
+        self.assertEqual(report["terminal_reason"], "story_review_limit")
+        self.assertEqual(report["affected_story"], "example-story")
+        self.assertEqual(report["review_failures"], 4)
+        self.assertEqual(report["stories"]["example-story"]["review_failures"], 4)
+        self.assertEqual(report["review_round_limit"], 3)
+        self.assertTrue(report["operator_decision_required"])
+        self.assertFalse(report["feature_accepted"])
+        with patch.object(doctor, "trust_check", return_value=("unknown", "no digest")):
+            rows = dict(doctor.diagnose("f", self.repo.dir))
+        self.assertIn("example-story has 4 negative verdict(s)", rows["story review"])
+        self.assertIn("operator decision", rows["next"])
+
+    def test_no_evidence_is_opt_in_failure_and_duplicate_resumes_preserve_counts(self):
+        self.assertEqual(self.retro().returncode, 0)
+        self.assertEqual(self.retro("--strict").returncode, 2)
+        state.state_dir(self.repo.dir)
+        log = state.log_path(self.folder, "f")
+        assignment = "a" * 64
+        log.write_text("2026-01-01T00:00:00Z,01,BUILD\n"
+                       f"2026-01-01T00:01:00Z,01,ROLE-ASSIGNED {assignment} initial\n"
+                       "2026-01-01T00:02:00Z,01,WAIT\n")
+        baseline = json.loads(self.retro("--strict").stdout)
+        with log.open("a") as stream:
+            stream.write(f"2026-01-01T00:10:00Z,01,ROLE-ASSIGNED {assignment} initial\n"
+                         "2026-01-01T00:11:00Z,01,RESUME\n"
+                         "2026-01-01T00:12:00Z,01,WAIT\n")
+        resumed = json.loads(self.retro("--strict").stdout)
+        for key in ("duration_seconds", "builds", "external_assignments", "external_returns"):
+            self.assertEqual(baseline[key], resumed[key])
+        self.assertEqual(resumed["status"], "waiting")

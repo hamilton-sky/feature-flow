@@ -14,9 +14,30 @@ STORY_EVENTS = {"STORY-CLAIM": "claims", "STORY-RESUME": "resumes", "TICKET-CLAI
                 "STORY-FAIL": "review_failures", "STORY-DONE": "completions"}
 
 
-def _story_counts(rows):
+def story_review_stop(detail):
+    """(story, repair limit) for the conductor's exhausted story checkpoint message."""
+    if isinstance(detail, str):
+        match = re.match(r"^the checkpoint of .+? still fails after ([0-9]{1,6}) round\(s\): "
+                         r"story review of ([a-z0-9-]{1,100})(?:[. ]|$)", detail)
+        if match:
+            return match[2], int(match[1])
+    return None
+
+
+def story_counts(rows):
     counts = {}
+    exhausted = set()
     for _, _, event, detail in rows:
+        if event in ("RESET", "STORY-CLAIM"):
+            if event == "RESET":
+                exhausted.clear()
+            else:
+                exhausted.discard(detail.partition(" ")[0])
+        if event == "STOP" and (stop := story_review_stop(detail)):
+            name, _ = stop
+            if name not in exhausted:
+                counts.setdefault(name, Counter())["review_failures"] += 1
+                exhausted.add(name)
         if event in STORY_EVENTS:
             name = detail.partition(" ")[0]
             counts.setdefault(name, Counter())[STORY_EVENTS[event]] += 1
@@ -68,7 +89,7 @@ def metrics(rows, routes):
     data["consultation_requests"] = sum(event in ("CONSULT", "ASK", "ASK-USER", "ASK-HUMAN")
                                         for _, _, event, _ in rows)
     data["stops"] = sum(event == "STOP" for _, _, event, _ in rows)
-    data["stories"] = _story_counts(rows)
+    data["stories"] = story_counts(rows)
     per, totals, human, _ = evaluate.run_summary(rows)
     events = [event for _, _, event, _ in rows]
     for event in events:
@@ -77,15 +98,27 @@ def metrics(rows, routes):
     data.update({k: totals[k] for k in ("builds", "reviews", "catches")})
     data.update({k: human[k] for k in ("questions_to_user", "handoffs", "takeovers")})
     data["escalations"] = totals["mode_escalations"]
+    data["gate_passes"] = events.count("GATE-PASS")
     data["gate_failures"] = sum(e == "GATE-FAIL" or e.endswith("-GATE-FAIL") or
                                 e == "MERGE-GATE-FULL-FAIL" for e in events)
     data["quality_guard_failures"] = events.count("GUARD-FAIL")
     data["consultations"] = [e.split("-")[1].lower() for e in events if e.startswith("ASK-")
                              and e.endswith(("-GIVEN", "-USER"))]
-    meaningful = [stamp for stamp, _, event, _ in rows if stamp is not None and event not in OBSERVATION_EVENTS]
+    meaningful = []
+    previous = None
+    for stamp, ticket, event, detail in rows:
+        if stamp is None or event in OBSERVATION_EVENTS:
+            continue
+        identity = (ticket, event, detail)
+        if identity != previous or event not in ("DONE", "STOP"):
+            meaningful.append(stamp)
+        previous = identity
     if meaningful:
         data["duration_seconds"] = int((max(meaningful) - min(meaningful)).total_seconds())
-    data["review_failures"] = events.count("VERDICT-FAIL")
+    failed_reviews = [detail for _, _, event, detail in rows if event == "VERDICT-FAIL"]
+    review_ids = {detail for detail in failed_reviews if re.fullmatch(r"[0-9a-f]{64}", detail)}
+    data["review_failures"] = len(review_ids) + sum(not re.fullmatch(r"[0-9a-f]{64}", detail)
+                                                  for detail in failed_reviews)
     data.update(_role_counts(rows))
     timing = evaluate.timing(rows, per)
     if timing and timing.get("gate_runs"):

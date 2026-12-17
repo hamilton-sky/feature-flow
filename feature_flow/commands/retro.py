@@ -28,7 +28,7 @@ STATUSES = ("stale", "waiting", "completed", "failed", "blocked", "paused", "pla
             "clarification_required", "escalation_required", "verification_required", "consultation_required")
 WAKE = {"done": "completed", "ask-user": "clarification_required", "replan": "planning_required",
         "time": "paused", "limit": "paused", "handoff": "paused", "waiting": "waiting"}
-METRICS = ("duration_seconds", "tickets", "resolved", "agent_calls", "builds", "reviews", "repair_attempts",
+METRICS = ("duration_seconds", "tickets", "resolved", "agent_calls", "builds", "reviews", "gate_passes", "repair_attempts",
            "plan_repairs", "assumptions", "catches", "gate_failures", "quality_guard_failures", "gate_seconds", "escalations",
            "questions_to_user", "handoffs", "takeovers", "consultation_requests", "stops", "review_failures",
            "external_assignments", "external_returns", "external_retries", "external_rejections")
@@ -45,6 +45,8 @@ ACTIONS = {
                         "Local run result"),
     "plan_review_failed": ("Revise the draft using the local plan-review findings, then request independent review again.",
                            ".feature-flow/state/plan-review-<feature>.json"),
+    "story_review_limit": ("Inspect the retained story findings and get an operator decision before any further repair.",
+                           "feature-flow doctor <feature>"),
     "review_limit": ("Inspect the last review findings, address the unresolved findings, then decide how to resume.",
                      ".feature-flow/state/flow-<feature>.findings or the lane findings named by the driver handoff"),
     "verification_failed": ("Inspect the first failed check in the gate log and fix its cause before resuming.",
@@ -115,6 +117,10 @@ def _drive_outcome(folder, feature, result):
             data["terminal_reason"] = "engineering_approval"
         elif isinstance(wake_text, str) and wake_text.startswith(engineering.BLOCKED):
             data["terminal_reason"] = "engineering_prerequisite"
+        story_stop = retro_events.story_review_stop(wake_text)
+        if story_stop:
+            data.update(terminal_reason="story_review_limit", review_scope="story",
+                        affected_story=story_stop[0], review_round_limit=story_stop[1])
         match = _review_limit(wake_text)
         if match or (isinstance(wake_text, str) and "at its review limit" in wake_text):
             data["terminal_reason"] = "review_limit"
@@ -203,12 +209,16 @@ def _snapshot(feature, result):
     if reason:
         report["terminal_reason"] = reason
         action, evidence = ACTIONS[reason]
+        if reason == "story_review_limit":
+            story = result.get("affected_story")
+            if isinstance(story, str) and re.fullmatch(r"[a-z0-9-]{1,100}", story):
+                report.update(affected_story=story, review_scope="story", operator_decision_required=True)
         if reason == "review_limit" and result.get("review_scope") == "feature":
             report["review_scope"] = "feature"
             evidence = ".feature-flow/state/flow-review-<feature>.txt"
         report["next_action"] = {"action": action, "evidence": evidence}
         tips.append(action)
-    if reason == "review_limit":
+    if reason in ("review_limit", "story_review_limit"):
         if _count(result.get("review_round_limit")):
             report["review_round_limit"] = result["review_round_limit"]
         ticket = result.get("affected_ticket")
@@ -254,7 +264,8 @@ def drive_summary(top, feature, result):
         return {}
     report = _snapshot(feature, _drive_outcome(Path(top) / state.STATE_DIR, feature, result))
     return {key: report[key] for key in
-            ("terminal_reason", "review_round_limit", "affected_ticket", "next_action", "feature_accepted")
+            ("terminal_reason", "review_round_limit", "affected_ticket", "affected_story",
+             "operator_decision_required", "next_action", "feature_accepted")
             if key in report}
 
 
@@ -421,9 +432,12 @@ def _read(folder, feature):
         raise ValueError
     if not source.is_file():
         return _current_drive(folder, feature)
-    data = json.loads(source.read_text(encoding="utf-8"))
-    if data.get("feature") != feature or data.get("schema") != 1:
-        raise ValueError
+    try:
+        data = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return _current_drive(folder, feature)
+    if not isinstance(data, dict) or data.get("feature") != feature or data.get("schema") != 1:
+        return _current_drive(folder, feature)
     if source == old:
         rows, metadata = event_evidence(folder, feature)
         captured = {key: data[key] for key in metadata if key in data}
@@ -464,7 +478,8 @@ def main(argv):
             parser.error("expected a plain feature name")
         report = _read(folder, feature)
         print(render(report, args.format))
-        if args.strict and report["status"] in ("stale", "unknown"):
+        missing_log = report.get("operation") in ("drive", "conductor") and not report.get("event_cutoff")
+        if args.strict and (report["status"] in ("stale", "unknown") or missing_log):
             print("feature-flow: current retrospective evidence is stale or incomplete", file=sys.stderr)
             return 2
     except (OSError, ValueError, TypeError, AttributeError, KeyError, RecursionError):

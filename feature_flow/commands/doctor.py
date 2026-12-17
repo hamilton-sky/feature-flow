@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import feature_flow
+from feature_flow.commands import retro_events
 from feature_flow.conductor import codehash, review_history
 from feature_flow.conductor.policy import engineering
 from feature_flow.plan import tickets
@@ -163,6 +164,7 @@ def diagnose(feature, top, digest=None, root=None):
         out.append(("last step", "%s: %s%s%s" % (_ago(t), event, " " + detail if detail else "",
                                                  " (ticket %s)" % n if n not in ("", "-") else "")))
     stops = [r for r in rows if r[2] == "STOP"]
+    story_limit = retro_events.story_review_stop(rows[-1][3]) if rows and rows[-1][2] == "STOP" else None
     if stops and (not moved or rows.index(stops[-1]) > rows.index(moved[-1])):
         out.append(("last stop", "%s: %s" % (_ago(stops[-1][0]), stops[-1][3])))
 
@@ -283,6 +285,12 @@ def diagnose(feature, top, digest=None, root=None):
     elif trust_kind == "unknown" and digest:
         nexts.insert(0, ("show the user", "the trust check cannot tell why the digest does not match: do not carry on"))
 
+    if story_limit:
+        story, limit = story_limit
+        count = retro_events.story_counts(rows).get(story, {}).get("review_failures", 0)
+        out.append(("story review", "%s has %d negative verdict(s) with a %d-round repair limit" % (story, count, limit)))
+        nexts.insert(0, ("inspect the retained story findings and get an operator decision",
+                         "the story review exhausted its repair limit"))
     if decision:
         if decision["action"] == "ask":
             nexts.insert(0, ("review the revised plan and approve its digest", "engineering approval is required"))

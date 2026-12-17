@@ -4,7 +4,7 @@ import hashlib
 import os
 
 
-def _key(ws, part):
+def identity(ws, part=0):
     phase = ws.get("phase")
     subject = ws.get("ticket") or ws.get("num")
     base = ws.get("test_base") if phase == "test" else ws.get("base")
@@ -18,9 +18,9 @@ def assigned(ws, count):
         return
     retry = any(ws.num(key) > 1 for key in ("attempt", "review_attempt", "test_attempt", "ask_attempt"))
     for part in range(count):
-        ws.log("ROLE-ASSIGNED %s %s" % (_key(ws, part), "retry" if retry else "initial"))
+        ws.log("ROLE-ASSIGNED %s %s" % (identity(ws, part), "retry" if retry else "initial"))
 
 
 def returned(ws, *, rejected=False, part=0):
     if os.environ.get("FLOW_ROLE_DISPATCH") != "local":
-        ws.log("ROLE-RETURNED %s %s" % (_key(ws, part), "rejected" if rejected else "received"))
+        ws.log("ROLE-RETURNED %s %s" % (identity(ws, part), "rejected" if rejected else "received"))
