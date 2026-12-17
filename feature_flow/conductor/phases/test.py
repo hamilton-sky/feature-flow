@@ -18,14 +18,15 @@ def _attempt_log(output):
     """Save bounded runner evidence for the next tester outside committed or exported records."""
     if not output.strip():
         return ""
-    folder = state.STATE_DIR / "acceptance-attempts"
-    if folder.absolute() != folder.resolve():
-        return ""
     try:
+        root = Path.cwd().resolve()
+        folder = root / state.STATE_DIR / "acceptance-attempts"
+        if folder.resolve() != folder:
+            return ""
         folder.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder, suffix=".log", delete=False) as log:
             log.write(output if len(output) <= 8192 else output[:4096] + "\n... output omitted ...\n" + output[-4096:])
-            return Path(log.name).relative_to(Path.cwd()).as_posix()
+            return Path(log.name).relative_to(root).as_posix()
     except OSError:
         return ""
 
