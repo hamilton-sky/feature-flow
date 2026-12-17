@@ -35,7 +35,9 @@ class AcceptanceProof(unittest.TestCase):
             self.assertTrue(text.startswith("initial failure"))
             self.assertTrue(text.endswith("last line"))
             self.assertIn("output omitted", text)
-            self.assertEqual(path.stat().st_mode & 0o077, 0)
+            self.assertEqual(path.parent.name, "acceptance-attempts")
+            if sys.platform != "win32":
+                self.assertEqual(path.stat().st_mode & 0o077, 0)
 
     def test_only_supported_failures_advance(self):
         for text in ("", "not found", "Traceback (most recent call last):\nSyntaxError: bad test",

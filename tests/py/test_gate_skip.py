@@ -124,7 +124,7 @@ class GateSkip(unittest.TestCase):
         folder.mkdir()
         for index in range(511):
             (folder / str(index)).touch()
-        renamed = folder / "local\rconfig"
+        renamed = folder / ("local config" if os.name == "nt" else "local\rconfig")
         renamed.write_text("one", encoding="utf-8")
         first = gateskip.fingerprint(self.repo.dir)
         self.assertTrue(first)
