@@ -4,6 +4,16 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.70.0 — Interactive and CI execution with stronger verification
+
+- Use [the same router](routing.md) in a terminal and in CI. Add `--ci` for unattended runs. Existing `--non-interactive` callers remain supported. Resume in the original execution mode.
+- **Review plans again after upgrading.** Approval now covers the Git revision along with the plan, commands and layout. A new commit requires a fresh approval.
+- Add optional [preflight checks and explicit requirements](commands-and-settings.md#check-the-runner-and-map-requirements). Project runners can emit [structured verification evidence](verification-contract.md) in any language. Contradictory results, skipped checks and recognized startup failures invalidate acceptance evidence.
+- Inspect [attempt history and recovery guidance](retro.md) in CI. Detailed reviewer findings and tester diagnostics stay local. Tester retries retain a link to private output on Windows when the checkout path uses an alias.
+- [Verification reuse](performance.md) checks ignored local inputs within bounded limits. Large input sets trigger fresh verification.
+
+In a follow-up to the [0.69.0 Baatra trial](benchmarks/0.69.0/baatra/report.md), independent browser checks passed, but the driver withheld acceptance after a test changed during implementation. Keep human review in place for similar runs. Require both exit code zero and `status == "completed"` before treating a run as delivered.
+
 ## 0.69.0 — Unified routing, direct edits and retrospectives
 
 - Use [feature-flow run](routing.md) for tasks, tickets, approved plans and saved sessions. A configured launcher can assess scope and consult a product owner, designer, architect or tester. Review the plan digest before starting a build.
