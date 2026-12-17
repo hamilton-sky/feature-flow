@@ -296,7 +296,7 @@ def existing_draft(top, args, task, draft, result):
     mode = modefit.plan_mode(draft)
     if not mode:
         raise Stop("planning_required", "draft mode differs from selected route")
-    if mode != required and mode != "careful":
+    if not routing.covers(mode, required):
         result.update(selected_route=mode, next_route=required)
         raise Stop("escalation_required", f"revise the draft for the required {required} route and obtain a new review", 11)
     if (not args.approve and not args.dry_run and args.launcher and

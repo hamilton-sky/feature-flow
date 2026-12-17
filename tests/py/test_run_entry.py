@@ -210,6 +210,8 @@ class Entry(unittest.TestCase):
         self.assertEqual(first["status"], "clarification_required")
         facts = self.root / "facts.json"
         facts.write_text(json.dumps(dict(route="quick", risk="low")))
+        exploring = self.invoke("--task", "edit", "--assessment", str(facts), "--route", "explore", expected=10)
+        self.assertEqual(exploring["selected_route"], "explore")
         resumed = self.invoke("--task", "edit", "--assessment", str(facts), "--dry-run")
         self.assertEqual((resumed["selected_route"], resumed["scope"]), ("careful", ["ui/button label"]))
 

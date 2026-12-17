@@ -111,6 +111,41 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertEqual(fresh["selected_route"], "careful")
         self.assertNotEqual(fresh["approval_digest"], first["approval_digest"])
 
+    def test_conductor_cannot_publish_a_draft_pending_risk_escalation(self):
+        first = self.request(10)
+        with tempfile.TemporaryDirectory() as directory:
+            facts = Path(directory) / "assessment.json"
+            facts.write_text(json.dumps(dict(route="careful", risk="high")))
+            self.request(11, "--approve", first["approval_digest"], "--assessment", str(facts))
+        repo = self.fx.repo
+        rc, out = repo.flow("plan-accept")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("required careful route", out)
+        self.assertFalse(repo.path("plans/f").exists())
+        repo.path(".feature-flow/state/draft/f/spec.md").write_text("# Spec\nMode: careful\n")
+        rc, out = repo.flow("plan-accept")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("exact draft must pass independent review", out)
+        self.assertEqual(self.request(10, route="auto")["selected_route"], "careful")
+
+    def test_mode_fit_escalation_can_obtain_a_fresh_review(self):
+        self.fx.script.write_text(PREPARE.replace("Mode: feature", "Mode: small").replace(
+            'Test first: no\\nCheck:', 'Test first: no\\nLevel: 3\\nCheck:') + FAKE)
+        initial = self.request(11, route="small")
+        self.assertEqual(initial["next_route"], "feature")
+        repo = self.fx.repo
+        rc, out = repo.flow("plan-accept")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("required feature route", out)
+        repo.path(".feature-flow/state/draft/f/spec.md").write_text("# Spec\nMode: feature\n")
+        with tempfile.TemporaryDirectory() as directory:
+            facts = Path(directory) / "assessment.json"
+            facts.write_text(json.dumps(dict(route="feature", risk="normal")))
+            reviewed = self.request(10, "--assessment", str(facts), route="auto")
+        self.assertEqual(reviewed["selected_route"], "feature")
+        self.assertEqual(reviewed["agent_calls"], 1)
+        self.assertTrue(reviewed["approval_digest"])
+
     def test_failed_review_cannot_be_skipped_on_retry(self):
         self.fx.script.write_text(PREPARE.replace("PLAN-REVIEW: PASS", r"Missing constraint PRIVATE\nPLAN-REVIEW: FAIL") + FAKE)
         first = self.request(12)

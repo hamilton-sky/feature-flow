@@ -11,7 +11,7 @@ from pathlib import Path
 
 from feature_flow.conductor import contract, modefit, plan_steps, prompts, scouts, step_context
 from feature_flow.verify import checks
-from feature_flow.plan import brainstorm_mode, commands, stories, tickets
+from feature_flow.plan import brainstorm_mode, commands, routing, stories, tickets
 from feature_flow.infra import git, plan_approval, plan_lock, state
 from feature_flow.conductor.errors import NoPhase, Stop
 from feature_flow.conductor.phases import specialty
@@ -296,14 +296,26 @@ class Planner:
 
     def check_review(self):
         mode = modefit.plan_mode(self.draft)
+        folder = self.state_file.parent
+        checkpoint = routing.read_checkpoint(routing.checkpoint_path(folder, self.feature))
+        if checkpoint:
+            required, _, _ = routing.choose("auto", checkpoint["facts"], [], self.conductor.top)
+            if required == "explore":
+                raise Stop("resolve the saved assessment before accepting the draft")
+            if not routing.covers(mode, required):
+                raise Stop("revise the draft for the required %s route and obtain a new review" % required)
+            fit, suggested, reason = modefit.fit(self.draft)
+            if fit == "raise":
+                raise Stop("revise the draft for the required %s route and obtain a new review. %s" % (suggested, reason))
         reviewed, stopped, cutoff = self.cli_review(mode)
+        if checkpoint and reviewed is None:
+            raise Stop("the exact draft must pass independent review before approval")
         rows = {engineering.KEY: []}
         if reviewed is not None:
             engineering.merge(rows, reviewed.get(engineering.KEY, []))
             engineering.guard({engineering.KEY: json.dumps(rows[engineering.KEY])})
             if stopped:
                 raise Stop(engineering.INVALID)
-        folder = self.state_file.parent
         review = None
         for name, role in (("plan-reply", "planner"), ("plan-review", "plan-reviewer")):
             path = folder / ("%s-%s.txt" % (name, self.feature))
