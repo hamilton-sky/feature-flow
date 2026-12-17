@@ -72,6 +72,7 @@ class AcceptanceProof(unittest.TestCase):
         self.assertTrue(acceptance.initial_problem(result, ""))
         self.assertTrue(acceptance.initial_problem(result, "Acceptance missing: csv"))
         self.assertFalse(acceptance.initial_problem(result, "Acceptance missing: csv_export"))
+        self.assertIn("import failed", acceptance.initial_problem(result, "Acceptance missing: csv_export", repair=True))
 
     def test_generic_verification_reports_prove_both_phases(self):
         red = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
@@ -97,7 +98,7 @@ class AcceptanceProof(unittest.TestCase):
                         "Ran 7 tests in 0.3s\nFAILED (failures=7)", "7 failed in 0.3s"):
             result = checks.Result(1, summary + "\n" + red)
             self.assertTrue(acceptance.initial_problem(result, ""), summary)
-        for summary in ("=== 1 error during collection ===", "ERROR: No tests found",
+        for summary in ("=== 1 error during collection ===", "ERROR: No tests found", "TAP version 13\n1..0",
                         "7 passed in 0.3s", "[city-search] AssertionError: GET / returned HTTP 500"):
             result = checks.Result(0, summary + "\n" + green)
             self.assertTrue(acceptance.report_problem(result, "", before=False), summary)

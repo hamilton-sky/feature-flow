@@ -218,7 +218,7 @@ def initial_problem(result, commands, *, repair=False):
         return "acceptance exited %s. Check the runner and test discovery" % result.code
     text = result.out.rstrip()
     missing = MISSING.findall(text)
-    declared = _names(commands, "Acceptance missing")
+    declared = set() if repair else _names(commands, "Acceptance missing")
     if _broken_run(text, declared):
         return "acceptance setup, discovery or import failed. Fix the harness before testing the feature"
     problem = report_problem(result, commands, before=True, repair=repair)

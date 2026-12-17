@@ -11,6 +11,10 @@ _EMPTY = re.compile(
 )
 _UNITTEST_RAN = re.compile(r"Ran (\d+) tests? in .+")
 _UNITTEST_SKIPS = re.compile(r"OK \(skipped=(\d+)\)")
+_TAP_VERSION = re.compile(r"TAP version (?:13|14)")
+_TAP_PLAN = re.compile(r"1\.\.(\d+)([ \t]+#[ \t]*SKIP(?:[ \t].*)?)?", re.I)
+_TAP_POINT = re.compile(r"(?:not )?ok(?:[ \t].*)?")
+_TAP_SKIP = re.compile(r"[ \t]#[ \t]*SKIP(?:[ \t]|$)", re.I)
 
 
 def _unique(pairs):
@@ -22,7 +26,7 @@ def _unique(pairs):
 
 def report(text):
     """Return the optional structured result or a static reason its counts cannot be used."""
-    return _parse([line for line in text.splitlines() if _REPORT.match(line)])
+    return _read(text.splitlines())
 
 
 def _parse(lines):
@@ -45,16 +49,14 @@ def _parse(lines):
     return data, ""
 
 
-def problem(text, *, success=True):
-    """Return a blocking reason for inconclusive execution, or empty when ordinary exit rules apply."""
-    return problem_lines(text.splitlines(), success=success)
-
-
-def problem_lines(lines, *, success=True):
-    """Read one command's output incrementally so large successful logs stay on disk."""
+def _read(lines):
+    """Read one command's structured report and recognizable zero-execution results."""
     reports = []
     empty = False
     total = None
+    tap_version = tap_skip_plan = False
+    tap_plan = None
+    tap_points = tap_skips = 0
     for line in lines:
         line = line.rstrip("\r\n")
         if _REPORT.match(line) and len(reports) < 2:
@@ -66,7 +68,35 @@ def problem_lines(lines, *, success=True):
             empty = True
         ran = _UNITTEST_RAN.fullmatch(line)
         total = ran[1] if ran else None
+        if _TAP_VERSION.fullmatch(line):
+            tap_version = True
+        if plan := _TAP_PLAN.fullmatch(line):
+            tap_plan = plan[1] if tap_plan is None else ""
+            tap_skip_plan = bool(plan[2])
+        if _TAP_POINT.fullmatch(line):
+            tap_points += 1
+            tap_skips += bool(_TAP_SKIP.search(line))
+    # A single top-level TAP plan must account for every test point. Ignore nested plans and points.
+    empty_tap = (tap_plan == str(tap_points) and tap_skips == tap_points
+                 and (tap_points > 0 or tap_version or tap_skip_plan))
     data, issue = _parse(reports)
+    if issue:
+        return None, issue
+    if empty or empty_tap:
+        if data and data["executed"]:
+            return None, "FLOW-VERIFICATION counts conflict with the runner summary reporting no checks executed"
+        return None, "no checks executed (runner summary)"
+    return data, ""
+
+
+def problem(text, *, success=True):
+    """Return a blocking reason for inconclusive execution, or empty when ordinary exit rules apply."""
+    return problem_lines(text.splitlines(), success=success)
+
+
+def problem_lines(lines, *, success=True):
+    """Read one command's output incrementally so large successful logs stay on disk."""
+    data, issue = _read(lines)
     if issue:
         return issue
     if data is not None:
@@ -77,7 +107,4 @@ def problem_lines(lines, *, success=True):
             return "FLOW-VERIFICATION does not establish successful verification"
         if not success and (data["status"] != "failed" or data["failure_type"] != "product" or not data["failed"]):
             return "FLOW-VERIFICATION does not establish a product failure"
-        return ""
-    if empty:
-        return "no checks executed (runner summary)"
     return ""
