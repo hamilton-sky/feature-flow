@@ -165,7 +165,7 @@ class Claude(Launcher):
 
     def reply(self, done, reply_file):
         args = getattr(done, "args", None) or []
-        if "--json-schema" in args and "--agent" in args:
+        if isinstance(args, (tuple, list)) and "--json-schema" in args and "--agent" in args:
             agent = args[args.index("--agent")+1]
             if agent in structured.ROLES or agent == "flow-scout":
                 return structured.decode(agent, done.stdout)
