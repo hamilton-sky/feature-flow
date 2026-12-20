@@ -133,7 +133,7 @@ def prepare(top, feature, draft, agents, result):
             raise
         archive = draft.parent.parent / ("revision-" + feature + "-" + digest + ".json")
         drive_result.write_json(archive, dict(review=rejected, files={
-            str(p.relative_to(draft)): p.read_text(encoding="utf-8")
+            p.relative_to(draft).as_posix(): p.read_text(encoding="utf-8")
             for p in draft.rglob("*") if p.is_file() and not p.is_symlink()}))
         result["plan_revision"] = dict(previous_digest=digest, evidence=str(archive.relative_to(top)))
         agents.work("feature-planner", prompt + "\nRevise only the existing draft. Preserve the original request, "
