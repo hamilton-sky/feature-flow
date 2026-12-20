@@ -876,6 +876,30 @@ class StructuredClaude(unittest.TestCase):
         self.row = dict(status="done", ask="", body="Findings", evidence="test passed",
                         engineering=[], verdict="PLAN-REVIEW: PASS")
 
+    def test_planner_preserves_intro_and_requires_one_terminal_object(self):
+        from feature_flow.commands import structured
+        data = dict(self.row, verdict="PLAN: READY")
+        block = "```json\n" + json.dumps(data) + "\n```"
+        intro = "The draft is written. Both checks pass.\n\n"
+
+        def decode(text, role="feature-planner"):
+            raw = json.dumps(dict(type="result", subtype="success", result=text, is_error=False))
+            return structured.decode(role, raw)
+
+        with mock.patch.object(structured, "capture") as capture:
+            self.assertEqual(decode(intro + block), intro + structured.render(data, "planner"))
+            self.assertEqual(capture.call_args.args[-1], "planner_introduction")
+            for prefix in ("PLAN: REVISE", "STATUS: blocked", "The draft failed.", "ASK: tester",
+                           "X" * 601, "{}", block, "ENGINEERING: {}", "Is it ready?"):
+                with self.subTest(prefix=prefix), self.assertRaises(ValueError):
+                    decode(prefix + "\n" + block)
+            for bad in (block + "\nExtra", block.replace("done", "unknown"),
+                        block.replace("{", '{"body": "other",'), block.replace("Findings", "PLAN: REVISE")):
+                with self.assertRaises(ValueError):
+                    decode(intro + bad)
+            with self.assertRaises(ValueError):
+                decode(intro + block, "plan-reviewer")
+
     def test_round_trip_named_roles(self):
         from feature_flow.conductor import contract
         from feature_flow.commands import structured
