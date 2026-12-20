@@ -4,6 +4,11 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.6 — Repair draft grouping before review
+
+- Accept punctuation after the declared grouping when a reason follows. The choice must still match the ticket graph.
+- Share one optional revision across grouping, story structure, hidden proof and negative plan review. Save the original evidence, validate the revised draft and require fresh review and approval.
+
 ## 0.75.5 — Keep review decisions with their findings
 
 - Parse valid engineering records interleaved with findings before the terminal status in a named Claude text reply. Retain their order and the original response in configured private diagnostics. A negative review still requires revision and a fresh independent review.

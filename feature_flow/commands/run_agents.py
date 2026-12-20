@@ -164,7 +164,7 @@ class Agents:
                                             dict(role=kind, reply=text, reason="engineering_stop"))
             raise
 
-    def work(self, role, prompt, kind):
+    def work(self, role, prompt, kind, *, revision=False):
         while True:
             head = git.head(self.top)
             text = self.call(role, prompt + "\n" + ASK)
@@ -173,6 +173,8 @@ class Agents:
             if kind == "planner" and (reply.status == "ask" or "STATUS: ask" in text.splitlines()):
                 if git.head(self.top) != head or not direct.clean(self.top):
                     raise Stop("blocked", "planner modified the workspace before asking")
+                if revision:
+                    raise Stop("planning_required", "planner requested clarification during the single revision")
                 question = re.search(r"(?mi)^[-* ]*(architect|designer|po|tester|user):[ \t]*(.+)$", text)
                 if question:
                     self.consult(question.group(1).lower(), question.group(2))
