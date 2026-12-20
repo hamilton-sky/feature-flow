@@ -203,6 +203,20 @@ class Workspace:
         used = self.num(key) + 1
         cap = limits.cap_of(kind, self.num("level"), self.max_rounds)
         if used > cap:
+            # Standalone builders mark their work resolved before checks. A terminal
+            # rejection must not leave a completed prerequisite in the ticket graph.
+            path = self.at(self.ticket())
+            if tickets.status(path) in tickets.DONE:
+                if not git.tracked_clean(cwd=self.folder):
+                    raise Stop("cannot reopen rejected ticket with pending tracked edits")
+                tickets.set_open(path)
+                if not git.commit_file(self.ticket(), "chore(%s): reopen %s at %s limit"
+                                       % (self.feature, self.get("num"), kind), cwd=self.folder):
+                    raise Stop("cannot commit reopened ticket at the %s limit" % kind)
+                if self.get("phase") == "review":
+                    self.st["review_sha"] = git.head(cwd=self.folder)
+                    self.st["verdict"] = "fail"
+                    self.save()
             if self.lane and kind == "review" and self.get("phase") == "review":
                 # Another lane may overwrite the run-wide findings before the operator can inspect them.
                 path = self.state_file.with_name(self.state_file.name + ".lane-%d.findings" % self.lane)

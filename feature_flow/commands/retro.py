@@ -157,6 +157,10 @@ def _drive_outcome(folder, feature, result):
                 ticket = _final_review_ticket(folder, feature, known)
             if ticket in known:
                 data["affected_ticket"] = ticket
+                # Older blocked snapshots can still contain the builder's resolved marker.
+                if prefix and data.get("review_scope") != "feature":
+                    data["resolved"] = sum(t.get("num") != ticket and t.get("status") in plan_tickets.DONE
+                                           for t in tickets)
             if match:
                 data["review_round_limit"] = int(next(part for part in match.groups() if part)[:12])
     return data

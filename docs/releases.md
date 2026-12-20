@@ -4,6 +4,12 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.7 — Keep ticket review and resolution consistent
+
+- Recognize a positive scope result followed by a period and evidence. Explicit violations still block review.
+- Distinguish a clearly attributed advisory failure for an open dependent from an unmet check on this ticket. Whole-delivery acceptance remains mandatory.
+- Reopen rejected tickets when the check or review budget runs out. Exclude the blocked ticket from retrospective completion counts.
+
 ## 0.75.6 — Repair draft grouping before review
 
 - Accept punctuation after the declared grouping when a reason follows. The choice must still match the ticket graph.

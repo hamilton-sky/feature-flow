@@ -9,12 +9,26 @@ FINDING = re.compile(r"^[ \t]*(?:[0-9]+\.[ \t]+\[?|[-*][ \t]+\[)(blocker|major|m
 FULL_ROUNDS = 2  # a level 2 ticket's rounds in which a major finding still sends it back
 
 
-def unmet(line):
-    """Checklist failures override an inconsistent positive verdict."""
-    scope = re.match(r"^[ \t]*-[ \t]*scope:[ \t]*(.*)$", line, re.IGNORECASE)
-    return bool(re.search(r"\bNOT MET\b", line, re.IGNORECASE)
-                or re.match(r"^[ \t]*-[ \t]*test first:[ \t]*MISSING", line, re.IGNORECASE)
-                or (scope and scope.group(1).strip().upper() != "OK"))
+_UNMET = re.compile(r"\bNOT MET\b", re.I)
+ADVISORY_OWNER = re.compile(r"^\s*-\s*Acceptance(?: run)?:\s+.*\bNOT MET for ticket (\d{1,8}), "
+                       r"not for this ticket\.?\s*$", re.I)
+_SCOPE_CONFLICT = re.compile(r"\b(?:outside|out[- ]of[- ]scope|violation|unauthori[sz]ed|unexpected|"
+                             r"not (?:allowed|ok|listed|approved|in scope)|unrelated|fail(?:ed)?|exceeds?|but|however)\b", re.I)
+
+
+def unmet(line, *, pending=()):
+    """Only a clearly attributed advisory result may belong to an open dependent."""
+    scope = re.match(r"^\s*-\s*scope:\s*(.*)$", line, re.I)
+    if scope:
+        value = scope[1].strip()
+        if not re.fullmatch(r"OK(?:\.(?:\s+.+)?)?", value, re.I) or _SCOPE_CONFLICT.search(value):
+            return True
+    if re.match(r"^\s*-\s*test first:\s*MISSING", line, re.I):
+        return True
+    if not _UNMET.search(line):
+        return False
+    other = ADVISORY_OWNER.fullmatch(line)
+    return not (other and other[1] in pending and len(_UNMET.findall(line)) == 1)
 
 
 def followups_only(findings):

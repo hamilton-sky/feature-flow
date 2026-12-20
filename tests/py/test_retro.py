@@ -182,6 +182,7 @@ class Retrospective(unittest.TestCase):
         result["text"] = "02-private-title still fails the pair review after 3 round(s) at level 2"
         snapshot = retro.drive_summary(self.top, "f", result)
         self.assertEqual(snapshot["affected_ticket"], "02")
+        self.assertEqual(snapshot["resolved"], 4)
         self.assertEqual(snapshot["review_round_limit"], 3)
         self.assertNotIn("private-title", json.dumps(snapshot))
 
