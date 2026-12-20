@@ -4,6 +4,10 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.1 — Named Claude role compatibility
+
+- Validate the full Feature Flow text footer when a successful Claude Code named agent returns the original role contract despite the JSON request. Require explicit status, evidence, engineering validation and any required verdict. A malformed structured field still stops the run.
+
 ## 0.75.0 — Structured Claude responses and draft recovery
 
 - [Opt into JSON role responses](ci.md#claude-response-validation-and-draft-revision) for routing, planners, builders and reviewers. Retain rejected replies in private diagnostics.

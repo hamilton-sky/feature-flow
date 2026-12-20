@@ -143,7 +143,7 @@ The conductor preserves the negative findings while the verdict is incomplete. I
 
 ### Claude response validation and draft revision
 
-Starting in 0.75.0, set `FLOW_CLAUDE_STRUCTURED=1` for Claude Code JSON schemas on automatic routing, feature planning, plan review, ticket building and ticket review. Keep the setting unchanged across approval and resume. Named agents may return one complete JSON document in a successful result, optionally inside one JSON fence. Duplicate keys, conflicting verdicts and invalid engineering decisions stop execution. Existing role checks still apply.
+Starting in 0.75.0, set `FLOW_CLAUDE_STRUCTURED=1` for Claude Code JSON schemas on automatic routing, feature planning, plan review, ticket building and ticket review. Keep the setting unchanged across approval and resume. Named agents may return one complete JSON document in a successful result, optionally inside one JSON fence. From 0.75.1 a successful named role can also return the complete Feature Flow text contract when the structured field is absent. The original footer and the converted fields must both validate. Automatic routing still requires JSON. Duplicate keys, conflicting verdicts and invalid engineering decisions stop execution. Existing role checks still apply.
 
 Set `FLOW_PRIVATE_DIAGNOSTICS` to an existing absolute private directory outside the repository to retain automatic routing responses and rejected structured responses with a reason code. Keep it encrypted and out of public logs. Treat provider output as sensitive untrusted data. Without this directory the structured transport emits only an error code. Planning stops from the text engineering parser also save the rejected text privately under the feature state.
 
