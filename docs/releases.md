@@ -4,6 +4,11 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.5 — Keep review decisions with their findings
+
+- Parse valid engineering records interleaved with findings before the terminal status in a named Claude text reply. Retain their order and the original response in configured private diagnostics. A negative review still requires revision and a fresh independent review.
+- Require planners and reviewers to specify executable test-first proof on the test-only commit, exact file checks and unambiguous mutation targets in disposable copies.
+
 ## 0.75.4 — Supervised ticket status recovery
 
 - Tell builders which completion status applies to the assignment. A standalone ticket marked submitted gets a recorded explanation and one bounded correction when eligible. Managed agent runs pause first for inspection. Repeated submissions stop.

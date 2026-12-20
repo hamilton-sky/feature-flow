@@ -327,6 +327,24 @@ class RevisionTests(unittest.TestCase):
         self.assertNotIn("Revised", saved["files"]["spec.md"])
         self.assertNotIn("PRIVATE", json.dumps(result))
 
+    def test_interleaved_negative_reaches_the_revision_gate(self):
+        from feature_flow.commands import structured
+        self.revision("PASS")
+        notice = 'ENGINEERING: {"action":"inform","summary":"Replayed tests","reason":"Check red evidence"}'
+        text = "\n".join(["Review", notice, "Missing PRIVATE", "STATUS: fail",
+                          "EVIDENCE: checked commit contents", "PLAN-REVIEW: FAIL"])
+        raw = json.dumps(dict(type="result", subtype="success", is_error=False, result=text))
+        reply = structured.decode("plan-reviewer", raw)
+        script = self.fx.script.read_text().replace(r'print("Missing PRIVATE\nPLAN-REVIEW: FAIL")',
+                                                     "print(" + repr(reply) + ")")
+        self.fx.script.write_text(script)
+        result = self.request(10)
+        archive = json.loads(self.fx.repo.path(result["plan_revision"]["evidence"]).read_text())
+        self.assertEqual(archive["review"]["reply"].strip(), reply)
+        self.assertEqual(result["status"], "approval_required")
+        self.assertFalse(result["feature_accepted"])
+        self.assertNotIn("PRIVATE", json.dumps(result))
+
     def test_second_failure_stops(self):
         self.revision("FAIL")
         result = self.request(12)

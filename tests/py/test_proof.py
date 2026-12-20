@@ -536,6 +536,30 @@ class ReviewFixes(unittest.TestCase):
     def tearDown(self):
         self.repo.close()
 
+    def test_red_revision_includes_the_new_test_but_not_the_implementation(self):
+        test = "tests/test_output.py"
+        path = self.repo.path(test)
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("from pathlib import Path\n"
+                        "assert Path('output').exists(), 'missing output'\n"
+                        "print('TAP version 13\\nok 1 - output exists\\n1..1')\n", encoding="utf-8")
+        self.repo.commit("test(f): 01 failing test")
+        red = self.repo.head()
+        self.repo.path("output").write_text("ready", encoding="utf-8")
+        self.repo.commit("implement output")
+        command = '"%s" %s' % (sys.executable, test)
+        observed = []
+        ok, detail = proof.test_first(self.base, command, "plans/f", 1, lambda _: None,
+                                      cwd=self.repo.dir, required=True,
+                                      on_red=lambda revision, _: observed.append(revision))
+        self.assertTrue(ok, detail)
+        self.assertEqual(observed, [red])
+        paths = self.repo.git("diff-tree", "--no-commit-id", "--name-only", "--no-renames", "-r", red)
+        self.assertEqual(paths.splitlines(), [test])
+        ok, detail = proof.current_green(command, 1, cwd=self.repo.dir, required=True)
+        self.assertTrue(ok, detail)
+        self.assertEqual(self.repo.porcelain(), "")
+
     def test_project_test_patterns_and_unicode_use_the_approved_revision(self):
         self.repo.git("config", "core.quotePath", "true")
         self.repo.path("plans/f/commands.md").write_text("Floorguard: patterns.json\n", encoding="utf-8")

@@ -998,6 +998,45 @@ class StructuredClaude(unittest.TestCase):
             self.assertEqual(structured.decode(agent, raw), text)
             self.assertEqual(engineering.reports(text, role)[0]["summary"], "One lane")
 
+    def test_interleaved_decisions_preserve_findings_order_and_negative_verdict(self):
+        from feature_flow.commands import structured
+        from feature_flow.conductor import contract
+        from feature_flow.conductor.policy import engineering
+        records = ["ENGINEERING: " + json.dumps(dict(action="inform", summary=key, reason="Observed"))
+                   for key in ("first", "second", "third")]
+        for agent, status, verdict in (("plan-reviewer", "fail", "PLAN-REVIEW: FAIL"),
+                                       ("ticket-reviewer", "fail", "REVIEW: FAIL"),
+                                       ("feature-planner", "done", "PLAN: READY"),
+                                       ("ticket-builder", "done", "")):
+            body = "\n".join(["Overview", *records[:2], "Finding A", "Finding B", records[2],
+                              "STATUS: " + status, "EVIDENCE: verified", verdict])
+            raw = json.dumps(dict(type="result", subtype="success", is_error=False, result=body))
+            with self.subTest(agent=agent), mock.patch.object(structured, "capture") as saved:
+                output = structured.decode(agent, raw)
+                saved.assert_called_once_with(agent, raw, "interleaved_engineering")
+                role = structured.ROLES[agent]
+                self.assertEqual(contract.parse(output, role), contract.parse(body, role))
+                self.assertEqual(engineering.reports(output, role), engineering.reports(body, role))
+                self.assertTrue(output.startswith("Overview\nFinding A\nFinding B\n"))
+                self.assertEqual(output.count("ENGINEERING: "), 3)
+
+    def test_interleaved_records_cannot_hide_controls_or_reassign_a_decision(self):
+        from feature_flow.commands import structured
+        row = 'ENGINEERING: {"action":"inform","summary":"first","reason":"checked"}'
+        end = "STATUS: fail\nEVIDENCE: checked\nPLAN-REVIEW: FAIL"
+        for prefix in ("~~~\n" + row + "\n~~~", " " + row, row + "\n" + row, row + "\nSTATUS: done",
+                       row + "\nPLAN-REVIEW: PASS", row + "\nASK: user", row + "\nEVIDENCE: other",
+                       row.replace("inform", "block"), row.replace("inform", "ask"),
+                       row.replace('"action":', '"action":"ask","action":'), "ENGINEERING: broken"):
+            body = "Review\n" + prefix + "\nFinding\n" + end
+            with self.subTest(prefix=prefix), self.assertRaises(ValueError):
+                structured.decode("plan-reviewer", json.dumps(dict(
+                    type="result", subtype="success", is_error=False, result=body)))
+        for body in (end + "\n" + row, end.replace("EVIDENCE", row + "\nEVIDENCE")):
+            with self.assertRaises(ValueError):
+                structured.decode("plan-reviewer", json.dumps(dict(
+                    type="result", subtype="success", is_error=False, result=body)))
+
     def test_no_downgrade_or_ambiguous_text_footer(self):
         from feature_flow.commands import structured
         text = "Report\nSTATUS: done\nEVIDENCE: inspected\nPLAN: READY"
