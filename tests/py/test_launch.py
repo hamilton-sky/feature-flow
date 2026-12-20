@@ -904,6 +904,58 @@ class StructuredClaude(unittest.TestCase):
             self.assertIn(raw, [json.loads(path.read_text())["response"] for path in files])
             self.assertNotIn("FLOW_PRIVATE_DIAGNOSTICS", launch._environment())
 
+    def test_correct_one_exact_terminal_echo_without_another_call(self):
+        from feature_flow.commands import structured
+        cli = launch.get("claude")
+        for agent, verdict, status, ask in [
+                ("feature-planner", "PLAN: READY", "done", ""),
+                ("plan-reviewer", "PLAN-REVIEW: PASS", "done", ""),
+                ("ticket-reviewer", "REVIEW: FAIL", "fail", ""),
+                ("ticket-reviewer", "REVIEW: ASK po", "ask", "po")]:
+            with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
+                args = cli.command(agent, PROMPT, ROOT, None)
+            expected = dict(self.row, verdict=verdict, status=status, ask=ask)
+            data = dict(expected, body="Findings\r\n" + verdict + "\r\n")
+            for envelope in (dict(structured_output=data), dict(type="result", subtype="success", result=json.dumps(data))):
+                raw = json.dumps(dict(envelope, is_error=False))
+                done = subprocess.CompletedProcess(args, 0, raw)
+                with self.subTest(agent=agent, verdict=verdict), mock.patch.object(structured, "capture") as capture, \
+                        mock.patch("subprocess.Popen") as launch_process:
+                    self.assertEqual(cli.reply(done, None), structured.render(expected, structured.ROLES[agent]))
+                    capture.assert_called_once_with(agent, raw, "corrected_duplicate_verdict")
+                    launch_process.assert_not_called()
+
+    def test_echo_correction_never_retries_or_weakens_validation(self):
+        from feature_flow.commands import structured
+        echo = "Findings\nPLAN-REVIEW: PASS"
+        for change in [dict(body="PLAN-REVIEW: FAIL"), dict(body=echo + "\nPLAN-REVIEW: PASS"),
+                       dict(body=echo + "\nmore"), dict(body=echo + " "), dict(body="STATUS: done\n" + echo),
+                       dict(body="ENGINEERING: {}\n" + echo), dict(status="fail"), dict(evidence=""),
+                       dict(ask="po"), dict(extra="bad"), dict(engineering=[dict(action="block")])]:
+            row = dict(self.row, body=echo)
+            row.update(change)
+            raw = json.dumps(dict(is_error=False, structured_output=row))
+            with self.subTest(change=change), mock.patch.object(structured, "capture") as capture:
+                with self.assertRaises(ValueError):
+                    structured.decode("plan-reviewer", raw)
+                capture.assert_called_once()
+                self.assertFalse(capture.call_args.args[2].startswith("corrected_"))
+
+    def test_empty_question_only_without_consult_and_preserve_raw_diagnostics(self):
+        from feature_flow.commands import structured
+        facts = dict(route="quick", scope=["x"], risk="low", reason="one edit")
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, FLOW_PRIVATE_DIAGNOSTICS=directory):
+            raw = json.dumps(dict(is_error=False, structured_output=dict(facts, question="")))
+            self.assertEqual(json.loads(structured.decode("flow-scout", raw)), facts)
+            saved, = Path(directory).glob("response-*.json")
+            self.assertEqual(json.loads(saved.read_text()), dict(role="flow-scout", response=raw,
+                                                                 reason="corrected_empty_question"))
+            for change in [dict(question="", consult="po"), dict(question="", consult=""), dict(question=" "),
+                           dict(question="why"), dict(question=False), dict(question="", risk="invalid")]:
+                raw = json.dumps(dict(is_error=False, structured_output=dict(facts, **change)))
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    structured.decode("flow-scout", raw)
+
     def test_negative_review_and_stop_are_preserved(self):
         from feature_flow.commands import structured
         from feature_flow.conductor.policy import engineering
