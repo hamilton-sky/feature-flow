@@ -191,6 +191,8 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
             reviewed = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else {}
             if not isinstance(reviewed, dict) or reviewed.get("digest") != digest or reviewed.get("route") != mode:
                 raise Stop("planning_required", "the exact draft must pass independent review before approval")
+            if not run_planning.checklist_complete(reviewed, mode, folder):
+                raise Stop("planning_required", "the draft requires a complete numbered review")
             engineering.merge(result, reviewed.get(engineering.KEY, []))
             check_pending(result)
         result.update(plan=str(folder.relative_to(top)))

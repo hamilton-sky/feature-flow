@@ -151,6 +151,8 @@ From 0.75.3, the same one-correction budget may instead handle an `inform` reaso
 
 Set `FLOW_PRIVATE_DIAGNOSTICS` to an existing absolute private directory outside the repository to retain automatic routing responses and corrected or rejected structured responses with a reason code. Keep it encrypted and out of public logs. Treat provider output as sensitive untrusted data. Without this directory the structured transport emits only an error code. Planning stops from the text engineering parser also save the rejected text privately under the feature state.
 
+Use [the supervised planning contract](planning-contract.md) for the optional browser checks and `FLOW_PLAN_CHECKLIST=1` for an evidence record covering every planning check.
+
 Set `FLOW_PLAN_REVISIONS=1` to let a new draft receive one correction for grouping, story structure, hidden Answer proof or a valid negative plan review in the same run. The engine saves the prior files and findings under private state, checks the Git baseline, requires a changed draft and repeats validation and independent review. A second failure stops. Malformed decisions and authorization requests do not trigger revision. An accepted review still needs explicit approval of the new digest. Existing failed GitHub jobs cannot be resumed by enabling these options.
 
 ## Standalone status handoff
