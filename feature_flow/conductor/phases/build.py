@@ -64,9 +64,43 @@ class Build(Phase):
             ws.log("ATTEMPT-NOTE")
 
     @classmethod
+    def status_mismatch(cls, ws):
+        """One supervised correction for the story status on a standalone task. Never infer success."""
+        path = ws.at(ws.ticket())
+        if not git.is_clean(cwd=ws.folder) or engineering.redirected(path):
+            raise Stop("standalone ticket submitted with dirty or redirected inputs. Inspect the checkout")
+        repeated = bool(ws.get("status_retry"))
+        event = "STATUS-REPEATED" if repeated else "STATUS-MISMATCH"
+        ws.log(event + " submitted expected resolved")
+        message = ("Standalone ticket received Status: submitted. Expected Status: resolved. "
+                   "Recheck the work and proof before correcting the status. All verification and review still apply.")
+        tickets.set_open(path)
+        tickets.append_section(path, "Attempt note", message)
+        cls.keep_note(ws)
+        if not git.is_clean(cwd=ws.folder):
+            raise Stop("could not save standalone ticket status diagnostic")
+        specialty.judged(ws, "unresolved", message)
+        if repeated or ws.num("attempt") >= ws.max_retries or ws.lane or ws.get("repair_sha"):
+            raise Stop("standalone ticket status correction exhausted or unavailable. " + message)
+        ws.st["status_revision"] = git.head(cwd=ws.folder)
+        if ws.get("delivery_id") and ws.driver() == "agent":
+            ws.st["status_retry"] = "pending"
+            return Outcome(ws.handoff())
+        ws.st["status_retry"] = "active"
+        ws.log("STATUS-RETRY")
+        return Outcome(cls.hand_out(ws))
+
+    @classmethod
     def judge(cls, ws):
         ws.check_code(ws.flow_edit_allowed())
         ask_phase.Ask.accept_user_reply(ws)
+        if ws.get("status_retry") == "pending":
+            if (git.head(cwd=ws.folder) != ws.get("status_revision") or not git.is_clean(cwd=ws.folder)
+                    or tickets.status(ws.at(ws.ticket())) != "open"):
+                raise Stop("ticket status handoff changed before resume")
+            ws.st["status_retry"] = "active"
+            ws.log("STATUS-RETRY")
+            return Outcome(cls.hand_out(ws))
         ws.log("CHECKS")  # the build ended: eval times the checks from here
         if ws.get("batch"):
             return Outcome(ws.scheduler().judge_batch())
@@ -74,6 +108,20 @@ class Build(Phase):
         name = ws.get("story_name")
         head = storychecks.validate(ws, status) if name else None
         finished = status == "submitted" if name else status in tickets.DONE
+        if not name and status == "submitted":
+            return cls.status_mismatch(ws)
+        if ws.get("status_retry") == "active":
+            ws.st["status_retry"] = "used"
+            if not finished:
+                raise Stop("ticket status correction did not finish. Inspect the open ticket")
+            base = ws.get("status_revision")
+            rel = proof.repo_relative(ws.ticket(), cwd=ws.folder)
+            before = git.show_text(base + ":" + rel, cwd=ws.folder)
+            expected = re.sub(r"(?m)^Status: open$", "Status: resolved", before, count=1)
+            if (git.commit_sha("HEAD^", cwd=ws.folder) != base
+                    or git.changed_paths(base, "HEAD", cwd=ws.folder) != [rel]
+                    or git.show_text("HEAD:" + rel, cwd=ws.folder) != expected):
+                raise Stop("ticket status correction must change only the standalone Status line in one commit")
         if not finished:
             if name:
                 ws.log("TICKET-INTERRUPTED " + name)
@@ -190,7 +238,7 @@ class Build(Phase):
                      "Work only on %s, currently claimed. Commit Status: submitted and stop. "
                      "The conductor verifies and resolves it before assigning another ticket."
                      % (story.name, ", ".join(paths), ws.ticket()))
-        return ticket_prompt(ws, "build") + ("\n" + note + "\n" if note else "")
+        return ticket_prompt(ws, "build", story=bool(story)) + ("\n" + note + "\n" if note else "")
 
     @classmethod
     def scout_questions(cls, ws):

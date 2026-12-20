@@ -152,3 +152,9 @@ From 0.75.3, the same one-correction budget may instead handle an `inform` reaso
 Set `FLOW_PRIVATE_DIAGNOSTICS` to an existing absolute private directory outside the repository to retain automatic routing responses and corrected or rejected structured responses with a reason code. Keep it encrypted and out of public logs. Treat provider output as sensitive untrusted data. Without this directory the structured transport emits only an error code. Planning stops from the text engineering parser also save the rejected text privately under the feature state.
 
 Set `FLOW_PLAN_REVISIONS=1` to let a new draft receive one correction after a valid negative plan review in the same run. The engine saves the prior files and findings under private state, checks the Git baseline, requires a changed draft and repeats validation and independent review. A second failure stops. Malformed decisions and authorization requests do not trigger revision. An accepted review still needs explicit approval of the new digest. Existing failed GitHub jobs cannot be resumed by enabling these options.
+
+## Standalone status handoff
+
+A standalone task ends with `Status: resolved`. Only a claimed story ticket uses `Status: submitted` for conductor verification. From 0.75.4 a clean managed serial build with a retry remaining can pause at exit 15 with `ticket_status_mismatch`. Inspect the ticket, implementation, test evidence, attempt note and saved revision. If appropriate, run the portable doctor and resume the same approved delivery. The recovery builder rechecks the evidence and may commit only the standalone status change. Verification and reviews run normally afterward.
+
+A repeated submission stops with `ticket_status_repeated`. Dirty inputs, changed checkpoints and exhausted retries cannot authorize a correction. Never restore an earlier failed attempt as a successful pause.

@@ -75,7 +75,7 @@ def lane_runner(text, scripts, python):
     return prompts.point_scripts(text, scripts, python)
 
 
-def ticket_prompt(ws, word, notes=()):
+def ticket_prompt(ws, word, notes=(), *, story=False):
     """The build or review prompt of the ticket: word is build, review, review-quality or review-single."""
     selected = specialty.select(ws, "builder" if word == "build" else "reviewer", ticket=ws.ticket(),
                                 baseline=ws.plan_rev())
@@ -92,7 +92,8 @@ def ticket_prompt(ws, word, notes=()):
     retry = ws.num("round") > 0 or ws.num("attempt") > 1
     try:
         text = prompts.build(word, ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
-                             notes, retry=retry,
+                             notes, retry=retry, story=story,
+                             status_retry=word == "build" and not story and ws.get("status_retry") == "active",
                              workdir=(str(ws.folder.resolve()), lanes.branch(ws.feature, ws.get("num"))) if ws.lane else None,
                              top=ws.prompts_top, gate_on=bool(ws.gate_on),
                              specialty=selected[0] if selected else None, approved_builder_notes=approved_notes,

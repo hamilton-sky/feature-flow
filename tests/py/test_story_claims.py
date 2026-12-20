@@ -22,6 +22,10 @@ class StoryClaims(unittest.TestCase):
 
     def test_builder_cannot_resolve(self):
         d = self.session()
+        code, prompt = d.flow("prompt")
+        self.assertEqual(code, 0, prompt)
+        self.assertIn("Status: submitted", prompt)
+        self.assertNotIn("Status: resolved", prompt)
         d.repo.set_status(d.paths[1], "resolved")
         d.repo.commit("skip verification")
         self.assertIn("Only the conductor resolves", d.flow("next")[1])

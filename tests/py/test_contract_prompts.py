@@ -91,12 +91,38 @@ class Direct(Case):
             self.assertTrue(text.startswith("Your task: build ticket 01"))
             self.assertEqual(text.count(contract.ending("builder")), 1)
             self.assertIn("Never substitute it", text)
+            self.assertIn("Status: resolved", text)
+            self.assertNotIn("Status: submitted", text)
+            self.assertNotIn("Ticket status correction", text)
             self.assertNotIn("Trust it over the original plan", text)
             self.assertNotIn("--serve", text)
             if retry:
                 self.assertIn("The debugging guide follows", text)
         lane = prompts.build("build", SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc", workdir=("/tmp/w", "b"))
         self.check(lane, "builder")
+        self.assertIn("Status: resolved", lane)
+        self.assertNotIn("Status: submitted", lane)
+
+    def test_story_builder_only_receives_the_story_completion_status(self):
+        for retry in (False, True):
+            text = prompts.build("build", SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc",
+                                 story=True, retry=retry)
+            self.check(text, "builder")
+            self.assertIn("Status: submitted", text)
+            self.assertNotIn("Status: resolved", text)
+            self.assertNotIn("Ticket status correction", text)
+
+    def test_status_correction_requires_fresh_proof_without_a_rebuild(self):
+        text = prompts.build("build", SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc",
+                             retry=True, status_retry=True)
+        self.check(text, "builder")
+        self.assertIn("previous commit recorded `submitted`", text)
+        self.assertIn("Status: resolved", text)
+        self.assertNotIn("Status: submitted", text)
+        self.assertIn("run the required proof again", text)
+        self.assertIn("changing only this ticket's Status", text)
+        self.assertNotIn("The debugging guide follows", text)
+        self.assertIn("Never weaken the bar", text)
 
     def test_each_review_pass_and_the_feature_review(self):
         for phase in ("review", "review-quality", "review-single"):
@@ -121,6 +147,9 @@ class Direct(Case):
             self.check(text, "tester")
             self.assertTrue(text.startswith("Your task:"))
             self.assertEqual(text.count(contract.ending("tester")), 1)
+            self.assertIn("native disabled button cannot receive focus", text)
+            self.assertIn('aria-disabled="true"', text)
+            self.assertIn("focus restoration only when the spec requires it", text)
 
     def test_the_plan_and_replan_prompts(self):
         for phase, role in (("plan", "planner"), ("plan-review", "plan-reviewer")):

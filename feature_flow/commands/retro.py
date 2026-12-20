@@ -37,6 +37,12 @@ METRICS = ("duration_seconds", "tickets", "resolved", "agent_calls", "builds", "
 
 
 ACTIONS = {
+    "ticket_status_mismatch": ("Standalone ticket received submitted, expected resolved. Inspect the attempt note "
+                               "before resuming one correction.", "Ticket attempt note and Git history"),
+    "ticket_status_repeated": ("Standalone ticket repeated submitted instead of resolved. Stop and inspect the "
+                               "ticket history.", "Ticket attempt note and Git history"),
+    "ticket_status_blocked": ("Standalone ticket received submitted, expected resolved. Inspect the blocked "
+                              "attempt before starting new work.", "Ticket attempt note and Git history"),
     "acceptance_startup": ("Check application startup, dependencies and timeouts before retrying acceptance.",
                            ".feature-flow/state/acceptance-attempts/"),
     "acceptance_inconclusive": ("Inspect the private tester logs and fix the runner or the missing assertion evidence.",
@@ -167,6 +173,15 @@ def _drive_data(folder, feature, result, current=None):
     if not rows or data["event_digest"] != metadata["event_digest"]:
         return data
     data.update(retro_events.metrics(rows, ROUTES))
+    if result.get("reason") in ("handoff", "stop"):
+        for _, ticket, event, _ in reversed(rows):
+            if event in ("BUILD", "START", "STATUS-RETRY", "DONE", "RESET"):
+                break
+            if event in ("STATUS-MISMATCH", "STATUS-REPEATED"):
+                reason = "ticket_status_mismatch" if result["reason"] == "handoff" else "ticket_status_blocked"
+                data["terminal_reason"] = "ticket_status_repeated" if event == "STATUS-REPEATED" else reason
+                data["affected_ticket"] = ticket
+                break
     return data
 
 
@@ -238,6 +253,10 @@ def _snapshot(feature, result):
             evidence = ".feature-flow/state/flow-review-<feature>.txt"
         report["next_action"] = {"action": action, "evidence": evidence}
         tips.append(action)
+    if reason in ("ticket_status_mismatch", "ticket_status_repeated", "ticket_status_blocked"):
+        ticket = result.get("affected_ticket")
+        if isinstance(ticket, str) and re.fullmatch(r"[0-9]{1,8}", ticket):
+            report["affected_ticket"] = ticket
     if reason in ("review_limit", "story_review_limit"):
         if _count(result.get("review_round_limit")):
             report["review_round_limit"] = result["review_round_limit"]
