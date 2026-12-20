@@ -5,7 +5,7 @@ import re
 from feature_flow.conductor import lanes, prompts, scouts, step_context
 from feature_flow.verify import proof
 from feature_flow.plan import tickets
-from feature_flow.infra import git
+from feature_flow.infra import git, state
 from feature_flow.conductor import block_routes, block_runtime, buildchecks, depth, guards, stories, storychecks, storylevel
 from feature_flow.conductor.errors import Stop
 from feature_flow.conductor.phases import ask as ask_phase
@@ -18,6 +18,36 @@ from feature_flow.infra.block_evidence import KEY
 
 class Build(Phase):
     name = "build"
+
+    @staticmethod
+    def at_limit(ws, kind, cap, source, findings):
+        """Reopen the rejected work before yielding a lane or stopping the run."""
+        # Standalone builders mark their work resolved before checks. A terminal
+        # rejection must not leave a completed prerequisite in the ticket graph.
+        path = ws.at(ws.ticket())
+        if tickets.status(path) in tickets.DONE:
+            if not git.tracked_clean(cwd=ws.folder):
+                raise Stop("cannot reopen rejected ticket with pending tracked edits")
+            tickets.set_open(path)
+            if not git.commit_file(ws.ticket(), "chore(%s): reopen %s at %s limit"
+                                   % (ws.feature, ws.get("num"), kind), cwd=ws.folder):
+                raise Stop("cannot commit reopened ticket at the %s limit" % kind)
+            if ws.get("phase") == "review":
+                ws.st["review_sha"] = git.head(cwd=ws.folder)
+                ws.st["verdict"] = "fail"
+                ws.save()
+        if ws.lane and kind == "review" and ws.get("phase") == "review":
+            # Another lane may overwrite the run-wide findings before the operator can inspect them.
+            path = ws.state_file.with_name(ws.state_file.name + ".lane-%d.findings" % ws.lane)
+            state.write_text(path, findings)
+            ws.st.update({"review_blocked": "1", "verdict": "fail"})
+            ws.save()
+            ws.log("LANE-BLOCKED %d review limit" % ws.lane)
+            return None  # the scheduler can still dispatch unrelated work
+        level = ws.num("level")
+        raise Stop("%s still fails the %s after %d round(s)%s" % (
+            ws.ticket_name(), source, cap,
+            " at level %d. the user decides what happens next" % level if level else ""))
 
     @classmethod
     def record(cls, ws, reply):
