@@ -225,13 +225,31 @@ def capture(agent, raw, reason):
         json.dump(dict(role=agent, reason=reason, response=raw), out)
 
 
+def correct_format(data, role):
+    """Remove at most one redundant field or line before the full contract checks."""
+    if not isinstance(data, dict):
+        return data, None
+    if role is None:
+        if data.get("consult") is None and data.get("question") == "":
+            return dict(data, question=None), "corrected_empty_question"
+        return data, None
+    body, verdict = data.get("body"), data.get("verdict")
+    pattern = contract.ROLES[role].legacy
+    if pattern and isinstance(body, str) and isinstance(verdict, str) and pattern.fullmatch(verdict):
+        before, _, last = body.removesuffix("\n").removesuffix("\r").rpartition("\n")
+        if last == verdict:
+            return dict(data, body=before.removesuffix("\r")), "corrected_duplicate_verdict"
+    return data, None
+
+
 def decode(agent, raw):
     try:
-        if agent == "flow-scout":
-            text = assessment(payload(raw))
-            capture(agent, raw, "routing")
-            return text
-        return render(payload(raw, ROLES[agent]), ROLES[agent])
+        role = None if agent == "flow-scout" else ROLES[agent]
+        data, correction = correct_format(payload(raw, role), role)
+        text = assessment(data) if role is None else render(data, role)
+        if correction or role is None:
+            capture(agent, raw, correction or "routing")
+        return text
     except (ValueError, RecursionError, TypeError) as exc:
         code = str(exc) if re.fullmatch("[a-z_]+", str(exc)) else "invalid_json"
         if str(exc) == engineering.INVALID:

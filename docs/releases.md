@@ -4,6 +4,11 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.2 — Bounded response correction
+
+- Correct one redundant Claude field or terminal verdict before full validation. Private diagnostics retain the original reply and correction code. This takes no additional model calls.
+- Include the current revision when recording early decisions so Retro can reconcile the delivery ID, attempt and outcome before the driver starts.
+
 ## 0.75.1 — Named Claude role compatibility
 
 - Validate the full Feature Flow text footer when a successful Claude Code named agent returns the original role contract despite the JSON request. Require explicit status, evidence, engineering validation and any required verdict. A malformed structured field still stops the run.

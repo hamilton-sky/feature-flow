@@ -542,7 +542,8 @@ def execute(top, args, task, plan, result, start):
         result["revision"] = result["head"]
     if "driver_result" not in result:
         retro.record(top, result["feature"], dict(
-            result, agent_calls=result["direct_agent_calls"] + result["driver_agent_calls"],
+            result, revision=result["outcome"]["revision"],
+            agent_calls=result["direct_agent_calls"] + result["driver_agent_calls"],
             duration_seconds=round(time.monotonic() - start, 3)))
     delivery_report.export(top, result)
     return code

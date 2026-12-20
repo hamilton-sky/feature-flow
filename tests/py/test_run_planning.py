@@ -52,8 +52,17 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertEqual(done.returncode, expected, done.stdout + done.stderr)
         return json.loads(done.stdout)
 
+    def check_early_retro(self, result):
+        folder = self.fx.repo.path(result["reports"])
+        retro = json.loads((folder / "retro.json").read_text(encoding="utf-8"))
+        for key in ("delivery_id", "attempt", "outcome"):
+            self.assertEqual(retro[key], result[key])
+        self.assertEqual(retro["revision"], result["outcome"]["revision"])
+        self.assertNotIn("PRIVATE", json.dumps(retro))
+
     def test_draft_approval_and_drive(self):
         first = self.request(10)
+        self.check_early_retro(first)
         repo = self.fx.repo
         receipt = repo.path(".feature-flow/state/reviewed-f.json")
         path = repo.path(".feature-flow/state/plan-review-f.txt")
@@ -193,6 +202,7 @@ class HeadlessPlanning(unittest.TestCase):
         first = self.request(12)
         self.assertEqual(first["status"], "planning_required")
         self.assertEqual(first["terminal_reason"], "plan_review_failed")
+        self.check_early_retro(first)
         findings = self.fx.repo.path(first["review_findings"])
         self.assertIn("Missing constraint PRIVATE", json.loads(findings.read_text())["reply"])
         if os.name != "nt":
