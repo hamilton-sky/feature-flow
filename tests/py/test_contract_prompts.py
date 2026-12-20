@@ -169,6 +169,25 @@ class Direct(Case):
         self.check(text, "scout")
         self.assertLess(text.index(HEADING), text.index("ROLE: builder"))
 
+    def test_planning_and_review_separate_red_replay_from_current_checks(self):
+        for phase in ("plan", "plan-review"):
+            with self.subTest(phase=phase):
+                text = prompts.plan(phase, SCRIPTS, "f", "draft/", "The brief", findings="Recheck proof")
+                self.assertIn("test-only commit", text)
+                self.assertIn("complete file list", text)
+                self.assertIn("product assertion", text)
+                self.assertIn("timeout", text)
+                self.assertIn("exactly one match", text)
+                self.assertIn("adjacent context", text)
+                self.assertIn("disposable copy", text)
+                self.assertIn("outside the plan tree", text)
+                self.assertIn(".feature-flow/state/", text)
+        self.assertIn("git diff-tree --no-commit-id --name-only --no-renames -r", prompts.plan(
+            "plan", SCRIPTS, "f", "draft/", "The brief"))
+        repair = prompts.replan(SCRIPTS, "f", "plans/f", [], repair="tasks/01-a.md")
+        self.assertIn("test-only commit", repair)
+        self.assertIn("exactly one match in the named scope", repair)
+
     def test_the_ending_sentence_is_written_only_in_the_contract_module(self):
         holders = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "feature_flow").rglob("*.py"))
                    if "final reply must end" in p.read_text(encoding="utf-8") and p.name != "contract.py"]

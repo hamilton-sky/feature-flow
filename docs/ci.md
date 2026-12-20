@@ -158,3 +158,9 @@ Set `FLOW_PLAN_REVISIONS=1` to let a new draft receive one correction after a va
 A standalone task ends with `Status: resolved`. Only a claimed story ticket uses `Status: submitted` for conductor verification. From 0.75.4 a clean managed serial build with a retry remaining can pause at exit 15 with `ticket_status_mismatch`. Inspect the ticket, implementation, test evidence, attempt note and saved revision. If appropriate, run the portable doctor and resume the same approved delivery. The recovery builder rechecks the evidence and may commit only the standalone status change. Verification and reviews run normally afterward.
 
 A repeated submission stops with `ticket_status_repeated`. Dirty inputs, changed checkpoints and exhausted retries cannot authorize a correction. Never restore an earlier failed attempt as a successful pause.
+
+### Engineering records in named Claude replies
+
+When a successful named agent returns the text contract, Feature Flow 0.75.5 accepts complete, flush-left `ENGINEERING:` JSON records among the findings before `STATUS:`. The original and rendered responses must both meet the role and engineering contracts. Private diagnostics label this layout `interleaved_engineering`. Fenced records, conflicting controls, records after status and invalid JSON remain errors. A structured output field, when present, remains authoritative.
+
+A valid `PLAN-REVIEW: FAIL` can trigger the existing single revision with `FLOW_PLAN_REVISIONS=1`. A second rejection stops the run. Approval still applies to the exact independently reviewed plan. During review check the full file list on the test-only commit and reproduce the intended failing assertion there. Mutation checks must match once in their declared scope, fail safely on drift and leave the original checkout intact.

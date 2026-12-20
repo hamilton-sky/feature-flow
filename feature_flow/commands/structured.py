@@ -110,7 +110,7 @@ def unique(pairs):
     return dict(pairs)
 
 
-def payload(raw, role=None):
+def payload(raw, role=None, *, diagnostics=None):
     envelope = json.loads(raw, object_pairs_hook=unique)
     if not isinstance(envelope, dict) or envelope.get("is_error") is not False:
         raise ValueError("provider_failure")
@@ -125,22 +125,32 @@ def payload(raw, role=None):
     if len(lines) >= 3 and lines[0] == '```json' and lines[-1] == '```':
         body = "\n".join(lines[1:-1])
     if role and not body.lstrip().startswith(("{", "[", '"', '```json')):
-        return text_response(body, role)
+        return text_response(body, role, diagnostics=diagnostics)
     return json.loads(body, object_pairs_hook=unique)
 
 
-def text_response(body, role):
+def text_response(body, role, *, diagnostics=None):
     """Some named agents follow the original role format despite --json-schema.
     Require a complete, unambiguous terminal block. Never infer a decision from prose.
     """
     lines = body.strip().splitlines()
-    start = next((i for i, line in enumerate(lines) if CONTROL.match(line)), len(lines))
-    if start == len(lines):
-        raise ValueError("missing_contract")
+    # Named Claude agents can interleave live decision records with findings.
+    # Only extract exact records before the first other control. Leave the
+    # entire terminal block intact so extra decisions or verdicts still fail.
+    findings, rows = [], []
+    split = False
+    for start, line in enumerate(lines):
+        if line.startswith("ENGINEERING: "):
+            rows.append(json.loads(line[len("ENGINEERING: "):], object_pairs_hook=unique))
+        elif CONTROL.match(line):
+            break
+        else:
+            if rows and line.strip():
+                split = True
+            findings.append(line)
+    else:
+        raise ValueError("missing_status" if rows else "missing_contract")
     footer = [line for line in lines[start:] if line.strip()]
-    rows = []
-    while footer and footer[0].startswith("ENGINEERING: "):
-        rows.append(json.loads(footer.pop(0)[len("ENGINEERING: "):], object_pairs_hook=unique))
     if not footer or not footer[0].startswith("STATUS: "):
         raise ValueError("missing_status")
     status = footer.pop(0)[len("STATUS: "):]
@@ -158,7 +168,9 @@ def text_response(body, role):
         raise ValueError("text_verdict_conflict")
     if len(engineering.reports(body, role)) != len(rows):
         raise ValueError("text_engineering_conflict")
-    return dict(body="\n".join(lines[:start]), status=status, evidence=evidence, ask=ask,
+    if split and diagnostics is not None:
+        diagnostics.append("interleaved_engineering")
+    return dict(body="\n".join(findings), status=status, evidence=evidence, ask=ask,
                 verdict=verdict, engineering=rows)
 
 
@@ -263,10 +275,11 @@ def correct_format(data, role):
 def decode(agent, raw):
     try:
         role = None if agent == "flow-scout" else ROLES[agent]
-        data, correction = correct_format(payload(raw, role), role)
+        diagnostics = []
+        data, correction = correct_format(payload(raw, role, diagnostics=diagnostics), role)
         text = assessment(data) if role is None else render(data, role)
-        if correction or role is None:
-            capture(agent, raw, correction or "routing")
+        if correction or diagnostics or role is None:
+            capture(agent, raw, correction or (diagnostics[0] if diagnostics else "routing"))
         return text
     except (ValueError, RecursionError, TypeError) as exc:
         code = str(exc) if re.fullmatch("[a-z_]+", str(exc)) else "invalid_json"
