@@ -77,6 +77,20 @@ The trusted conductor runs the approved build. The block CLI also inspects defin
 
 ## Commands
 
+For [managed delivery](managed-delivery.md), use one input at a time. Review the [CI guide](ci.md) before approving or publishing.
+
+```bash
+feature-flow run --ci --task "$TASK" --feature export --route auto --launcher claude
+feature-flow run --ci --ticket request.md --feature export --launcher codex
+feature-flow run --ci --plan plans/export --launcher claude --dry-run
+feature-flow run --ci --resume export --launcher claude
+feature-flow retro export --strict --format json
+feature-flow retro export --format markdown
+feature-flow publish --help
+```
+
+The first three commands show alternative starting points. Keep the same launcher and policy for subsequent attempts. `run --resume` continues an approved delivery. The standalone `resume` command below supports recovery after an upgrade or reset.
+
 ```bash
 python3 scripts/flow.py <feature> start|reset [NN]          the conductor (the skill runs it; also plan-prompt, plan-review-prompt, plan-accept)
 feature-flow resume <feature> [NN] [--from <commit>] [--accept-code] [--dry-run]   carry on after an upgrade or a reset: keep where the ticket started; --accept-code accepts changed flow code, --dry-run only says what it would do (also flow.py <feature> resume)

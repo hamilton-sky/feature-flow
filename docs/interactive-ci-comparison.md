@@ -2,6 +2,8 @@
 
 The comparison uses [main at c15b28e](https://github.com/hamilton-sky/feature-flow/tree/c15b28e) and [branch code at a39915a](https://github.com/hamilton-sky/feature-flow/tree/a39915a). Both versions route work and use project checks. The biggest changes are who answers questions, what an approval covers, and what evidence the next run can reuse.
 
+This page compares two historical revisions. See [managed delivery](managed-delivery.md) for the current architecture and [CI](ci.md) for the supported approval, recovery and publication procedure.
+
 ## How a request starts
 
 ```mermaid

@@ -4,6 +4,8 @@
 
 [Automatic routing](routing.md) can select one of these modes or handle a low-risk edit directly. `quick` is a direct route with project verification. It has no plan mode or block template.
 
+The [managed CLI](managed-delivery.md) runs planned CI work in one lane, even when the skill supports parallel lanes. `--route auto` selects work based on the request. The skill’s `auto` argument controls who answers questions. Always inspect the effective policy before approval.
+
 A mode says what kind of work a run is, and sets the reviews, the gate, the lanes and the scouts for you. There are five. `feature` is the default.
 
 | Mode | Pick it when | Before the build | Reviews | Gate | Lanes | Scouts | Tickets per session |

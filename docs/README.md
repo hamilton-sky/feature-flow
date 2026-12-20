@@ -11,13 +11,15 @@ The README covers what feature-flow is and how to start. These pages hold the re
 | | [Fixing a bug](fix.md) | something is broken: find the cause, then fix it as one checked ticket |
 | | [Brainstorming a feature](brainstorm.md) | an idea is still fuzzy, or you want the review page, Forkboard, or the local live page for Codex |
 | | [Trying it on your own repo](field-run.md) | you are running a trial, and how to record it with `eval` |
-| | [Interactive and CI comparison](interactive-ci-comparison.md) | you want diagrams of the routing and approval changes since 0.69.0 |
+| | [Historical interactive and CI comparison](interactive-ci-comparison.md) | you want diagrams of the routing and approval changes since 0.69.0 |
 | | [Repository checks](repository-checks.md) | you want to use existing project checks, PyRepnix or RepNix |
 | | [Model routing](model-routing.md) | you want to preview specialist, model and effort assignments |
 | | [Completion and recovery](completion.md) | you want to understand verification, resume, repairs and approval across execution paths |
 | | [Routing](routing.md) | you have a task, ticket, plan or saved session |
 | | [Retrospectives](retro.md) | you want a terminal report, JSON or Markdown for a CI job |
-| | [Running in CI](ci.md) | you want to build a feature in GitHub Actions with nobody watching: `drive --start`, exit codes, carrying a run to the next job |
+| | [Running in CI](ci.md) | you need the approval, resume and publication commands for a managed delivery |
+| | [Verification contract](verification-contract.md) | you need to report execution counts, distinguish product failures from setup errors or require positive evidence |
+| | [Managed delivery in 17 phases](managed-delivery.md) | you want to see the CLI, conductor, project CI and controller together |
 | **Understand** | [How it works](how-it-works.md) | you want every check, the review levels, the agent roles and the graph page |
 | | [Files are the truth](source-of-truth.md) | you want to know what the page can and cannot change, and what Plan vs reality shows |
 | | [Plans and tickets](plans-and-tickets.md) | you are reading or editing a plan, or importing one from Spec Kit or OpenSpec |

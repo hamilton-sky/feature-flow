@@ -15,6 +15,30 @@ For a planned delivery require process exit 0, `status == "completed"`, `outcome
 
 `drive --start` and `drive --from-state` are also available for legacy sessions. Their wake messages alone cannot establish managed delivery acceptance. Use a fresh approved plan when migrating.
 
+## Starting from a task
+
+Use a trusted working branch, full history and a private directory outside the checkout. Run these examples in **separate jobs**. In the first job, capture the producer exit even when it pauses.
+
+```sh
+umask 077
+run_exit=0
+feature-flow run --ci --task "$TASK" --feature "$FEATURE" --route auto --launcher claude \
+  > "$PRIVATE/result.json" 2> "$PRIVATE/producer.err" || run_exit=$?
+printf '%s\n' "$run_exit" > "$PRIVATE/producer.exit"
+exit "$run_exit"
+```
+
+Use an always-run step to preserve evidence. If the JSON reports `approval_required` with a plan digest, review the actual draft, checks and policy. Keep the task and Git revision unchanged. After a human approves that exact digest, restore the draft checkpoint and repeat the request with the protected input.
+
+```sh
+feature-flow run --ci --task "$TASK" --feature "$FEATURE" --route auto --launcher claude \
+  --approve "$APPROVED_DIGEST"
+```
+
+Capture output and exit for every job as above using a fresh directory. A controller may recognize an expected approval or handoff as a successful **job** while retaining the nonzero **producer** exit. Never convert that pause into a successful delivery. The [17 phases](managed-delivery.md) show where the operator, controller and engine act.
+
+The [ai-teammate pilot](https://github.com/hamilton-sky/ai-teammate/tree/main/pilot) illustrates separate plan, approval, resume and publication dispatches. Its target, policy and reporting requirements are specific to Baatra.
+
 ## Settings for a job nobody watches
 
 | Setting | Use |
