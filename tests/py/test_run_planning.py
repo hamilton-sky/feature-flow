@@ -288,3 +288,46 @@ Expected 1, saw 2.
         self.assertFalse(self.fx.repo.path("plans/f").exists())
         reviewed = self.request(10)
         self.assertNotEqual(first["approval_digest"], reviewed["approval_digest"])
+
+
+class RevisionTests(unittest.TestCase):
+    setUp = HeadlessPlanning.setUp
+    request = HeadlessPlanning.request
+
+    def revision(self, second):
+        self.fx.extra["FLOW_PLAN_REVISIONS"] = "1"
+        script = PREPARE.replace('    print("PLAN: READY")', r'''
+    if "Missing PRIVATE" in sys.stdin.read():
+        (root / "spec.md").write_text("# Revised spec\nMode: feature\n")
+    print("PLAN: READY")''').replace('    print("PLAN-REVIEW: PASS")', '''
+    if "Revised" in Path(".feature-flow/state/draft/f/spec.md").read_text():
+        print("PLAN-REVIEW: %s")
+    else:
+        print("Missing PRIVATE\\nPLAN-REVIEW: FAIL")''' % second)
+        self.fx.script.write_text(script + FAKE)
+
+    def test_revised_draft_needs_new_review_and_approval(self):
+        self.revision("PASS")
+        result = self.request(10)
+        self.assertEqual(result["status"], "approval_required")
+        self.assertTrue(result["approval_digest"])
+        archive = self.fx.repo.path(result["plan_revision"]["evidence"])
+        saved = json.loads(archive.read_text())
+        self.assertIn("Missing PRIVATE", saved["review"]["reply"])
+        self.assertNotIn("Revised", saved["files"]["spec.md"])
+        self.assertNotIn("PRIVATE", json.dumps(result))
+
+    def test_second_failure_stops(self):
+        self.revision("FAIL")
+        result = self.request(12)
+        self.assertIn("plan_revision", result)
+        self.assertEqual(result["terminal_reason"], "plan_review_failed")
+        self.assertFalse(result.get("approval_digest"))
+
+    def test_malformed_engineering_is_private_and_never_retried(self):
+        self.fx.extra["FLOW_PLAN_REVISIONS"] = "1"
+        self.fx.script.write_text(PREPARE.replace("PLAN-REVIEW: PASS", r"ENGINEERING: PRIVATE\nPLAN-REVIEW: PASS") + FAKE)
+        result = self.request(12)
+        self.assertNotIn("plan_revision", result)
+        self.assertNotIn("PRIVATE", json.dumps(result))
+        self.assertIn("PRIVATE", self.fx.repo.path(".feature-flow/state/rejected-f.json").read_text())
