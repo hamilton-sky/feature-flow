@@ -4,6 +4,10 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.9 — Preserve planner introductions
+
+- Accept a brief explanatory introduction before one terminal JSON fence in Claude planner replies. Preserve the introduction in the findings and reject conflicting controls, multiple payloads and invalid fields.
+
 ## 0.75.8 — Check drafts and reconcile review findings
 
 - Validate planning evidence before approval. A fixed ticket budget can include the full project bar in the final implementation ticket while the tester owns acceptance.

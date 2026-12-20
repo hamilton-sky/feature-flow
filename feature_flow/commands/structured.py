@@ -126,6 +126,20 @@ def payload(raw, role=None, *, diagnostics=None):
     if not isinstance(body, str):
         raise ValueError("missing_result")
     lines = body.strip().splitlines()
+    if role == "planner" and "```json" in lines and lines[0] != "```json":
+        # Retain explanatory prose as findings. Never select between competing answers.
+        start = lines.index("```json")
+        intro = "\n".join(lines[:start]).strip()
+        if (lines[-1] != "```" or body.count("```") != 2 or len(intro) > 600
+                or re.search(r"[{}\[\]:?]|~~~|\b(?:block(?:ed)?|failed|stop|reject(?:ed)?|ask|revise|invalid)\b",
+                             intro, re.I)):
+            raise ValueError("ambiguous_planner_response")
+        data = json.loads("\n".join(lines[start + 1:-1]), object_pairs_hook=unique)
+        if not isinstance(data, dict) or not isinstance(data.get("body"), str):
+            raise ValueError("response_fields")
+        if diagnostics is not None:
+            diagnostics.append("planner_introduction")
+        return dict(data, body=intro + "\n\n" + data["body"])
     if len(lines) >= 3 and lines[0] == '```json' and lines[-1] == '```':
         body = "\n".join(lines[1:-1])
     if role and not body.lstrip().startswith(("{", "[", '"', '```json')):
