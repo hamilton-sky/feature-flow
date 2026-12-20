@@ -17,7 +17,7 @@ class PairedRecovery(unittest.TestCase):
     def setUp(self):
         self.flow = fixtures.GateNote()
         self.addCleanup(self.flow.doCleanups)
-        self.flow.plan((("01-a", "A", "—", ["Level: 3"]),), FLOW_REVIEWERS="2")
+        self.flow.plan((("01-a", "A", "—", ["Level: 3"]), ("02-b", "B", "01", [])), FLOW_REVIEWERS="2")
         self.assertTrue(self.flow.to_review().endswith(" pair"))
         code, prompts = self.flow.repo.flow("prompt", "file", **self.flow.env)
         self.assertEqual(code, 0, prompts)
@@ -30,6 +30,30 @@ class PairedRecovery(unittest.TestCase):
         for path, body in zip(self.replies, (first, second)):
             path.write_text(body, encoding="utf-8")
         return self.flow.repo.flow("verdict", str(self.replies[member]), **self.flow.env)
+
+    def test_advisory_on_dependent_does_not_rebuild_passing_ticket(self):
+        spec = ("SPEC\n- scope: OK. I reviewed the changed files.\n"
+                "- Acceptance run: target height is NOT MET for ticket 02, not for this ticket.\n")
+        self.assertEqual(self.submit(PASS, spec + PASS), (0, "OK"))
+        self.assertTrue(self.flow.next().startswith("BUILD " + fixtures.T2))
+
+    def test_unknown_ticket_cannot_excuse_an_unmet_check(self):
+        spec = "- Acceptance run: size NOT MET for ticket 99, not for this ticket.\n"
+        self.assertEqual(self.submit(PASS, spec + PASS), (0, "OK"))
+        self.assertTrue(self.flow.next().startswith("BUILD " + fixtures.T1))
+
+    def test_scope_and_acceptance_conflicts(self):
+        from feature_flow.conductor.policy.review import unmet
+
+        for line in ("- scope: OK", "- scope: OK.", "- Scope: OK. The range is a..b."):
+            self.assertFalse(unmet(line), line)
+        for line in ("- scope: OK but also x", "- scope: OK. Changed files outside scope.",
+                     "- scope: OK. NOT MET", "- scope: OK. Unrelated edits.", "- scope: other.py", "- scope: OKish",
+                     "- test first: MISSING", "- acceptance: NOT MET for ticket 01, not for this ticket.",
+                     "- Acceptance: NOT MET here. NOT MET for ticket 02, not for this ticket.",
+                     "- Size: NOT MET for ticket 02, not for this ticket.", "- Acceptance: NOT MET"):
+            self.assertTrue(unmet(line, pending={"02"}), line)
+        self.assertTrue(unmet("- Acceptance: NOT MET for ticket 02, not for this ticket."))
 
     def test_negative_cannot_be_erased_on_resubmission(self):
         conflict = "1. blocker - login regression\nSTATUS: done\nEVIDENCE: cannot log in\nREVIEW: FAIL\n"

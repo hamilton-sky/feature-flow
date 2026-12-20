@@ -84,6 +84,8 @@ When a decision blocks your verdict, write `## Question` with the missing decisi
 
 Use exactly this shape. Keep it short; no praise.
 
+Keep the scope result on its own line. Put evidence on a separate line. For an advisory acceptance failure owned by an open dependent, identify the ticket and use DEFERRED in the acceptance note. Any unmet requirement of the current ticket must still say NOT MET.
+
     SPEC
     - <Done when bullet>: MET | MET (conductor) | DEFERRED (conductor) | NOT MET - <command and what it printed>
     - scope: OK | <files outside the ticket>

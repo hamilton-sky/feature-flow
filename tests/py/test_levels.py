@@ -199,6 +199,12 @@ class Levels(unittest.TestCase):
         self.assertEqual(self.repo.flow("next"), (1, "STOP 01-a still fails the single review after 1 round(s) at "
                                                      "level 1. the user decides what happens next"))
 
+        self.assertEqual(tickets.status(self.repo.path(T1)), "open")
+        self.assertEqual(self.repo.git("status", "--porcelain"), "")
+        head = self.repo.head()
+        self.assertIn("still fails", self.repo.flow("next")[1])
+        self.assertEqual(self.repo.head(), head)
+
     def fail_twice(self):
         self.build()
         for round_no in (1, 2):

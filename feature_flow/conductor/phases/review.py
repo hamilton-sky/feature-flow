@@ -48,6 +48,17 @@ def pair_verdict(found):
     return "fail" if "fail" in found else "pass"
 
 
+def checklist_failed(ws, lines, *, final):
+    pending = set()
+    if not final and any(review.ADVISORY_OWNER.fullmatch(line) for line in lines):
+        graph = tickets.Graph(tickets.ticket_files(ws.at(tickets.ticket_folder(ws.plan))))
+        current = ws.num("num")
+        if not graph.dup and current in graph.order:
+            pending = {graph.lab[n] for n in graph.order
+                       if graph.stat[n] == "open" and current in graph.blk[n] and n != current}
+    return any(review.unmet(line, pending=pending) for line in lines)
+
+
 def record_verdict(ws, reply, final=False):
     """A paired review is submitted through its first assigned path. Parse each job independently."""
     if ws.get("review_conflict"):
@@ -67,7 +78,7 @@ def record_verdict(ws, reply, final=False):
     live = [line for part in parts for line in contract._live(part)]
     severities = {match[1].lower() for line in live if (match := FINDING.match(line))}
     blocker = "blocker" in severities
-    unmet = any(review.unmet(line) for line in live)
+    unmet = checklist_failed(ws, live, final=final)
     serious = blocker or unmet or "major" in severities
     truncated = {index: complete for index, part in enumerate(parts)
                  if pair and (complete := engineering.completed_negative(part))}
