@@ -14,6 +14,7 @@ ROLES = {"feature-planner": "planner", "plan-reviewer": "plan-reviewer",
 STRING = {"type": "string"}
 ACTIONS = ["proceed", "inform", "defer", "ask", "block"]
 FIELDS = {k: STRING for k in ("summary", "reason", "evidence", "alternatives", "impact", "recommendation", "kind")}
+FIELDS["reason"] = dict(STRING, description="One brief sentence. Aim for 160 characters. Maximum 400.")
 FIELDS["action"] = {"type": "string", "enum": ACTIONS}
 SCHEMA = {
     "type": "object", "additionalProperties": False,
@@ -226,7 +227,7 @@ def capture(agent, raw, reason):
 
 
 def correct_format(data, role):
-    """Remove at most one redundant field or line before the full contract checks."""
+    """Apply at most one presentation correction before full validation."""
     if not isinstance(data, dict):
         return data, None
     if role is None:
@@ -239,6 +240,23 @@ def correct_format(data, role):
         before, _, last = body.removesuffix("\n").removesuffix("\r").rpartition("\n")
         if last == verdict:
             return dict(data, body=before.removesuffix("\r")), "corrected_duplicate_verdict"
+    rows = data.get("engineering")
+    if isinstance(rows, list) and isinstance(body, str):
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict) or row.get("action") != "inform":
+                continue
+            reason = row.get("reason")
+            if not isinstance(reason, str) or not reason.isprintable() or not 400 < len(reason) <= 4096:
+                continue
+            # Keep the entire explanation in the private reply, and a sentence in the
+            # short notice. Never shorten an authorization, deferral, stop or verdict.
+            note = " [Full explanation in reply]"
+            match = re.match(r"^(.{1,%d}[.!?])(?=\s)" % (399 - len(note)), reason)
+            if match and match[1].strip(".!? "):
+                updated = list(rows)
+                updated[index] = dict(row, reason=match[1] + note)
+                context = f"\nFull explanation for inform entry {index + 1}: {reason}"
+                return dict(data, body=body + context, engineering=updated), "corrected_inform_reason"
     return data, None
 
 
