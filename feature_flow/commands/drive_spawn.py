@@ -154,7 +154,8 @@ def _read(path, state, top, digest, routine):
                 relative = Path(item[key])
                 if relative.anchor or ".." in relative.parts:
                     raise _refuse(path, "has an invalid relative %s file" % key, line)
-                item[key] = str(state / relative)
+                # Match the forward-slash paths emitted by the initial handoff on every OS.
+                item[key] = (state / relative).as_posix()
             if not _inside(item[key], state) or Path(item[key]).is_symlink():
                 raise _refuse(path, "names a %s file outside .feature-flow/state/: %s" % (key, item[key]), line)
         try:

@@ -323,7 +323,7 @@ def _replay(top, sha, test_command, timeout, relative=".", *, required=False):
 _RUNNER_ERROR = re.compile(r"command not found|is not recognized as an internal or external command"
                            r"|can't open file|no tests (?:ran|collected|found)|error during collection"
                            r"|error collecting |error at setup|setup failed|no module named\b|module not found|cannot find module", re.I)
-_ASSERTION = re.compile(r"^(?:AssertionError(?: \[ERR_ASSERTION\])?(?::|$)|E[ \t]+(?:assert |AssertionError\b)|--- FAIL: Test"
+_ASSERTION = re.compile(r"^(?:AssertionError(?: \[ERR_ASSERTION\])?(?::|\r?$)|E[ \t]+(?:assert |AssertionError\b)|--- FAIL: Test"
                         r"|FAILED \(failures=[1-9]\d*\)|test result: FAILED\.)", re.M)
 
 

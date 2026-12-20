@@ -392,6 +392,17 @@ class RealChecks(unittest.TestCase):
         self.assertIsNone(buildchecks.TestFirst().run(c)[0])
         self.assertIn("testfirst_red_01", c.all)
 
+    def test_required_red_accepts_a_bare_assertion_with_windows_line_endings(self):
+        self.test_first_yes()
+        self.commands(test=py(r"import sys; sys.stderr.buffer.write(b'AssertionError\r\n'); sys.exit(1)"))
+        c = self.base()
+        c.all = {"test_evidence": "required"}
+        self.work("tests/t.txt", "test")
+        self.work("code.txt", "code")
+        source, report, _ = buildchecks.TestFirst().run(c)
+        self.assertIsNone(source, report)
+        self.assertIn("testfirst_red_01", c.all)
+
     def test_managed_checks_cannot_move_head(self):
         commit = "git commit --allow-empty -qm changed"
         self.commands(test=commit)

@@ -499,7 +499,7 @@ def execute(top, args, task, plan, result, start):
     except delivery.CheckpointError as err:
         result.update(feature_accepted=False, terminal_reason="stale_evidence", next_action=dict(
             owner="maintainer", action="Restore the complete checkpoint from the same job.",
-            evidence=str(delivery.path(top, result["feature"]).relative_to(top))))
+            evidence=delivery.path(top, result["feature"]).relative_to(top).as_posix()))
         return finish(result, "blocked", str(err), 12)
     except Stop as err:
         code = finish(result, err.status, str(err), err.code)
