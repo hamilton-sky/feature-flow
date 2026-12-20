@@ -869,3 +869,64 @@ class PairedRuns(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StructuredClaude(unittest.TestCase):
+    def setUp(self):
+        self.row = dict(status="done", ask="", body="Findings", evidence="test passed",
+                        engineering=[], verdict="PLAN-REVIEW: PASS")
+
+    def test_round_trip_named_roles(self):
+        from feature_flow.conductor import contract
+        from feature_flow.commands import structured
+        for agent, verdict in [("plan-reviewer", "PLAN-REVIEW: PASS"), ("ticket-builder", ""),
+                               ("ticket-reviewer", "REVIEW: PASS"), ("feature-planner", "PLAN: READY")]:
+            with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
+                cli = launch.get("claude")
+                args = cli.command(agent, PROMPT, ROOT, None)
+            self.assertIn("--json-schema", args)
+            data = dict(self.row, verdict=verdict)
+            for envelope in (dict(structured_output=data), dict(type="result", subtype="success", result=json.dumps(data))):
+                done = subprocess.CompletedProcess(args, 0, json.dumps(dict(envelope, is_error=False)))
+                self.assertEqual(contract.parse(cli.reply(done, None), structured.ROLES[agent]).status, "done")
+
+    def test_reject_contradictions_and_keep_private_diagnostics(self):
+        from feature_flow.commands import structured
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, FLOW_PRIVATE_DIAGNOSTICS=directory):
+            for override in [dict(verdict="PLAN-REVIEW: FAIL"), dict(body="STATUS: done"),
+                             dict(evidence="bad\nline"), dict(engineering=[dict(action="block")]),
+                             dict(ask="user"), dict(status="blocked", verdict=""), dict(extra="bad")]:
+                raw = json.dumps(dict(structured_output=dict(self.row, **override), is_error=False))
+                with self.assertRaises(ValueError):
+                    structured.decode("plan-reviewer", raw)
+            files = list(Path(directory).glob("response-*.json"))
+            self.assertEqual(len(files), 7)
+            self.assertIn(raw, [json.loads(path.read_text())["response"] for path in files])
+            self.assertNotIn("FLOW_PRIVATE_DIAGNOSTICS", launch._environment())
+
+    def test_negative_review_and_stop_are_preserved(self):
+        from feature_flow.commands import structured
+        from feature_flow.conductor.policy import engineering
+        negative = dict(self.row, status="fail", verdict="PLAN-REVIEW: FAIL")
+        self.assertTrue(structured.render(negative, "plan-reviewer").endswith("PLAN-REVIEW: FAIL"))
+        decision = dict(action="block", summary="Missing", reason="No tools", evidence="exit 127")
+        blocked = dict(self.row, status="blocked", verdict="", engineering=[decision])
+        self.assertEqual(engineering.reports(structured.render(blocked, "planner"), "planner")[0]["action"], "block")
+        with self.assertRaises(ValueError):
+            structured.payload('{"is_error":false,"structured_output":{},"structured_output":{}}')
+
+    def test_routing_only_for_the_assessment(self):
+        from feature_flow.commands import routing, structured
+        with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
+            cli = launch.get("claude")
+            args = cli.command("flow-scout", PROMPT, ROOT, None, role_prompt=routing.ASSESS)
+            self.assertIn("--json-schema", args)
+            self.assertNotIn("--json-schema", cli.command("flow-scout", PROMPT, ROOT, None))
+        facts = dict(route="feature", scope=["a.py"], risk="normal", reason="Features")
+        body = chr(96)*3+"json\n"+json.dumps(dict(facts, question=None))+"\n"+chr(96)*3
+        raw = json.dumps(dict(type="result", subtype="success", is_error=False, result=body))
+        self.assertEqual(routing.assessment(structured.decode("flow-scout", raw)), facts)
+        for update in [dict(consult=["po"], question="why"), dict(consult="po"), dict(scope="x"),
+                       dict(route="auto"), dict(risk="medium"), dict(question="why"), dict(extra=3)]:
+            with self.assertRaises(ValueError):
+                structured.assessment(dict(facts, **update))

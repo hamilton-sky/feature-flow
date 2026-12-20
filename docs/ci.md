@@ -140,3 +140,11 @@ Verification is local by default. To open or reuse a matching GitHub draft on an
 When the conductor reports that one paired reply is missing its final `REVIEW: FAIL` line, have the reviewer assigned to that reply add the line to the original file. Keep both replies in their assigned files and submit the pair again through its first reply file. With the external launcher, rerun the driver using the original session.
 
 The conductor preserves the negative findings while the verdict is incomplete. It checks the original prompts, reviewed revision and approved plan before it uses the completed pair. An engineering approval or prerequisite stop still requires the action stated by the conductor.
+
+### Claude response validation and draft revision
+
+Starting in 0.75.0, set `FLOW_CLAUDE_STRUCTURED=1` for Claude Code JSON schemas on automatic routing, feature planning, plan review, ticket building and ticket review. Keep the setting unchanged across approval and resume. Named agents may return one complete JSON document in a successful result, optionally inside one JSON fence. Duplicate keys, conflicting verdicts and invalid engineering decisions stop execution. Existing role checks still apply.
+
+Set `FLOW_PRIVATE_DIAGNOSTICS` to an existing absolute private directory outside the repository to retain automatic routing responses and rejected structured responses with a reason code. Keep it encrypted and out of public logs. Treat provider output as sensitive untrusted data. Without this directory the structured transport emits only an error code. Planning stops from the text engineering parser also save the rejected text privately under the feature state.
+
+Set `FLOW_PLAN_REVISIONS=1` to let a new draft receive one correction after a valid negative plan review in the same run. The engine saves the prior files and findings under private state, checks the Git baseline, requires a changed draft and repeats validation and independent review. A second failure stops. Malformed decisions and authorization requests do not trigger revision. An accepted review still needs explicit approval of the new digest. Existing failed GitHub jobs cannot be resumed by enabling these options.

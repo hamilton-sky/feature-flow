@@ -54,6 +54,7 @@ def execution_policy(mode, launcher, router, environ):
         "execution_mode": mode,
         "launcher": launcher,
         "models": router.fingerprint(),
+        **{key: "1" for key in ("FLOW_CLAUDE_STRUCTURED", "FLOW_PLAN_REVISIONS") if environ.get(key) == "1"},
         "limits": {key: environ.get(key, "") for key in (
             "FLOW_GATE_TIMEOUT", "FLOW_DRIVE_MINUTES", "FLOW_TICKETS_PER_SESSION", "FLOW_BUDGET",
             "FLOW_AGENT_TIMEOUT", "FLOW_SCOUTS", "FLOW_INTERNAL", "FLOW_MAX_REVIEW_ROUNDS",

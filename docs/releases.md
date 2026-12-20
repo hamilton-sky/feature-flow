@@ -4,6 +4,11 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.0 — Structured Claude responses and draft recovery
+
+- [Opt into JSON role responses](ci.md#claude-response-validation-and-draft-revision) for routing, planners, builders and reviewers. Retain rejected replies in private diagnostics.
+- Allow one revision after a negative draft review, preserve the original findings and require a new independent review before approval.
+
 ## 0.74.0 — Managed deliveries across CI jobs
 
 - [Run and resume a delivery](ci.md) with one identity, an approved baseline and an ordered history of attempts. Approve additional open tickets at clean handoffs and review the complete change from the original baseline.

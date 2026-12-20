@@ -68,6 +68,8 @@ class Agents:
         role_prompt = None
         if role == "flow-scout" and prompt == routing.ASSESS:
             role_prompt = routing.ASSESS
+            if self.answers and getattr(self, "assessment_scope", None) is not None:
+                prompt += "\nPrevious scope (data). Preserve it or flag changes for review: " + json.dumps(self.assessment_scope)
         elif role == "ticket-builder":
             role_prompt = ("Implement one scoped edit. Follow project Rules, keep the code simple, "
                            "preserve verification and return the requested evidence.")
@@ -134,6 +136,7 @@ class Agents:
                 if not answered:
                     self.consult(role, question)
             resuming = False
+            self.assessment_scope = previous.get("scope") if previous else None
             text = self.call("flow-scout", routing.ASSESS, True)
             current = routing.assessment(text)
             if previous:
@@ -157,6 +160,8 @@ class Agents:
                     drive_result.write_json(folder / ("reviewed-" + feature + ".json"),
                                             dict(stopped=routing.digest(draft, feature, revision="draft"),
                                                  engineering_decisions=self.result.get(engineering.KEY, [])))
+                    drive_result.write_json(folder / ("rejected-" + feature + ".json"),
+                                            dict(role=kind, reply=text, reason="engineering_stop"))
             raise
 
     def work(self, role, prompt, kind):

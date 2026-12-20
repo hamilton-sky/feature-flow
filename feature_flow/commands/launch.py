@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from feature_flow.commands import doctor, model_policy
+from feature_flow.commands import doctor, model_policy, structured
 from feature_flow.conductor import prompts
 from feature_flow.infra.usage import counts as usage_counts
 
@@ -58,7 +58,7 @@ def role_file(scripts, agent, top="."):
 
 
 def _environment():
-    return {k: v for k, v in os.environ.items() if k not in SESSION_VARIABLES}
+    return {k: v for k, v in os.environ.items() if k not in SESSION_VARIABLES and k != "FLOW_PRIVATE_DIAGNOSTICS"}
 
 
 def limit_text(text):
@@ -160,9 +160,15 @@ class Claude(Launcher):
             argv += ["--model", model]
         if choice.effort:
             argv += ["--effort", choice.effort]
+        structured.configure(agent, definition, argv)
         return argv
 
     def reply(self, done, reply_file):
+        args = getattr(done, "args", None) or []
+        if isinstance(args, (tuple, list)) and "--json-schema" in args and "--agent" in args:
+            agent = args[args.index("--agent")+1]
+            if agent in structured.ROLES or agent == "flow-scout":
+                return structured.decode(agent, done.stdout)
         try:
             data = json.loads(done.stdout)
         except ValueError:

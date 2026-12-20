@@ -1,0 +1,205 @@
+"""Claude JSON transport. The existing role and engineering contracts remain authoritative."""
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+
+from feature_flow.commands import routing
+from feature_flow.conductor import contract
+from feature_flow.conductor.policy import engineering
+
+ROLES = {"feature-planner": "planner", "plan-reviewer": "plan-reviewer",
+         "ticket-reviewer": "reviewer", "ticket-builder": "builder"}
+STRING = {"type": "string"}
+ACTIONS = ["proceed", "inform", "defer", "ask", "block"]
+FIELDS = {k: STRING for k in ("summary", "reason", "evidence", "alternatives", "impact", "recommendation", "kind")}
+FIELDS["action"] = {"type": "string", "enum": ACTIONS}
+SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["body", "engineering", "status", "evidence", "verdict", "ask"],
+    "properties": {
+        "body": STRING, "evidence": STRING,
+        "status": {"type": "string", "enum": list(contract.STATUSES)},
+        "engineering": {"type": "array", "items": {"type": "object", "properties": FIELDS,
+                        "required": ["action", "summary", "reason"], "additionalProperties": False}},
+        "verdict": STRING, "ask": STRING,
+    },
+}
+GUIDE = """
+Return exactly one JSON object, no prose outside it. Encode the requested final lines as fields.
+body contains all findings, reasoning and role-specific lines, excluding status, engineering,
+evidence, ask and verdict lines. evidence is one nonempty line. status is the lowercase status.
+verdict is the exact full terminal PLAN:, PLAN-REVIEW: or REVIEW: line, empty for builders or blocked.
+ask is the consultation role or an empty string. engineering is an array of objects, empty if none.
+Use only action, summary and reason for inform/proceed. For defer also include kind. For block also
+include evidence. For ask also include evidence, alternatives, impact and recommendation. Each value
+must be a short printable string of at most 400 characters. Never omit a required stop or finding.
+"""
+CONTROL = re.compile(r"^\s*(?:STATUS|ENGINEERING|ASK|EVIDENCE|PLAN|PLAN-REVIEW|REVIEW|ANSWER)\s*:", re.I)
+
+
+ROUTE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "route": {"type": "string", "enum": list(routing.ROUTES[1:])},
+        "scope": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Individual repository-relative file names, no directories or glob patterns.",
+        },
+        "risk": {"type": "string", "enum": ["low", "normal", "high"]},
+        "reason": {"type": "string"},
+        "consult": {"type": "string", "enum": list(routing.CONSULTANTS)},
+        "question": {"type": "string"},
+    },
+    "required": ["route", "scope", "risk", "reason"],
+    "additionalProperties": False,
+}
+
+
+def assessment(facts):
+    if isinstance(facts, dict) and facts.get("consult") is None and facts.get("question") is None:
+        facts.pop("consult", None)
+        facts.pop("question", None)
+    encoded = json.dumps(facts, ensure_ascii=False)
+    routing.assessment(encoded)  # Keep the engine's strict validation, including consultation requests.
+    props = ROUTE_SCHEMA["properties"]
+    if (
+        set(facts) - set(props)
+        or not set(ROUTE_SCHEMA["required"]).issubset(facts)
+        or facts["route"] not in props["route"]["enum"]
+        or facts["risk"] not in props["risk"]["enum"]
+        or not isinstance(facts["scope"], list)
+        or not all(isinstance(x, str) for x in facts["scope"])
+        or not isinstance(facts["reason"], str)
+        or not facts["reason"].strip()
+        or ("question" in facts) != ("consult" in facts)
+        or ("consult" in facts and facts["consult"] not in routing.CONSULTANTS)
+    ):
+        raise ValueError("routing_fields")
+    return encoded
+
+
+def configure(agent, definition, argv):
+    if os.getenv("FLOW_CLAUDE_STRUCTURED") != "1":
+        return
+    if agent == "flow-scout" and definition["prompt"] == routing.ASSESS:
+        schema = json.dumps(ROUTE_SCHEMA)
+        definition["prompt"] += ("\nOnly one JSON object. consult is ONE string. Omit both consult and "
+                                 "question unless a decision is missing. Schema: " + schema)
+        argv[argv.index("--agents") + 1] = json.dumps({agent: definition})
+        argv.extend(["--json-schema", schema])
+        return
+    if agent not in ROLES:
+        return
+    schema = json.dumps(SCHEMA)
+    definition["prompt"] += GUIDE + schema
+    if agent == "feature-planner":
+        definition["prompt"] += ("\nFor multiple tickets put exactly one unbulleted line at column one in spec.md: "
+                                 "Grouping: tickets <reason> or Grouping: stories <reason> with Story headers. "
+                                 "Include ready and compatible counts, first start and shared path conflicts.")
+    argv[argv.index("--agents") + 1] = json.dumps({agent: definition})
+    argv.extend(["--json-schema", schema])
+
+
+def unique(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("duplicate_field")
+    return dict(pairs)
+
+
+def payload(raw):
+    envelope = json.loads(raw, object_pairs_hook=unique)
+    if not isinstance(envelope, dict) or envelope.get("is_error") is not False:
+        raise ValueError("provider_failure")
+    if "structured_output" in envelope:
+        return envelope["structured_output"]
+    if envelope.get("type") != "result" or envelope.get("subtype") != "success":
+        raise ValueError("missing_output")
+    body = envelope.get("result")
+    if not isinstance(body, str):
+        raise ValueError("missing_result")
+    lines = body.strip().splitlines()
+    if len(lines) >= 3 and lines[0] == '```json' and lines[-1] == '```':
+        body = "\n".join(lines[1:-1])
+    return json.loads(body, object_pairs_hook=unique)
+
+
+def render(data, role):
+    if not isinstance(data, dict) or set(data) != set(SCHEMA["required"]):
+        raise ValueError("response_fields")
+    for key in ("body", "status", "evidence", "verdict", "ask"):
+        value = data[key]
+        if not isinstance(value, str) or (key != "body" and value and not value.isprintable()):
+            raise ValueError("invalid_" + key)
+    if any(CONTROL.match(line) for line in data["body"].splitlines()):
+        raise ValueError("ambiguous_body")
+    status, verdict, ask = data["status"], data["verdict"], data["ask"]
+    if status not in contract.ROLES[role].statuses or not data["evidence"].strip():
+        raise ValueError("status_or_evidence")
+    if (ask and (ask not in contract.TARGETS or status != "ask")) or (status == "ask" and not ask):
+        raise ValueError("consultation_target")
+    pattern = contract.ROLES[role].legacy
+    if status == "blocked" or not pattern:
+        if verdict:
+            raise ValueError("unexpected_verdict")
+    elif not pattern.fullmatch(verdict):
+        raise ValueError("role_verdict")
+    rows = data["engineering"]
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("engineering_shape")
+    for row in rows:
+        if not isinstance(row.get("action"), str) or row["action"] not in ACTIONS:
+            raise ValueError("engineering_action")
+        fields = {"action", "summary", "reason"}
+        fields.update({"defer": ["kind"], "block": ["evidence"],
+                       "ask": ["evidence", "alternatives", "impact", "recommendation"]}.get(row["action"], []))
+        if set(row) != fields:
+            raise ValueError("engineering_fields")
+        for key, value in row.items():
+            if not isinstance(value, str) or not value.strip() or len(value) > 400 or not value.isprintable():
+                raise ValueError("engineering_" + key)
+    lines = [data["body"]]
+    lines.extend("ENGINEERING: " + json.dumps(row, ensure_ascii=False) for row in rows)
+    lines.append("STATUS: " + status)
+    if ask:
+        lines.append("ASK: " + ask)
+    lines.extend(["EVIDENCE: " + data["evidence"], verdict])
+    text = "\n".join(lines).strip()
+    parsed = contract.parse(text, role)
+    if parsed.status != status or (parsed.problem and status != "blocked"):
+        raise ValueError("verdict_conflict")
+    if status == "blocked" and not rows:
+        raise ValueError("missing_stop")
+    if len(engineering.reports(text, role)) != len(rows):
+        raise ValueError("hidden_reports")
+    return text
+
+
+def capture(agent, raw, reason):
+    """Write only to an operator-provided private directory. Never print the provider payload."""
+    location = os.getenv("FLOW_PRIVATE_DIAGNOSTICS")
+    if not location:
+        return
+    directory = Path(location)
+    if not directory.is_absolute() or not directory.is_dir() or directory.is_symlink():
+        raise ValueError("invalid private diagnostics directory")
+    with tempfile.NamedTemporaryFile(dir=directory, prefix="response-", suffix=".json",
+                                     mode="w", encoding="utf-8", delete=False) as out:
+        json.dump(dict(role=agent, reason=reason, response=raw), out)
+
+
+def decode(agent, raw):
+    try:
+        if agent == "flow-scout":
+            text = assessment(payload(raw))
+            capture(agent, raw, "routing")
+            return text
+        return render(payload(raw), ROLES[agent])
+    except (ValueError, RecursionError, TypeError) as exc:
+        code = str(exc) if re.fullmatch("[a-z_]+", str(exc)) else "invalid_json"
+        if str(exc) == engineering.INVALID:
+            code = "engineering_contract"
+        capture(agent, raw, code)
+        raise ValueError("Invalid structured response for " + agent + ": " + code) from None
