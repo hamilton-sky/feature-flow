@@ -1012,3 +1012,31 @@ class StructuredClaude(unittest.TestCase):
             envelope.update(extra)
             with self.assertRaises(ValueError):
                 structured.decode("feature-planner", json.dumps(envelope))
+
+
+    def test_preserve_complete_inform_explanation_with_short_notice(self):
+        from feature_flow.commands import structured
+        from feature_flow.conductor.policy import engineering
+        first = "This change uses an existing hook."
+        long = first + " " + "a" * (443 - len(first) - 1)
+        row = dict(action="inform", summary="Reuse", reason=long)
+        data = dict(self.row, engineering=[row])
+        raw = json.dumps(dict(is_error=False, structured_output=data))
+        with mock.patch.object(structured, "capture") as capture:
+            text = structured.decode("plan-reviewer", raw)
+            capture.assert_called_once_with("plan-reviewer", raw, "corrected_inform_reason")
+        self.assertIn(long, text)
+        self.assertTrue(text.endswith("PLAN-REVIEW: PASS"))
+        notice, = engineering.reports(text, "plan-reviewer")
+        self.assertEqual(notice["action"], "inform")
+        self.assertTrue(notice["reason"].startswith(first))
+        self.assertLessEqual(len(notice["reason"]), 400)
+        self.assertEqual(data["engineering"][0]["reason"], long)
+        for other in [dict(row, reason="x" * 401), dict(row, reason=long + "\n"),
+                      dict(row, action="block", evidence="stop"), dict(row, action="defer", kind="debt"),
+                      dict(row, reason=long * 10)]:
+            self.assertIsNone(structured.correct_format(dict(data, engineering=[other]), "plan-reviewer")[1])
+        for invalid in [dict(data, engineering=[row, row]), dict(data, body="PLAN-REVIEW: PASS"),
+                        dict(data, status="fail")]:
+            with self.assertRaises(ValueError):
+                structured.decode("plan-reviewer", json.dumps(dict(is_error=False, structured_output=invalid)))

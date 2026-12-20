@@ -4,6 +4,10 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.3 — Preserve long informational explanations
+
+- When an informational reason exceeds 400 characters, keep the original explanation in the role reply and use a sentence ending within the limit for the short notice. The same single-correction budget applies. Decisions and authorization requests are unchanged.
+
 ## 0.75.2 — Bounded response correction
 
 - Correct one redundant Claude field or terminal verdict before full validation. Private diagnostics retain the original reply and correction code. This takes no additional model calls.
