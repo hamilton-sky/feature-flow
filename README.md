@@ -4,7 +4,7 @@
 
 [![tests](https://github.com/hamilton-sky/feature-flow/actions/workflows/tests.yml/badge.svg)](https://github.com/hamilton-sky/feature-flow/actions/workflows/tests.yml)
 
-[Quick start](#quick-start) · [How it works](https://github.com/hamilton-sky/feature-flow/blob/main/docs/how-it-works.md) · [Commands](#commands) · [Docs](https://github.com/hamilton-sky/feature-flow/blob/main/docs/README.md) · [Limits](#limits-and-status) · [What's new](https://github.com/hamilton-sky/feature-flow/blob/main/docs/releases.md)
+[Quick start](#quick-start) · [Managed delivery](https://github.com/hamilton-sky/feature-flow/blob/main/docs/managed-delivery.md) · [How it works](https://github.com/hamilton-sky/feature-flow/blob/main/docs/how-it-works.md) · [Commands](#commands) · [Docs](https://github.com/hamilton-sky/feature-flow/blob/main/docs/README.md) · [Limits](#limits-and-status) · [What's new](https://github.com/hamilton-sky/feature-flow/blob/main/docs/releases.md)
 
 Describe the change and approve the plan in chat. You can stay there for the whole run. Feature Flow runs your tests, sends failures back to the builder and pauses when it needs a decision.
 
@@ -39,7 +39,7 @@ feature-flow install --user --agent all   # installs for both Claude Code and Co
 **Your first feature**
 
 1. **Describe the change** in Claude Code or Codex. For example, “Add a CSV download to the monthly report. Keep the current filters and column order.” Send `/feature-flow` in Claude Code or `$feature-flow` in Codex in the same chat. Feature Flow picks a short name, or you can give one like `csv-export`.
-2. **Approve the plan** in chat. Check the scope, assumptions and how the result will be tested. Say yes to commit the plan and build, ask for changes or cancel. For a clear request, this is the only approval.
+2. **Approve the plan** in chat. Check the scope, assumptions and how the result will be tested. Say yes to commit the plan and build, ask for changes or cancel. A later scope change or blocked engineering decision can require another review.
 3. **Read the result** in chat. Feature Flow schedules the work, runs checks, handles reviews and reports what changed, what passed and anything left to resolve. It pauses for decisions that affect scope or risk.
 
 You can do all three steps without opening Forkboard or the dashboard. Ask for a live view if you want one. Feedback is optional.
@@ -48,7 +48,23 @@ You can do all three steps without opening Forkboard or the dashboard. Ask for a
 
 **Where next:** [what a run looks like](#what-a-run-looks-like) · [choosing a mode](#modes) · [trying it on your own repo](https://github.com/hamilton-sky/feature-flow/blob/main/docs/field-run.md) · [all commands and settings](https://github.com/hamilton-sky/feature-flow/blob/main/docs/commands-and-settings.md)
 
+## Managed delivery in CI
+
+Use `feature-flow run --ci` to give a pipeline an explicit decision at each step. The [17-phase architecture](https://github.com/hamilton-sky/feature-flow/blob/main/docs/managed-delivery.md) follows a request through routing, approval, verification, recovery, reporting and optional draft publication.
+
+| When | What to do |
+| --- | --- |
+| Start | From a clean branch run `feature-flow run --ci --ticket request.md --feature csv-export --launcher claude`. Save the JSON and process exit privately. |
+| Approval needed | Review the proposed plan and effective checks. Repeat the same request with `--approve "$APPROVED_DIGEST"`. A clarification also returns 10, so inspect the status first. |
+| Ticket or time handoff | Restore the same commit and private state. Run `feature-flow doctor csv-export --portable`, then `feature-flow run --ci --resume csv-export --launcher claude`. |
+| Inspect an attempt | Use `feature-flow retro csv-export --strict --format json` or `--format markdown`. The report can describe a pause or failure. |
+| Publish | Check the original result, exit, approved scope and exact revision with `feature-flow publish`. A trusted job can push the branch, check project CI and request a draft. |
+
+The [CI guide](https://github.com/hamilton-sky/feature-flow/blob/main/docs/ci.md) includes approval and publication commands. The [ai-teammate controller](https://github.com/hamilton-sky/ai-teammate) provides a supervised Baatra example alongside its general Claude workflow. Keep checkpoints private. Independent project CI and human review remain essential.
+
 ## Modes
+
+The CLI uses `--route auto` to select a path. `quick` handles a low-risk edit within a fixed file scope and returns verification for that scope. `explore` pauses for discovery before deciding how to implement the work. The skill also offers the following modes.
 
 | Mode | Use it for |
 |---|---|
@@ -67,7 +83,7 @@ Name one in the command (`/feature-flow csv-export careful`), or let Feature Flo
 | Plan a feature (no plan yet) | `/feature-flow csv-export` | `$feature-flow csv-export` |
 | Plan and build what you just talked through | `/feature-flow` | `$feature-flow` |
 | Build its tickets (a plan exists) | `/feature-flow csv-export` | `$feature-flow csv-export` |
-| The same, asking nothing | `/feature-flow csv-export auto` | `$feature-flow csv-export auto` |
+| Use the skill’s automatic decision policy | `/feature-flow csv-export auto` | `$feature-flow csv-export auto` |
 | Watch the graph, animated | `/feature-flow csv-export show` | `$feature-flow csv-export show` |
 | Fix a bug: find the cause, then one checked ticket ([how](https://github.com/hamilton-sky/feature-flow/blob/main/docs/fix.md)) | `/feature-flow empty-export fix` | `$feature-flow empty-export fix` |
 | Weigh ways to build it first | `/feature-flow csv-export brainstorm` | `$feature-flow csv-export brainstorm` |
@@ -79,6 +95,8 @@ Name one in the command (`/feature-flow csv-export careful`), or let Feature Flo
 The same command plans when `plans/csv-export/` does not exist yet and builds when it does. Approval commits the plan and starts the build unless you ask to stop after planning. The `feature-flow` command on your PATH also has `status`, `view`, `report`, `eval`, `doctor`, `resume`, `reset`, `import` and `uninstall` ([all of them](https://github.com/hamilton-sky/feature-flow/blob/main/docs/commands-and-settings.md)).
 
 **When a run stops.** `feature-flow doctor csv-export` says where the run stands and the safe next command, and changes nothing. After an upgrade in the middle of a ticket, `feature-flow resume csv-export --dry-run` shows what carrying on would do; [docs/speed.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/speed.md#when-a-run-stops) has every case.
+
+For a managed CI checkpoint use `feature-flow run --ci --resume`. The standalone `feature-flow resume` command above is for recovery and upgrades.
 
 ## What a run looks like
 
@@ -158,6 +176,7 @@ The five modes work without a `flow.json` file. To customize a plan, start with 
 
 | Page | Read it when |
 |---|---|
+| [Managed delivery](https://github.com/hamilton-sky/feature-flow/blob/main/docs/managed-delivery.md) · [CI](https://github.com/hamilton-sky/feature-flow/blob/main/docs/ci.md) · [Retro](https://github.com/hamilton-sky/feature-flow/blob/main/docs/retro.md) | you need the decision flow, checkpoints, JSON evidence or a verified draft |
 | [Install](https://github.com/hamilton-sky/feature-flow/blob/main/docs/install.md) | you want the plugin, a clone, a private install, or to upgrade |
 | [A guided run](https://github.com/hamilton-sky/feature-flow/blob/main/docs/guided-flow.md) · [Brainstorm](https://github.com/hamilton-sky/feature-flow/blob/main/docs/brainstorm.md) | you want to see each stop and the review page |
 | [How it works](https://github.com/hamilton-sky/feature-flow/blob/main/docs/how-it-works.md) · [Plans and tickets](https://github.com/hamilton-sky/feature-flow/blob/main/docs/plans-and-tickets.md) | you want the checks, the roles and the files in detail |

@@ -22,6 +22,18 @@ After a saved decision, `run` attempts to export `outcome.json`, `retro.json` an
 
 A reporting failure cannot change the saved decision. A managed delivery with missing evidence cannot regain acceptance from a log line. Use [publish](ci.md#verify-and-optionally-open-a-draft) for the final CI check. A successful Retro command means its summary is readable, including when the delivery is paused or blocked.
 
+## Which JSON should a controller use?
+
+| File or stream | What it answers |
+| --- | --- |
+| Original `run --ci` stdout and process exit | What did this attempt decide? Preserve both unchanged for `publish --result` and `--run-exit`. |
+| Private delivery record and driver result | Can the engine reconcile the latest attempt, pending work and saved decision? Restore the entire checkpoint. |
+| `outcome.json` | What outcome was exported for this attempt? |
+| `retro.json` and `retro.md` | What happened over time, which attempts paused or failed and what is still open? |
+| `status.json` and `report.txt` | What was the ticket inventory and driver report when available? |
+
+Record the exit of each export separately. Keep the raw state private even if you share an inspected summary. The [publication check](ci.md#verify-and-optionally-open-a-draft) compares the producer result to the saved delivery and independent job inputs.
+
 ## CI summary
 
 In a private GitHub Actions job, export only the sanitized summary if the audience may see the feature name and metrics. Keep the files outside the checkout so the publication check sees a clean worktree.
