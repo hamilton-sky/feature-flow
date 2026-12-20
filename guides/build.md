@@ -109,7 +109,7 @@ Under `## Answer` write:
 - **For later tickets**: anything the next worker must know. If your work makes a later ticket wrong, name that ticket and say what changes. Do not edit other tickets yourself.
 - **Handoff**: end the Answer with one line `Handoff: <what is done; what the next ticket of the story needs to know>`, one or two sentences. A fresh builder of the story reads it.
 
-For a story, commit `Status: submitted` with the handoff and stop. Only the conductor can resolve it after verification. For a standalone ticket set `Status: resolved`. Add one line to `map.md` under Decisions so far: `NN — <the gist>`. Do not write status into the map.
+Use the exact ticket completion status in the conductor's assignment, even if an example in the plan differs. For a story, include the handoff and stop after committing. Only the conductor can resolve it after verification. In an unassigned manual session follow the completion instructions in `map.md`. Add one line to `map.md` under Decisions so far: `NN — <the gist>`. Do not write status into the map.
 
 If you learned something a fresh worker would waste time rediscovering (a command that works, a trap, a quirk of the environment), append one or two lines to `learnings.md`, tagged `(NN)`. Append only: never edit or delete another line, and do not repeat what is already there.
 
@@ -134,7 +134,7 @@ You wrote this change, so you are the wrong one to judge it.
 In auto mode report only the assigned result, commit and proof. Stop. In manual mode run `python3 scripts/flow-status.py <feature> --counts` and `--next`, then report the next ready ticket.
 
 ```
-NN <submitted for a story, resolved otherwise>: <title>
+NN <ticket status>: <title>
 Next ready: MM <title>      (or: feature complete)
 ```
 

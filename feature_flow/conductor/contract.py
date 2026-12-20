@@ -200,8 +200,6 @@ _COMMANDS = ("`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `
              "`plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, "
              "`feature-flow blocks propose`")
 _EXTRA = {
-    "builder": "When Done when holds, set `Status: submitted` for a claimed story ticket or `Status: resolved` otherwise. Otherwise leave it `open` with an Attempt note or "
-               "a `## Ask: <role>` section for a question.",
     "reviewer": "Use `MET (conductor)` only for evidence from the conductor covering the same command, revision "
                 "and relevant inputs, including required output and exit code. Verify uncovered or stale checks "
                 "yourself within this pass's scope and command restrictions.",
@@ -220,7 +218,7 @@ def _lines(role):
     return lines, ["`%s`" % old for old in _OLD_LINES.get(role, ())]
 
 
-def block(role, *, final=False):
+def block(role, *, final=False, story=False):
     """The `## Do and don't` section of a role key of ROLES."""
     if role not in ROLES:
         raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
@@ -228,6 +226,11 @@ def block(role, *, final=False):
     from feature_flow.conductor.policy import engineering
     if role in engineering.PHASE:
         out.append("- " + engineering.PROMPT)
+    if role == "builder":
+        completion = "submitted" if story else "resolved"
+        out.append("- When every Done when criterion is proved, commit `Status: %s` in the assigned ticket. "
+                   "Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question."
+                   % completion)
     if role in _EXTRA:
         out.append("- " + _EXTRA[role])
     out += ["", "Don't:",

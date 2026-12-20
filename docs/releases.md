@@ -4,6 +4,12 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.4 — Supervised ticket status recovery
+
+- Tell builders which completion status applies to the assignment. A standalone ticket marked submitted gets a recorded explanation and one bounded correction when eligible. Managed agent runs pause first for inspection. Repeated submissions stop.
+- Expose the mismatch in the event log, JSON outcome and Retro. Keep test and review gates in force on the corrected revision.
+- Ask acceptance authors to check native control behavior before asserting incidental focus changes.
+
 ## 0.75.3 — Preserve long informational explanations
 
 - When an informational reason exceeds 400 characters, keep the original explanation in the role reply and use a sentence ending within the limit for the short notice. The same single-correction budget applies. Decisions and authorization requests are unchanged.

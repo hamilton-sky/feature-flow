@@ -54,7 +54,7 @@ def git(*a):
     subprocess.run(["git"] + list(a), check=True, stdout=subprocess.DEVNULL)
 def open_ticket():
     for p in sorted(Path("plans/f/tasks").glob("*.md")):
-        if "Status: resolved" not in p.read_text():
+        if "Status: resolved" not in p.read_text().splitlines()[:20]:
             return p
 if agent == "ticket-builder":
     p = open_ticket()
@@ -67,7 +67,10 @@ if agent == "ticket-builder":
         git("add", "-A"); git("commit", "-qm", "ask")
         print("asking\nSTATUS: ask")
     else:
-        p.write_text(re.sub(r"(?m)^Status: .*$", "Status: resolved", p.read_text()))
+        if p.name == "01-a.md" and nth <= scenario.get("wrong_status", 0):
+            p.write_text(re.sub(r"(?m)^Status: .*$", "Status: submitted", p.read_text()))
+        else:
+            p.write_text(re.sub(r"(?m)^Status: .*$", "Status: resolved", p.read_text()))
         Path("work-%s.txt" % p.stem).write_text("work\n")
         git("add", "-A"); git("commit", "-qm", "feat: " + p.stem)
         print("built\nSTATUS: done")

@@ -63,6 +63,27 @@ class RunDrive(unittest.TestCase):
         self.assertEqual(doctor(fx).returncode, 0)
         self.assertEqual(self.invoke(fx, 0, *args, "--dry-run")["status"], "preview")
 
+    def test_standalone_status_recovery(self):
+        for count in (1, 2):
+            with self.subTest(submissions=count):
+                fx = Fixture(self, scenario={"wrong_status": count})
+                plan = ("--plan", "plans/f")
+                digest = self.invoke(fx, 0, *plan, "--dry-run")["approval_digest"]
+                first = self.invoke(fx, 15, *plan, "--approve", digest)
+                self.assertEqual(first["terminal_reason"], "ticket_status_mismatch")
+                self.assertEqual(first["affected_ticket"], "01")
+                self.assertFalse(first["feature_accepted"])
+                self.assertIn("Expected Status: resolved", fx.read(T1))
+                self.assertIn("Status: open", fx.read(T1))
+                self.assertEqual(doctor(fx).returncode, 0)
+                final = self.invoke(fx, 0 if count == 1 else 12, "--resume", "f")
+                self.assertEqual(first["delivery_id"], final["delivery_id"])
+                self.assertEqual(fx.counts()["build:01-a.md"], 2)
+                self.assertEqual(final["outcome"]["delivery_accepted"], count == 1)
+                if count == 2:
+                    self.assertEqual(final["terminal_reason"], "ticket_status_repeated")
+                    self.assertIn("Status: open", fx.read(T2))
+
     def test_preview_approval_handoff_and_resume(self):
         fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
         with fx.repo.path("plans/f/commands.md").open("a") as handle:

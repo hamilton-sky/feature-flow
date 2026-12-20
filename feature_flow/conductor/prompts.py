@@ -177,7 +177,8 @@ def rules_note(commands, phase):
 
 
 def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, workdir=None, top=".", gate_on=True,
-          *, specialty=None, approved_builder_notes=None, python="python3", context="", ticket_rev=None):
+          *, specialty=None, approved_builder_notes=None, python="python3", context="", ticket_rev=None,
+          story=False, status_retry=False):
     """The build or review prompt of one ticket. sha is where its work started (the diff range); ticket_rev is the
     commit a reviewer reads the ticket's text at (`<ticket-rev>`): sha, or the repaired plan after a plan repair."""
     role_text = role(scripts, ROLES[phase], top, python)
@@ -192,10 +193,19 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
         task = ("Your task: build ticket %s of the feature `%s`, in auto mode (`%s auto %s`). The ticket is `%s`. "
                 "The work starts at commit `%s`.\n%s\nWhen you are done, reply with what you built and the "
                 "commit. Do not review your own work." % (num, feature, feature, num, ticket, sha, fresh))
+        if status_retry:
+            task += ("\nTicket status correction. The previous commit recorded `submitted`. This standalone "
+                     "ticket requires `resolved`. The conductor reopened it and added an Attempt note. "
+                     "Check the previous diff and run the required proof again. If every criterion holds, "
+                     "make a new commit changing only this ticket's Status. Preserve the implementation, tests, "
+                     "Answer and existing commits. If proof fails, leave the ticket open and report the blocker.")
         if not gate_on:
             task += "\n" + GATE_OFF
         task += codeintel.note("builder", top, sha)
         intro = "The build guide follows. Follow it exactly."
+        if status_retry:
+            intro = ("The build guide follows. Preserve every safety, scope, proof and reporting requirement. "
+                     "Skip implementation and plan updates for this correction.")
     else:
         task = ("Your task: review ticket %s of the feature `%s` (`%s %s %s`) (%s pass). The ticket is `%s`, and the "
                 "work started at commit `%s`.\n%s\nDo not edit any file or create a commit."
@@ -225,12 +235,13 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
                                                   if workdir is not None else Path(ticket), top)
         parts += approved_builder_notes
     parts += specialty_parts(specialty)
-    parts += ["---", contract.block("builder" if phase == "build" else "reviewer")]
-    if phase == "build" and not retry and is_fix(Path(workdir[0]) / ticket if workdir is not None else Path(top) / ticket):
+    parts += ["---", contract.block("builder" if phase == "build" else "reviewer", story=story)]
+    if (phase == "build" and not retry and not status_retry
+            and is_fix(Path(workdir[0]) / ticket if workdir is not None else Path(top) / ticket)):
         parts += ["This ticket fixes a bug (`Type: fix`). The debugging guide follows: start at its step 2, reproduce, "
                   "and follow it before you change any code.",
                   _body(find_file(scripts, "guides", "debug.md", top))]
-    if retry and phase == "build":
+    if retry and phase == "build" and not status_retry:
         parts += ["The debugging guide follows. Follow it before you change any code.",
                   _body(find_file(scripts, "guides", "debug.md", top))]
     return "\n\n".join(parts) + "\n"
