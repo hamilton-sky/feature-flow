@@ -4,6 +4,11 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.8 — Check drafts and reconcile review findings
+
+- Validate planning evidence before approval. A fixed ticket budget can include the full project bar in the final implementation ticket while the tester owns acceptance.
+- Add [browser draft checks and numbered reviews](planning-contract.md) for supervised pilots. Preserve findings across one bounded revision, reject incomplete or conflicting decisions and recheck the approved receipt.
+
 ## 0.75.7 — Keep ticket review and resolution consistent
 
 - Recognize a positive scope result followed by a period and evidence. Explicit violations still block review.

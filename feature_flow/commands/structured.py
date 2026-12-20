@@ -96,10 +96,14 @@ def configure(agent, definition, argv):
         return
     schema = json.dumps(SCHEMA)
     definition["prompt"] += GUIDE + schema
+    if agent == "plan-reviewer" and os.getenv("FLOW_PLAN_CHECKLIST") == "1":
+        definition["prompt"] += "\nPut all 18 required CHECK lines in body. Keep the verdict only in verdict."
     if agent == "feature-planner":
         definition["prompt"] += ("\nFor multiple tickets put exactly one unbulleted line at column one in spec.md: "
                                  "Grouping: tickets <reason> or Grouping: stories <reason> with Story headers. "
-                                 "Include ready and compatible counts, first start and shared path conflicts.")
+                                 "Include ready and compatible counts, first start and shared path conflicts. "
+                                 "Keep the verdict only in verdict. Never repeat terminal lines in body. "
+                                 "Put all decisions in engineering. Preserve every blocker and question.")
     argv[argv.index("--agents") + 1] = json.dumps({agent: definition})
     argv.extend(["--json-schema", schema])
 
