@@ -119,6 +119,7 @@ class Test(Phase):
                                   specialty=selected[0] if selected else None,
                                   python=prompts.python_word(ws.at(ws.commands)),
                                   context=step_context.of(ws.c, "tester"))
+            text += prompts.runtime_note(ws.at(ws.commands))
         except FileNotFoundError as err:
             raise Stop(str(err))
         specialty.stage(ws, "test", selected)

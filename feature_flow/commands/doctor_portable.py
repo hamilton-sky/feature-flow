@@ -8,7 +8,7 @@ one row, `ok` or `FIX` with the one thing to do; the command exits 1 when any ch
 import subprocess
 from pathlib import Path
 
-from feature_flow.commands import drive_session
+from feature_flow.commands import drive_session, drive_spawn
 from feature_flow.infra import state
 
 KEYS = ("base", "plan_sha", "repair_sha")  # run state keys that name commits the run measures from
@@ -60,6 +60,24 @@ def checks(feature, top, trust_check, scripts):
                       "way (same skills and plugin)"}
     rows.append(("digest", kind == "ok", "matches the flow's files and the run state" if kind == "ok" else
                  "%s: %s. %s" % (kind, text, fix.get(kind, "run `feature-flow doctor %s` and look" % feature))))
+    if kind == "ok":
+        from feature_flow.commands import delivery
+        from feature_flow.commands.drive import wake_for
+
+        try:
+            if delivery.checkpoint(top, feature):
+                delivery.restore_handoff(top, feature)
+                rows.append(("delivery", True, "approval, scope and session match"))
+        except (OSError, RuntimeError, ValueError) as err:
+            rows.append(("delivery", False, str(err)))
+
+        try:
+            pending = drive_spawn.pending(folder, top, feature, session["FLOW_TRUST"],
+                                          lambda line: wake_for(line, feature))
+            if pending is not None:
+                rows.append(("dispatch", True, "the saved prompts match the pending assignments"))
+        except drive_spawn.Handback as err:
+            rows.append(("dispatch", False, err.text))
     return rows
 
 

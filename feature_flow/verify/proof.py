@@ -281,7 +281,7 @@ def _drop_worktree(top, tree):
         shutil.rmtree(str(tree), ignore_errors=True)
 
 
-def _replay(top, sha, test_command, timeout, relative="."):
+def _replay(top, sha, test_command, timeout, relative=".", *, required=False):
     """Run in a fresh worktree with private dependencies. Keep a bounded diagnostic tail."""
     tree = Path(tempfile.mkdtemp(prefix="feature-flow-red-"))
     tree.rmdir()  # git worktree add makes the folder itself
@@ -311,11 +311,11 @@ def _replay(top, sha, test_command, timeout, relative="."):
             except OSError as err:
                 return None, str(err), False, "runner launch failure"
             log.seek(0)
-            evidence, issue = execution.evidence_lines(
-                (line.decode("utf-8", "replace") for line in log), success=code == 0)
+            evidence, issue = execution.replay_lines(
+                (line.decode("utf-8", "replace") for line in log), success=code == 0, required=required)
             log.seek(max(0, log.seek(0, os.SEEK_END) - 65536))
             return (None if timed_out else code, log.read().decode("utf-8", "replace"),
-                    evidence is not None, "" if timed_out else issue)
+                    evidence, "" if timed_out else issue)
     finally:
         _drop_worktree(top, tree)
 
@@ -323,7 +323,7 @@ def _replay(top, sha, test_command, timeout, relative="."):
 _RUNNER_ERROR = re.compile(r"command not found|is not recognized as an internal or external command"
                            r"|can't open file|no tests (?:ran|collected|found)|error during collection"
                            r"|error collecting |error at setup|setup failed|no module named\b|module not found|cannot find module", re.I)
-_ASSERTION = re.compile(r"^(?:AssertionError(?::|$)|E[ \t]+(?:assert |AssertionError\b)|--- FAIL: Test"
+_ASSERTION = re.compile(r"^(?:AssertionError(?: \[ERR_ASSERTION\])?(?::|$)|E[ \t]+(?:assert |AssertionError\b)|--- FAIL: Test"
                         r"|FAILED \(failures=[1-9]\d*\)|test result: FAILED\.)", re.M)
 
 
@@ -337,7 +337,8 @@ def _diagnostic(sha, code, output, duration, category):
         "\n" + tail if tail else "")
 
 
-def _red(sha, test_command, timeout, remember, cwd=None, *, baseline=None, inconclusive=None, plan_prefix=None):
+def _red(sha, test_command, timeout, remember, cwd=None, *, baseline=None, inconclusive=None, plan_prefix=None,
+         required=False):
     """A failed replay is evidence only when the runner worked. For custom checks without a recognizable
     assertion, test_first supplies a baseline so the same isolated command must also demonstrate a pass."""
     found = git.toplevel(cwd=cwd)
@@ -348,7 +349,7 @@ def _red(sha, test_command, timeout, remember, cwd=None, *, baseline=None, incon
 
     def replay(revision):
         began = time.monotonic()
-        code, output, structured, issue = _replay(top, revision, test_command, timeout, relative)
+        code, output, evidence, issue = _replay(top, revision, test_command, timeout, relative, required=required)
         if code is None:
             category = issue or ("timed out after %s minutes" % format(timeout, "g"))
         elif code < 0 or code >= 126 or _RUNNER_ERROR.search(output):
@@ -358,7 +359,7 @@ def _red(sha, test_command, timeout, remember, cwd=None, *, baseline=None, incon
         elif code == 0:
             category = "passed"
         else:
-            category = ("assertion failure" if structured or _ASSERTION.search(output)
+            category = ("assertion failure" if evidence or _ASSERTION.search(output)
                         else "unclassified failure")
         return code, output, category, _diagnostic(revision, code, output, time.monotonic() - began, category)
 
@@ -376,6 +377,8 @@ def _red(sha, test_command, timeout, remember, cwd=None, *, baseline=None, incon
         if category not in ("assertion failure", "unclassified failure"):
             return False
         assertion = category == "assertion failure"
+        if required and not assertion:
+            return False
         if baseline is None:
             return assertion or code == 1
         head = git.head(cwd=top)
@@ -430,7 +433,8 @@ def quick_filler(command, plan_dir, *, cwd=None):
     return fill
 
 
-def test_first(base, test_command, plan_dir, timeout, remember, fill=None, *, plan_revision=None, cwd=None, on_red=None):
+def test_first(base, test_command, plan_dir, timeout, remember, fill=None, *, plan_revision=None, cwd=None, on_red=None,
+               required=False):
     """Prove a test-only commit between base and HEAD fails the Test command. Returns (ok, text): the note
     for the reviewer, or the send-back finding. remember(value) records the branch (or sha) to go back to
     while HEAD is detached, and "" once it is back. Raises GitError when git cannot switch. An absolute plan_dir
@@ -453,7 +457,7 @@ def test_first(base, test_command, plan_dir, timeout, remember, fill=None, *, pl
             continue
         ran += 1
         if _red(sha, command, timeout, remember, cwd, baseline=base, inconclusive=inconclusive,
-                plan_prefix=plan_prefix):
+                plan_prefix=plan_prefix, required=required):
             if on_red is not None:
                 on_red(sha, command)
             return True, "the conductor saw %s fail the Test command before the code" % sha[:10]
@@ -477,7 +481,7 @@ def unchanged_tests(red, plan_dir, cwd=None):
     return bool(paths) and paths.isdisjoint(git.changed_paths(red, "HEAD", cwd))
 
 
-def current_green(command, timeout, *, cwd=None):
+def current_green(command, timeout, *, cwd=None, required=False):
     """Run the current Test command before reusing historical red evidence."""
     head = git.head(cwd=cwd)
     began = time.monotonic()
@@ -488,7 +492,8 @@ def current_green(command, timeout, *, cwd=None):
         except OSError as err:
             return False, _diagnostic(head, None, str(err), time.monotonic() - began, "runner launch failure")
         log.seek(0)
-        issue = execution.problem_lines((line.decode("utf-8", "replace") for line in log), success=code == 0)
+        issue = execution.problem_lines((line.decode("utf-8", "replace") for line in log), success=code == 0,
+                                        required=required)
         log.seek(max(0, log.seek(0, os.SEEK_END) - 65536))
         output = log.read().decode("utf-8", "replace")
     if git.head(cwd=cwd) != head or git.changes(cwd=cwd):

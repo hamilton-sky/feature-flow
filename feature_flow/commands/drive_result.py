@@ -1,7 +1,7 @@
 """The machine-readable end of a drive run, for scripts and CI: `.feature-flow/state/result-<feature>.json`, written
 on every WAKE beside the handoff file, and one exit code per WAKE reason.
 
-The file holds no session token and no TRUST digest: a CI job can upload it as it is. The exit codes are on only
+The file contains private handoff text. Export the sanitized retrospective for CI. The exit codes are on only
 with FLOW_UNATTENDED=1 or `drive --exit-codes`, since an orchestrating session reads exit 0 and the WAKE line today.
 """
 
@@ -82,12 +82,12 @@ def run_eval(top, feature, environ):
 
 def record(top, feature, environ, wake, code, when, evaluate=False):
     """The result as a dict. With evaluate, a done run is evaluated first so `eval` names its eval.json."""
-    from feature_flow.commands import retro_events
+    from feature_flow.commands import retro, retro_events
 
     top = Path(top)
     cutoff = retro_events.evidence(top / state.STATE_DIR, feature)
     found, error = None, None
-    if wake.reason == "done":
+    if wake.reason == "done" and not retro.wrapped():
         if evaluate:
             found, error = run_eval(top, feature, environ)
         else:
@@ -127,18 +127,62 @@ def write(state_dir, feature, result):
         from feature_flow.commands import retro, retro_events
         if "event_digest" not in result:
             result = {**result, **retro_events.evidence(target.parent, feature)}
+    if standard and retro.wrapped():
+        # This is an internal handoff until run has durably committed the decision.
+        result = dict(result, pending_delivery=True, driver_exit_code=result["exit_code"],
+                      exit_code=result["exit_code"] or EXIT_CODES["stop"], feature_accepted=False)
+        if result["reason"] == "done":
+            result.update(reason="pending", driver_reason="done")
+        write_json(target, result)
+        return
     write_json(target, result)
     if standard:
         retro.record(target.parents[2], feature, result, drive=True)
 
 
+def publish(top, result, wake):
+    """Publish the compatibility view only after the canonical attempt exists."""
+    from feature_flow.commands import retro
+
+    feature = result["feature"]
+    wake.pop("pending_delivery", None)
+    for key in ("exit_code", "outcome", "feature_accepted", "delivery_id", "attempt", "approval_digest",
+                "delivery_base", "approved_scope", "obligations", "evidence", "status"):
+        if key in result:
+            wake[key] = result[key]
+    if not result["feature_accepted"] and wake["reason"] == "done":
+        wake.update(reason="stop", text=result["reason"])
+    target = path(top / state.STATE_DIR, feature)
+    write_json(target, wake)
+    if result["feature_accepted"] and result["execution_mode"] == "ci":
+        try:
+            found, error = run_eval(top, feature, os.environ)
+            if error:
+                wake["eval_error"] = redaction.diagnostic(error)
+                result.setdefault("warnings", []).append("Evaluation unavailable")
+                print("feature-flow: evaluation unavailable", file=sys.stderr)
+            if found:
+                result["eval"] = wake["eval"] = found.relative_to(top).as_posix()
+            write_json(target, wake)
+        except Exception:
+            result.setdefault("warnings", []).append("Evaluation unavailable")
+            print("feature-flow: evaluation unavailable", file=sys.stderr)
+    # Capture the final driver view once, including any evaluation result.
+    with retro.wrapper(result):
+        retro.record(top, feature, wake, drive=True)
+
+
 def write_json(target, result):
+    write_text(target, json.dumps(result, indent=2, sort_keys=True) + "\n")
+
+
+def write_text(target, text):
     state_dir = target.parent
     state_dir.mkdir(parents=True, exist_ok=True)
     handle, name = tempfile.mkstemp(dir=str(state_dir), prefix=".result-", suffix=".tmp")
     try:
         with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
-            out.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
+            out.write(text)
         os.replace(name, str(target))
     except BaseException:
         if os.path.exists(name):

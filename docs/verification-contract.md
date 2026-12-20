@@ -1,6 +1,6 @@
 # Acceptance verification contract
 
-Quick, Test, named workflow checks and ticket checks can also report `FLOW-VERIFICATION`. Known zero-execution results are inconclusive even on exit 0. The direct route stops without a product repair in this case. A successful ordinary shell command without a report or recognizable empty suite still uses its exit status. Projects with other runners should emit structured evidence.
+Quick, Test, named workflow checks and ticket checks can also report `FLOW-VERIFICATION`. Known zero-execution results are inconclusive even on exit 0. The direct route stops without a product repair in this case. An ordinary command can use its exit status when positive evidence is optional. Projects with other runners should emit structured evidence.
 
 ## Reusing a successful gate
 
@@ -51,3 +51,13 @@ FLOW-ACCEPTANCE {"passed":["filters"],"failed":["export"]}
 With child records, the outer process must emit both outer reports. Its exit code must match the phase, and its counts must match the exact criterion IDs declared in the plan. Before implementation, every ID under `Acceptance criteria:` must fail and every ID under `Acceptance existing:` must pass. At completion, all declared IDs must pass. Child outcomes do not contribute to the outer counts. A child must exit 0 and produce a supported passing summary or a consistent passing `FLOW-VERIFICATION` report. Nested child records, child criterion-ID reports, errors, skips, and conflicting summaries invalidate the run.
 
 Existing acceptance reports without child records keep their current format and checks. Use child records only in the plan's acceptance command. Quick, Test, and other verification commands reject the child record format.
+
+## Required test evidence for planned deliveries and Quick
+
+`run --ci` and its alias `--non-interactive` require positive evidence by default. Set `Test evidence: required` in the commands file to enforce it in interactive runs as well. Successful Test and Quick commands must supply positive execution evidence through `FLOW-VERIFICATION`, valid TAP with executed tests, or a complete passing Node test summary. Build and lint keep their normal exit status rules. Known empty runner summaries are blocked even when this setting is absent.
+
+Required checks reject skipped, unfinished or contradictory results. If you use pytest or unittest, have a wrapper emit `FLOW-VERIFICATION` with the observed counts and propagate the runner exit code. Python summaries are cross-checked with reported counts. A Python console summary alone does not satisfy required proof.
+
+For test-first tickets, replay must establish a product failure. An unclassified nonzero process exit, timeout or missing dependency is inconclusive. A structured failure must identify `failure_type` as `product` with at least one failed test and no harness errors. Required evidence also applies to reuse of a previous gate or test-first result.
+
+Contradictory summaries block verification even when the command exits successfully. Every approved delivery requires a review of the complete application change from the original baseline before acceptance. Careful plans also require an Acceptance command and named Acceptance criteria.

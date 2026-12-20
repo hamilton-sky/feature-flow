@@ -327,7 +327,7 @@ class Fixture:
             shutil.copy(str(role), str(self.repo.path(".claude/agents/" + role.name)))
         shutil.copytree(str(helpers.ROOT / "skills" / "feature-flow"), str(self.repo.path(".claude/skills/feature-flow")))
         self.repo.path("plans/f/commands.md").write_text(COMMANDS, encoding="utf-8")
-        self.repo.path("t.py").write_text("print('fine')\n", encoding="utf-8")
+        self.repo.path("t.py").write_text("assert 1 + 1 == 2\nprint('TAP version 13\\nok 1\\n1..1')\n", encoding="utf-8")
         self.repo.path(".gitignore").write_text(".feature-flow/state/\n__pycache__/\n", encoding="utf-8")
         self.fake_dir = Path(tempfile.mkdtemp(prefix="fake-agent-"))
         test.addCleanup(shutil.rmtree, str(self.fake_dir), True)

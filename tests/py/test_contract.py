@@ -185,18 +185,53 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(self.verdict("fine\nREVIEW: PASS\n"), (0, "OK"))
         self.assertIn("VERDICT-PASS", self.repo.log())
 
+    def test_a_bracketed_blocker_overrides_pass(self):
+        self.assertEqual(self.verdict("- [blocker] missing check\nREVIEW: PASS"), (0, "OK"))
+        self.assertTrue(self.repo.flow("next")[1].startswith("BUILD "))
+        self.assertIn("missing check", self.repo.path("plans/f/tasks/01-a.md").read_text())
+
     def test_a_contract_ending_is_recorded(self):
         self.assertEqual(self.verdict("1. blocker x: wrong\n\nSTATUS: fail\nEVIDENCE: ran it\nREVIEW: FAIL\n"),
                          (0, "OK"))
         self.assertIn("VERDICT-FAIL", self.repo.log())
 
-    def test_a_disagreeing_status_gets_retry_and_no_verdict(self):
+    def test_a_disagreeing_status_with_a_blocker_preserves_the_failure(self):
         rc, out = self.verdict("1. blocker x: wrong\n\nSTATUS: done\nEVIDENCE: ran it\nREVIEW: FAIL\n")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("retained unresolved", out)
+        self.assertNotEqual(self.verdict("REVIEW: PASS")[0], 0)
+        self.assertTrue(self.repo.flow("next")[1].startswith("BUILD "))
+        self.assertIn("blocker x: wrong", self.repo.path("plans/f/tasks/01-a.md").read_text())
+
+    def test_a_disagreeing_status_without_findings_gets_retry(self):
+        rc, out = self.verdict("STATUS: done\nEVIDENCE: ran it\nREVIEW: ASK po\n")
         self.assertEqual(rc, 0, out)
         self.assertTrue(out.startswith("RETRY "), out)
         self.assertIn("done", out)
-        self.assertIn("FAIL", out)
+        self.assertIn("ASK po", out)
         self.assertNotIn("VERDICT-FAIL", self.repo.log())
+
+    def test_an_unconsumed_failure_cannot_be_replaced(self):
+        self.assertEqual(self.verdict("1. blocker login failed\nREVIEW: FAIL"), (0, "OK"))
+        self.assertIn("already recorded", self.verdict("REVIEW: PASS")[1])
+        self.assertTrue(self.repo.flow("next")[1].startswith("BUILD "))
+        self.assertIn("login failed", self.repo.path("plans/f/tasks/01-a.md").read_text())
+
+    def test_undoing_a_reviewer_edit_does_not_erase_a_conflict(self):
+        ticket = self.repo.path("plans/f/tasks/01-a.md")
+        ticket.write_text(ticket.read_text() + "\nreviewer edit\n")
+        rc, out = self.verdict("1. blocker login failed\nREVIEW: FAIL\nREVIEW: PASS")
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn("retained unresolved", out)
+        self.assertTrue(self.repo.flow("next")[1].startswith("BUILD "))
+        self.assertIn("login failed", ticket.read_text())
+        self.assertNotIn("reviewer edit", ticket.read_text())
+
+    def test_one_review_with_conflicting_endings_cannot_pass(self):
+        rc, out = self.verdict("REVIEW: FAIL\nREVIEW: PASS")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("retained unresolved", out)
+        self.assertTrue(self.repo.flow("next")[1].startswith("BUILD "))
 
     def test_a_disagreeing_ask_role_gets_retry_naming_both(self):
         rc, out = self.verdict("## Question\n\nQ?\n\nSTATUS: ask\nEVIDENCE: e\nASK: architect\nREVIEW: ASK po\n")

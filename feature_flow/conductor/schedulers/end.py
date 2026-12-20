@@ -52,7 +52,10 @@ class EndOfRun:
         """Run the Acceptance command from the top of the repo. It must leave the working tree as it was."""
         c = self.c
         c.all["num"] = "accept"
+        head = git.head()
         result = checks.smoke(self.acceptance_command(), c.gate_timeout)
+        if git.head() != head:
+            raise Stop("Acceptance changed the verified revision. Inspect the checkout before retrying.")
         dirty = git.changes()
         if dirty:
             raise Stop("the Acceptance command of %s changed the working tree: %s. it must not change it"
@@ -166,6 +169,8 @@ class EndOfRun:
             return Final.hand_out(c)
         health.end(c)  # the second audit and the check of the changed files; may stop a careful run
         completion.verify(c, managed)
+        if completion.delivery_review_required(c) and c.all.get("delivery_review_head") != git.head():
+            return Final.hand_out(c)
         if self.lanes:
             try:
                 lanes.remove_all(c.top, c.feature)
@@ -179,6 +184,8 @@ class EndOfRun:
             c.st["phase"] = ""
             c.st["owner"] = ""
         block_runtime.done(c)
+        if c.gate_on and c.all.get("delivery_id"):
+            c.all["completion_head"] = git.head()
         c.save()
         return c.emit("DONE %s is complete: %d ticket(s) resolved in this run%s" % (
             c.feature, done, "; %d passed with follow-ups in %s" % (followups, (c.plan / "followups.md").as_posix())

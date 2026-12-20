@@ -21,6 +21,8 @@ def reset(c, num=None):
     if not c.plan.is_dir():
         hint = suggest.hint(c.feature, suggest.features(c.root)).strip()
         raise Stop("no plan folder %s%s" % (c.plan, ". " + hint if hint else ""))
+    if c.all.get("review_conflict") or c.all.get("review_correction") or c.all.get("review_repairs"):
+        raise Stop("address the pending negative review before resetting")
     owner = c.get("owner")
     if owner and os.environ.get("FLOW_TAKEOVER", "0") != "1":
         raise Stop("%s is owned by session %s. if that session is closed or dead, run reset with FLOW_TAKEOVER=1"
@@ -68,6 +70,7 @@ def reset(c, num=None):
     had_run = c.state_file.is_file()
     keys = (KEY, run_resume.STARTS, run_resume.FORGOT, repair.SUSPENDED, repair.CONFLICT, "deferred", "reviewed", "fast",
             "accept_round", "accept_num", "accept_rulings", "accept_ruled",
+            "delivery_id", "delivery_digest", "test_evidence", "review_conflict",
             "approved_inputs", "approved_acceptance", "approved_gate_every", engineering.KEY, "engineering_error")
     reopened_nums = {tickets.number(p) for p in reopened}
     keys += tuple(k for k in c.all if k == "completion_base" or

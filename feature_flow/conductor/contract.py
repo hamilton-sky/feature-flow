@@ -142,12 +142,15 @@ def parse(text, role):
     return reply
 
 
-def review_problem(text):
-    """One job must end in exactly one valid verdict, with an optional consistent status."""
+def review_problem(text, *, legacy_fail=False):
+    """Single legacy reviewers can put a lone FAIL before the findings."""
     lines = [line for line in _live(text) if line.strip()]
     verdicts = [line for line in lines if line.startswith("REVIEW:")]
     statuses = [line for line in lines if line.startswith("STATUS:")]
-    if len(verdicts) != 1 or verdicts[0] != lines[-1] or not VERDICT.match(verdicts[0]):
+    if len(verdicts) != 1 or not VERDICT.match(verdicts[0]):
+        return "expected exactly one final REVIEW line per review job"
+    leading_fail = legacy_fail and not statuses and lines[0].rstrip() == "REVIEW: FAIL"
+    if verdicts[0] != lines[-1] and not leading_fail:
         return "expected exactly one final REVIEW line per review job"
     if len(statuses) > 1 or (statuses and not _STATUS.match(statuses[0])):
         return "invalid STATUS for review job"

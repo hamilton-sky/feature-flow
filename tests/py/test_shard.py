@@ -1,8 +1,11 @@
 """tests/shard.py: the shards cover every test file once, and `all` runs them side by side, apart."""
 
 import importlib.util
+import json
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -26,6 +29,30 @@ class Shards(unittest.TestCase):
         for n in (1, 4, 6, 8, 9, 27):
             dealt = [name for part in self.shard.shards(n) for name in part]
             self.assertEqual(sorted(dealt), files)
+
+    def test_timing_uses_checkout_imports_and_preserves_weights_on_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            suite = root / "tests" / "py"
+            suite.mkdir(parents=True)
+            shutil.copy(self.shard.__file__, suite.parent / "shard.py")
+            (root / "checkout_module.py").write_text("value = 42\n")
+            (suite / "helpers.py").write_text("expected = 42\n")
+            test = suite / "test_imports.py"
+            test.write_text("import unittest, checkout_module, helpers\n"
+                            "class Check(unittest.TestCase):\n"
+                            "    def test_value(self):\n"
+                            "        self.assertEqual(checkout_module.value, helpers.expected)\n")
+            command = [sys.executable, "tests/shard.py", "time", "1"]
+            subprocess.run(command, cwd=root, capture_output=True, check=True)
+            timing = suite / "timings.json"
+            previous = timing.read_bytes()
+            self.assertEqual(list(json.loads(previous)), ["test_imports"])
+            test.write_text("raise ImportError('missing fixture')\n")
+            failed = subprocess.run(command, cwd=root, capture_output=True, text=True)
+            self.assertEqual(failed.returncode, 1)
+            self.assertIn("test_imports", failed.stdout)
+            self.assertEqual(timing.read_bytes(), previous)
 
     def run_all(self, script, n=3):
         said = []

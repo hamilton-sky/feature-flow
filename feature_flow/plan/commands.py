@@ -48,7 +48,10 @@ def parse(text):
         value = _unwrap(body)
         if key == "Model policy" and value.strip().lower() not in ("economy", "balanced", "quality"):
             doc.errors.append("commands.md line %d: invalid Model policy" % number)
-        policy = key in ("Model policy", "Sensitive", "Shared", "Rules", "Requirements", "Acceptance criteria", "Acceptance existing", "Acceptance missing")
+        if key == "Test evidence" and value.strip() != "required":
+            doc.errors.append("commands.md line %d: Test evidence must be required" % number)
+        policy = key in ("Model policy", "Sensitive", "Shared", "Rules", "Requirements", "Test evidence",
+                         "Acceptance criteria", "Acceptance existing", "Acceptance missing")
         if policy and any("'" in token or '"' in token for _, _, token in _PATH.findall(value.replace("`", ""))):
             doc.errors.append("commands.md line %d: unmatched quote in %s" % (number, key))
         if (key in SINGLE or policy) and key in doc.fields:

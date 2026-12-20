@@ -55,6 +55,13 @@ class NoteTests(unittest.TestCase):
             self.assertEqual(prompts.rules_note(self.commands, word), "")
         self.assertEqual(prompts.rules_note(Path(self.tmp.name) / "missing.md", "build"), "")
 
+    def test_runtime_reminder_without_rules(self):
+        self.commands.write_text("Preflight: ./check-node-version\n", encoding="utf-8")
+        for word in ("build", "review", "review-feature"):
+            note = prompts.rules_note(self.commands, word)
+            self.assertIn("Preflight", note)
+            self.assertIn(str(self.commands), note)
+
     def test_the_builder_is_told_to_read_and_follow_them(self):
         self.commands.write_text("Rules: `docs/standards.md, docs/arch.md`\n", encoding="utf-8")
         note = prompts.rules_note(self.commands, "build")

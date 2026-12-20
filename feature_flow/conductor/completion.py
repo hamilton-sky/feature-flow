@@ -12,6 +12,11 @@ from feature_flow.verify import proof
 PARKED = ("parked", "wontfix")
 
 
+def delivery_review_required(c):
+    """The final review covers the original baseline across all approved amendments."""
+    return bool(c.all.get("delivery_id"))
+
+
 def start(c):
     if "completion_base" not in c.all:
         c.all["completion_base"] = c.all.get("specialty_sha") or git.commit_sha("HEAD") or ""
@@ -96,7 +101,8 @@ def verify(c, paths):
                 continue
             c.st.update({"ticket": path, "num": tickets.number(path), "base": head,
                          "plan_sha": "", "due_checks": ""})
-            source, _, _ = buildchecks.run(c, buildchecks.ticket_behavior().values())
+            behavior = buildchecks.ticket_behavior(final=bool(c.all.get("delivery_id")))
+            source, _, _ = buildchecks.run(c, behavior.values())
             if source:
                 raise Stop("ticket %s failed %s on the current revision" % (tickets.name(path), source))
         c.st["base"] = base

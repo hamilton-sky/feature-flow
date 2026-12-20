@@ -180,6 +180,10 @@ def frozen(text):
         if re.match(r"## (Answer|Review findings)", line):
             break
         out.append(line + "\n")
+    # A hand-written ticket can acquire its first Answer section during a
+    # build. Ignore only the blank separator, preserving the body verbatim.
+    while out and not out[-1].strip(" \t\n"):
+        out.pop()
     return "".join(out)
 
 

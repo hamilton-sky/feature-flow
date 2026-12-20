@@ -111,6 +111,12 @@ class FrozenTests(unittest.TestCase):
     def test_a_missing_last_newline_is_the_same(self):
         self.assertEqual(floorguard.frozen("a\nb"), floorguard.frozen("a\nb\n"))
 
+    def test_adding_answer_to_handwritten_ticket_keeps_obligations(self):
+        original = "# A\nStatus: open\n\n## Done when\n\n- exports CSV\n"
+        answered = original.replace("open", "resolved") + "\n## Answer\nDone\n"
+        self.assertEqual(floorguard.frozen(original), floorguard.frozen(answered))
+        self.assertNotEqual(floorguard.frozen(original), floorguard.frozen(answered.replace("CSV", "JSON")))
+
     def test_review_findings_end_it_too(self):
         self.assertEqual(floorguard.frozen("a\n## Review findings (round 1, gate)\nx\n"), "a\n")
 

@@ -31,6 +31,32 @@ class PairedRecovery(unittest.TestCase):
             path.write_text(body, encoding="utf-8")
         return self.flow.repo.flow("verdict", str(self.replies[member]), **self.flow.env)
 
+    def test_negative_cannot_be_erased_on_resubmission(self):
+        conflict = "1. blocker - login regression\nSTATUS: done\nEVIDENCE: cannot log in\nREVIEW: FAIL\n"
+        self.assertIn("retained unresolved", self.submit(conflict, PASS)[1])
+        self.assertNotEqual(self.submit(PASS, PASS)[0], 0)
+        code, step = self.flow.repo.flow("next", **self.flow.env)
+        self.assertEqual(code, 0, step)
+        self.assertTrue(step.startswith("BUILD"), step)
+        self.assertIn("login regression", self.flow.repo.path(fixtures.T1).read_text())
+
+    def test_checklist_override(self):
+        self.assertEqual(self.submit("- Login works: NOT MET\n" + PASS, PASS), (0, "OK"))
+        code, step = self.flow.repo.flow("next", **self.flow.env)
+        self.assertEqual(code, 0, step)
+        self.assertTrue(step.startswith("BUILD"), step)
+
+    def test_a_missing_peer_does_not_erase_a_completed_failure(self):
+        self.replies[0].write_text(FAIL, encoding="utf-8")
+        code, message = self.flow.repo.flow("verdict", str(self.replies[0]), **self.flow.env)
+        self.assertNotEqual(code, 0)
+        self.assertIn("retained unresolved", message)
+        self.assertNotEqual(self.submit(PASS, PASS)[0], 0)
+        code, step = self.flow.repo.flow("next", **self.flow.env)
+        self.assertEqual(code, 0, step)
+        self.assertTrue(step.startswith("BUILD"), step)
+        self.assertIn("compatibility regression", self.flow.repo.path(fixtures.T1).read_text())
+
     def test_truncated_negative_requires_original_reply_with_final_line(self):
         head = self.flow.repo.head()
         code, reply = self.submit(NEGATIVE, PASS)
@@ -49,6 +75,14 @@ class PairedRecovery(unittest.TestCase):
         self.assertTrue(reply.startswith("BUILD"), reply)
         findings = self.flow.repo.path(fixtures.T1).read_text()
         self.assertIn("major - compatibility regression", findings)
+
+    def test_passing_verdict_cannot_hide_a_major_finding_on_level_three(self):
+        reply = "1. major - compatibility regression\n" + PASS
+        self.assertEqual(self.submit(reply, PASS), (0, "OK"))
+        code, step = self.flow.repo.flow("next", **self.flow.env)
+        self.assertEqual(code, 0, step)
+        self.assertTrue(step.startswith("BUILD"), step)
+        self.assertIn("major - compatibility regression", self.flow.repo.path(fixtures.T1).read_text())
 
     def test_correction_rejects_swapped_roles_changed_body_and_pass_substitution(self):
         self.assertIn("RETRY paired review reply 2", self.submit(PASS, NEGATIVE)[1])

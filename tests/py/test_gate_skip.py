@@ -13,6 +13,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.conductor import buildchecks, gatenote, gateskip
+from feature_flow.conductor.errors import Stop
 from feature_flow.infra import proc
 
 
@@ -105,6 +106,15 @@ class GateSkip(unittest.TestCase):
         self.assertEqual(self.c.st["gate_at"], "full " + self.repo.head())
         self.assertIn("reused", gatenote.gate_note(self.c, self.repo.head()))
 
+    def test_required_execution_cannot_reuse_an_exit_only_pass(self):
+        self.assertEqual(self.full(), (None, "", []))
+        self.c.all = {"test_evidence": "required"}
+        self.assertFalse(gateskip.current(self.c))
+        with self.assertRaisesRegex(Stop, "evidence is missing"):
+            self.full()
+        self.assertEqual(self.runs(), 2)
+        self.assertNotIn("reused", gatenote.gate_note(self.c, self.repo.head()))
+
     def test_proof_is_withheld_for_changed_commands_and_inputs_at_the_same_commit(self):
         self.full()
         head = self.repo.head()
@@ -137,6 +147,17 @@ class GateSkip(unittest.TestCase):
         self.c.st["base"] = ""
         self.assertEqual(self.full()[0], "gate (full)")
         self.assertEqual(self.runs(), 2)
+
+    def test_nested_bytecode_does_not_change_verification_inputs(self):
+        self.repo.path(".gitignore").write_text("__pycache__/\nlocal.env\n", encoding="utf-8")
+        self.repo.commit("ignore runtime files")
+        before = gateskip.fingerprint(self.repo.dir)
+        cache = self.repo.path("pkg/sub/__pycache__")
+        cache.mkdir(parents=True)
+        (cache / "generated.pyc").write_bytes(b"bytecode")
+        self.assertEqual(gateskip.fingerprint(self.repo.dir), before)
+        self.repo.path("local.env").write_text("MODE=test\n", encoding="utf-8")
+        self.assertNotEqual(gateskip.fingerprint(self.repo.dir), before)
 
     def test_ignored_file_limit_and_literal_name_are_preserved(self):
         self.repo.path(".gitignore").write_text("ignored/\n", encoding="utf-8")

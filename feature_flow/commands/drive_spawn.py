@@ -39,6 +39,22 @@ def pending_path(state, feature):
     return Path(state) / ("spawn-%s.json" % feature)
 
 
+def dispatch_digest(state, feature):
+    """Pin the portable assignment itself. Only the separate reply files may change."""
+    path = pending_path(state, feature)
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError("restore the original dispatch file")
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def check_dispatch(state, feature, saved):
+    last = next((a for a in reversed(saved["attempts"]) if a.get("event_digest")), {})
+    expected = last.get("dispatch_digest")
+    if (last.get("terminal_reason") == "dispatch_required" and not expected
+            or dispatch_digest(state, feature) != expected):
+        raise ValueError("restore the original pending dispatch from the latest driver handoff")
+
+
 def _inside(path, folder):
     try:
         return Path(path).resolve().is_relative_to(Path(folder).resolve())
@@ -81,7 +97,7 @@ def hand_out(state, feature, digest, step, line, jobs, launcher, targets=None):
         else:
             file = state / ("spawn-%s-prompt-%d.md" % (feature, n))
             data = prompt.encode("utf-8")
-            file.write_bytes(data)
+            write_private(file, prompt)
             path, sha = file.as_posix(), hashlib.sha256(data).hexdigest()
         reply = state / ("spawn-%s-%d.txt" % (feature, n))
         if step == "review" and len(jobs) == 2:
@@ -90,12 +106,18 @@ def hand_out(state, feature, digest, step, line, jobs, launcher, targets=None):
             reply.unlink()
         choice = launcher.choice(agent)
         item = {"agent": agent, "model": choice.model, "tier": choice.tier, "provider": choice.provider,
-                "effort": choice.effort, "prompt": path, "sha256": sha,
-                "reply": reply.as_posix()}
+                "effort": choice.effort, "prompt": path, "sha256": sha, "reply": reply.as_posix()}
         if targets:
             item["target"] = str(targets[n - 1])
         agents.append(item)
-    record = {"digest": digest, "line": line, "step": step, "agents": agents}
+    portable = []
+    for item in agents:
+        saved = dict(item, prompt=Path(item["prompt"]).resolve().relative_to(state).as_posix(),
+                     reply=Path(item["reply"]).relative_to(state).as_posix())
+        if "target" in item:
+            saved["target"] = Path(item["target"]).resolve().relative_to(state.parents[1]).as_posix()
+        portable.append(saved)
+    record = {"schema": 2, "digest": digest, "line": line, "step": step, "agents": portable}
     write_private(pending_path(state, feature), json.dumps(record, indent=2) + "\n")
     return _wake_text(agents)
 
@@ -112,10 +134,12 @@ def _read(path, state, top, digest, routine):
         raise _refuse(path, "cannot be read (%s)" % err)
     if not isinstance(record, dict):
         raise _refuse(path, "is not a JSON object")
+    if record.get("schema", 1) not in (1, 2):
+        raise _refuse(path, "has an unknown schema")
     if record.get("digest") != digest:
         raise _refuse(path, "was written for another FLOW_TRUST digest than the one passed")
     step, line, agents = record.get("step"), record.get("line"), record.get("agents")
-    if step not in KINDS or not isinstance(line, str) or not isinstance(agents, list) or not agents:
+    if not isinstance(step, str) or step not in KINDS or not isinstance(line, str) or not isinstance(agents, list) or not agents:
         raise _refuse(path, "does not have a step, a line and agents")
     if (line.split() or [""])[0] not in KINDS[step] or routine(line) is not None:
         raise _refuse(path, "names a conductor line (%r) that is not a step of this kind" % line)
@@ -126,22 +150,46 @@ def _read(path, state, top, digest, routine):
         if not SHA.match(item["sha256"]):
             raise _refuse(path, "has a bad sha256", line)
         for key in ("prompt", "reply"):
-            if not _inside(item[key], state):
+            if record.get("schema") == 2:
+                relative = Path(item[key])
+                if relative.anchor or ".." in relative.parts:
+                    raise _refuse(path, "has an invalid relative %s file" % key, line)
+                item[key] = str(state / relative)
+            if not _inside(item[key], state) or Path(item[key]).is_symlink():
                 raise _refuse(path, "names a %s file outside .feature-flow/state/: %s" % (key, item[key]), line)
-        if step == "scouts" and not (isinstance(item.get("target"), str) and _inside(top / item["target"], top)):
-            raise _refuse(path, "has a scout file outside the repo", line)
+        try:
+            prompt_matches = hashlib.sha256(Path(item["prompt"]).read_bytes()).hexdigest() == item["sha256"]
+        except OSError:
+            prompt_matches = False
+        if not prompt_matches:
+            raise _refuse(path, "has a missing or changed prompt", line)
+        if step == "scouts":
+            target = item.get("target")
+            if not isinstance(target, str) or not target or not _inside(top / target, top):
+                raise _refuse(path, "has a scout file outside the repo", line)
+            if record.get("schema") == 2 and (Path(target).anchor or ".." in Path(target).parts):
+                raise _refuse(path, "has an invalid relative scout file", line)
     return step, line, agents
+
+
+def pending(state, top, feature, digest, routine):
+    """Validate the saved dispatch without reading or copying its replies."""
+    path = pending_path(state, feature)
+    if path.is_symlink():
+        raise _refuse(path, "is a link")
+    if path.is_file():
+        return _read(path, Path(state), Path(top), digest, routine)
+    return None
 
 
 def pick_up(state, top, feature, digest, routine, launcher=None):
     """None when no step is pending. A Resume when every reply is saved: a scout step's replies are already in
     their scout files. Handback stop for a file that is not trusted; Handback spawn for the roles still missing."""
-    path = pending_path(state, feature)
-    if not (path.is_file() or path.is_symlink()):
+    saved = pending(state, top, feature, digest, routine)
+    if saved is None:
         return None
-    if path.is_symlink():
-        raise _refuse(path, "is a link")
-    step, line, agents = _read(path, Path(state), Path(top), digest, routine)
+    path = pending_path(state, feature)
+    step, line, agents = saved
     if launcher:
         if launcher.name != "subagent":
             raise _refuse(path, "requires the subagent launcher", line)

@@ -68,7 +68,7 @@ class Reports(unittest.TestCase):
 
     def test_reviewer_cannot_defer_an_authorization_at_retry_limit(self):
         for final in (False, True):
-            ws = SimpleNamespace(all={}, save=Mock(), get=lambda key: "pair")
+            ws = SimpleNamespace(all={}, save=Mock(), get=lambda key: "pair" if key == "review_pass" else "")
             parts = ["1. major - unauthorized change\n" + ASK + STOP, "REVIEW: PASS"]
             with patch.object(review.review_history, "save") as retain, \
                     patch.object(review.stories, "pair", return_value=True), \
@@ -160,7 +160,7 @@ class Planned(unittest.TestCase):
         preview = self.invoke(fx, 0, *plan, "--dry-run")
         return self.invoke(fx, expected, *plan, "--approve", preview["approval_digest"])
 
-    def test_approved_story_resumes_with_decisions_and_one_review(self):
+    def test_approved_story_resumes_with_story_and_delivery_reviews(self):
         fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
         with fx.repo.path("plans/f/commands.md").open("a", encoding="utf-8") as commands:
             commands.write("\nStory reader: light\n")
@@ -177,7 +177,8 @@ class Planned(unittest.TestCase):
         self.assertNotIn("review", fx.counts())
         result = self.invoke(fx, 0, "--resume", "f")
         self.assertEqual(result[policy.KEY], first[policy.KEY])
-        self.assertEqual(fx.counts()["review"], 1)
+        self.assertEqual(fx.counts()["review"], 2)
+        self.assertTrue(result["evidence"]["reviewed"])
         self.assertEqual(fx.counts()["ticket-builder"], 2)
         self.assertIn("Status: resolved", fx.read(test_run_drive.T2))
 

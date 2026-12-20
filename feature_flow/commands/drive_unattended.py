@@ -15,6 +15,7 @@ Every default is `stop`, so a run does no more on its own than it was allowed. W
 .feature-flow/state/unattended-<feature>.json and listed in the result file (`assumptions`, `repairs`).
 """
 
+import hashlib
 import json
 import re
 import subprocess
@@ -45,6 +46,38 @@ def settings(environ):
         raise ValueError("FLOW_REPAIR_MAX must be a whole number, not %r" % limit)
     found["FLOW_REPAIR_MAX"] = int(limit)
     return found
+
+
+def execution_policy(mode, launcher, router, environ):
+    """The execution settings that must match preview, approval and resume."""
+    return {
+        "execution_mode": mode,
+        "launcher": launcher,
+        "models": router.fingerprint(),
+        "limits": {key: environ.get(key, "") for key in (
+            "FLOW_GATE_TIMEOUT", "FLOW_DRIVE_MINUTES", "FLOW_TICKETS_PER_SESSION", "FLOW_BUDGET",
+            "FLOW_AGENT_TIMEOUT", "FLOW_SCOUTS", "FLOW_INTERNAL", "FLOW_MAX_REVIEW_ROUNDS",
+            "FLOW_MAX_RETRIES", "FLOW_REVIEWERS", "FLOW_ROUND_REVIEW", "FLOW_BASE_GATE", "FLOW_GATE_FULL",
+            "FLOW_GATE", "FLOW_FAST", "FLOW_BATCH", "FLOW_HEALTH", "FLOW_RELAY", "FLOW_DEPTH_LOCK",
+            "FLOW_SMALL_FILES", "FLOW_SMALL_LINES")},
+        "smoke_digest": hashlib.sha256(environ.get("FLOW_SMOKE", "").encode()).hexdigest(),
+        "gate_inputs": environ.get("FLOW_GATE_INPUTS"),
+        "unattended": settings(environ) if mode == "ci" else {},
+    }
+
+
+def check_binding(top, feature, launcher, router, environ):
+    from feature_flow.commands import delivery, retro
+    layout = delivery.checkpoint(Path(top), feature, starting=not environ.get("FLOW_SESSION"))
+    if layout is None:
+        return
+    delivery.restore_handoff(top, feature)
+    approved = layout.get("execution_policy")
+    mode = "ci" if environ.get("FLOW_UNATTENDED", "") == "1" else "interactive"
+    if approved is not None and approved != execution_policy(mode, launcher, router, environ):
+        raise ValueError("restore the approved execution policy before driving this session")
+    if not retro.wrapped():
+        raise ValueError("continue this approved delivery with feature-flow run --resume " + feature)
 
 
 def relaxes(diff, feature):

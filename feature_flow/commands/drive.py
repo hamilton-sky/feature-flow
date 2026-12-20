@@ -18,8 +18,6 @@ WAKE time, between steps, once n minutes have passed.
 Every WAKE also writes .feature-flow/state/result-<feature>.json (drive_result.py). With --exit-codes or
 FLOW_UNATTENDED=1 the exit code names the reason: 0 done, 10 ask-user, 11 replan, 12 stop, 13 limit, 14 time,
 15 handoff, 16 launcher, 17 any other; without them drive exits 0 after a WAKE, as before.
-With FLOW_UNATTENDED=1, FLOW_ON_ASK_USER=po and FLOW_ON_REPAIR=allow let drive go past those stops by itself
-(drive_unattended.py); every default is stop.
 """
 
 import os
@@ -605,6 +603,7 @@ class Driver:
             drive_result.write(self.state, self.feature, dict(result, driver_agent_calls=self.driver_agent_calls))
         except (Exception, KeyboardInterrupt) as err:
             line += " (result file not written: %s)" % " ".join(str(err).split())
+            code = code or drive_result.exit_code("stop")
         if self.trusted:
             print("TRUST %s" % self.digest)
         _say(line)
@@ -686,6 +685,7 @@ def main(argv):
             launcher = launch.get(name)
             launcher.router = model_policy.for_feature(launcher.name, top, feature, environ)
             model_policy.check_binding(launcher.router, top, feature, "--from-state" in flags)
+            drive_unattended.check_binding(top, feature, name, launcher.router, environ)
         except (ValueError, OSError) as err:
             raise Usage(str(err))
         runner = doctor.scripts_folder(top, require_package=True) / "flow-trust.py"

@@ -40,10 +40,22 @@ class Agents:
         self.context = dict(task=hashlib.sha256(task.encode()).hexdigest(), head=git.head(top),
                             mode=result.get("execution_mode"))
         self.answers = []
-        if self.record.is_file() and not self.record.is_symlink():
+        if self.record.is_symlink():
+            raise ValueError("invalid consultation checkpoint")
+        if self.record.is_file():
             saved = json.loads(self.record.read_text(encoding="utf-8"))
-            if isinstance(saved, dict) and saved.get("context") == self.context:
-                self.answers = saved["answers"]
+            if not isinstance(saved, dict) or not isinstance(saved.get("context"), dict):
+                raise ValueError("invalid consultation checkpoint")
+            if saved["context"] == self.context:
+                answers = saved.get("answers")
+                if not isinstance(answers, list) or not all(
+                    isinstance(item, dict) and isinstance(item.get("role"), str)
+                    and item["role"] in routing.CONSULTANTS and all(
+                        isinstance(item.get(field), str) and item[field].strip()
+                        for field in ("question", "answer")) for item in answers
+                ):
+                    raise ValueError("invalid consultation checkpoint")
+                self.answers = answers
         self.seen = set()
         self.timeout = int(os.getenv("FLOW_AGENT_TIMEOUT") or 900)
         if self.timeout <= 0:
@@ -54,7 +66,7 @@ class Agents:
         if agent.name == "subagent":
             raise Stop("planning_required", "supply an assessment or a reviewed plan from the external agent")
         role_prompt = None
-        if role == "flow-scout":
+        if role == "flow-scout" and prompt == routing.ASSESS:
             role_prompt = routing.ASSESS
         elif role == "ticket-builder":
             role_prompt = ("Implement one scoped edit. Follow project Rules, keep the code simple, "

@@ -135,5 +135,26 @@ def main(argv, out=None, err=None):
             base, paths = net
             out.write("Integrated net change from %s to HEAD (outside the plan)\n" % base[:12])
             out.write("".join("  %s\n" % path for path in sorted(paths)) if paths else "  no changed paths\n")
+    from feature_flow.commands import delivery
+    try:
+        saved = delivery.read(Path(top), feature) if state.plain_feature(feature) else None
+        if saved and saved.get("approvals"):
+            approved = saved["approvals"][-1]
+            scope = approved["approved_scope"]
+            out.write("\nDelivery %s from %s, %d amendment(s)\n" % (
+                saved["delivery_id"], saved["approvals"][0]["reviewed_revision"], len(saved["approvals"]) - 1))
+            out.write("Approved tickets " + ", ".join(scope) + "\n")
+            present = {tickets.number(p) for p in tickets.ticket_files(tickets.ticket_folder(plan))}
+            if present != set(scope):
+                out.write("Warning — ticket inventory differs from approved scope\n")
+            run = state.load(state.state_path(path.parent, feature))
+            if run.get("review_conflict") or run.get("review_correction"):
+                out.write("Unresolved review conflict. See the private review history.\n")
+            if run.get("review_repairs"):
+                out.write("Outstanding review findings in review-history/%s/ " % feature + run["review_repairs"] + "\n")
+            if run.get("deferred"):
+                out.write("Pending reviews " + ", ".join(v.split(":")[0] for v in run["deferred"].split()) + "\n")
+    except (OSError, ValueError):
+        out.write("Delivery history unavailable. Restore the matching checkpoint.\n")
     out.write(block_flow(top, feature))
     return 0
