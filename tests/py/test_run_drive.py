@@ -6,6 +6,7 @@ import sys
 import unittest
 
 from test_drive import Fixture, T1, T2
+from test_drive_session import doctor
 
 from feature_flow.commands import drive_session
 
@@ -36,11 +37,36 @@ class RunDrive(unittest.TestCase):
         self.assertFalse(result["feature_accepted"])
         self.assertEqual(result["agent_calls"], 0)
         self.assertIn("spawn-f.json", result["next_action"]["evidence"])
+        pending = fx.repo.path(".feature-flow/state/spawn-f.json")
+        original = pending.read_bytes()
+        saved = pending.with_name("delivery-f.json")
+        delivery_bytes = saved.read_bytes()
+        args = ("--resume", "f", "--launcher", "subagent")
+        for changed in (False, True):
+            with self.subTest(edited=changed):
+                if changed:
+                    dispatch = json.loads(original)
+                    dispatch["agents"][0]["reply"] = "other-reply.txt"
+                    pending.write_text(json.dumps(dispatch))
+                else:
+                    pending.unlink()
+                self.assertNotEqual(doctor(fx).returncode, 0)
+                blocked = self.invoke(fx, 12, *args)
+                self.assertIn("pending dispatch", blocked["reason"])
+                self.assertFalse(blocked["feature_accepted"])
+                self.assertEqual(blocked["terminal_reason"], "stale_evidence")
+                self.assertEqual(blocked["next_action"]["owner"], "maintainer")
+                self.assertEqual(blocked["next_action"]["evidence"], ".feature-flow/state/delivery-f.json")
+                self.assertEqual(saved.read_bytes(), delivery_bytes)
+                self.assertEqual(blocked["agent_calls"], 0)
+        pending.write_bytes(original)
+        self.assertEqual(doctor(fx).returncode, 0)
+        self.assertEqual(self.invoke(fx, 0, *args, "--dry-run")["status"], "preview")
 
     def test_preview_approval_handoff_and_resume(self):
         fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
         with fx.repo.path("plans/f/commands.md").open("a") as handle:
-            handle.write("\nLanes: 2\n")
+            handle.write(f'\nLanes: 2\nPreflight: "{sys.executable}" -c "import os; assert not os.getenv(\'BAD_RUNNER\')"\n')
         fx.repo.commit("interactive lanes, serial driver")
         folder = fx.repo.path(".feature-flow/state")
         plan = ("--plan", "plans/f")
@@ -56,6 +82,13 @@ class RunDrive(unittest.TestCase):
         self.assertIn("HANDOFF", drive_session.read(folder, "f"))
         self.assertIn("Status: resolved", fx.read(T1))
         self.assertIn("Status: open", fx.read(T2))
+        receipt = folder / "result-f.json"
+        handoff = receipt.read_bytes()
+        bare = fx.drive("--from-state", "--launcher", fx.fake(), FLOW_UNATTENDED="1",
+                        remove=("FLOW_TRUST", "FLOW_SESSION"))
+        self.assertEqual(bare.returncode, 2)
+        self.assertIn("run --resume", bare.stderr)
+        self.assertEqual(receipt.read_bytes(), handoff)
         wrong = subprocess.run([sys.executable, "-m", "feature_flow", "run", "--resume", "f", "--dry-run"],
                                cwd=fx.repo.dir, env=fx.env(), stdin=subprocess.DEVNULL, capture_output=True, text=True)
         self.assertEqual(wrong.returncode, 12, wrong.stdout)
@@ -64,11 +97,18 @@ class RunDrive(unittest.TestCase):
         fx.extra["FLOW_TICKETS"] = "changed"
         self.assertEqual(self.invoke(fx, 12, "--resume", "f")["status"], "blocked")
         del fx.extra["FLOW_TICKETS"]
+        fx.extra["BAD_RUNNER"] = "yes"
+        refused = self.invoke(fx, 12, "--resume", "f")
+        self.assertEqual(refused["preflight"], "failed")
+        del fx.extra["BAD_RUNNER"]
         again = self.invoke(fx, 0, "--resume", "f", "--dry-run")
         self.assertEqual(again["source"], "session")
         self.assertEqual(fx.calls(), calls)
         final = self.invoke(fx, 0, "--resume", "f")
         self.assertEqual(final["status"], "completed")
+        self.assertEqual(first["delivery_id"], final["delivery_id"])
+        self.assertEqual(first["approved_scope"], final["approved_scope"])
+        self.assertTrue(final["outcome"]["delivery_accepted"])
         self.assertGreater(final["agent_calls"], 0)
         self.assertEqual(final["agent_calls"], len(fx.calls()) - len(calls))
         self.assertEqual(final["driver_agent_calls"], final["agent_calls"])
@@ -78,6 +118,34 @@ class RunDrive(unittest.TestCase):
         self.assertNotIn("HANDOFF", drive_session.read(folder, "f"))
         self.assertIn("Status: resolved", fx.read(T2))
         self.assertEqual(fx.counts()["ticket-builder"], 2)
+
+    def test_supplied_plan_must_meet_the_selected_mode(self):
+        fx = Fixture(self)
+        config = fx.repo.path("plans/f/commands.md")
+        base = config.read_text()
+        plan = ("--plan", "plans/f", "--dry-run")
+        fx.repo.path(T2).unlink()
+        for mode, policy, expected, word in (
+                ("fix", "", 12, "test-first"),
+                ("careful", "Acceptance: echo ok\nAcceptance criteria: ,", 12, "criteria"),
+                ("careful", "Acceptance: echo ok\nAcceptance criteria: city\nGate: end", 12, "every ticket"),
+                ("explore", "", 10, "discovery")):
+            with self.subTest(mode=mode, policy=policy):
+                config.write_text(base + "\nMode: " + mode + "\n" + policy + "\n")
+                fx.repo.commit("mode policy")
+                result = self.invoke(fx, expected, *plan)
+                self.assertIn(word, result["reason"])
+                self.assertNotIn("approval_digest", result)
+        config.write_text(base + "\nMode: feature\nSensitive: billing/\n")
+        ticket = fx.repo.path(T1)
+        body = ticket.read_text()
+        for file in ("billing/rates.py", ".github/workflows/ci.yml"):
+            ticket.write_text(body.replace("Type: task", "Type: task\nTouches: " + file))
+            fx.repo.commit("protected path")
+            result = self.invoke(fx, 11, *plan)
+            self.assertEqual(result["next_route"], "careful")
+            self.assertNotIn("approval_digest", result)
+        self.assertFalse(fx.calls())
 
     def test_review_inaccessible_plan_stops_before_build(self):
         fx = Fixture(self)

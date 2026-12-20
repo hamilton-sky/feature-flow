@@ -4,6 +4,8 @@
 
 From the repository root, read the most recent snapshot for a feature.
 
+`run` saves its decision and attempt history to the private `.feature-flow/state/delivery-<feature>.json` record. When the snapshot matches the current revision and event log, the JSON export includes the delivery ID, attempt number and saved outcome. A completed Quick snapshot becomes stale when its verified commit or clean worktree changes. Keep the delivery record with the matching private checkpoint.
+
 ```sh
 feature-flow retro customer-export
 feature-flow retro customer-export --format markdown
@@ -14,9 +16,15 @@ Omit the feature to select the newest report, drive result, or conductor log by 
 
 Each `run` outcome and `drive` handoff can write a snapshot to `.feature-flow/state/reports/<feature>.json`. The top-level metrics reflect current evidence when read through `feature-flow retro`. Each saved driver result records the event cutoff, event digest and available commit revision at the handoff. The ordered `attempts` list preserves prior planning decisions, failures, pauses and resumes. The report command can also read a previous release's `result-<feature>.json` with its matching log. It never launches an agent or changes verification requirements.
 
+## Per-attempt reports
+
+After a saved decision, `run` attempts to export `outcome.json`, `retro.json` and `retro.md` in `.feature-flow/state/exports/<delivery-id>/<attempt>/`. A driver handoff also exports `status.json` and `report.txt` when available. The inventory distinguishes approved, ready, pending, missing and unapproved tickets. Its `outstanding` list identifies unfinished checks, acceptance, inventory and reviews. A failed export produces a warning and the other reports can still be written. Check the `reports` path and any warnings in the result. Keep these files private.
+
+A reporting failure cannot change the saved decision. A managed delivery with missing evidence cannot regain acceptance from a log line. Use [publish](ci.md#verify-and-optionally-open-a-draft) for the final CI check. A successful Retro command means its summary is readable, including when the delivery is paused or blocked.
+
 ## CI summary
 
-After the execution step, add these steps to a GitHub Actions job.
+In a private GitHub Actions job, export only the sanitized summary if the audience may see the feature name and metrics. Keep the files outside the checkout so the publication check sees a clean worktree.
 
 ```yaml
 - name: Summarize the run
@@ -26,13 +34,13 @@ After the execution step, add these steps to a GitHub Actions job.
 - name: Export metrics
   if: always()
   continue-on-error: true
-  run: feature-flow retro customer-export --format json > retro.json
+  run: feature-flow retro customer-export --strict --format json > "$RUNNER_TEMP/retro.json"
 - uses: actions/upload-artifact@v4
   if: always()
   continue-on-error: true
   with:
     name: customer-export-retrospective
-    path: retro.json
+    path: ${{ runner.temp }}/retro.json
 ```
 
 Use the execution exit code for job status. By default, the report command preserves its historical exit status of 0 for unavailable data, writes a diagnostic to stderr and emits `null` in JSON mode. Add `--strict` to exit 2 when the current outcome is missing, incomplete or stale. A readable blocked or waiting outcome still counts as a successful export. The unattended driver exits 18 for `WAKE waiting` when it finds an active worker. In a reused workspace a job interrupted before writing its result can leave a previous report in place. Use a clean checkout or a matching saved run. Upload only the exported report. The surrounding state directory can contain session credentials.

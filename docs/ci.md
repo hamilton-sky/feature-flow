@@ -2,22 +2,24 @@
 
 [← Docs](README.md)
 
-A CI job has nobody to answer a question, and its machine is thrown away when the job ends. This page shows how to build a feature in GitHub Actions with `drive`, carry the run across jobs, and read what happened. Every setting here is opt-in: an interactive run behaves as before.
+Use `feature-flow run --ci` for an approved plan or a task routed through the [entry router](routing.md). CI receives structured decisions when work needs approval, recovery or clarification.
 
-For task or ticket input, use [the entry router](routing.md) with `feature-flow run --ticket request.md --launcher codex --ci`. Require exit code 0 and JSON status `completed` before reporting success. For a job summary and shareable metrics see [retrospectives](retro.md). The following guide covers the lower-level driver and its saved state.
+For a planned delivery require process exit 0, `status == "completed"`, `outcome.delivery_accepted == true` and an `outcome.revision` matching the commit sent to project CI. A Quick edit reports `outcome.scoped_success` for its verified revision. Retrospective export has its own exit status.
 
-## The shape of a run
+## Planned delivery
 
-1. **Plan** in a Claude Code session as usual (`/feature-flow <feature> <mode> agent`) and end it once the plan is committed. (That session can also build the whole feature itself; the steps below are for building from a plain shell, which needs no session to stay alive.)
-2. **Build** with `feature-flow drive <feature> --start` in the first job. drive takes the feature (`FLOW_TRUST=new`, `FLOW_DRIVER=agent`), runs each builder, tester and reviewer with the Claude launcher, and stops with one `WAKE` line.
-3. **Carry on** in a later job with `feature-flow drive <feature> --from-state`, after restoring `.feature-flow/state/` and checking out the pushed branch.
-4. **Read the result** from `.feature-flow/state/result-<feature>.json` and the exit code, and open or update a draft PR.
+1. Commit a plan, or request a draft through `run`. Review the scope, test and acceptance commands, mode, verification requirements, launcher, model settings, decision authority and limits from the preview.
+2. Supply the reviewed digest from a protected job. Save the returned delivery ID, attempt number, initial baseline and exit code outside the workspace. Each subsequent job restores that delivery's private checkpoint.
+3. Use `run --ci --resume` to continue. A missing or incompatible checkpoint stops execution. Restore the delivery record, driver result, event log, layout, session and any pending assignments together. The recovery check rejects rolled-back attempt numbers and changed assignment metadata before launching a worker. Keep the same authority and verification settings for every attempt.
+4. Verify the saved decision against independently supplied inputs with `publish`. Require independent project CI and human review before merge.
+
+`drive --start` and `drive --from-state` are also available for legacy sessions. Their wake messages alone cannot establish managed delivery acceptance. Use a fresh approved plan when migrating.
 
 ## Settings for a job nobody watches
 
 | Setting | Use |
 |---|---|
-| `FLOW_UNATTENDED=1` | exit codes on, the session file kept after every call, automatic evaluation under `.feature-flow/state/eval/<feature>/`, with the path in the result’s `eval` field |
+| `FLOW_UNATTENDED=1` | exit codes on, the session file kept after every call, optional evaluation after a successful decision |
 | `FLOW_DRIVE_MINUTES=<n>` | hand back with `WAKE time` between steps after n minutes. Set it below the job's `timeout-minutes`, leaving room for one gate run (often 15 to 20 minutes), so the job never kills a conductor call halfway |
 | `FLOW_ON_ASK_USER=po` | the product owner answers a ticket's question; the answer is logged as an assumption |
 | `FLOW_ON_REPAIR=allow` | a plan gap gets a plan repair that may not relax any check (`FLOW_REPAIR_MAX`, default 3) |
@@ -31,106 +33,83 @@ Unattended gates rerun unless the worker declares all external inputs. See [veri
 
 | Code | Reason | What the job should do |
 |---|---|---|
-| 0 | `done` | push, open the PR, attach `eval.json` |
-| 10 | `ask-user` | push, open a draft PR with the question from `text` |
-| 11 | `replan` | push, ask a person for a re-plan |
-| 12 | `stop` | push, show `text` to a person |
-| 13 | `limit` | push, save state, run again after `limit_reset` |
-| 14 | `time` | push, save state, start the next job with `--from-state` |
-| 15 | `handoff` | as `time` |
-| 16 | `launcher` | the agent CLI is missing or failed to start: fix the runner |
-| 17 | `spawn` | dispatch the pending roles from the private assignment file and resume with their saved replies |
-| 17 | other | show `text` to a person |
-| 18 | `waiting` | wait for the active worker to return, then resume the session |
+| 0 | completed or preview | check the decision, revision and scope before publication |
+| 10 | clarification or approval | show the question or request to the responsible person |
+| 11 | escalation | review the route or replan |
+| 12 | blocked or failed | inspect the reason and preserve the checkpoint |
+| 13 | usage limit | retry after reset |
+| 14, 15 | time or ticket handoff | save the checkpoint and resume |
+| 16 | launcher unavailable | fix the runner |
+| 17 | external assignment or other stop | inspect the reason and dispatch only the assigned roles |
+| 18 | waiting | wait for the active worker |
+
+Any nonzero process exit blocks publication. Examine `status`, `reason` and `next_action` for details. The lower-level driver result is private.
 
 The optional [engineering decisions](routing.md#engineering-decisions) in `engineering_decisions` include deferred work. A request for engineering approval wakes the driver with `ask-user` and a missing prerequisite with `stop`. Preserve the private result and worktree. Unattended repairs cannot expand the approved inputs.
 
-The result file holds `reason`, `text`, `tickets` (number, title, status, story, level), `eval`, `limit_reset`, `assumptions` and `repairs`. Session credentials are redacted. Keep agent text private and review any excerpts before publication.
+The private driver result file holds `reason`, `text`, `tickets` (number, title, status, story, level), `eval`, `limit_reset`, `assumptions` and `repairs`. Session credentials are redacted. Keep agent text private and review any excerpts before publication.
 
 `driver_agent_calls` counts agent launcher processes started during this driver invocation. In `run --ci` output, `agent_calls` is the sum of `direct_agent_calls` started by `run` and `driver_agent_calls` started by `drive`. A resume counts new launches only. The counters exclude external handoffs and provider requests made within a launcher process.
 
 ## What the next job needs
 
-- All of `.feature-flow/state/`. It holds `session-<feature>` (mode 0600) with the token, so keep it in a cache or artifact of a private repo, never in a commit or a public artifact.
-- The pushed branch with **full history**: `actions/checkout` with `fetch-depth: 0`. A shallow clone cannot find the run's commits.
-- The **same feature-flow version, installed the same way** (for example `uv tool install feature-flow-cli==0.59.0` then `feature-flow install --user`). Since 0.58.0 the digest names installed files by where they are installed, not by absolute path, so the same version on a new runner matches.
+- Restore the private state directory for the exact prior job and the exact commit that job saved. The directory contains the session token, assigned prompts and agent replies. Keep it in access-controlled runner storage. Keep credentials out of shared caches, exported artifacts and Git.
+- Check out full history and install the same Feature Flow version and launcher used by the prior job.
+- Run `feature-flow doctor "$FEATURE" --portable` for planned work. It checks the saved session, required commits and any pending dispatch. Then use `feature-flow run --ci --resume "$FEATURE" --launcher "$LAUNCHER"`.
+- When a runner dies mid-operation, inspect the recorded step, Git history and saved replies before resuming. Use `FLOW_DRIVE_MINUTES` to end a job between steps.
 
-`feature-flow doctor <feature> --portable` checks all of this read-only and exits 1 with one fix per failing row. Run it before `--from-state`.
+## Recover from inconclusive acceptance
 
-A job killed in the middle of a conductor call leaves `flow-<feature>.step` behind, and only a person can say whether that step finished. `FLOW_DRIVE_MINUTES` exists so this does not happen.
+If the result says `acceptance_inconclusive`, preserve the checkpoint and read the private diagnostics identified in the result. Check the runtime version, fixtures, service availability and deadlines for both the request and the response body. A harness error cannot establish a product failure.
 
-## Example workflow
+After restoring the approved environment, rerun the acceptance command on the saved commit and resume the same delivery. Leave the saved decision intact so the conductor can run the checks again. If the command, acceptance tests or existing obligations must change, review a revised plan and its new approval before building. Adding a repair ticket alone cannot authorize a change to those checks.
 
-```yaml
-name: build feature
-on:
-  workflow_dispatch:
-    inputs:
-      feature: {required: true}
-      resume: {type: boolean, default: false}
+## Planned CI example
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    permissions:
-      contents: write
-      pull-requests: write
-    env:
-      FEATURE: ${{ inputs.feature }}
-      FLOW_UNATTENDED: "1"
-      FLOW_DRIVE_MINUTES: "95"
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ai/${{ inputs.feature }}
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@v6
-      - run: |
-          uv tool install feature-flow-cli==0.59.0
-          feature-flow install --user
-          npm install -g @anthropic-ai/claude-code
-      - uses: actions/cache/restore@v4
-        if: inputs.resume
-        with:
-          path: .feature-flow/state
-          key: ff-state-${{ inputs.feature }}-${{ github.run_id }}
-          restore-keys: ff-state-${{ inputs.feature }}-
-      - name: Check the restored run
-        if: inputs.resume
-        run: feature-flow doctor "$FEATURE" --portable
-      - name: Drive
-        id: drive
-        run: |
-          set +e
-          if [ "${{ inputs.resume }}" = "true" ]; then
-            feature-flow drive "$FEATURE" --from-state
-          else
-            feature-flow drive "$FEATURE" --start
-          fi
-          echo "code=$?" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: .feature-flow/state
-          key: ff-state-${{ inputs.feature }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Push the branch
-        if: always()
-        run: git push origin HEAD
-      - name: Report
-        if: always()
-        run: |
-          jq '{reason, text, tickets, assumptions, repairs}' ".feature-flow/state/result-$FEATURE.json"
-          case "${{ steps.drive.outputs.code }}" in
-            0) echo "done" ;;
-            13|14|15) echo "run this workflow again with resume: true" ;;
-            18) echo "wait for the active worker to return, then resume: true" ;;
-            *) exit 1 ;;
-          esac
+Run the preview on the same baseline and with the same launcher and policy you will use in CI. Store the reviewed approval digest in the job inputs. This example assumes Feature Flow and the authenticated launcher are installed.
+
+```sh
+set -eu
+feature-flow run --ci --plan "plans/$FEATURE" --launcher "$LAUNCHER" --dry-run
+RUN_EXIT=0
+feature-flow run --ci --plan "plans/$FEATURE" --launcher "$LAUNCHER" \
+  --approve "$APPROVED_DIGEST" > "$CI_RESULT_FILE" || RUN_EXIT=$?
+[ "$RUN_EXIT" = 0 ] || exit "$RUN_EXIT"
+jq -e --arg revision "$(git rev-parse HEAD)" \
+  '.status == "completed" and .outcome.delivery_accepted == true and .outcome.revision == $revision' \
+  "$CI_RESULT_FILE"
 ```
 
-Adapt the PR step to your own setup. The draft PR should list `assumptions` and `repairs` from the result file, so the reviewer reads them first.
+Write `CI_RESULT_FILE` to a private location outside the checkout, or under the ignored state directory. Run `feature-flow retro "$FEATURE" --format markdown` in a separate summary step that runs after both success and failure. Use the run's exit code and JSON to decide whether to retry, ask for approval or open a draft PR. A maintainer checks the draft and the project's independent CI before merge.
+
+## Approve additional tickets
+
+At a clean ticket boundary, commit **only new open tickets**. Preserve existing tickets, checks, acceptance tests, spec and policy. Review the full inventory and `added_tickets` before supplying a fresh approval.
+
+```sh
+feature-flow run --ci --resume "$FEATURE" --launcher "$LAUNCHER" --amend --dry-run
+feature-flow run --ci --resume "$FEATURE" --launcher "$LAUNCHER" --amend --approve "$AMENDMENT_DIGEST"
+```
+
+When the final reviewer rejects an approved delivery, read the private findings named in `next_action.evidence`. Include the repair in the added ticket. Resuming alone cannot replace that verdict. The next whole-delivery review receives the earlier findings. An exhausted approved time budget stops the run without switching to lighter reviews.
+
+Approval links the amendment to its parent. The original delivery ID, baseline and completed tickets survive. The final checks and review cover the expanded delivery. Changes to existing obligations require a separately reviewed plan.
+
+## Verify and optionally open a draft
+
+Use a pinned Feature Flow installation and a protected job with the private checkpoint, full history, the same plan layout and the exact checked-out commit. Require success of the producing job first. Supply the independently reviewed scope and digest, the original baseline, the expected job identity and the revision submitted to CI. Keep the private state out of source control and public artifacts. Hashes detect inconsistent records. They do not authenticate a runner or protect against a writer replacing all records.
+
+```sh
+feature-flow publish "$FEATURE" --delivery-id "$DELIVERY_ID" --attempt "$ATTEMPT" \
+  --revision "$CI_COMMIT_SHA" --baseline "$BASELINE" --approval "$APPROVED_DIGEST" \
+  --result "$CI_RESULT_FILE" --run-exit "$RUN_EXIT" --ticket 01 --ticket 02
+```
+
+Repeat `--ticket` for **every** approved ticket including parked tickets. Use the latest approved digest after an amendment. For Quick, replace the approval and ticket arguments with repeated `--quick-file` arguments for the exact allowed files. The [sample job script](../examples/ci/verify-delivery.sh) also checks the saved stdout and producing process exit.
+
+The sample uses `sh` and the installed CLI. The CLI requires both producer inputs when opening a draft. Pass the original stdout file, including all result fields. Capture the producing command’s exit code before running other commands. Export `RUN_EXIT`, `CI_RESULT_FILE`, `CI_COMMIT_SHA`, `BASELINE`, `FEATURE`, `DELIVERY_ID`, `ATTEMPT`, `STRATEGY` (planned or direct) and, for a plan, `APPROVED_DIGEST`. Run `sh examples/ci/verify-delivery.sh 01 02` or pass each Quick file as one quoted argument. Set `OPEN_DRAFT=1`, `REPO`, `HEAD_BRANCH` and `BASE_BRANCH` only in the authorized publication job.
+
+Verification is local by default. To open or reuse a matching GitHub draft on an **already pushed** branch, append `--draft --repo OWNER/REPO --head BRANCH --base main`. Give only this trusted step access to the authenticated GitHub CLI. Fetch both branches with full history in the protected checkout. The CLI checks the remote head and compares the merge base with the reviewed baseline. It rejects unrelated work before the baseline, allowing a committed plan in the approved plan folder for planned deliveries. It also rejects conflicting open PRs and checks the draft again after creation. If the call times out, inspect the branch before retrying. Feature Flow never pushes, marks ready, merges or deploys. Use a separate project workflow to verify the submitted commit with a clean checkout.
 
 ## Completing a truncated paired reply
 

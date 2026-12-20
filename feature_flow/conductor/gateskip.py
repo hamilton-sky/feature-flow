@@ -46,7 +46,7 @@ def fingerprint(folder):
     root = Path(folder or ".")
     args = ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "-z",
             "--", ".", ":(exclude).feature-flow/state", ":(exclude).feature-flow/lanes",
-            ":(exclude)**/__pycache__"]
+            ":(exclude,glob)**/__pycache__/**"]
     chunks = []
     count = 0
     try:
@@ -143,7 +143,12 @@ def _external(folder, checks):
 def inputs(c, extra=()):
     doc = commands.optional(c.at(c.commands))
     checks = [doc.value(name) for name in gate.KEYS] + [cmd for _, cmd in doc.checks]
-    return _stamp(getattr(c, "folder", None), (*checks, *extra))
+    stamp = _stamp(getattr(c, "folder", None), (*checks, *extra))
+    if stamp and (getattr(c, "all", {}).get("test_evidence") == "required"
+                  or doc.value("Test evidence").strip() == "required"):
+        # A cached exit-only success cannot prove execution after a change in policy.
+        return hashlib.sha256(("required:" + stamp).encode("ascii")).hexdigest()
+    return stamp
 
 
 def current(c):

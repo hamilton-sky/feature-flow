@@ -87,7 +87,7 @@ def session_settings(c):
     if fast and not c.all.get("escalated"):
         c.all["fast"] = "1" if fast == "1" else ""
     value = os.environ.get("FLOW_BUDGET", "")
-    if value:
+    if value and not (c.all.get("delivery_id") and c.all.get("budget")):
         budget.set_budget(c, value)
     c.all["seen"] = int(time.time())  # time between sessions does not count as feature work
 
@@ -251,7 +251,10 @@ def run_smoke(c):
     cmd = smoke_command(c)
     if not cmd:
         return
+    head = git.head(cwd=c.folder) if c.all.get("delivery_id") else None
     result = checks.smoke(cmd, c.gate_timeout, cwd=c.folder)
+    if head and (git.head(cwd=c.folder) != head or not git.is_clean(cwd=c.folder)):
+        raise Stop("smoke test changed the checkout before the build. Inspect the change before resuming")
     if not result.ok:
         log = c.state_file.with_name("%s.smoke.log" % c.feature)
         text = result.out
@@ -319,7 +322,12 @@ class BaseGate(Guard):
     def run(self, c, busy):
         if busy or not c.settings.base_gate or not c.gate_on or c.all.get("base_gate"):
             return None
-        result = checks.gate(c.scripts, c.feature, c.gate_timeout, log=c.log)
+        head = git.head() if c.all.get("delivery_id") else None
+        result = checks.gate(c.scripts, c.feature, c.gate_timeout, log=c.log,
+                             require_evidence=c.all.get("test_evidence") == "required")
+        if head and (git.head() != head or not git.is_clean()):
+            c.log("BASE-GATE-FAIL")
+            raise Stop("the base gate changed the checkout. Inspect the change before resuming")
         c.log("BASE-GATE-PASS" if result.ok else "BASE-GATE-FAIL")
         if not result.ok:
             log = c.state_file.with_name("%s.base-gate.log" % c.feature)

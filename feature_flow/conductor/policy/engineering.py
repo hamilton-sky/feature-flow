@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 
-from feature_flow.infra import redaction
+from feature_flow.infra import git, redaction
 from feature_flow.conductor import contract
 from feature_flow.conductor.errors import Stop
 from feature_flow.plan import commands, tickets
@@ -172,7 +172,7 @@ def redirected(path):
     return False
 
 
-def plan_key(plan, *, repair=False):
+def plan_key(plan, *, repair=False, exclude=()):
     """Hold the approved inputs stable while allowing normal Status, Answer and follow-up writes."""
     plan = Path(plan)
     config = commands.resolve(plan)
@@ -190,6 +190,8 @@ def plan_key(plan, *, repair=False):
     entries = [(p.name, commands.digest(p) if p.is_file() else None) for p in paths]
     entries.append((folder.relative_to(plan).as_posix(), config.parent == plan))
     for name in tickets.ticket_files(folder):
+        if tickets.number(name) in exclude:
+            continue
         p = Path(name)
         if p.is_symlink():
             raise ValueError("cannot verify linked ticket")
@@ -202,11 +204,43 @@ def plan_key(plan, *, repair=False):
 
 def check_plan(c, *, start=False):
     guard(c.all)
+    if c.all.get("delivery_id"):
+        binding = c.state_file.with_name("layout-" + c.feature + ".json")
+        if not binding.is_file() or binding.is_symlink():
+            raise Stop("restore the approved delivery checkpoint")
+        layout = json.loads(binding.read_text(encoding="utf-8"))
+        if layout.get("delivery_id") != c.all["delivery_id"]:
+            raise Stop("delivery ID changed")
+        if layout.get("approval_digest") != c.all.get("delivery_digest"):
+            added = layout.get("added_tickets", [])
+            if (not added or layout.get("parent_digest") != c.all.get("delivery_digest")
+                    or layout.get("amendment_head") != git.head()
+                    or layout["obligations"].get("repair_reviews") != c.all.get("review_repairs", "").split()
+                    or c.all.get("phase") or c.all.get("review_conflict")
+                    or plan_key(c.plan, exclude=added) != c.all["approved_inputs"]
+                    or plan_key(c.plan) != layout["approved_inputs"]):
+                raise Stop("restore the exact approved amendment at a ticket boundary")
+            from feature_flow.conductor import specialty_plan
+            specialty_plan.pin(c)
+            c.all.update(approved_inputs=layout["approved_inputs"], delivery_digest=layout["approval_digest"])
+            for key in ("completion_head", "completion_verified", "delivery_review_head", "accept_sha", "limit"):
+                c.all.pop(key, None)
+            c.all.pop("pending_fix", None)
+            c.log("AMEND " + " ".join(added))
+            c.save()
+        if c.all.get("pending_fix"):
+            raise Stop(APPROVAL + " Commit an open repair ticket and review it with --resume --amend.")
     if start and "approved_inputs" not in c.all:
         binding = c.state_file.with_name("layout-" + c.feature + ".json")
         if binding.is_file():
             saved_layout = json.loads(binding.read_text(encoding="utf-8"))
             if "approved_inputs" in saved_layout:
+                if saved_layout.get("delivery_id"):
+                    c.all.update(delivery_id=saved_layout["delivery_id"],
+                                 delivery_digest=saved_layout["approval_digest"],
+                                 test_evidence=saved_layout["obligations"]["test_evidence"])
+                if saved_layout.get("delivery_base"):
+                    c.all["completion_base"] = saved_layout["delivery_base"]
                 c.all["approved_inputs"] = saved_layout["approved_inputs"]
                 c.all["approved_acceptance"] = saved_layout["approved_acceptance"]
                 result = {KEY: saved(c.all)}

@@ -51,6 +51,15 @@ class NativeRetrospective(unittest.TestCase):
         self.assertEqual(observed["external_returns"], 2)
         self.assertNotIn("agent_calls", observed)
         reply.write_text("REVIEW: PASS\n")
+        # The failed assignment must be consumed before another review can pass.
+        code, line = self.repo.flow("verdict", str(reply))
+        self.assertNotEqual(code, 0)
+        self.assertIn("already recorded", line)
+        self.assertTrue(self.repo.flow("next")[1].startswith("BUILD "))
+        self.repo.path("work-01-a.txt").write_text("repaired work\n", encoding="utf-8")
+        self.repo.set_status("plans/f/tasks/01-a.md", "resolved")
+        self.repo.commit("fix: address the failed review")
+        self.assertTrue(self.repo.flow("next")[1].startswith("REVIEW "))
         for _ in range(2):
             self.assertEqual(self.repo.flow("verdict", str(reply))[0], 0)
             code, line = self.repo.flow("next")
@@ -63,6 +72,7 @@ class NativeRetrospective(unittest.TestCase):
         self.assertEqual(final["status"], "completed")
         self.assertEqual(final["revision"], self.repo.head())
         self.assertTrue(final["feature_accepted"])
+        self.assertEqual(final["review_failures"], 1)
         for output in (checked.stdout, self.retro(fmt="markdown").stdout):
             self.assertNotIn("very-secret", output)
             self.assertNotIn("private project prompt", output)

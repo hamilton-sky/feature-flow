@@ -102,12 +102,18 @@ def read(ws, submitted):
     if Path(submitted).resolve() != jobs[0].resolve():
         raise Stop("submit the first assigned paired review reply file")
     _check_binding(ws, jobs)
-    try:
-        if any(path.is_symlink() or not path.is_file() for path in jobs) or jobs[0].samefile(jobs[1]):
-            return [], retry or "save a separate reply for each assigned review job"
-        parts = [path.read_text(encoding="utf-8") for path in jobs]
-    except (OSError, UnicodeError):
-        return [], retry or "cannot read both review replies"
+    # Missing peers invalidate a pass but cannot erase findings or approval stops in a readable reply.
+    parts, problem = ["", ""], ""
+    for index, path in enumerate(jobs):
+        try:
+            if path.is_symlink() or not path.is_file() or (index and parts[0] and path.samefile(jobs[0])):
+                problem = "save a separate reply for each assigned review job"
+            else:
+                parts[index] = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            problem = "cannot read both review replies"
+    if problem:
+        return parts, retry or problem
     if correction:
         index, expected = correction
         actual = [_digest(part.removesuffix("\n") if member == index else part)

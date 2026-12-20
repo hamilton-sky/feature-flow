@@ -60,6 +60,8 @@ def budget_cmd(c, value=None):
     if value is None:
         return budget_report(c)
     c.check_owner()
+    if c.all.get("delivery_id"):
+        raise Stop("the approved delivery fixes the time budget")
     tick(c)
     set_budget(c, value)
     c.save()
@@ -71,6 +73,8 @@ def fast_switch(c, value):
     """`fast on|off` between phases: from the next ticket on, level 1 and 2 tickets skip or get their own
     review. Tickets already deferred keep the feature review at the end."""
     c.check_owner()
+    if c.all.get("delivery_id"):
+        raise Stop("the approved delivery fixes the review mode")
     if value not in ("on", "off"):
         raise Stop("fast takes on or off, not %s" % value)
     if value == "on" and c.fast():
@@ -107,6 +111,8 @@ def check_budget(c, offer=True):
     budget = c.num_all("budget")
     if not budget or c.num_all("spent") < budget * 60:
         return
+    if c.all.get("delivery_id"):
+        raise Stop("approved time budget exhausted. Preserve the delivery and review the remaining work")
     if not c.fast():
         c.all["fast"] = "1"
         c.all["budget_fast"] = spent_minutes(c)

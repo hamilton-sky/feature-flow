@@ -15,6 +15,19 @@ from feature_flow.conductor.phases import test as tester
 
 
 class AcceptanceProof(unittest.TestCase):
+    def test_named_acceptance_cannot_override_conflicting_node_output(self):
+        commands = "Acceptance criteria: login"
+        passed = "ℹ tests 1\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\n"
+        failed = passed.replace("pass 1\nℹ fail 0", "pass 0\nℹ fail 1")
+        red = 'FLOW-ACCEPTANCE {"passed":[],"failed":["login"]}'
+        green = 'FLOW-ACCEPTANCE {"passed":["login"],"failed":[]}'
+        self.assertFalse(acceptance.initial_problem(checks.Result(1, failed + red), commands))
+        self.assertTrue(acceptance.initial_problem(checks.Result(1, passed + red), commands))
+        self.assertTrue(acceptance.report_problem(checks.Result(0, failed + green), commands, before=False))
+        self.assertFalse(acceptance.report_problem(checks.Result(0, passed + green), commands, before=False))
+        assertion = "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n"
+        self.assertTrue(acceptance.report_problem(checks.Result(0, assertion + green), commands, before=False))
+
     def test_named_harness_errors_have_sanitized_diagnostics(self):
         output = ('The operation was aborted due to timeout: private detail\n'
                   'FLOW-ACCEPTANCE {"passed":[],"failed":[],"errors":["startup","private detail"]}')

@@ -97,7 +97,7 @@ select = ["E9", "F"]  # syntax errors and real mistakes: unused or undefined nam
 # tools for working on feature-flow itself, never installed with the package. The "code health" job in
 # .github/workflows/tests.yml runs them as a report that does not fail the build (see CONTRIBUTING.md)
 [dependency-groups]
-dev = ["coverage>=7.10", "pip-audit>=2.7", "ruff==0.16.9", "pyrepnix>=0.2.1; python_version >= '3.10'"]
+dev = ["coverage>=7.10", "pip-audit>=2.7", "ruff==0.16.9", "pyrepnix>=0.4.0; python_version >= '3.10'"]
 
 [tool.coverage.run]
 source = ["feature_flow", "packages/forkboard/forkboard"]
@@ -114,3 +114,27 @@ precision = 1
 # pyrepnix (https://github.com/hamilton-sky/pyrepnix) inventories which code-health checks the repo runs
 [tool.pyrepnix.tests]
 command = "python tests/shard.py all 4"  # four local shards side by side, instead of unittest discovery
+
+# Match the two runners. Each tests directory owns a different helpers.py.
+[tool.pyrepnix.tests.suites."tests/py"]
+import-cwd = "."
+import-path = ["tests/py"]
+
+[tool.pyrepnix.tests.suites."packages/forkboard/tests"]
+import-cwd = "."
+import-path = ["packages/forkboard/tests", "packages/forkboard"]
+
+[[tool.pyrepnix.probes]]
+id = "verification-evidence"
+command = ["{python}", "tests/shard.py", "only", "test_verification_execution.py", "test_acceptance_evidence.py"]
+timeout-seconds = 180
+
+[[tool.pyrepnix.probes]]
+id = "review-recovery"
+command = ["{python}", "tests/shard.py", "only", "test_contract.py", "test_paired_recovery.py"]
+timeout-seconds = 600
+
+[[tool.pyrepnix.probes]]
+id = "ci-publication"
+command = ["{python}", "tests/shard.py", "only", "test_publish.py"]
+timeout-seconds = 300

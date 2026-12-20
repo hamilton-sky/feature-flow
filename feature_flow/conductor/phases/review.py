@@ -31,6 +31,8 @@ def take_verdict(ws, what):
                          revision=ws.get("review_sha"))
     if verdict == "pass":
         ws.add_due("due_minors", ws.get("reply_minors").split(NOTE_SEP))
+    if ws.get("review_conflict"):
+        ws.st.root.pop(ws.st.key("review_conflict"), None)
     ws.st["verdict"] = ws.st["reply_minors"] = ""
     return verdict
 
@@ -48,14 +50,25 @@ def pair_verdict(found):
 
 def record_verdict(ws, reply, final=False):
     """A paired review is submitted through its first assigned path. Parse each job independently."""
+    if ws.get("review_conflict"):
+        raise Stop("review conflict already recorded. Run next to address the retained findings")
     pair = stories.pair(ws) if final else ws.get("review_pass") == "pair"
     if not pair and paired.is_reply(ws, reply):
         raise Stop("stale paired review reply")
+    if not pair and ws.get("verdict") in ("pass", "fail"):
+        raise Stop("a verdict was already recorded for this review. Run next")
     parts, problem = paired.read(ws, reply) if pair else ([read_reply(reply)], "")
     text = "\n".join(parts)
     if pair and problem.startswith(paired.RETRY):
         engineering.guard(ws.all)
         return problem
+    if text:
+        review_history.save(ws, text, final=final)
+    live = [line for part in parts for line in contract._live(part)]
+    severities = {match[1].lower() for line in live if (match := FINDING.match(line))}
+    blocker = "blocker" in severities
+    unmet = any(review.unmet(line) for line in live)
+    serious = blocker or unmet or "major" in severities
     truncated = {index: complete for index, part in enumerate(parts)
                  if pair and (complete := engineering.completed_negative(part))}
     try:
@@ -65,13 +78,11 @@ def record_verdict(ws, reply, final=False):
             for index, _ in enumerate(parts):
                 role_events.returned(ws, rejected=index in truncated or bool(ws.all.get("engineering_error")),
                                      part=index)
-        review_history.save(ws, text, final=final)
         raise
     incomplete = next(iter(truncated)) if len(truncated) == 1 else None
     if incomplete is not None and not contract.review_problem(parts[1 - incomplete]):
         for index, _ in enumerate(parts):
             role_events.returned(ws, rejected=index in truncated, part=index)
-        review_history.save(ws, text, final=final)
         paired.hold(ws, parts, incomplete, truncated[incomplete])
         return paired.correction_notice(incomplete)
     if truncated:
@@ -79,9 +90,22 @@ def record_verdict(ws, reply, final=False):
         engineering.record(ws, parts, "reviewer")
     replies = [contract.parse(part, "reviewer") for part in parts]
     problem = problem or next((r.problem for r in replies if r.problem), "")
+    if not pair and not problem:
+        problem = contract.review_problem(text, legacy_fail=True)
+    if problem and any(line.rstrip() in ("REVIEW: FAIL", "STATUS: fail") for line in live):
+        serious = True
     for index, part in enumerate(parts):
         role_events.returned(ws, rejected=bool(contract.review_problem(part) if pair else problem), part=index)
     every = [r.legacy.groups[0].lower() for r in replies if r.legacy]
+    if problem and serious:
+        # Persist a negative disposition before returning control. A second reply cannot
+        # replace this assignment. The next transition applies normal rework policy.
+        state.write_text(ws.findings_file, text.rstrip() + "\n", "findings")
+        ws.st.update({"verdict": "fail", "review_conflict": ws.get("review_sha") or "1"})
+        ws.save()
+        ws.log("REVIEW-CONFLICT")
+        raise Stop("review reply has an invalid verdict and retained unresolved findings. "
+                   "Resume to address the recorded failure")
     found = "" if problem else pair_verdict(every) if pair else every[-1] if every else ""
     asked = 0 if problem and problem != "no review verdict" else max((r.level for r in replies), default=0)
     level = ws.num("level")
@@ -94,6 +118,9 @@ def record_verdict(ws, reply, final=False):
         notes = [n for n in ws.get("review_notes").split(NOTE_SEP) if n and not n.startswith("this ticket is level")]
         ws.st["review_notes"] = NOTE_SEP.join([ws.st["level_note"]] + notes)
         ws.log("LEVEL-RAISE")
+    if (found == "pass" or (found and ws.all.get("delivery_id"))) and (blocker or unmet or (serious and (ws.all.get("delivery_id") or
+            final or not review.may_defer_findings(ws.num("level"), ws.num("round"), ws.get("review_pass"))))):
+        found = "fail"
     if found.startswith("ask"):
         role = found.split()[1]
         own = parts[every.index(found)]  # a pair's question is the asking reviewer's own
@@ -106,7 +133,6 @@ def record_verdict(ws, reply, final=False):
             ask_phase.Ask.write_part(ws, "question", question + "\n")
             found = "ask:" + role
     if found == "fail":
-        review_history.save(ws, text, final=final)
         state.write_text(ws.findings_file, text.rstrip("\n") + "\n", "findings")  # whole: the policy reads every line
     if found == "pass":
         source = "feature review" if final else "%s review" % ws.get("review_pass", "spec")
@@ -116,9 +142,9 @@ def record_verdict(ws, reply, final=False):
             label = story[0] if story else source
             if pair:
                 label += " reviewer %d" % index
-            for line in part.splitlines():
+            for line in contract._live(part):
                 if FINDING.match(line):
-                    finding = " ".join(line.split()).split(".", 1)[1].strip()
+                    finding = " ".join(line.split()[1:])
                     findings.setdefault(finding, {})[label] = None
         ws.st["reply_minors"] = NOTE_SEP.join("%d. %s (%s)" % (n, line, ", ".join(sources))
                                               for n, (line, sources) in enumerate(findings.items(), 1))
@@ -152,7 +178,7 @@ class Review(Phase):
     def judge(cls, ws):
         ws.check_code()
         note = ws.undo_edit(ws.get("review_sha"), "reviewer", "a reviewer")
-        if note:
+        if note and ws.get("verdict") != "fail":  # undo edits without discarding an unresolved failure
             ws.edit_retry(note, ws.num("review_attempt"), "the reviewer of %s kept changing files" % ws.ticket_name())
             return Outcome(cls.hand_out(ws))
         ws.st["edit_note"] = ""
@@ -184,7 +210,7 @@ class Review(Phase):
             findings = state.read_text(ws.findings_file, "findings") or ""
             source = {"quality": "quality review", "single": "single review",
                       "pair": "pair review"}.get(review_pass, "spec review")
-            if review.on_fail(ws.num("level"), ws.num("round"), review_pass, findings) == "followups":
+            if not ws.all.get("delivery_id") and review.on_fail(ws.num("level"), ws.num("round"), review_pass, findings) == "followups":
                 return Outcome(ws.pass_with_followups(source, findings), True)
             findings = block_routes.on_fail(ws, source, findings)
             return Outcome(ws.send_back(source, findings))

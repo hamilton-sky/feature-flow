@@ -1,5 +1,6 @@
 """Exercise the public entry point in a disposable repository with no interactive terminal."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -45,7 +46,8 @@ class Entry(unittest.TestCase):
         self.root = self.repo.dir
         self.config = self.root / ".feature-flow/commands.md"
         self.config.parent.mkdir()
-        self.config.write_text("Test: echo test\nLint: echo lint\nSensitive: billing/\nShared: shared/\n")
+        (self.root / "check.py").write_text("assert 1 + 1 == 2\nprint('TAP version 13\\nok 1\\n1..1')\n")
+        self.config.write_text(f"Test: \"{sys.executable}\" check.py\nLint: echo lint\nSensitive: billing/\nShared: shared/\n")
         (self.root / "agent.py").write_text(FAKE)
         self.repo.commit("project defaults")
 
@@ -77,6 +79,21 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["execution_mode"], "ci")
         self.assertEqual(result["reason"], "Which API version?")
 
+    def test_direct_delivery_and_strict_retro_track_the_verified_revision(self):
+        result = self.invoke("--task", "edit button", "--launcher", "fake:agent.py")
+        self.assertTrue(result["outcome"]["scoped_success"])
+        saved = json.loads((self.root / ".feature-flow/state" /
+                            ("delivery-" + result["feature"] + ".json")).read_text(encoding="utf-8"))
+        self.assertEqual(result["delivery_id"], saved["delivery_id"])
+        self.assertEqual(result["outcome"], saved["latest"]["outcome"])
+        (self.root / "ui/button label").write_text("new change", encoding="utf-8")
+        self.repo.commit("change after verification")
+        proc = subprocess.run([sys.executable, "-m", "feature_flow", "retro", result["feature"], "--strict",
+                               "--format", "json"], cwd=self.root, capture_output=True, text=True, timeout=30,
+                              env=dict(os.environ, PYTHONPATH=str(helpers.ROOT)))
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertEqual(json.loads(proc.stdout)["status"], "stale")
+
     def test_auto_consults_designer_and_reuses_verification(self):
         result = self.invoke("--task", "need design", "--launcher", "fake:agent.py")
         self.assertEqual(result["selected_route"], "quick")
@@ -91,6 +108,15 @@ class Entry(unittest.TestCase):
         self.assertEqual(self.invoke("--task", "unknown", expected=12)["status"], "planning_required")
         result = self.invoke("--task", "decision", "--launcher", "fake:agent.py", expected=10)
         self.assertEqual(result["status"], "clarification_required")
+
+    def test_corrupt_saved_consultation_blocks_before_launch(self):
+        state = self.root / ".feature-flow/state"
+        state.mkdir(exist_ok=True)
+        context = dict(task=hashlib.sha256(b"work").hexdigest(), mode="ci", head=self.repo.head())
+        (state / "consult-example.json").write_text(json.dumps(dict(context=context, answers=[{}])))
+        result = self.invoke("--task", "work", "--feature", "example", "--launcher", "fake:agent.py", expected=12)
+        self.assertIn("consultation checkpoint", result["reason"])
+        self.assertEqual(result["agent_calls"], 0)
 
     def test_dry_run_never_invokes_launcher_or_writes_state(self):
         result = self.invoke("--ticket", "agent.py", "--route", "small", "--launcher", "fake:bad", "--dry-run")
@@ -112,7 +138,7 @@ class Entry(unittest.TestCase):
         self.invoke("--resume", "test", expected=12)
 
     def test_repair_uses_same_builder_and_rechecks(self):
-        self.config.write_text('Test: "' + sys.executable + '" -c "assert \'corrected\' in open(\'ui/button label\').read()"\n')
+        self.config.write_text('Test: "' + sys.executable + '" -c "assert \'corrected\' in open(\'ui/button label\').read();print(\'TAP version 13\\nok 1\\n1..1\')"\n')
         self.repo.commit("test command")
         result = self.invoke("--task", "fix", "--launcher", "fake:agent.py")
         self.assertEqual(result["repair_attempts"], 1)
@@ -153,8 +179,39 @@ class Entry(unittest.TestCase):
         again = self.invoke("--resume", result["feature"], expected=11)
         self.assertEqual(again["base"], result["base"])
 
+    def test_recovery_rejects_widened_or_missing_quick_checkpoint(self):
+        first = self.invoke("--task", "too large", "--launcher", "fake:agent.py", expected=11)
+        marker = self.root / ".feature-flow/state" / ("direct-" + first["feature"] + ".json")
+        original = json.loads(marker.read_text())
+        for key, value in (("scope", ["outside"]), ("base", self.repo.head())):
+            with self.subTest(key=key):
+                marker.write_text(json.dumps(dict(original, **{key: value})))
+                result = self.invoke("--resume", first["feature"], expected=12)
+                self.assertIn("original Quick", result["reason"])
+                self.assertEqual(result["agent_calls"], 0)
+        marker.unlink()
+        result = self.invoke("--task", "too large", "--launcher", "fake:agent.py", expected=12)
+        self.assertIn("missing Quick checkpoint", result["reason"])
+        self.assertEqual(result["agent_calls"], 0)
+
+    def test_explicit_discovery_cannot_resume_as_a_direct_edit(self):
+        self.invoke("--task", "choose layout", "--route", "explore", expected=10)
+        result = self.invoke("--task", "choose layout", "--route", "quick", "--scope", "ui/title", "--dry-run",
+                             expected=11)
+        self.assertEqual(result["selected_route"], "feature")
+
+    def test_malformed_consultation_cannot_launch_an_agent(self):
+        first = self.invoke("--task", "choose layout", "--route", "explore", expected=10)
+        path = self.root / ".feature-flow/state" / ("routing-" + first["feature"] + ".json")
+        saved = json.loads(path.read_text())
+        saved["facts"]["consult"] = "user"
+        path.write_text(json.dumps(saved))
+        result = self.invoke("--task", "choose layout", "--launcher", "fake:agent.py", expected=12)
+        self.assertEqual(result["agent_calls"], 0)
+        self.assertIn("pending consultation", result["reason"])
+
     def test_direct_resume_verifies_the_original_baseline(self):
-        self.config.write_text('Test: "' + sys.executable + '" -c "assert \'verified\' in open(\'ui/button label\').read()"\n')
+        self.config.write_text('Test: "' + sys.executable + '" -c "assert \'verified\' in open(\'ui/button label\').read();print(\'TAP version 13\\nok 1\\n1..1\')"\n')
         self.repo.commit("verification")
         first = self.invoke("--task", "fix", "--launcher", "fake:agent.py", expected=12)
         self.assertEqual(first["status"], "failed")

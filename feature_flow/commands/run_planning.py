@@ -5,7 +5,7 @@ import os
 
 from feature_flow.commands import doctor, drive, drive_result, fixer, importer, routing
 from feature_flow.commands.run_agents import Stop
-from feature_flow.conductor import contract, modefit, plan_steps
+from feature_flow.conductor import contract, modefit, plan_steps, scouts
 from feature_flow.conductor.policy import engineering
 from feature_flow.infra import git
 from feature_flow.plan import commands, proof, stories, tickets
@@ -46,13 +46,45 @@ Observed failure and supporting details
         path.write_text(body, encoding="utf-8")
 
 
-def conductor(top, feature, agents):
+def conductor(top, feature, agents, *, mode=None):
     runner = doctor.scripts_folder(top, require_package=True) / "flow-trust.py"
     if not runner.is_file():
         raise Stop("planning_required", "install Feature Flow in the project or for the user to prepare a plan")
     env = {k: v for k, v in os.environ.items() if k not in drive_result.SESSION_VARIABLES}
+    if mode:
+        env["FLOW_MODE"] = mode
     driver = drive.Driver(feature, top, runner.resolve(), agents.launcher if agents else None, env, start=True)
     return lambda *args: "\n".join(driver.checked(driver.call(*args)))
+
+
+def plan_scouts(top, feature, engine, brief, agents):
+    """Follow the conductor's mode-specific list and reuse its private reply slots."""
+    listing = engine("plan-scouts", str(brief))
+    if listing == "NONE":
+        return 0
+    count = 0
+    for line in listing.splitlines():
+        fields = line.split(None, 3)
+        if len(fields) != 4 or fields[0] != "SCOUT" or fields[1] != str(count + 1) or fields[2] not in (
+                "flow-scout", "flow-web"):
+            raise Stop("blocked", "invalid planner scout assignment")
+        count += 1
+        target = scouts.reply_file(brief.parent, feature, "plan", count)
+        if (top / fields[3]).resolve() != target:
+            raise Stop("blocked", "invalid planner scout reply path")
+        prompt = engine("plan-scout-prompt", fields[1])
+        answer = agents.call(fields[2], prompt, True)
+        if not answer.strip():
+            raise Stop("blocked", "missing planner scout reply")
+        drive_result.write_text(target, answer)
+    return count
+
+
+def design(agents):
+    question = ("Compare design options, risks, recovery and acceptance tests before planning. "
+                "Escalate any decision that needs human authorization.")
+    if not any(item["role"] in ("architect", "user") and item["question"] == question for item in agents.answers):
+        agents.consult("architect", question)
 
 
 def prepare(top, feature, draft, agents, result):
@@ -72,7 +104,12 @@ def prepare(top, feature, draft, agents, result):
     if route == "fix":
         diagnose(top, feature, draft, agents)
     else:
-        prompt = conductor(top, feature, agents)("plan-prompt", str(brief))
+        if route == "careful":
+            design(agents)
+        engine = conductor(top, feature, agents, mode=route)
+        if "STEP plan-scouts scout" in result["steps"]:
+            result["planning_scouts"] = plan_scouts(top, feature, engine, brief, agents)
+        prompt = engine("plan-prompt", str(brief))
         agents.work("feature-planner", prompt, "planner")
     if git.head(top) != base or not direct.clean(top) or not draft.is_dir():
         raise Stop("blocked", "planner must only write the draft")
@@ -91,6 +128,8 @@ def review_draft(top, feature, draft, agents, route):
         raise Stop("planning_required", proof.describe(problems[0]))
     digest = routing.digest(draft, feature)
     if "STEP plan-review agent" in plan_steps.plan_steps(route):
+        if route == "careful":
+            design(agents)
         prompt = conductor(top, feature, agents)("plan-review-prompt")
         review = agents.call("plan-reviewer", prompt, True)
         agents.report(review, "plan-reviewer")

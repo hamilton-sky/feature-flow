@@ -7,9 +7,43 @@ import shutil
 
 from feature_flow.commands import launch
 from feature_flow.commands.decisions import Stop
+from feature_flow.conductor import lanes, settings
 from feature_flow.infra import git
-from feature_flow.plan import commands
-from feature_flow.verify import checks, direct
+from feature_flow.plan import commands, modes, tickets
+from feature_flow.verify import checks, direct, proof
+
+
+def plan_obligations(top, folder, doc, mode, result):
+    """Apply the route's guarantees to supplied plans as well as generated drafts."""
+    modes.resolve({}, commands.mode(folder), doc.value("Profile"))
+    if mode == "explore":
+        raise Stop("clarification_required", "Choose Feature or Careful after discovery before building.", 10)
+    if mode == "careful":
+        if not doc.value("Acceptance").strip() or not doc.value("Acceptance criteria").replace(",", " ").split():
+            raise Stop("planning_required", "Careful requires Acceptance and named Acceptance criteria")
+        if settings.gate_every(doc.value("Gate"), "careful")[1] != settings.EACH:
+            raise Stop("planning_required", "Careful requires the full gate on every ticket")
+        return
+    paths = tickets.ticket_files(tickets.ticket_folder(folder))
+    project = commands.optional(commands.project(top))
+    protected = [".git/", ".feature-flow/", ".github/", ".agents/", ".claude/",
+                 (top / (os.getenv("FLOW_DIR") or "plans")).relative_to(top).as_posix() + "/"]
+    for rules in (project, doc):
+        protected += tickets.sensitive_patterns(rules.text) + tickets.rules_paths(rules.text)
+    for path in paths:
+        text = Path(path).read_text(encoding="utf-8")
+        if tickets.status_of_text(text) in ("parked", "wontfix"):
+            continue
+        for pattern in lanes.touches(text) or []:
+            if (tickets.matches_sensitive(pattern, protected) or
+                    ((pattern.endswith("/") or lanes.literal(pattern) != pattern)
+                     and not lanes.disjoint([pattern], protected))):
+                result["next_route"] = "careful"
+                raise Stop("escalation_required", "ticket %s includes a protected path. Review it in Careful."
+                           % tickets.number(path), 11)
+        if mode == "fix" and (not proof.wants_test_first(text) or not proof.checks_in(text)
+                              or not re.search(r"(?mi)^Type:[ \t]*fix\b", text.partition("\n## ")[0])):
+            raise Stop("planning_required", "Fix requires one test-first fix ticket with a reproduction check")
 
 
 def requirements(text):
@@ -61,7 +95,7 @@ def coverage(top, folder, doc, task, result):
 
 def _check_tools(doc):
     """Check simple executable names only. Project probes own compound shell commands."""
-    for key in ("Preflight", "Build", "Test", "Typecheck", "Lint", "Security"):
+    for key in ("Preflight", "Build", "Test", "Quick", "Typecheck", "Lint", "Security", "Smoke", "Acceptance"):
         command = doc.value(key).strip()
         if not command or any(char in command for char in "&|;<>"):
             continue
@@ -80,8 +114,9 @@ def _check_tools(doc):
 def check(top, config, launcher, result, *, approved=None):
     """Execute only a committed project probe or one from the explicitly approved plan."""
     result["preflight"] = "failed"
-    launch.get(launcher)
-    if launcher.startswith("fake:") and not (top / launcher[5:]).is_file():
+    if launcher:
+        launch.get(launcher)
+    if launcher and launcher.startswith("fake:") and not (top / launcher[5:]).is_file():
         raise Stop("blocked", "preflight: launcher script unavailable", 16)
     if launcher in ("codex", "claude") and not shutil.which(launcher):
         raise Stop("blocked", "preflight: agent launcher unavailable: " + launcher, 16)

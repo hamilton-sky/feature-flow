@@ -15,6 +15,20 @@ feature-flow is a small, standard-library Python project with one maintainer. Is
 - Keep to what a bug or an observed run shows. A new option multiplies the combinations the tests have to cover (`tests/py/test_mode_matrix.py`).
 - Describe the change in the pull request as before and after, in plain language.
 
+## Focused Python test checks
+
+With Pyrepnix 0.4.0 or later in the development environment, run these commands from the repository root. Use a trusted checkout because imports and probes execute project code.
+
+```sh
+pyrepnix check tests --isolated-imports=tests/py
+pyrepnix check tests --isolated-imports=packages/forkboard/tests
+pyrepnix check tests --probes
+```
+
+The first two checks import one test module per interpreter, using each suite's own helpers. The probes run selected unittest modules through the same runner as CI. To run one probe, use `pyrepnix check tests --probes=review-recovery`. The other IDs are `verification-evidence` and `ci-publication`. The publication tests mock GitHub and use disposable repositories.
+
+Use the full test commands above before a pull request. For tests of the optional block and MCP integrations, install `python -m pip install '.[blocks,mcp]'` in the test environment and check the test output for skips.
+
 ## Where code lives
 
 `feature_flow/` holds the four entry modules at its top (`__init__.py`, `__main__.py`, `command.py` for the `feature-flow` command, `cli.py` for `scripts/flow.py`) and six folders, top to bottom:

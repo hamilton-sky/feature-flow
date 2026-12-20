@@ -4,7 +4,7 @@ reviewed once. It is no ticket's phase and has no lane; a failure becomes a fix 
 from pathlib import Path
 
 from feature_flow.infra import redaction
-from feature_flow.conductor import fix_floor, paired, prompts, scouts, step_context, stories
+from feature_flow.conductor import completion, fix_floor, paired, prompts, review_history, scouts, step_context, stories
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
 from feature_flow.conductor import guards
@@ -58,7 +58,13 @@ class Final(Phase):
         """Every ticket is resolved but some skipped their own review: review the whole feature once."""
         ws.count_run()
         ws.all.update({"phase": "final", "num": "all", "ticket": ""})  # the log names the feature review `all`
-        ws.all["final_base"] = cls.feature_base(ws)
+        whole_delivery = (not stories.review(ws) and not cls.tickets_left(ws)
+                          and completion.delivery_review_required(ws.c))
+        ws.all["final_base"] = ws.all["completion_base"] if whole_delivery else cls.feature_base(ws)
+        if whole_delivery:
+            ws.all["delivery_review"] = "1"
+        else:
+            ws.all.pop("delivery_review", None)
         if ws.checkpointing():
             ws.all["checkpoint_mid"] = "1" if cls.tickets_left(ws) else ""
         ws.snapshot_code()  # what check_code holds the feature review to; with lanes, no ticket's snapshot is here
@@ -76,7 +82,7 @@ class Final(Phase):
     def judge(cls, ws):
         ws.check_code(final=True)
         note = ws.undo_edit(ws.all.get("review_sha", ""), "reviewer", "a reviewer")
-        if note:
+        if note and ws.get("verdict") != "fail":
             ws.edit_retry(note, ws.num("review_attempt"), "the feature reviewer of %s kept changing files" % ws.feature)
             return Outcome(cls.hand_out(ws, retry=True))
         ws.all["edit_note"] = ""
@@ -94,12 +100,21 @@ class Final(Phase):
             stories.failed(ws, state.read_text(ws.findings_file, "findings") or "")
             return Outcome(ws.scheduler().resume())
         if verdict == "pass":
+            reviewed = ws.all.get("review_sha")
             if ws.num("final_round"):
                 review_sha = ws.all.get("review_sha")
                 if not review_sha or review_sha != git.head():
                     raise Stop("feature repair review does not cover the current revision")
                 fix_floor.record_verified(ws, "feature-review", review_sha)
             ws.write_due("feature review (left for later)")
+            if ws.all.pop("delivery_review", ""):
+                # Follow-up writes may commit plan metadata after the review.
+                head = git.head()
+                if not reviewed or not git.is_ancestor(reviewed, head) or git.changed_paths(
+                        reviewed, head, exclude=ws.plan.as_posix()):
+                    raise Stop("the application changed after whole-delivery review")
+                ws.all["delivery_review_head"] = head
+                ws.all.pop("review_repairs", None)
             for key in ("phase", "deferred", "reviewed", "final_base", "final_round", "review_attempt", "review_sha",
                         "scout_key"):
                 ws.all[key] = ""
@@ -117,6 +132,15 @@ class Final(Phase):
             from feature_flow.conductor import interpreter  # the handlers import the phases
 
             findings = state.read_text(ws.findings_file, "findings") or ""
+            if ws.all.get("delivery_id") and ws.all.get("delivery_review"):
+                # End the assignment, retaining its findings until a human approves a repair.
+                key = review_history.save(ws, findings, final=True)
+                if not key or not findings.strip():
+                    raise Stop("restore the failed review evidence before continuing")
+                keys = ws.all.get("review_repairs", "").split()
+                ws.all.update(phase="", pending_fix=key, review_repairs=" ".join([*keys, key]))
+                ws.save()
+                ws.log("REVIEW-REPAIR-REQUIRED")
             fix_floor.require_authorized(ws, "feature review")
             fixed = interpreter.walk(ws, "run", {"stage": "review-fail", "round": round_no, "findings": findings})
             path = Path(fixed.line) if fixed is not None else cls.fix_ticket(ws, round_no, findings)
@@ -161,6 +185,8 @@ class Final(Phase):
     @classmethod
     def prompt(cls, ws):
         nums = [num for num, _ in stories.review_items(ws)]
+        if ws.all.get("delivery_review"):
+            nums = sorted(key.split(".", 1)[1] for key in ws.all if key.startswith("ticket_pass."))
         tasks = tickets.ticket_folder(".").as_posix()
         selected = specialty.select(ws, "reviewer", baseline=ws.all["final_base"])
         deferred = specialty.deferred_reviewers(ws, ws.plan / tasks, nums)
@@ -217,6 +243,13 @@ class Final(Phase):
         note = ("tickets %s had their own review as they were built. this review is of the whole round: look for what "
                 "a review of one ticket cannot see, such as how the tickets fit together, a caller one ticket changed "
                 "and another relies on, and a check one ticket weakened" % ", ".join(reviewed)) if reviewed else ""
+        if ws.all.get("delivery_review") and ws.all.get("review_repairs"):
+            try:
+                reports = [review_history.read(ws.state_file.parent, ws.feature, key)
+                           for key in ws.all["review_repairs"].split()]
+            except (ValueError, OSError) as err:
+                raise Stop("restore the unresolved review evidence") from err
+            return note + "\nVerify each finding against the repair. Previous review data follows.\n" + "\n".join(reports)
         if not round_no:
             return note
         return (note + ". " if note else "") + (

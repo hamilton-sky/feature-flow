@@ -26,6 +26,9 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "py"
+# Individual modules must be able to import this checkout even when no other
+# test has already added it to sys.path. Prefer it over an installed release.
+sys.path.insert(0, str(HERE.parents[1]))
 TIMINGS = HERE / "timings.json"
 os.environ.setdefault("FLOW_HEALTH", "off")  # no fixture run calls a pyrepnix this machine has installed
 DEFAULT_SHARDS = 4
@@ -149,8 +152,7 @@ def every(n, verbose, say=print, tick=TICK, command=shard_command):
 
 def time_files(n, say=print):
     """Run every test file on its own, n at a time, each in its own temp folder, and write how long each took
-    to tests/py/timings.json (whole seconds to one decimal). Returns 1 when a file failed (its time is still
-    written), else 0."""
+    to tests/py/timings.json. Keep the previous timings if a test fails."""
     names = sorted(p.stem for p in HERE.glob("test_*.py"))
     scratch = Path(tempfile.mkdtemp(prefix="flow-timings-"))
     took, failed, running = {}, [], {}
@@ -161,7 +163,9 @@ def time_files(n, say=print):
                 tmp = scratch / name
                 tmp.mkdir()
                 env = dict(os.environ, TMPDIR=str(tmp), TMP=str(tmp), TEMP=str(tmp))
-                proc = subprocess.Popen([sys.executable, "-m", "unittest", name], cwd=str(HERE), env=env,
+                # Use the same checkout and helper imports as an ordinary isolated test.
+                proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "only", name + ".py"],
+                                        cwd=str(HERE.parents[1]), env=env,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 running[name] = (proc, time.monotonic())
             time.sleep(0.2)
@@ -178,11 +182,11 @@ def time_files(n, say=print):
             proc.kill()
             proc.wait()
         shutil.rmtree(str(scratch), ignore_errors=True)
+    if failed:
+        say("timings unchanged. Failed modules: %s" % " ".join(failed))
+        return 1
     TIMINGS.write_text(json.dumps(dict(sorted(took.items())), indent=1) + "\n", encoding="utf-8")
     say("timings: %d files, %s in all, written to %s" % (len(took), clock(sum(took.values())), TIMINGS))
-    if failed:
-        say("timings: these failed: %s" % " ".join(failed))
-        return 1
     return 0
 
 

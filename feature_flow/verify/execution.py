@@ -22,9 +22,14 @@ _INTERRUPTED = re.compile(
 )
 _UNITTEST_RAN = re.compile(r"Ran (\d+) tests? in .+")
 _UNITTEST_SKIPS = re.compile(r"OK \(skipped=(\d+)\)")
+_UNITTEST_RESULT = re.compile(r"(OK|FAILED)(?: \((.+)\))?")
+_PYTEST_RESULT = re.compile(
+    r"^(?:=+[ \t]*)?(\d+ [a-z]+(?:, \d+ [a-z]+)*) in [\d.]+s(?: \([^)]+\))?(?:[ \t]*=+)?$"
+)
+_NODE_COUNTS = re.compile(r"^ℹ (tests|pass|fail|cancelled|skipped|todo) (\d+)$")
 _TAP_VERSION = re.compile(r"TAP version (?:13|14)")
 _TAP_PLAN = re.compile(r"1\.\.(\d+)([ \t]+#[ \t]*SKIP(?:[ \t].*)?)?", re.I)
-_TAP_POINT = re.compile(r"(?:not )?ok(?:[ \t].*)?")
+_TAP_POINT = re.compile(r"(?:not )?ok(?:[ \t]+(\d+)(?=[ \t]|$))?(?:[ \t].*)?")
 _TAP_DIRECTIVE = re.compile(r"[ \t]#[ \t]*(SKIP|TODO)(?:[ \t]|$)", re.I)
 
 
@@ -59,6 +64,8 @@ def acceptance_output(text):
 class _Tap:
     def __init__(self):
         self.version = self.skip_plan = self.bailout = self.duplicate_plan = False
+        self.out_of_order = False
+        self.node = None
         self.plan = None
         self.passed = self.failed = self.skipped = self.todo = 0
 
@@ -68,7 +75,9 @@ class _Tap:
         elif plan := _TAP_PLAN.fullmatch(line):
             self.duplicate_plan |= self.plan is not None
             self.plan, self.skip_plan = plan[1], bool(plan[2])
-        elif _TAP_POINT.fullmatch(line):
+        elif point := _TAP_POINT.fullmatch(line):
+            if point[1] and point[1] != str(self.points + 1):
+                self.out_of_order = True
             directive = _TAP_DIRECTIVE.search(line)
             if directive and directive[1].upper() == "SKIP":
                 self.skipped += 1
@@ -91,7 +100,7 @@ class _Tap:
 
     @property
     def malformed(self):
-        return (self.duplicate_plan or self.plan != str(self.points) or self.bailout
+        return (self.duplicate_plan or self.out_of_order or self.plan != str(self.points) or self.bailout
                 or (self.skip_plan and self.points > 0))
 
 
@@ -105,9 +114,11 @@ def tap_outcomes(text):
     return (tap.passed, tap.failed), tap.malformed or bool(tap.skipped or tap.todo or not tap.points)
 
 
-def report(text):
+def report(text, *, before=None):
     """Return the optional structured result or a static reason its counts cannot be used."""
-    data, _, issue = _read(text.splitlines())
+    data, tap, issue = _read(text.splitlines())
+    if not issue and tap.node and before is not None and (tap.node[2] or before != bool(tap.node[1])):
+        return None, "Node runner summary is incomplete or conflicts with the acceptance phase"
     return data, issue
 
 
@@ -131,11 +142,31 @@ def _parse(lines):
     return data, ""
 
 
+def _python_summary(line, ran):
+    """Other runners may accompany a wrapper. Their own failures cannot disappear."""
+    if ran and len(ran) <= 12 and (match := _UNITTEST_RESULT.fullmatch(line)):
+        counts = {k.strip(): int(v) for k, v in re.findall(r"([a-z ]+)=(\d{1,12})\b", match[2] or "")}
+        failed = counts.get("failures", 0) + counts.get("errors", 0) + counts.get("unexpected successes", 0)
+        skipped = counts.get("skipped", 0) + counts.get("expected failures", 0)
+        if match[1] == "FAILED" and not failed:
+            failed = 1
+        return int(ran) - failed - skipped, failed, skipped
+    if match := _PYTEST_RESULT.fullmatch(line):
+        counts = {k: int(v) for v, k in re.findall(r"\b(\d{1,12}) ([a-z]+)", match[1])}
+        if counts.keys() & {"passed", "failed", "error", "errors"}:
+            return (counts.get("passed", 0), sum(counts.get(k, 0) for k in ("failed", "errors", "error")),
+                    sum(counts.get(k, 0) for k in ("skipped", "xfailed", "xpassed")))
+    return None
+
+
 def _read(lines):
     """Read one command's structured report and recognizable zero-execution results."""
     reports = []
     empty = interrupted = False
     total = None
+    summary = None
+    conflicting = False
+    node = {}
     tap = _Tap()
     for line in lines:
         line = line.rstrip("\r\n")
@@ -150,8 +181,16 @@ def _read(lines):
         skipped = _UNITTEST_SKIPS.fullmatch(line)
         if _EMPTY.fullmatch(line) or (skipped and skipped[1] == total):
             empty = True
+        if counts := _python_summary(line, total):
+            conflicting |= summary is not None and summary != counts
+            summary = counts
         ran = _UNITTEST_RAN.fullmatch(line)
         total = ran[1] if ran else None
+        if match := _NODE_COUNTS.fullmatch(line):
+            key, count = match.groups()
+            if key in node or len(count) > 12:
+                return None, tap, "ambiguous Node runner summary"
+            node[key] = int(count)
         tap.read(line)
     data, issue = _parse(reports)
     if issue:
@@ -161,13 +200,29 @@ def _read(lines):
     if tap.recognized and tap.malformed:
         return None, tap, "incomplete TAP result"
     empty_tap = tap.recognized and not (tap.passed or tap.failed)
-    if empty or empty_tap:
+    empty_node = "tests" in node and (
+        node["tests"] == 0 or node.get("pass") == node.get("fail") == 0)
+    if empty or empty_tap or empty_node:
         if data and data["executed"]:
             return None, tap, "FLOW-VERIFICATION counts conflict with the runner summary reporting no checks executed"
         return None, tap, "no checks executed (runner summary)"
     if data and tap.recognized and (data["passed"], data["failed"], data["skipped"]) != (
             tap.passed, tap.failed, tap.skipped + tap.todo):
         return None, tap, "FLOW-VERIFICATION counts conflict with the TAP runner summary"
+    if node:
+        if len(node) != 6 or sum(node.values()) != 2 * node["tests"] or node["cancelled"]:
+            return None, tap, "incomplete or cancelled Node runner summary"
+        counts = node["pass"], node["fail"], node["skipped"] + node["todo"]
+        if data and (data["passed"], data["failed"], data["skipped"]) != counts:
+            return None, tap, "FLOW-VERIFICATION counts conflict with the Node runner summary"
+        if tap.recognized and counts != (tap.passed, tap.failed, tap.skipped + tap.todo):
+            return None, tap, "TAP counts conflict with the Node runner summary"
+        tap.node = counts
+    if summary and (data or tap.node or tap.recognized):
+        expected = ((data["passed"], data["failed"], data["skipped"]) if data else
+                    tap.node or (tap.passed, tap.failed, tap.skipped + tap.todo))
+        if conflicting or summary != expected:
+            return None, tap, "verification counts conflict with the Python runner summary"
     return data, tap, ""
 
 
@@ -176,21 +231,40 @@ def problem(text, *, success=True):
     return problem_lines(text.splitlines(), success=success)
 
 
-def problem_lines(lines, *, success=True):
+def problem_lines(lines, *, success=True, required=False):
     """Read one command's output incrementally so large successful logs stay on disk."""
-    return evidence_lines(lines, success=success)[1]
+    return evidence_lines(lines, success=success, required=required)[1]
 
 
-def evidence_lines(lines, *, success):
+def evidence_lines(lines, *, success, required=False):
     """Return checked structured evidence, when supplied, and any execution issue."""
     data, tap, issue = _read(lines)
+    return _validate(data, tap, issue, success, required)
+
+
+def replay_lines(lines, *, success, required):
+    """Include native test failures when classifying an isolated test-first replay."""
+    data, tap, issue = _read(lines)
+    checked, problem = _validate(data, tap, issue, success, required)
+    native_failure = (tap.recognized and tap.failed) or (tap.node and tap.node[1])
+    return bool(checked or (required and native_failure)), problem
+
+
+def _validate(data, tap, issue, success, required):
     if issue:
         return None, issue
+    if data and not data["executed"]:
+        return None, "no checks executed (FLOW-VERIFICATION)"
+    if tap.node and success == bool(tap.node[1]):
+        return None, "Node runner summary conflicts with the command exit status"
     if tap.recognized and success == bool(tap.failed):
         return None, "TAP runner summary conflicts with the command exit status"
+    if required and ((data and data["skipped"]) or (tap.recognized and (tap.skipped or tap.todo))
+                     or (tap.node and tap.node[2])):
+        return None, "required test execution contains skipped or unfinished checks"
+    if required and success and not (data or (tap.recognized and tap.passed) or tap.node):
+        return None, "required test execution evidence is missing"
     if data is not None:
-        if not data["executed"]:
-            return None, "no checks executed (FLOW-VERIFICATION)"
         if data["errors"] or (success and (data["status"] != "passed" or data["failure_type"] is not None
                                            or data["failed"])):
             return None, "FLOW-VERIFICATION does not establish successful verification"

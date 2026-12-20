@@ -35,7 +35,8 @@ def run_gate(c, quick, changed, *, log=True, base=None):
     """Run the selected checks in this worktree. Keep all lane attempt logs in the main tree."""
     folder = _folder(c)
     result = checks.gate(c.scripts, c.feature, c.gate_timeout, quick=quick, cwd=folder, changed=changed,
-                         log=c.log if log else None, base=base, archive_cwd=c.top if folder is not None else None)
+                         log=c.log if log else None, base=base, archive_cwd=c.top if folder is not None else None,
+                         require_evidence=getattr(c, "all", {}).get("test_evidence") == "required")
     for item in result.outcomes:
         if item.inconclusive:
             raise Stop("%s verification inconclusive: %s" % (item.key, item.inconclusive))
@@ -79,6 +80,9 @@ class Gate:
             c.st["gate_reused"] = ""
         start = git.head(cwd=_folder(c))
         result = run_gate(c, quick, changed, base=c.get("base"))
+        if getattr(c, "all", {}).get("delivery_id") and (git.head(cwd=_folder(c)) != start
+                                                        or not git.is_clean(cwd=_folder(c))):
+            raise Stop("the gate changed the checkout. Inspect the change before resuming")
         c.log("GATE-QUICK" if quick else "GATE-FULL")
         c.log("GATE-PASS" if result.ok else "GATE-FAIL")
         stable = result.ok and gateskip.record(c, before, changed)
@@ -166,17 +170,21 @@ class DoneWhen:
                if same else [])
         found, ruled = ruledchecks.split(c, found)
         deferred = []
+        before = git.head(cwd=_folder(c)) if getattr(c, "all", {}).get("delivery_id") else None
         try:
             met += ruledchecks.run(c, ruled, cwd=_folder(c))
-            if not found:
-                return None, "", met
-            ok, report = proof.run_checks(found, c.gate_timeout, deferred, cwd=_folder(c))
+            if found:
+                ok, report = proof.run_checks(found, c.gate_timeout, deferred, cwd=_folder(c))
         except proof.Inconclusive as issue:
             raise Stop("Done when verification of %s inconclusive: %s" % (c.ticket_name(), issue)) from issue
+        if before and git.head(cwd=_folder(c)) != before:
+            raise Stop("a Done when check changed the revision. Inspect the change before resuming")
         dirty = git.changes(cwd=_folder(c))
         if dirty:
             raise Stop("a Done when check of %s changed the working tree: %s. a check command must not change it"
                        % (c.ticket_name(), " ".join(dirty[:5])))
+        if not found:
+            return None, "", met
         c.log("DONEWHEN-PASS" if ok else "DONEWHEN-FAIL")
         if not ok:
             return "done when", report, []
@@ -195,7 +203,10 @@ class DoneWhen:
 
 def acceptance_advice(c, command):
     """Run the feature suite as evidence for a ticket reviewer."""
+    before = git.head(cwd=_folder(c)) if getattr(c, "all", {}).get("delivery_id") else None
     result = checks.smoke(command, c.gate_timeout, cwd=_folder(c))
+    if before and git.head(cwd=_folder(c)) != before:
+        raise Stop("the advisory Acceptance command changed the revision")
     dirty = git.changes(cwd=_folder(c))
     if dirty:
         raise Stop("the Acceptance command of %s changed the working tree: %s. it must not change it"
@@ -216,8 +227,11 @@ class TicketAcceptance:
     Done when checks: a failure goes back to the builder with the output. The builder cannot change the tests (the
     floor guard), so one it believes asks for something spec.md does not say goes to the product owner with
     `## Ask: po`; once the product owner rules a test wrong, the run is shown to the reviewer instead of blocking,
-    and the tester changes the test at the end of the run. A mapped file the tester never wrote (it named the file
-    another way, or tested nothing of the story) blocks nothing either: the builder could not fix that."""
+    and the tester changes the test at the end of the run. A missing file is advisory for the builder too.
+    At managed completion the tester has finished, so every mapped command must run and pass."""
+
+    def __init__(self, *, final=False):
+        self.final = final
 
     def run(self, c):
         command = proof.acceptance_line(c.ticket_at_base())
@@ -227,15 +241,22 @@ class TicketAcceptance:
         suite = end.acceptance_command()
         if not suite or end.tests_due():
             reason = ("the plan has no Acceptance command" if not suite else "the tester has no committed tests")
+            if self.final:
+                raise Stop("cannot verify mapped Acceptance for %s because %s" % (c.ticket_name(), reason))
             note = "skipped mapped command `%s` because %s" % (command, reason)
             c.log("ACCEPT-GATE-SKIP " + note)
             return None, "", [note]
         missing = self.missing_files(c, command, end.acceptance_folder())
         if missing:
+            if self.final:
+                raise Stop("mapped Acceptance paths are missing for %s: %s" % (c.ticket_name(), ", ".join(missing)))
             note = "skipped mapped command `%s` because these paths are missing: %s" % (command, ", ".join(missing))
             c.log("ACCEPT-GATE-SKIP " + note)
             return None, "", [note] + acceptance_advice(c, suite)
+        before = git.head(cwd=_folder(c)) if c.all.get("delivery_id") else None
         result = checks.smoke(command, c.gate_timeout, cwd=_folder(c))
+        if before and git.head(cwd=_folder(c)) != before:
+            raise Stop("the ticket Acceptance command changed the revision")
         dirty = git.changes(cwd=_folder(c))
         if dirty:
             raise Stop("the Acceptance line of %s changed the working tree: %s. it must not change it"
@@ -246,7 +267,7 @@ class TicketAcceptance:
             c.log("ACCEPT-GATE-PASS " + command)
             return None, "", ["the conductor ran this ticket's acceptance tests (`%s`) and they pass" % command]
         tail = gate.tail(result.out, 40)
-        if c.get("num") in c.all.get("accept_ruled", "").split():
+        if not self.final and c.get("num") in c.all.get("accept_ruled", "").split():
             c.log("ACCEPT-GATE-REFERRED " + command)
             return None, "", ["this ticket's acceptance tests (`%s`) still fail, and the product owner ruled at least "
                               "one of them wrong in this ticket (see its Consulted section): the tester changes those "
@@ -278,9 +299,9 @@ class TicketAcceptance:
         return found
 
 
-def ticket_behavior():
+def ticket_behavior(*, final=False):
     """Checks owed by a ticket, which may run on its build or at the full checkpoint."""
-    return {"done-when": DoneWhen(), "ticket-acceptance": TicketAcceptance()}
+    return {"done-when": DoneWhen(), "ticket-acceptance": TicketAcceptance(final=final)}
 
 
 def required(c, gate=True):

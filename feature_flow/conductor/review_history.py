@@ -42,3 +42,15 @@ def save(ws, findings, *, final=False):
             handle.write(data)
     except FileExistsError:
         pass
+    return key
+
+
+def read(state_dir, feature, key):
+    """Read an outstanding review only from its original content-addressed file."""
+    path = folder(state_dir, feature) / (key + ".md")
+    if path not in retained(state_dir, feature):
+        raise ValueError("restore missing review history")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != key:
+        raise ValueError("restore the original review findings")
+    return data.decode("utf-8")

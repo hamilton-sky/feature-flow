@@ -147,7 +147,7 @@ def timeout_minutes():
 
 
 def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, progress=None, timings=None,
-        every=EVERY, announce=False, *, archive_cwd=None, outcomes=None, document=None, base=None):
+        every=EVERY, announce=False, *, archive_cwd=None, outcomes=None, document=None, base=None, require_evidence=False):
     """Run the gate for feature. out and err take text. timeout is minutes (a float is fine), 0 for none;
     None reads FLOW_GATE_TIMEOUT. With quick, a usable Quick: value runs in the place of Test (its {changed} placeholders are filled from changed;
     when one matches nothing, legacy plans skip Quick and project gates fall back to Test). cwd is the folder
@@ -194,17 +194,18 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
         for problem in document.errors:
             err("gate: %s\n" % problem)
         return 2
+    require_evidence = require_evidence or document.value("Test evidence").strip() == "required"
     from feature_flow.plan import tickets
     from feature_flow.verify import quick as quickfill
     quick_cmd, skipped = quickfill.expand(document.value("Quick") if quick else "", changed, cwd)
     if skipped is not None:
         out("gate: Quick skipped: no changed file matches %s\n" % skipped)
-    if strict and not (quick_cmd.strip() or document.value("Test").strip()):
+    if (strict or require_evidence) and not (quick_cmd.strip() or document.value("Test").strip()):
         err("gate: project verification requires a runnable Test or matching Quick command\n")
         return 2
     todo = []
     for key in KEYS:
-        if key == "Test" and skipped is not None and not strict:
+        if key == "Test" and skipped is not None and not (strict or require_evidence):
             continue
         if key == "Test" and quick_cmd.strip():
             todo.append(("Quick", quick_cmd))
@@ -246,7 +247,8 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
             took.append((key, seconds))
             log.seek(mark)
             lines = (line.decode("utf-8", "surrogateescape") for line in log)
-            problem = "" if timed_out else execution.problem_lines(lines, success=code == 0)
+            problem = "" if timed_out else execution.problem_lines(
+                lines, success=code == 0, required=require_evidence and key in ("Test", "Quick"))
             if outcomes is not None:
                 outcomes.append(Outcome(key, cmd, code, timed_out, seconds, problem))
             if timings is not None:

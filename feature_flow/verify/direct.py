@@ -14,7 +14,7 @@ def clean(cwd=None):
     )
 
 
-def verify(feature, base, scope, *, cwd=None):
+def verify(feature, base, scope, *, cwd=None, require_evidence=False):
     """GateResult codes: 0 verified, 1 repair, 2 blocked, 3 escalate for review."""
     outcomes = []
 
@@ -63,7 +63,7 @@ def verify(feature, base, scope, *, cwd=None):
             return stop(whitespace.stdout or whitespace.stderr, 1)
         chunks = []
         code = gate.run(feature, chunks.append, chunks.append, quick=True, cwd=root, changed=paths,
-                        outcomes=outcomes, document=document, base=base)
+                        outcomes=outcomes, document=document, base=base, require_evidence=require_evidence)
         if git.head(root) != head or not clean(root):
             return stop("Workspace changed during verification. Verify a clean revision again.")
         if not code and not any(item.key in ("Quick", "Test") for item in outcomes):

@@ -12,7 +12,7 @@ import re
 import sys
 
 from feature_flow.infra import redaction
-from feature_flow.commands import drive_result, model_metrics, retro_events
+from feature_flow.commands import delivery, drive_result, model_metrics, retro_events
 from feature_flow.commands.retro_events import STORY_EVENTS, event_evidence
 from feature_flow.commands.retro_render import render
 from feature_flow.conductor import contract
@@ -53,6 +53,8 @@ ACTIONS = {
                      ".feature-flow/state/flow-<feature>.findings or the lane findings named by the driver handoff"),
     "verification_failed": ("Inspect the first failed check in the gate log and fix its cause before resuming.",
                             "Local gate log"),
+    "review_reply_conflict": ("Inspect the retained review reply and resolve its findings before continuing.",
+                              "feature-flow doctor <feature>"),
     "plan_required": ("Inspect the run result for the planning blocker and prepare or revise the plan.",
                       "Local run result"),
     "approval_required": ("Review the current plan and project checks before supplying approval.",
@@ -120,6 +122,10 @@ def _drive_outcome(folder, feature, result):
     if reason in ("stop", "ask-user") and isinstance(wake_text, str) and wake_text.startswith(engineering.APPROVAL):
         data.update(status="approval_required", terminal_reason="engineering_approval")
     if reason == "stop":
+        if isinstance(wake_text, str) and wake_text.startswith("Acceptance inconclusive:"):
+            data["terminal_reason"] = "acceptance_inconclusive"
+        if isinstance(wake_text, str) and wake_text.startswith("review reply has an invalid verdict"):
+            data["terminal_reason"] = "review_reply_conflict"
         if isinstance(wake_text, str) and wake_text.startswith("the tester of ") and "did not finish after" in wake_text:
             data["terminal_reason"] = ("acceptance_startup" if "during application startup" in wake_text
                                        else "acceptance_inconclusive")
@@ -203,7 +209,7 @@ def _snapshot(feature, result):
                     report.setdefault("stories", {})[name] = safe
     checks = result.get("verification", {})
     if isinstance(checks, dict):
-        counts = {k: checks[k] for k in ("passed", "failed", "skipped") if _count(checks.get(k))}
+        counts = {k: checks[k] for k in ("passed", "failed", "skipped", "inconclusive") if _count(checks.get(k))}
         if counts:
             report["verification"] = counts
     consultations = result.get("consultations")
@@ -310,6 +316,10 @@ def _history(path, feature):
     return attempts if isinstance(attempts, list) else [report]
 
 
+def wrapped():
+    return bool((_WRAPPER.get() or {}).get("delivery_id"))
+
+
 @contextmanager
 def wrapper(result):
     """Carry run metrics into this invocation's driver snapshot."""
@@ -330,7 +340,7 @@ def _with_wrapper(feature, data, outer):
         report["direct_agent_calls"] = direct
         report["agent_calls"] = direct + report.get("driver_agent_calls", 0)
     if extra.get("model_usage"):
-        report["model_usage"] = extra["model_usage"] + report.get("model_usage", [])
+        report["model_usage"] = extra["model_usage"]
     for role, count in extra.get("consultations", {}).items():
         roles = report.setdefault("consultations", {})
         roles[role] = roles.get(role, 0) + count
@@ -362,7 +372,10 @@ def record(top, feature, result, *, drive=False):
                         "reason") == result.get("reason") else rows
                     history += _manual_attempts(folder, feature, rows_before_wake, history[-1]["event_cutoff"])
             report["attempts"] = history + [_attempt(feature, data)]
-            drive_result.write_json(target, redaction.public(summary(feature, report)))
+            snapshot = summary(feature, report)
+            if result.get("delivery_id") and result.get("attempt"):
+                snapshot.update(delivery_id=result["delivery_id"], attempt=result["attempt"])
+            drive_result.write_json(target, redaction.public(snapshot))
     except Exception:
         print("feature-flow: retrospective unavailable", file=sys.stderr)
 
@@ -449,19 +462,27 @@ def _read(folder, feature):
     old = drive_result.path(folder, feature)
     if any(p.is_symlink() for p in (folder.parent, folder, latest.parent)):
         raise ValueError
+    top = folder.parents[1]
+    saved = delivery.read(top, feature)
+    attempt = saved.get("latest", {}) if saved else {}
     source = latest
     if old.is_file() and (not latest.is_file() or old.stat().st_mtime_ns > latest.stat().st_mtime_ns):
         source = old
     if source.is_symlink():
         raise ValueError
     if not source.is_file():
-        return _current_drive(folder, feature)
+        if attempt.get("strategy") == "direct":
+            revision = attempt["outcome"]["revision"]
+            snapshot = summary(feature, dict(attempt, revision=revision, status=attempt["outcome"]["status"]))
+            return _delivery_outcome(top, feature, snapshot, attempt, saved)
+        return _delivery_outcome(top, feature, _current_drive(folder, feature), attempt, saved)
     try:
         data = json.loads(source.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
-        return _current_drive(folder, feature)
+        return _delivery_outcome(top, feature, _current_drive(folder, feature), attempt, saved)
     if not isinstance(data, dict) or data.get("feature") != feature or data.get("schema") != 1:
-        return _current_drive(folder, feature)
+        return _delivery_outcome(top, feature, _current_drive(folder, feature), attempt, saved)
+    recorded_id, recorded_attempt = data.get("delivery_id"), data.get("attempt")
     if source == old:
         rows, metadata = event_evidence(folder, feature)
         captured = {key: data[key] for key in metadata if key in data}
@@ -477,7 +498,46 @@ def _read(folder, feature):
     is_drive = snapshot.get("operation") == "drive"
     log = state.log_path(folder, feature)
     native_later = (log.is_file() and not log.is_symlink() and log.stat().st_mtime_ns > source.stat().st_mtime_ns)
-    return _current_drive(folder, feature, source, snapshot) if is_drive or native_later else snapshot
+    if is_drive or native_later:
+        snapshot = _current_drive(folder, feature, source, snapshot)
+    if recorded_id and snapshot.get("status") == "completed" and (
+            not saved or recorded_id != saved["delivery_id"] or recorded_attempt != attempt.get("attempt")):
+        snapshot.update(status="stale", terminal_reason="stale_evidence", feature_accepted=None)
+    return _delivery_outcome(top, feature, snapshot, attempt, saved)
+
+
+def _delivery_outcome(top, feature, snapshot, attempt, saved):
+    outcome = attempt.get("outcome", {})
+    current = git.commit_sha("HEAD", cwd=top)
+    folder = top / state.STATE_DIR
+    managed = bool((saved or {}).get("approvals") or (folder / ("layout-" + feature + ".json")).exists()
+                   or state.load(state.state_path(folder, feature)).get("approved_inputs"))
+    if ((managed and snapshot.get("status") == "completed") or outcome.get("delivery_accepted")
+            or outcome.get("scoped_success")):
+        try:
+            if (snapshot.get("revision") != current or snapshot.get("event_digest") != attempt.get("event_digest")
+                    or not delivery.current_success(top, feature, saved)):
+                raise ValueError
+        except (ValueError, OSError, RuntimeError, KeyError, TypeError):
+            snapshot.update(status="stale", terminal_reason="stale_evidence", feature_accepted=None)
+    if (outcome and snapshot.get("status") != "stale"
+            and snapshot.get("revision") == outcome.get("revision") == current
+            and attempt.get("event_digest") == snapshot.get("event_digest")):
+        snapshot.update(status=outcome["status"], outcome=outcome,
+                        delivery_id=saved["delivery_id"], attempt=attempt["attempt"])
+        if outcome.get("review") == "blocked" and state.load(state.state_path(folder, feature)).get("pending_fix"):
+            snapshot["next_action"] = dict(owner="maintainer", evidence="review-history/" + feature,
+                                           action="Review the findings and preview a repair ticket with --amend.")
+        if outcome.get("delivery_accepted") is not None:
+            snapshot["feature_accepted"] = outcome["delivery_accepted"]
+            snapshot.update({k: attempt[k] for k in ("delivery_base", "approved_scope", "approval_digest")
+                             if k in attempt})
+    elif snapshot.get("operation") == "drive" and snapshot.get("status") == "completed":
+        binding = top / state.STATE_DIR / ("layout-" + feature + ".json")
+        if binding.is_file() and (binding.is_symlink() or
+                                  "execution_policy" in json.loads(binding.read_text(encoding="utf-8"))):
+            snapshot.update(status="stale", terminal_reason="stale_evidence", feature_accepted=None)
+    return snapshot
 
 
 def main(argv):

@@ -40,6 +40,7 @@ usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [-
        feature-flow blocks propose FEATURE FILE | --approve DIGEST | --discard DIGEST
        feature-flow blocks mcp [--repo PATH] [--write]
        feature-flow run (--task TEXT | --ticket FILE | --plan DIR | --resume FEATURE) [--route ROUTE] [--dry-run]
+       feature-flow publish FEATURE --delivery-id ID --attempt N --revision SHA --baseline SHA [--draft]
        feature-flow retro [FEATURE] [--format terminal|markdown|json] [--strict]
        feature-flow drive <feature> [--launcher claude|codex|fake:<script>] [--exit-codes] [--start | --from-state]
        feature-flow brainstorm-page <feature> [--style NAME] [--fragment] [--out FILE]
@@ -96,7 +97,7 @@ def warn_old_conductor(top, write=sys.stderr.write):
               % (theirs, __version__))
 
 
-COMMANDS = ("models", "run", "retro", "install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "mode-fit", "report", "eval", "usage", "import", "blocks", "drive", "brainstorm-page", "--version",
+COMMANDS = ("models", "run", "publish", "retro", "install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "mode-fit", "report", "eval", "usage", "import", "blocks", "drive", "brainstorm-page", "--version",
             "--help")
 
 
@@ -126,6 +127,18 @@ def main(argv=None):
             return 2
         return cli.mode_fit(rest[0], rest[1:])
     if command == "status":
+        if len(rest) == 2 and rest[1] == "--json" and state.plain_feature(rest[0]):
+            import json
+            from feature_flow.commands import delivery, delivery_report
+
+            top = Path.cwd().resolve()
+            if delivery.path(top, rest[0]).is_file():
+                try:
+                    print(json.dumps(delivery_report.status(top, rest[0])))
+                    return 0
+                except (ValueError, OSError, RuntimeError) as err:
+                    print("feature-flow status: %s" % err, file=sys.stderr)
+                    return 2
         return flow_status.main(rest)
     if command == "view":
         return view.main(rest, here=os.path.join(install.source_root(), "scripts"))
@@ -151,6 +164,10 @@ def main(argv=None):
         from feature_flow.commands import run
 
         return run.main(rest)
+    if command == "publish":
+        from feature_flow.commands import publish
+
+        return publish.main(rest)
     if command == "retro":
         from feature_flow.commands import retro
 

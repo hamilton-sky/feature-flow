@@ -30,7 +30,8 @@ class RunCompletion(unittest.TestCase):
             "with Path('.feature-flow/state/check-runs.txt').open('a') as out:\n"
             "    out.write('ran\\n')\n"
             "assert not Path('regression.txt').exists()\n"
-            "assert os.environ.get('APP_CONFIG') != 'broken'\n",
+            "assert os.environ.get('APP_CONFIG') != 'broken'\n"
+            "print('TAP version 13\\nok 1\\n1..1')\n",
             encoding="utf-8")
         fx.repo.commit("observe verification")
         plan = ("--plan", "plans/f")
@@ -40,6 +41,20 @@ class RunCompletion(unittest.TestCase):
 
     def checks(self, fx):
         return fx.read(".feature-flow/state/check-runs.txt").count("\n")
+
+    def test_strict_evidence_runs_a_review_of_the_whole_delivery(self):
+        fx = Fixture(self, FLOW_SCOUTS="off")
+        config = fx.repo.path("plans/f/commands.md")
+        with config.open("a", encoding="utf-8") as out:
+            out.write("\nTest evidence: required\n")
+        fx.repo.path("t.py").write_text("print('TAP version 13\\nok 1\\n1..1')\n", encoding="utf-8")
+        fx.repo.commit("require test evidence")
+        plan = ("--plan", "plans/f")
+        preview = self.invoke(fx, *plan, "--dry-run")
+        final = self.invoke(fx, *plan, "--approve", preview["approval_digest"])
+        self.assertTrue(final.get("feature_accepted"), final)
+        self.assertIn("FEATURE-PASS", fx.read(".feature-flow/state/flow-f.log"))
+        self.assertEqual(final["outcome"]["revision"], fx.repo.head())
 
     def test_resume_rechecks_a_new_revision_without_rebuilding_tickets(self):
         for cadence, ci in (("each", True), ("end", False)):

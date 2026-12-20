@@ -8,7 +8,7 @@ from feature_flow.verify import execution
 
 PREFIX = "FLOW-ACCEPTANCE "
 VERIFICATION_PREFIX = execution.VERIFICATION_PREFIX
-ASSERTION = re.compile(r"^AssertionError(?::.*)?$", re.M)
+ASSERTION = re.compile(r"^AssertionError(?: \[ERR_ASSERTION\])?(?::.*)?$", re.M)
 MISSING = re.compile(r"^ModuleNotFoundError: No module named '([^']+)'$", re.M)
 RAN = re.compile(r"^Ran (\d+) tests? in .+$", re.M)
 PYTEST = re.compile(r"^=*\s*(\d+) failed in [0-9.]+s(?: \([^)]+\))?\s*=*$")
@@ -96,7 +96,7 @@ def _final_problem(text, explicit):
 
 def _verification(text, *, before):
     """Read one generic result and require complete, internally consistent evidence."""
-    report, problem = execution.report(text)
+    report, problem = execution.report(text, before=before)
     if report is None:
         return None, problem
     if report["errors"] or report["skipped"]:

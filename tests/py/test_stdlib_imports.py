@@ -11,7 +11,7 @@ from helpers import ROOT
 HELPER = ROOT / "tests" / "stdlib_imports.py"
 ALLOWED = ("feature_flow os sys re subprocess hashlib pathlib argparse secrets time datetime shlex typing "
            "dataclasses __future__ json textwrap tempfile shutil enum difflib stat traceback fnmatch contextlib "
-           "html importlib math http socket socketserver copy functools graphlib itertools").split()
+           "html importlib math http socket socketserver copy functools graphlib itertools io uuid").split()
 
 
 class StdlibImports(unittest.TestCase):

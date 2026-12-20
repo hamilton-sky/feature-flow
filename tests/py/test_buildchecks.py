@@ -11,7 +11,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from feature_flow.infra import git  # the package under test, from this checkout
-from feature_flow.conductor import buildchecks, gatenote, ruledchecks
+from feature_flow.conductor import buildchecks, gatenote, guards, ruledchecks
 from feature_flow.conductor.errors import Stop
 
 T1 = "plans/f/tasks/01-a.md"
@@ -151,6 +151,30 @@ class RealChecks(unittest.TestCase):
         self.repo.path(rel).parent.mkdir(parents=True, exist_ok=True)
         self.repo.path(rel).write_text("x\n", encoding="utf-8")
         self.repo.commit(message)
+
+    def test_managed_completion_requires_the_ticket_mapping_after_tester_repairs(self):
+        path = "plans/f/acceptance/test_missing.py"
+        self.ticket(header="Acceptance: `%s %s`\n" % (py("raise SystemExit(1)"), path))
+        c = self.base()
+        c.all = {"delivery_id": "managed", "accept_ruled": "01"}
+        c.scheduler = mock.Mock()
+        end = c.scheduler().end
+        end.acceptance_command.return_value = ""
+        end.acceptance_folder.return_value = "plans/f/acceptance/"
+        final = buildchecks.ticket_behavior(final=True)["ticket-acceptance"]
+        with self.assertRaisesRegex(Stop, "no Acceptance command"):
+            final.run(c)
+        end.acceptance_command.return_value = py("pass")
+        end.tests_due.return_value = True
+        with self.assertRaisesRegex(Stop, "no committed tests"):
+            final.run(c)
+        end.tests_due.return_value = False
+        self.assertIsNone(buildchecks.TicketAcceptance().run(c)[0])
+        with self.assertRaisesRegex(Stop, "paths are missing"):
+            final.run(c)
+        self.work(path)
+        self.assertIsNone(buildchecks.TicketAcceptance().run(c)[0])
+        self.assertEqual(final.run(c)[0], "acceptance tests")
 
     def test_gate_full_and_quick(self):
         self.commands(test=py("import sys; sys.exit(1)"), quick=py("pass"))
@@ -335,6 +359,67 @@ class RealChecks(unittest.TestCase):
         self.assertEqual(c.saved[-1], "")
         self.assertIn(branch, c.saved)
         self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
+
+    def test_required_red_needs_a_failing_test_instead_of_an_unclassified_exit(self):
+        self.test_first_yes()
+        self.commands(test=py("import os,sys; sys.exit(0 if os.path.exists('code.txt') else 1)"))
+        c = self.base()
+        c.all = {"test_evidence": "required"}
+        self.work("tests/t.txt", "test")
+        self.work("code.txt", "code")
+        source, report, _ = buildchecks.TestFirst().run(c)
+        self.assertEqual(source, "test first")
+        self.assertIn("unclassified failure", report)
+        self.assertNotIn("testfirst_red_01", c.all)
+
+    def test_required_red_recognizes_node_strict_assertion(self):
+        self.test_first_yes()
+        self.commands(test=py("import sys; sys.exit('AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:')"))
+        c = self.base()
+        c.all = {"test_evidence": "required"}
+        self.work("tests/t.txt", "test")
+        self.work("code.txt", "code")
+        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
+        self.assertIn("testfirst_red_01", c.all)
+
+    def test_required_red_accepts_a_real_assertion(self):
+        self.test_first_yes()
+        self.commands(test=py("import os; assert os.path.exists('code.txt')"))
+        c = self.base()
+        c.all = {"test_evidence": "required"}
+        self.work("tests/t.txt", "test")
+        self.work("code.txt", "code")
+        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
+        self.assertIn("testfirst_red_01", c.all)
+
+    def test_required_red_accepts_a_bare_assertion_with_windows_line_endings(self):
+        self.test_first_yes()
+        self.commands(test=py(r"import sys; sys.stderr.buffer.write(b'AssertionError\r\n'); sys.exit(1)"))
+        c = self.base()
+        c.all = {"test_evidence": "required"}
+        self.work("tests/t.txt", "test")
+        self.work("code.txt", "code")
+        source, report, _ = buildchecks.TestFirst().run(c)
+        self.assertIsNone(source, report)
+        self.assertIn("testfirst_red_01", c.all)
+
+    def test_managed_checks_cannot_move_head(self):
+        commit = "git commit --allow-empty -qm changed"
+        self.commands(test=commit)
+        self.ticket(done_when=FENCE + "check\n$ " + commit + "\n" + FENCE + "\n")
+        c = self.base()
+        c.all = {"delivery_id": "managed"}
+        c.folder = None
+        c.settings = mock.Mock(base_gate=True)
+        with self.assertRaisesRegex(Stop, "base gate changed"):
+            guards.BaseGate().run(c, [])
+        self.assertNotIn("base_gate", c.all)
+        with mock.patch.dict(os.environ, FLOW_SMOKE=commit), self.assertRaisesRegex(Stop, "smoke test changed"):
+            guards.run_smoke(c)
+        with self.assertRaisesRegex(Stop, "gate changed"):
+            buildchecks.Gate().run(c)
+        with self.assertRaisesRegex(Stop, "Done when check changed"):
+            buildchecks.DoneWhen().run(c)
 
     def test_reopened_merge_keeps_exact_red_only_after_fresh_green(self):
         self.test_first_yes()

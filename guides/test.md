@@ -24,6 +24,7 @@ Only new files under `<folder>`, laid out the way the project's own tests are, i
 - **Real assertions.** Assert what the spec promises the user sees or gets: output, status, stored data, the error and its message where the spec gives one. Not that something "does not crash".
 - **No guessing at names.** When a criterion cannot be tested without a name or a shape the spec does not give (a function, a route, a field), leave it out and list it in your reply under `Not tested`, with the line of the spec it comes from. Do not invent an interface.
 - Keep the tests independent of each other and of the order they run in. Use the project's fixtures where they fit, and clean up what a test creates.
+- Set a deadline for each external operation, including service startup, polling and reading a response body. Keep the timeout active until the body has been consumed. On timeout, stop the operation, clean up and report a harness error unless the criterion explicitly tests that timeout.
 
 ## Prove them
 

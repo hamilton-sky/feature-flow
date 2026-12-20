@@ -53,7 +53,18 @@ class Checkpoint:
         saved = read_checkpoint(self.path)
         if saved and saved["task"] != self.task:
             raise ValueError("routing checkpoint does not match this task")
-        return saved.get("facts", {})
+        facts = saved.get("facts", {})
+        if facts:
+            required = facts.get("_required_route")
+            if (facts["route"] not in ROUTES[1:] or facts.get("risk") not in ("low", "normal", "high")
+                    or not isinstance(facts.get("scope"), list)
+                    or (facts["route"] == "explore" and required not in ("quick", "fix", "small", "feature", "careful"))
+                    or (facts["route"] != "explore" and (required is not None or "consult" in facts))):
+                raise ValueError("invalid routing checkpoint")
+            if "consult" in facts and (facts["consult"] not in CONSULTANTS or
+                                       not isinstance(facts.get("question"), str) or not facts["question"].strip()):
+                raise ValueError("invalid pending consultation")
+        return facts
 
     def save(self, facts, route, scope, top):
         if self.dry_run:
@@ -61,6 +72,8 @@ class Checkpoint:
         saved = dict(route=route, scope=scope, risk=facts.get("risk", "normal" if facts else "low"))
         if route == "explore" or facts.get("consult"):
             saved.update(route="explore", _required_route=implementation_route(facts, route, scope, top))
+            if route == "explore" and not facts.get("consult") and saved["_required_route"] != "careful":
+                saved["_required_route"] = "feature"
         if facts.get("consult"):
             saved.update(consult=facts["consult"], question=facts["question"])
         write_json(self.path, dict(task=self.task, facts=saved))

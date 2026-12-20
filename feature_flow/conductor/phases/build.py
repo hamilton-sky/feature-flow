@@ -124,7 +124,8 @@ class Build(Phase):
         decision, review_pass, more, events = review.after_checks(
             level, ws.fast(), ws.gate_on, ws.checks_ran, ws.small_note() if level == 0 else "",
             proof.review_mode(ws.ticket_at_base()), ws.get("spec_ok"), ws.num("round"), ws.get("level_note"),
-            pair=ws.reviewers == 2 and not ws.lane, checkpoint=ws.checkpointing(), story=in_story)
+            pair=ws.reviewers == 2 and not ws.lane, checkpoint=ws.checkpointing(), story=in_story,
+            managed=bool(ws.all.get("delivery_id")))
         if decision == "defer":
             return Outcome(ws.defer_review(), True)
         ws.st["review_pass"] = review_pass

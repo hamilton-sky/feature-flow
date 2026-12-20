@@ -40,14 +40,15 @@ class TestFirst:
             c.save()
         quick = document.value("Quick")
         ledger = getattr(c, "all", c.st)
+        required = ledger.get("test_evidence") == "required" or document.value("Test evidence").strip() == "required"
         key = "testfirst_red_" + c.get("num")
         cwd = _folder(c)
         plan = _at(c, c.plan)
-        inputs = input_digest(c, document, ticket)
+        inputs = input_digest(c, document, ticket, required=required)
         accepted = kept(c, ledger.get(key), inputs, document, plan, cwd)
         if accepted:
             for command in dict.fromkeys((accepted, test)):
-                ok, detail = proof.current_green(command, c.gate_timeout, cwd=cwd)
+                ok, detail = proof.current_green(command, c.gate_timeout, cwd=cwd, required=required)
                 if not ok:
                     c.log("TESTFIRST-GREEN-FAIL")
                     return "test first", detail, []
@@ -62,7 +63,7 @@ class TestFirst:
                 c.save()
         began = time.monotonic()
         try:
-            options = dict(plan_revision=c.get("plan_sha") or None, cwd=cwd, on_red=retain)
+            options = dict(plan_revision=c.get("plan_sha") or None, cwd=cwd, on_red=retain, required=required)
             ok, text = False, ""
             if quick:
                 fill = proof.quick_filler(quick, _at(c, c.plan), cwd=_folder(c)) if proof.quick.has(quick) else None
@@ -87,7 +88,7 @@ def digest(text):
     return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()
 
 
-def input_digest(c, document, ticket):
+def input_digest(c, document, ticket, *, required=False):
     floor = document.value("Floorguard").strip()
     folder = Path(_folder(c) or ".")
     patterns = folder / floor
@@ -95,6 +96,7 @@ def input_digest(c, document, ticket):
     return digest(json.dumps([
         c.feature, c.get("num"), getattr(c, "all", {}).get("approved_inputs"), floor_digest,
         floorguard.frozen(ticket), document.value("Test"), document.value("Quick"),
+        "required" if required else document.value("Test evidence"),
     ]))
 
 

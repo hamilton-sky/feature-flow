@@ -153,17 +153,25 @@ def specialty_parts(selection, *, ticket=None, spec_only=False):
     return [title, frame, "\n".join("- " + json.dumps(line, ensure_ascii=False) for line in selection.focus)]
 
 
+def runtime_note(commands):
+    """Point workers to the same runtime check as the host, including on a different runner."""
+    if not tickets.commands_value(commands, "Preflight"):
+        return ""
+    return ("\nCheck the runtime requirements in the Preflight entry of %s before testing. "
+            "Report a different runtime or an unavailable dependency as an environment problem.\n" % commands)
+
+
 def rules_note(commands, phase):
-    """The paragraph that points the builder or a reviewer at the files on commands.md's `Rules:` line, or "" when
-    the plan has no such line. phase is build or a review word."""
+    """Point the builder and reviewers to the runtime check and any project rules."""
+    runtime = runtime_note(commands)
     paths = tickets.rules_paths(Path(commands).read_text(encoding="utf-8")) if Path(commands).is_file() else []
     if not paths:
-        return ""
+        return runtime
     listed = ", ".join("`%s`" % p for p in paths)
     if phase == "build":
-        return ("\nThe project's rules (commands.md's `Rules:` line): %s. Read each of them before you change code, and "
+        return runtime + ("\nThe project's rules (commands.md's `Rules:` line): %s. Read each of them before you change code, and "
                 "follow them.\n" % listed)
-    return ("\nThe project's rules (commands.md's `Rules:` line): %s. Read each of them before you judge. End every "
+    return runtime + ("\nThe project's rules (commands.md's `Rules:` line): %s. Read each of them before you judge. End every "
             "finding with the rule behind it, `(rule: <file>: <the rule>)`, or `(no rule)` when it is a general "
             "correctness issue. Never drop a real finding because no rule covers it.\n" % listed)
 

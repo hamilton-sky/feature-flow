@@ -4,6 +4,14 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.74.0 — Managed deliveries across CI jobs
+
+- [Run and resume a delivery](ci.md) with one identity, an approved baseline and an ordered history of attempts. Approve additional open tickets at clean handoffs and review the complete change from the original baseline.
+- [Routing and planning](routing.md) check the selected mode, protected files, required acceptance criteria and effective review policy. A restored job checks its approval, saved state and pending assignments before dispatch.
+- [CI verification](verification-contract.md) requires evidence of executed tests. Conflicting runner summaries and unresolved negative reviews block acceptance. A Quick edit reports success only for its approved scope.
+- Inspect the [per-attempt reports](retro.md) for status, outcome, Retro JSON and Markdown. Use `feature-flow publish` to check a saved decision locally or open a draft for a verified branch with independent project checks.
+- Finish active runs before upgrading. Refresh the project installation and review a fresh approval digest for new managed deliveries.
+
 ## 0.73.0 — Verification and unattended recovery
 
 - A planned run checks the reviewed source revision and plan inputs before it starts. Completion checks earlier ticket behavior against the integrated revision. An interrupted builder keeps its changes for inspection.

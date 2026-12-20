@@ -5,8 +5,16 @@ from __future__ import annotations
 
 import re
 
-FINDING = re.compile(r"^[ \t]*[0-9]+\.[ \t]+(blocker|major|minor)\b", re.IGNORECASE)
+FINDING = re.compile(r"^[ \t]*(?:[0-9]+\.[ \t]+\[?|[-*][ \t]+\[)(blocker|major|minor)\b", re.IGNORECASE)
 FULL_ROUNDS = 2  # a level 2 ticket's rounds in which a major finding still sends it back
+
+
+def unmet(line):
+    """Checklist failures override an inconsistent positive verdict."""
+    scope = re.match(r"^[ \t]*-[ \t]*scope:[ \t]*(.*)$", line, re.IGNORECASE)
+    return bool(re.search(r"\bNOT MET\b", line, re.IGNORECASE)
+                or re.match(r"^[ \t]*-[ \t]*test first:[ \t]*MISSING", line, re.IGNORECASE)
+                or (scope and scope.group(1).strip().upper() != "OK"))
 
 
 def followups_only(findings):
@@ -17,10 +25,7 @@ def followups_only(findings):
         match = FINDING.match(line)
         if match:
             severities.append(match.group(1).lower())
-        if "NOT MET" in line or re.match(r"^[ \t]*-[ \t]*test first:[ \t]*MISSING", line, re.IGNORECASE):
-            return False
-        scope = re.match(r"^[ \t]*-[ \t]*scope:[ \t]*(.*)$", line, re.IGNORECASE)
-        if scope and scope.group(1).strip().upper() != "OK":
+        if unmet(line):
             return False
     return bool(severities) and "blocker" not in severities
 
@@ -33,7 +38,7 @@ def may_defer_findings(level, round_no, review_pass):
 
 
 def after_checks(level, fast, gate_on, checks_ran, small_note, review_mode, spec_ok, round_no, level_note, pair=False,
-                 checkpoint=False, story=False):
+                 checkpoint=False, story=False, managed=False):
     """(decision, review_pass, notes, events) for a build whose checks passed. decision is "defer" (fast mode or a
     checkpointed gate, below level 3 with the gate on: review it at the end or at the next checkpoint) or "review"; notes are the reviewer notes to add after the
     checks' own, in order; events the log events (REVIEW-SMALL, REVIEW-SINGLE, REVIEW-PAIR). With pair, a level 1 to
@@ -64,6 +69,9 @@ def after_checks(level, fast, gate_on, checks_ran, small_note, review_mode, spec
     if review_pass == "spec" and spec_ok:
         review_pass = "quality"
         notes.append("the spec review passed in an earlier round, so this round has the quality review only")
+    if managed:
+        notes.append("This delivery requires rework for every major, blocker or unmet checklist item.")
+        return "review", review_pass, notes, events
     if not may_defer_findings(level, round_no, review_pass):
         return "review", review_pass, notes, events
     if review_pass == "pair":

@@ -14,6 +14,9 @@ from test_drive import Fixture, FAKE
 PREPARE = r'''
 import sys
 from pathlib import Path
+if sys.argv[1] in ("flow-scout", "flow-web") and not Path("plans/f").is_dir():
+    print("Mapped existing widget checks for " + sys.argv[1])
+    sys.exit()
 if sys.argv[1] == "feature-planner":
     root = Path(".feature-flow/state/draft/f")
     (root / "spec.md").write_text("# Spec\nMode: feature\n")
@@ -34,7 +37,8 @@ class HeadlessPlanning(unittest.TestCase):
         self.fx = Fixture(self)
         repo = self.fx.repo
         shutil.rmtree(repo.path("plans/f"))
-        repo.path(".feature-flow/commands.md").write_text("Test: echo ok\n")
+        repo.path(".feature-flow/commands.md").write_text(
+            f'Test: "{sys.executable}" t.py\n')
         self.fx.script.write_text(PREPARE + FAKE)
         repo.commit("project without feature plans")
 
@@ -68,10 +72,11 @@ class HeadlessPlanning(unittest.TestCase):
         report = json.loads(self.fx.repo.path(".feature-flow/state/reports/f.json").read_text())
         self.assertEqual([item["status"] for item in report["attempts"]],
                          ["approval_required", "approval_required", "completed"])
-        self.assertEqual(report["direct_agent_calls_total"], 2)
+        self.assertEqual(first["planning_scouts"], 2)
+        self.assertEqual(report["direct_agent_calls_total"], 4)
         self.assertEqual(final["driver_agent_calls"], len(self.fx.calls()))
         self.assertEqual(report["driver_agent_calls_total"], final["driver_agent_calls"])
-        self.assertEqual(report["run_agent_calls_total"], 2 + len(self.fx.calls()))
+        self.assertEqual(report["run_agent_calls_total"], 4 + len(self.fx.calls()))
         self.assertEqual(report["requested_route"], "feature")
 
     def test_later_saved_skill_review_can_stop_acceptance_of_the_same_draft(self):
@@ -102,6 +107,9 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertFalse(self.fx.repo.path(".feature-flow/state/draft/f").exists())
 
     def test_updated_assessment_blocks_approval_and_persists_across_retries(self):
+        with self.fx.repo.path(".feature-flow/commands.md").open("a") as out:
+            out.write(f'Acceptance: "{sys.executable}" t.py\nAcceptance criteria: widget\n')
+        self.fx.repo.commit("configure Careful acceptance")
         first = self.request(10)
         old_approval = ("--approve", first["approval_digest"])
         with tempfile.TemporaryDirectory() as directory:
@@ -129,6 +137,9 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertNotEqual(fresh["approval_digest"], first["approval_digest"])
 
     def test_conductor_cannot_publish_a_draft_pending_risk_escalation(self):
+        with self.fx.repo.path(".feature-flow/commands.md").open("a") as out:
+            out.write(f'Acceptance: "{sys.executable}" t.py\nAcceptance criteria: widget\n')
+        self.fx.repo.commit("configure Careful acceptance")
         first = self.request(10)
         with tempfile.TemporaryDirectory() as directory:
             facts = Path(directory) / "assessment.json"
@@ -152,6 +163,11 @@ class HeadlessPlanning(unittest.TestCase):
         updated = self.request(11, *approval, "--scope", path)
         self.assertEqual((updated["next_route"], updated["scope"]), ("careful", [path]))
         self.assertEqual(self.request(11, *approval)["next_route"], "careful")
+        self.assertFalse(self.fx.repo.path("plans/f").exists())
+        self.fx.repo.path(".feature-flow/state/routing-f.json").unlink()
+        missing = self.request(12, *approval)
+        self.assertIn("routing checkpoint", missing["reason"])
+        self.assertEqual(missing["agent_calls"], 0)
         self.assertFalse(self.fx.repo.path("plans/f").exists())
 
     def test_mode_fit_escalation_can_obtain_a_fresh_review(self):
@@ -211,6 +227,27 @@ if sys.argv[1] == "flow-architect":
         result = self.request(10, route="small")
         self.assertEqual(result["agent_calls"], 1)
         self.assertEqual(result["status"], "approval_required")
+
+    def test_planning_scout_reports_reach_the_planner(self):
+        self.fx.script.write_text(PREPARE.replace(
+            '    root = Path(', '    prompt = sys.stdin.read()\n'
+            '    assert "Mapped existing widget checks for flow-scout" in prompt\n'
+            '    assert "Mapped existing widget checks for flow-web" in prompt\n'
+            '    root = Path(') + FAKE)
+        result = self.request(10)
+        self.assertEqual(result["planning_scouts"], 2)
+        self.assertEqual(result["direct_agent_calls"], 4)
+
+    def test_careful_consults_architect_and_honors_disabled_scouts(self):
+        self.fx.extra["FLOW_SCOUTS"] = "off"
+        with self.fx.repo.path(".feature-flow/commands.md").open("a") as out:
+            out.write(f'Acceptance: "{sys.executable}" t.py\nAcceptance criteria: widget\n')
+        self.fx.repo.commit("declare required checks")
+        self.fx.script.write_text(PREPARE.replace("Mode: feature", "Mode: careful") + FAKE)
+        result = self.request(10, route="careful")
+        self.assertEqual(result["planning_scouts"], 0)
+        self.assertEqual(result["consultations"], ["architect"])
+        self.assertEqual(result["direct_agent_calls"], 3)
 
     def test_explore_returns_the_decision_without_building(self):
         result = self.request(10, route="explore")
