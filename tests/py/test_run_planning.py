@@ -304,6 +304,50 @@ class RevisionTests(unittest.TestCase):
     setUp = HeadlessPlanning.setUp
     request = HeadlessPlanning.request
 
+    def draft_error(self, *, second="Grouping: tickets, not stories, because of dependencies", review="PASS"):
+        self.fx.extra["FLOW_PLAN_REVISIONS"] = "1"
+        script = PREPARE.replace('    print("PLAN: READY")', r'''
+    ticket = root / "tasks/01-a.md"
+    (root / "tasks/02-b.md").write_text(ticket.read_text().replace("# A", "# B"))
+    prompt = sys.stdin.read()
+    if "Revise only the existing draft" in prompt:
+        assert "Add one line" in prompt and "Done when requires evidence" in prompt
+        with (root / "spec.md").open("a") as f:
+            f.write(%r)
+    else:
+        ticket.write_text(ticket.read_text().replace("- x", "- Answer must include test results"))
+    print("PLAN: READY")''' % second)
+        self.fx.script.write_text(script.replace("PLAN-REVIEW: PASS", "PLAN-REVIEW: " + review) + FAKE)
+
+    def test_grouping_and_proof_repaired_together(self):
+        self.draft_error()
+        result = self.request(10)
+        self.assertEqual(result["status"], "approval_required")
+        self.assertTrue(result["approval_digest"])
+        saved = json.loads(self.fx.repo.path(result["plan_revision"]["evidence"]).read_text())
+        self.assertEqual(saved["review"]["source"], "validation")
+        self.assertIn("Answer must include", saved["files"]["tasks/01-a.md"])
+        self.assertNotIn("plan_issues", result)
+
+    def test_validation_spends_the_review_revision(self):
+        self.draft_error(review="FAIL")
+        result = self.request(12)
+        self.assertEqual(result["terminal_reason"], "plan_review_failed")
+        self.assertFalse(result.get("approval_digest"))
+
+    def test_invalid_correction_stops_before_approval(self):
+        self.draft_error(second="Grouping: stories, wrong")
+        result = self.request(12)
+        self.assertIn("plan_revision", result)
+        self.assertFalse(result.get("approval_digest"))
+        self.assertFalse(self.fx.repo.path(".feature-flow/state/reviewed-f.json").exists())
+
+    def test_draft_retry_requires_opt_in(self):
+        self.draft_error()
+        self.fx.extra["FLOW_PLAN_REVISIONS"] = "0"
+        result = self.request(12)
+        self.assertNotIn("plan_revision", result)
+
     def revision(self, second):
         self.fx.extra["FLOW_PLAN_REVISIONS"] = "1"
         script = PREPARE.replace('    print("PLAN: READY")', r'''

@@ -76,6 +76,14 @@ class StoryClaims(unittest.TestCase):
         spec.write_text("Grouping: stories shared reader and writer\n", encoding="utf-8")
         self.assertFalse(stories.grouping_problem(plan))
 
+        for line in ("Grouping: stories, shared state", "Grouping: stories. Related work"):
+            spec.write_text(line)
+            self.assertFalse(stories.grouping_problem(plan))
+        for line in ("Grouping: stories, ", "Grouping: stories, ...", "Grouping: storiesX reason",
+                     "Grouping: tickets, wrong", "Grouping: stories reason\nGrouping: stories reason"):
+            spec.write_text(line)
+            self.assertTrue(stories.grouping_problem(plan))
+
     def test_retro_counts_without_free_text(self):
         rows = [(None, "01", e, "a private detail") for e in ("STORY-CLAIM", "TICKET-VERIFIED", "STORY-RESUME")]
         counts = retro_events.story_counts(rows)

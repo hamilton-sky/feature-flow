@@ -26,16 +26,17 @@ def read(graph, commands_text):
             for name, nums in numbers.items()]
 
 
-def grouping_problem(folder):
+def grouping_problem(folder, graph=None):
     """Require a deliberate grouping choice for newly drafted multi-ticket plans."""
-    graph = tickets.Graph(tickets.ticket_files(tickets.ticket_folder(folder)))
+    if graph is None:
+        graph = tickets.Graph(tickets.ticket_files(tickets.ticket_folder(folder)))
     if len(graph.order) < 2:
         return ""
     spec = folder / "spec.md"
     text = spec.read_text(encoding="utf-8") if spec.is_file() else ""
     lines = [line for line in text.splitlines() if line.startswith("Grouping:")]
     expected = "stories" if graph.story else "tickets"
-    if len(lines) != 1 or not re.fullmatch(r"Grouping:\s+" + expected + r"\s+\S.*", lines[0]):
+    if len(lines) != 1 or not re.fullmatch(r"Grouping:\s+" + expected + r"[,.:;—–-]?\s+(?=.*\w)\S.*", lines[0]):
         return "Add one line to spec.md explaining the grouping choice: Grouping: %s <reason>" % expected
     return ""
 
