@@ -109,7 +109,7 @@ def unique(pairs):
     return dict(pairs)
 
 
-def payload(raw):
+def payload(raw, role=None):
     envelope = json.loads(raw, object_pairs_hook=unique)
     if not isinstance(envelope, dict) or envelope.get("is_error") is not False:
         raise ValueError("provider_failure")
@@ -123,7 +123,42 @@ def payload(raw):
     lines = body.strip().splitlines()
     if len(lines) >= 3 and lines[0] == '```json' and lines[-1] == '```':
         body = "\n".join(lines[1:-1])
+    if role and not body.lstrip().startswith(("{", "[", '"', '```json')):
+        return text_response(body, role)
     return json.loads(body, object_pairs_hook=unique)
+
+
+def text_response(body, role):
+    """Some named agents follow the original role format despite --json-schema.
+    Require a complete, unambiguous terminal block. Never infer a decision from prose.
+    """
+    lines = body.strip().splitlines()
+    start = next((i for i, line in enumerate(lines) if CONTROL.match(line)), len(lines))
+    if start == len(lines):
+        raise ValueError("missing_contract")
+    footer = [line for line in lines[start:] if line.strip()]
+    rows = []
+    while footer and footer[0].startswith("ENGINEERING: "):
+        rows.append(json.loads(footer.pop(0)[len("ENGINEERING: "):], object_pairs_hook=unique))
+    if not footer or not footer[0].startswith("STATUS: "):
+        raise ValueError("missing_status")
+    status = footer.pop(0)[len("STATUS: "):]
+    ask = ""
+    if footer and footer[0].startswith("ASK: "):
+        ask = footer.pop(0)[len("ASK: "):]
+    if not footer or not footer[0].startswith("EVIDENCE: "):
+        raise ValueError("missing_evidence")
+    evidence = footer.pop(0)[len("EVIDENCE: "):]
+    if len(footer) > 1:
+        raise ValueError("ambiguous_footer")
+    verdict = footer[0] if footer else ""
+    original = contract.parse(body, role)
+    if original.status != status or (original.problem and status != "blocked"):
+        raise ValueError("text_verdict_conflict")
+    if len(engineering.reports(body, role)) != len(rows):
+        raise ValueError("text_engineering_conflict")
+    return dict(body="\n".join(lines[:start]), status=status, evidence=evidence, ask=ask,
+                verdict=verdict, engineering=rows)
 
 
 def render(data, role):
@@ -196,7 +231,7 @@ def decode(agent, raw):
             text = assessment(payload(raw))
             capture(agent, raw, "routing")
             return text
-        return render(payload(raw), ROLES[agent])
+        return render(payload(raw, ROLES[agent]), ROLES[agent])
     except (ValueError, RecursionError, TypeError) as exc:
         code = str(exc) if re.fullmatch("[a-z_]+", str(exc)) else "invalid_json"
         if str(exc) == engineering.INVALID:

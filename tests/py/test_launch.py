@@ -930,3 +930,33 @@ class StructuredClaude(unittest.TestCase):
                        dict(route="auto"), dict(risk="medium"), dict(question="why"), dict(extra=3)]:
             with self.assertRaises(ValueError):
                 structured.assessment(dict(facts, **update))
+
+    def test_named_agent_returns_original_role_contract(self):
+        from feature_flow.commands import structured
+        from feature_flow.conductor.policy import engineering
+        decision = dict(action="inform", summary="One lane", reason="Shared files")
+        body = "Findings\nENGINEERING: " + json.dumps(decision)
+        for agent, role, status, verdict in [
+                ("feature-planner", "planner", "done", "PLAN: READY"),
+                ("plan-reviewer", "plan-reviewer", "fail", "PLAN-REVIEW: FAIL"),
+                ("ticket-builder", "builder", "done", ""),
+                ("ticket-reviewer", "reviewer", "fail", "REVIEW: FAIL")]:
+            text = (body + "\nSTATUS: " + status + "\nEVIDENCE: inspected\n" + verdict).strip()
+            raw = json.dumps(dict(type="result", subtype="success", is_error=False, result=text))
+            self.assertEqual(structured.decode(agent, raw), text)
+            self.assertEqual(engineering.reports(text, role)[0]["summary"], "One lane")
+
+    def test_no_downgrade_or_ambiguous_text_footer(self):
+        from feature_flow.commands import structured
+        text = "Report\nSTATUS: done\nEVIDENCE: inspected\nPLAN: READY"
+        for body in ["PLAN: READY", "prose", text + "\nmore", text + "\nPLAN: READY",
+                     "STATUS: fail\n" + text, text.replace("done", "fail"), "{broken\n" + text,
+                     "ENGINEERING: {}\n" + text, text.replace("EVIDENCE: inspected", "")]:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                structured.decode("feature-planner", json.dumps(dict(
+                    type="result", subtype="success", is_error=False, result=body)))
+        for extra in [dict(structured_output=None), dict(is_error=True), dict(subtype="error")]:
+            envelope = dict(type="result", subtype="success", is_error=False, result=text)
+            envelope.update(extra)
+            with self.assertRaises(ValueError):
+                structured.decode("feature-planner", json.dumps(envelope))
