@@ -64,7 +64,7 @@ def acceptance_output(text):
 class _Tap:
     def __init__(self):
         self.version = self.skip_plan = self.bailout = self.duplicate_plan = False
-        self.out_of_order = False
+        self.out_of_order = self.python_failed = False
         self.node = None
         self.plan = None
         self.passed = self.failed = self.skipped = self.todo = 0
@@ -182,6 +182,7 @@ def _read(lines, *, assertion_lines=()):
         if _EMPTY.fullmatch(line) or (skipped and skipped[1] == total):
             empty = True
         if counts := _python_summary(line, total):
+            tap.python_failed |= counts[1] > 0
             conflicting |= summary is not None and summary != counts
             summary = counts
         ran = _UNITTEST_RAN.fullmatch(line)
@@ -253,6 +254,8 @@ def replay_lines(lines, *, success, required):
 def _validate(data, tap, issue, success, required):
     if issue:
         return None, issue
+    if success and tap.python_failed:
+        return None, "Python test summary reports failures but the command exited 0"
     if data and not data["executed"]:
         return None, "no checks executed (FLOW-VERIFICATION)"
     if tap.node and success == bool(tap.node[1]):
