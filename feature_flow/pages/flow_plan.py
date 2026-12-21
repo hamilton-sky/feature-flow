@@ -17,7 +17,7 @@ from feature_flow.infra import plan_approval
 from feature_flow.pages import activity
 from feature_flow.verify import gate
 from feature_flow.plan import status
-from feature_flow.plan import block_progress, builders, commands, modes, reality, specialties, tickets
+from feature_flow.plan import block_progress, builders, commands, draft_edit, modes, reality, specialties, tickets
 
 PLAN_KEYS = ("profile", "lanes", "gate", "full_review")
 GATE_CHOICES = ("each", "batch 2", "batch 3", "batch 5", "end")
@@ -431,9 +431,10 @@ def write_specialty_picks(plan, picks, writes, said):
             said.append("%s: %s%s" % (header, display, description))
 
 
-def apply_picks(folder, picks, *, approval=None):
+def apply_picks(folder, picks, *, approval=None, held=False):
     """Write the Plan step's picks into the draft in folder: [what it wrote]. ValueError, and nothing written, for a
     pick it does not know or one the plan cannot take."""
+    before = plan_approval.digest(Path(folder), Path(folder).name) if approval is None and draft_edit.locate(folder) else None
     plan = Plan(folder)
     g = plan.graph
     writes = {}
@@ -504,13 +505,12 @@ def apply_picks(folder, picks, *, approval=None):
     unknown = sorted(k for k in picks if not is_plan_key(k))
     if unknown:
         raise ValueError("the Plan step has no pick %s" % ", ".join(unknown))
+    data = {p: text.replace("\n", os.linesep).encode("utf-8") for p, text in writes.items()}
     if approval is None:
-        for path, text in writes.items():
-            path.write_text(text, encoding="utf-8")
+        draft_edit.commit(folder, data, expected=before, held=held)
     else:
         if not approval.get("digest") or approval.get("picks") != picks:
             raise ValueError("Plan choices do not match the approval. Review and approve the Plan again")
-        if plan_approval.applied(folder, approval, plan_approval.digest(folder, folder.name)):
+        if not draft_edit.commit(folder, data, approval=approval, held=held):
             return ["previously approved choices"]
-        plan_approval.apply(folder, approval, {p: text.replace("\n", os.linesep).encode() for p, text in writes.items()})
     return said

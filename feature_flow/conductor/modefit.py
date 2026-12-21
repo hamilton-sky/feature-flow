@@ -14,12 +14,14 @@ A plan's level 3 tickets keep their own reviews in every mode, so `careful` is n
 stays the user's word for risky work. `set` rewrites the draft's `Mode:` line; it never touches an accepted plan.
 """
 
+import os
 import re
 from pathlib import Path
 
 from feature_flow.conductor import lanes
 from feature_flow.conductor.policy import levels
-from feature_flow.plan import commands as plan_commands, modes, tickets
+from feature_flow.infra import plan_approval
+from feature_flow.plan import commands as plan_commands, draft_edit, modes, tickets
 
 SMALL_MAX = 5  # a small run builds batches of up to 5 small tickets
 LIGHTER_MAX = 3  # a feature plan this small, with nothing risky, is cheaper as small
@@ -112,6 +114,7 @@ def set_mode(folder, mode):
     """Write `Mode: <mode>` into the draft, replacing its Mode: line or adding one at the end."""
     if mode not in modes.MODES:
         raise ValueError("the mode must be %s, not %s" % (", ".join(modes.ORDER), mode))
+    before = plan_approval.digest(Path(folder), Path(folder).name) if draft_edit.locate(folder) else None
     commands = plan_commands.resolve(folder)
     if commands != Path(folder) / "commands.md":
         commands = Path(folder) / "spec.md"
@@ -120,5 +123,5 @@ def set_mode(folder, mode):
     text = commands.read_text(encoding="utf-8")
     new = "Mode: `%s`" % mode
     text = MODE_LINE.sub(new, text, count=1) if MODE_LINE.search(text) else text.rstrip("\n") + "\n" + new + "\n"
-    commands.write_text(text, encoding="utf-8")
+    draft_edit.commit(folder, {commands: text.replace("\n", os.linesep).encode("utf-8")}, expected=before)
     return "OK Mode: %s in %s" % (mode, commands.as_posix())

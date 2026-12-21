@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 from feature_flow.pages import flow_page, studio
-from feature_flow.plan import brainstorm_mode
+from feature_flow.plan import brainstorm_mode, draft_edit
 from feature_flow.infra import git, plan_approval, plan_lock
 
 USAGE = ("usage: feature-flow brainstorm-page <feature> [--style NAME] [--fragment] [--out FILE]\n"
@@ -167,11 +167,11 @@ def main(argv, out=None, err=None):
                     current_path = source(top, feature)
                     current_text = current_path.read_text(encoding="utf-8", errors="replace") if current_path else ""
                     return live_tool(fb, feature, tool, current_path, current_text, Path(live), extra, out, err,
-                                     flow_page.folders(top, feature))
+                                     flow_page.folders(top, feature), top)
             except (OSError, ValueError) as e:
                 err.write("%s\n" % e)
                 return 1
-        return live_tool(fb, feature, tool, path, text, Path(live), extra, out, err, plans)
+        return live_tool(fb, feature, tool, path, text, Path(live), extra, out, err, plans, top)
     if provider not in ("claude", "local"):
         err.write("provider must be claude or local\n")
         return 2
@@ -284,7 +284,8 @@ def check_feature(st, feature):
     return st
 
 
-def live_tool(fb, feature, tool, path, text, state_path, extra, out, err, plans=(None, None)):
+def live_tool(fb, feature, tool, path, text, state_path, extra, out, err, plans=(None, None), top=None):
+    top = top or git.toplevel() or os.getcwd()
     if state_path.is_dir():
         state_path = state_path / "state.json"
     try:
@@ -332,7 +333,7 @@ def live_tool(fb, feature, tool, path, text, state_path, extra, out, err, plans=
                     new, lines = flow_page.apply_picks(text, setup_picks)
                 except brainstorm_mode.BadMode as e:
                     raise ValueError(str(e))
-                path.write_text(new, encoding="utf-8")
+                draft_edit.commit_source(top, feature, path, new, text, held=True)
                 out.write("wrote %s into %s\n" % (", ".join("%s: %s" % kv for kv in lines.items()), path.as_posix()))
             if option and not (draft or plan):
                 out.write("the page picked option %s: write it as Chosen (brainstorm guide, Step 4)\n" % option)
@@ -344,13 +345,14 @@ def live_tool(fb, feature, tool, path, text, state_path, extra, out, err, plans=
                 if not draft:
                     raise ValueError("there is no draft plan yet for the Plan step's picks")
                 from feature_flow.pages import flow_plan
-                said = flow_plan.apply_picks(draft, plan_picks, approval=fb.live.approved(st).get("Plan", {}))
+                said = flow_plan.apply_picks(draft, plan_picks, held=True,
+                                             approval=fb.live.approved(st).get("Plan", {}))
                 out.write("wrote %s into the draft %s\n" % ("; ".join(said), draft.as_posix()))
         else:
             if path is None:
                 raise ValueError("diagram apply unavailable: no brainstorm source")
             new, dropped = apply(text, fb, st, extra[0], extra[1])
-            path.write_text(new, encoding="utf-8")
+            draft_edit.commit_source(top, feature, path, new, text)
             if dropped:
                 err.write("note: figure %s had %s, which the page does not keep; they are gone from the brainstorm now\n"
                           % (extra[0], ", ".join(dropped)))
