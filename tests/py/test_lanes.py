@@ -9,7 +9,7 @@ import unittest
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from skywrights.conductor import lanes  # the package under test, from this checkout
+from skywrights.conductor import lanes, store  # the package under test, from this checkout
 from skywrights.plan import status
 
 
@@ -57,7 +57,7 @@ class SideBySide(unittest.TestCase):
 class Scoped(unittest.TestCase):
     def test_lane_keys_are_prefixed_and_run_keys_are_shared(self):
         root = {"owner": "o", "L1.phase": "build", "L2.phase": "review"}
-        one = lanes.Scoped(root, 1)
+        one = store.Scoped(root, 1)
         self.assertEqual(one.get("phase"), "build")
         self.assertEqual(one["owner"], "o")
         one["round"] = 2

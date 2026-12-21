@@ -10,6 +10,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights.commands import eval_counts, evaluate, stop_kinds  # the package under test, from this checkout
+from skywrights.commands import log_summary
 from skywrights.conductor import codeintel
 from skywrights.infra import state
 
@@ -49,8 +50,8 @@ def transcript(cwd):
 
 class ParseTests(unittest.TestCase):
     def test_times_catches_and_people(self):
-        rows = evaluate.timed(LOG)
-        per, totals, you, window = evaluate.run_summary(rows)
+        rows = log_summary.timed(LOG)
+        per, totals, you, window = log_summary.run_summary(rows)
         self.assertEqual(per["01"]["builds"], 2)
         self.assertEqual(per["01"]["level"], 2)
         self.assertEqual(totals["reworked"], ["01"])
@@ -60,14 +61,14 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(you["stops_by_kind"], {"work": 0, "plan": 0, "budget": 0, "question": 1, "flow": 0})
         self.assertEqual(you["handoffs"], 1)
         self.assertEqual(window[0].hour, 10)
-        self.assertEqual(evaluate.catch_ids(rows), ["01 GUARD-FAIL 1", "02 GATE-FAIL 1"])
+        self.assertEqual(log_summary.catch_ids(rows), ["01 GUARD-FAIL 1", "02 GATE-FAIL 1"])
 
     def test_an_old_log_has_no_window(self):
-        rows = evaluate.timed("10:00:00,-,START\n10:00:01,01,BUILD\n")
-        self.assertIsNone(evaluate.run_summary(rows)[3])
+        rows = log_summary.timed("10:00:00,-,START\n10:00:01,01,BUILD\n")
+        self.assertIsNone(log_summary.run_summary(rows)[3])
 
     def test_run_wide_acceptance_and_review_do_not_count_as_tickets(self):
-        rows = evaluate.timed("""2026-10-23T10:00:00Z,accept,TEST
+        rows = log_summary.timed("""2026-10-23T10:00:00Z,accept,TEST
 2026-10-23T10:01:00Z,accept,TEST-WRITTEN
 2026-10-23T10:02:00Z,01,BUILD
 2026-10-23T10:03:00Z,01,REVIEW
@@ -79,12 +80,12 @@ class ParseTests(unittest.TestCase):
 2026-10-23T10:12:00Z,all,FEATURE-PASS
 2026-10-23T10:13:00Z,all,DONE
 """)
-        per, totals, _, _ = evaluate.run_summary(rows)
+        per, totals, _, _ = log_summary.run_summary(rows)
         self.assertEqual(list(per), ["01", "02"])
         self.assertEqual((totals["tickets"], totals["builds"], totals["reviews"]), (2, 2, 2))
         self.assertEqual(totals["catches_by_check"], {"ACCEPT-FAIL": 1})
-        self.assertEqual(evaluate.catch_ids(rows), ["accept ACCEPT-FAIL 1"])
-        timing = evaluate.timing(rows, per)
+        self.assertEqual(log_summary.catch_ids(rows), ["accept ACCEPT-FAIL 1"])
+        timing = log_summary.timing(rows, per)
         self.assertEqual(timing["wall_minutes"], 13)
         self.assertEqual(timing["by_phase"]["test"], 2)
         self.assertEqual(timing["by_phase"]["review"], 7)
@@ -92,10 +93,10 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(timing["slowest"]["ticket"], "01")
 
     def test_empty_and_feature_only_runs_have_zero_tickets(self):
-        feature = evaluate.timed("2026-10-23T10:00:00Z,accept,TEST\n2026-10-23T10:01:00Z,all,REVIEW")
+        feature = log_summary.timed("2026-10-23T10:00:00Z,accept,TEST\n2026-10-23T10:01:00Z,all,REVIEW")
         for rows, reviews in (([], 0), (feature, 1)):
             with self.subTest(rows=rows):
-                per, totals, _, _ = evaluate.run_summary(rows)
+                per, totals, _, _ = log_summary.run_summary(rows)
                 self.assertEqual(per, {})
                 self.assertEqual((totals["tickets"], totals["reviews"]), (0, reviews))
 
@@ -133,9 +134,9 @@ class CountsTests(unittest.TestCase):
 
     def test_the_run_summary_totals_carry_them(self):
         extra = "".join("2026-10-23T10:0%d:00Z,0%d,%s\n" % (i, i, e) for i, e in enumerate(self.EVENTS, 1))
-        totals = evaluate.run_summary(evaluate.timed(LOG + extra))[1]
+        totals = log_summary.run_summary(log_summary.timed(LOG + extra))[1]
         self.assertEqual((totals["stories"], totals["full_runs_skipped"], totals["quick_checks"]), (2, 1, 2))
-        plain = evaluate.run_summary(evaluate.timed(LOG))[1]
+        plain = log_summary.run_summary(log_summary.timed(LOG))[1]
         self.assertEqual((plain["stories"], plain["full_runs_skipped"], plain["quick_checks"]), (0, 0, 0))
 
 
@@ -168,15 +169,15 @@ class StopKindTests(unittest.TestCase):
 
     def test_the_summary_shows_them(self):
         log = LOG.replace("STOP a question for you", "STOP the installed skill copy is out of date")
-        totals = evaluate.run_summary(evaluate.timed(log))
+        totals = log_summary.run_summary(log_summary.timed(log))
         self.assertEqual(totals[2]["stops_by_kind"]["flow"], 1)
 
     def test_mode_fit_and_escalations_are_totals(self):
         extra = ("2026-10-23T10:09:10Z,-,MODE-FIT raise feature\n"
                  "2026-10-23T10:09:20Z,-,MODE-ESCALATE the full suite failed 2 times\n")
-        totals = evaluate.run_summary(evaluate.timed(LOG + extra))[1]
+        totals = log_summary.run_summary(log_summary.timed(LOG + extra))[1]
         self.assertEqual((totals["mode_fit"], totals["mode_escalations"]), ("raise feature", 1))
-        plain = evaluate.run_summary(evaluate.timed(LOG))[1]
+        plain = log_summary.run_summary(log_summary.timed(LOG))[1]
         self.assertEqual((plain["mode_fit"], plain["mode_escalations"]), ("", 0))
 
 
@@ -186,7 +187,7 @@ class DepthTotalsTests(unittest.TestCase):
              "2026-10-23T10:04:50Z,-,DEPTH s1 light->strict re-tighten: quick check\n")
 
     def test_totals_hold_the_depth_changes_in_log_order_and_the_counts(self):
-        totals = evaluate.run_summary(evaluate.timed(LOG + self.DEPTH))[1]
+        totals = log_summary.run_summary(log_summary.timed(LOG + self.DEPTH))[1]
         self.assertEqual(totals["depth_changes"], [
             {"story": "s1", "from": "strict", "to": "light", "reason": "two clean passes"},
             {"story": "s1", "from": "light", "to": "strict", "reason": "re-tighten: quick check"}])
@@ -195,10 +196,10 @@ class DepthTotalsTests(unittest.TestCase):
                          "  depth changes 2 (re-tightened 1), stories with a level 3 ticket 1")
 
     def test_a_log_without_them_has_an_empty_list_zeros_and_the_same_other_totals(self):
-        plain = evaluate.run_summary(evaluate.timed(LOG))[1]
+        plain = log_summary.run_summary(log_summary.timed(LOG))[1]
         self.assertEqual((plain["depth_changes"], plain["depth_retightens"], plain["level3_stories"]), ([], 0, 0))
         self.assertEqual(eval_counts.line(plain), "")
-        with_depth = evaluate.run_summary(evaluate.timed(LOG + self.DEPTH))[1]
+        with_depth = log_summary.run_summary(log_summary.timed(LOG + self.DEPTH))[1]
         for key in ("tickets", "builds", "reviews", "catches", "reworked", "catches_by_check"):
             self.assertEqual(with_depth[key], plain[key], key)
 

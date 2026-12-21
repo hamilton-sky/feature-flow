@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 from skywrights.commands import drive_result, launch, model_metrics, model_policy, routing
+from skywrights.plan import routing as plan_routing
 from skywrights.commands.decisions import Stop, clarify
 from skywrights.conductor import contract
 from skywrights.conductor.policy import engineering
@@ -140,7 +141,7 @@ class Agents:
             text = self.call("flow-scout", routing.ASSESS, True)
             current = routing.assessment(text)
             if previous:
-                current = routing.reconcile(previous, current, self.top)
+                current = plan_routing.reconcile(previous, current, self.top)
             if remember:
                 remember(current)
             if not current.get("consult"):

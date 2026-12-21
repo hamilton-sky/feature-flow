@@ -7,6 +7,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights.commands import report  # the package under test, from this checkout
+from skywrights.commands import log_summary
 from skywrights.infra import state
 
 LOG = """10:00:00,-,START
@@ -35,7 +36,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn(("01", "STOP", "the gate failed: Test exited 1"), rows)
 
     def test_summary_counts_per_ticket_and_run(self):
-        tickets, run, stops = report.summarize(state.parse_log(LOG))
+        tickets, run, stops = log_summary.summarize(state.parse_log(LOG))
         self.assertEqual(tickets["01"]["BUILD"], 2)
         self.assertEqual(tickets["01"]["GATE-FAIL"], 1)
         self.assertEqual(tickets["02"]["VERDICT-FAIL"], 1)
@@ -43,19 +44,19 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(stops, [("01", "the gate failed: Test exited 1")])
 
     def test_render_names_the_reworked_ticket_and_the_stop(self):
-        text = report.render("f", state.parse_log(LOG))
+        text = log_summary.render("f", state.parse_log(LOG))
         self.assertIn("tickets built more than once (reworked): 01", text)
         self.assertIn("STOP at ticket 01: the gate failed: Test exited 1", text)
         self.assertIn("GATE-FAIL x1", text)
         self.assertIn("trust-runner STOPs are not in this log", text)
 
     def test_old_acceptance_log_does_not_invent_a_command_or_reason(self):
-        text = report.render("f", [("01", "ACCEPT-GATE-SKIP", ""), ("accept", "ACCEPT-PASS", "")])
+        text = log_summary.render("f", [("01", "ACCEPT-GATE-SKIP", ""), ("accept", "ACCEPT-PASS", "")])
         self.assertIn("Ticket 01 — Mapped ticket check skipped.\n", text)
         self.assertIn("Feature — Final feature acceptance suite passed.\n", text)
 
     def test_an_empty_log_says_so(self):
-        self.assertIn("no ticket events yet", report.render("f", []))
+        self.assertIn("no ticket events yet", log_summary.render("f", []))
 
 
 class ReportCommandTests(unittest.TestCase):

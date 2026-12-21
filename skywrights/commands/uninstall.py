@@ -13,7 +13,8 @@ import subprocess
 
 from skywrights.commands import install_manifest as manifest
 from skywrights.commands.install import (EXCLUDE_BEGIN, EXCLUDE_END, HASHES, INSTALLED, USER_HASHES, Installer,
-                                           _logical_cwd, _read, _read_text, _sha256, agent_home, flow_home)
+                                           _logical_cwd, _read, _read_text, _sha256)
+from skywrights.infra.paths import agent_home, flow_home
 from skywrights.commands.released import RELEASED
 
 USAGE = """\

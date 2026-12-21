@@ -31,7 +31,7 @@ from test_proof import T1
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights import cli
 from skywrights.commands import doctor as doctor_command
-from skywrights.commands import evaluate  # the package under test, from this checkout
+from skywrights.commands import log_summary
 from skywrights.conductor import repair
 
 STATE = test_trust_runner.STATE
@@ -762,7 +762,7 @@ class RepairPrerequisite(unittest.TestCase):
 
 class Timing(unittest.TestCase):
     def rows(self, lines):
-        return evaluate.timed("\n".join(lines))
+        return log_summary.timed("\n".join(lines))
 
     def test_finding_to_fix_minutes(self):
         rows = self.rows([
@@ -772,7 +772,7 @@ class Timing(unittest.TestCase):
             "2026-11-14T10:31:00Z,03,BUILD", "2026-11-14T10:40:00Z,03,TESTFIRST-TIME 420",
             "2026-11-14T10:41:00Z,03,TESTFIRST-FAIL",
         ])
-        tm = evaluate.timing(rows, {"02": {}, "03": {}})
+        tm = log_summary.timing(rows, {"02": {}, "03": {}})
         fix = tm["finding_to_fix"]
         self.assertEqual((fix["findings"], fix["open"]), (2, 1))
         self.assertEqual(fix["each"][0], {"ticket": "02", "check": "VERDICT-FAIL", "to_review": 14.0, "to_fix": 20.0})
@@ -783,7 +783,7 @@ class Timing(unittest.TestCase):
     def test_two_findings_fixed_by_one_pass_are_both_fixed(self):
         rows = self.rows(["2026-11-14T10:00:00Z,02,TESTFIRST-FAIL", "2026-11-14T10:02:00Z,02,GATE-FAIL",
                           "2026-11-14T10:10:00Z,02,REVIEW", "2026-11-14T10:12:00Z,02,VERDICT-PASS"])
-        fix = evaluate.timing(rows, {"02": {}})["finding_to_fix"]
+        fix = log_summary.timing(rows, {"02": {}})["finding_to_fix"]
         self.assertEqual((fix["findings"], fix["open"]), (2, 0))
 
     def test_the_test_first_check_logs_its_time(self):

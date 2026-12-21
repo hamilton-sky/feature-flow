@@ -12,6 +12,7 @@ from test_drive import Fixture, brief, wakes
 
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights.commands import drive_result, launch
+from skywrights.infra import runner
 
 RESULT = ".skywrights/state/result-f.json"
 # The first ticket-builder call stops the way `claude -p` does on a usage limit, then the normal fake agent runs.
@@ -120,8 +121,8 @@ class Units(unittest.TestCase):
 
     def test_failed_process_and_reported_errors_override_pass_text(self):
         for code, body in [(1, "REVIEW: PASS"), (0, '{"is_error":true,"result":"REVIEW: PASS"}')]:
-            self.assertTrue(launch.failed(launch.Claude(), subprocess.CompletedProcess([], code, body)))
-        self.assertFalse(launch.failed(launch.Claude(), subprocess.CompletedProcess([], 0, "REVIEW: PASS")))
+            self.assertTrue(runner.failed(launch.Claude(), subprocess.CompletedProcess([], code, body)))
+        self.assertFalse(runner.failed(launch.Claude(), subprocess.CompletedProcess([], 0, "REVIEW: PASS")))
 
     def test_exit_codes(self):
         self.assertEqual([drive_result.exit_code(r) for r in ("done", "ask-user", "replan", "stop", "limit", "time",

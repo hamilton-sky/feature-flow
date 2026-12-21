@@ -11,7 +11,7 @@ from helpers import ROOT, Repo
 
 import sys
 sys.path.insert(0, str(ROOT))
-from skywrights.commands import evaluate, report  # the modules under test, from this checkout
+from skywrights.commands import log_summary
 from skywrights.verify import floorguard, gate
 from skywrights.infra import state
 from skywrights.conductor.policy import limits
@@ -131,8 +131,8 @@ class UnsafeGate(unittest.TestCase):
     def test_the_report_and_eval_say_so(self):
         rows = state.parse_log("2026-11-01T10:00:00Z,-,GATE-OFF-UNSAFE\n2026-11-01T10:00:00Z,-,FLOOR-RELAXED-CONFIG\n"
                             "2026-11-01T10:00:01Z,-,START\n")
-        self.assertIn("gate off (unsafe), floor relaxed: config", report.render("f", rows).splitlines()[0])
-        self.assertEqual(evaluate.rebuilds_by_lane([(None, "01", "LEASE-2", ""), (None, "01", "REBUILD", ""),
+        self.assertIn("gate off (unsafe), floor relaxed: config", log_summary.render("f", rows).splitlines()[0])
+        self.assertEqual(log_summary.rebuilds_by_lane([(None, "01", "LEASE-2", ""), (None, "01", "REBUILD", ""),
                                                     (None, "02", "REBUILD", "")]), {"2": 1})
 
 

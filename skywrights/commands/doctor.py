@@ -22,7 +22,7 @@ from skywrights.conductor import codehash, review_history
 from skywrights.conductor.policy import engineering
 from skywrights.plan import tickets
 from skywrights.infra import git, state
-from skywrights.infra.paths import scripts_folder  # noqa: F401
+from skywrights.infra.paths import scripts_folder
 
 USAGE = "usage: skywrights doctor <feature> [--trust <digest> | --portable]"
 MOVED_NOT = ("STOP", "ROLE-ASSIGNED", "ROLE-RETURNED")  # log events that are not a step of the run (nor are failed checks: -FAIL, -BLOCKED, -SAME)

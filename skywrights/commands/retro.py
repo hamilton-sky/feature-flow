@@ -101,7 +101,7 @@ def _final_review_ticket(folder, feature, known):
         findings = review.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return None
-    verdict = contract.parse(findings, "reviewer")
+    verdict = contract.parse(findings, "reviewer", strict=True)
     if verdict.status != "fail" or contract.review_problem(findings):
         return None
     matches = re.findall(r"^[ 	]*[0-9]+\.[ 	]+(?:blocker|major)\b[^\n]*?\(ticket[ 	]+([0-9]{1,8})\)",

@@ -15,7 +15,6 @@ from skywrights.conductor import lane_policy
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.policy import levels
 from skywrights.conductor.settings import MAX_LANES
-from skywrights.conductor.store import RUN_KEYS, Scoped  # re-exported under their old names
 from skywrights.infra.state import STATE_DIR
 from skywrights.plan.commands import paths
 

@@ -1,5 +1,5 @@
 """The store: RunState (the whole run state) and TicketState (one ticket's view of it) over the same dict
-and the same key=value file, with lanes.Scoped and lanes.RUN_KEYS now the store's."""
+and the same key=value file, with Scoped and RUN_KEYS in the store."""
 
 import shutil
 import sys
@@ -10,7 +10,6 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.conductor import lanes  # the package under test, from this checkout
 from skywrights.conductor import store
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.store import RunState, TicketState
@@ -179,10 +178,8 @@ class DamagedStateFile(Folder):
         RunState.load(self.path).check()
 
 
-class LanesReexport(unittest.TestCase):
-    def test_lanes_scoped_and_run_keys_are_the_stores(self):
-        self.assertIs(lanes.Scoped, store.Scoped)
-        self.assertIs(lanes.RUN_KEYS, store.RUN_KEYS)
+class ScopedView(unittest.TestCase):
+    def test_a_ticket_state_is_a_scoped_view(self):
         self.assertTrue(issubclass(TicketState, store.Scoped))
 
 

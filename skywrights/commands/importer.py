@@ -26,7 +26,7 @@ from pathlib import Path
 from skywrights.infra import git, plan_lock
 from skywrights.infra.paths import guides_home
 from skywrights.plan import commands
-from skywrights.plan.templates import slug, template  # noqa: F401
+from skywrights.plan.templates import slug, template
 
 USAGE = "usage: skywrights import <spec-kit or openspec folder, or its tasks.md> <feature> [--dry-run]"
 TASK = re.compile(r"^\s*[-*]\s+\[[ xX]\]\s+(.*\S)\s*$")

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from skywrights.commands import block_api
 from skywrights.commands.block_api import BlockCommandError
-from skywrights.infra import runner
+from skywrights.infra import git, runner
 from skywrights.plan.block_catalog import catalog_list
 
 
@@ -19,10 +19,6 @@ _EVIDENCE_HELP = {
     "replay": "Show the recorded execution timeline for a feature.",
     "consultations": "Show recorded consultations for a feature.",
 }
-
-_RUNNER_PIN = runner.PIN
-_RUNNER_LOADER = runner.LOADER
-_TRUST_LINE = runner.TRUST_LINE
 
 
 class _Parser(argparse.ArgumentParser):
@@ -107,11 +103,11 @@ def _read_flow(filename):
 
 def _run(args):
     if args.action in _EVIDENCE_HELP:
-        return block_api.read_evidence(args.action, block_api.project_root(), args.feature)
+        return block_api.read_evidence(args.action, git.project_root(), args.feature)
     if args.action == "pending":
-        return block_api.pending(block_api.project_root(), args.feature)
+        return block_api.pending(git.project_root(), args.feature)
     if args.action == "profiles":
-        return block_api.profiles(block_api.project_root(), args.feature)
+        return block_api.profiles(git.project_root(), args.feature)
     if args.action == "mode":
         return block_api.get_mode(args.mode, args.version)
     if args.action == "book":
@@ -140,18 +136,18 @@ def _add_check(args):
         raise BlockCommandError("invalid_approval", "Use the 64-character APPROVAL digest from the reviewed draft.")
     if args.reason is not None and (not args.reason.strip() or not args.reason.strip().isprintable()):
         raise BlockCommandError("invalid_reason", "Provide a nonempty, single-line reason.")
-    top = block_api.project_root()
+    top = git.project_root()
     if top is None:
         raise BlockCommandError("not_git_repo", "Run from the feature's Git worktree.")
     if Path.cwd().resolve() != top:
         raise BlockCommandError("not_worktree_root", "Run from the top of the feature's Git worktree.")
-    runner = scripts_folder(top, require_package=True) / "flow-trust.py"
-    if not runner.is_file():
+    script = scripts_folder(top, require_package=True) / "flow-trust.py"
+    if not script.is_file():
         raise BlockCommandError("runner_unavailable", "Install Skywrights's trusted runner before adding a check.")
     if not os.environ.get("FLOW_SESSION") or not os.environ.get("FLOW_TRUST"):
         raise BlockCommandError("session_required", "Pass FLOW_SESSION and the latest FLOW_TRUST for the active run.")
 
-    command = [sys.executable, "-I", "-c", _RUNNER_LOADER, str(runner.resolve()), _RUNNER_PIN,
+    command = [sys.executable, "-I", "-c", runner.LOADER, str(script.resolve()), runner.PIN,
                args.feature, "add-check", args.check_id]
     if digest is not None:
         action = "approval=" if args.approve is not None else "discard="
@@ -166,7 +162,7 @@ def _add_check(args):
     result = _trusted_check(command, "reason=" + (reason or ""))
     if result.returncode:
         return result.returncode
-    trust = _TRUST_LINE.match(result.stdout)
+    trust = runner.TRUST_LINE.match(result.stdout)
     approval = re.search(r"\nAPPROVAL ([0-9a-f]{64})\n\Z", result.stdout)
     if trust and "\nALREADY scheduled Block Flow check " in result.stdout:
         return 0
@@ -198,17 +194,17 @@ def _propose(args):
         raise BlockCommandError("invalid_arguments", "Give a proposal FILE, or --approve DIGEST, or --discard DIGEST.")
     if digest is not None and not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise BlockCommandError("invalid_approval", "Use the 64-character digest the proposal printed.")
-    top = block_api.project_root()
+    top = git.project_root()
     if top is None:
         raise BlockCommandError("not_git_repo", "Run from the feature's Git worktree.")
     if Path.cwd().resolve() != top:
         raise BlockCommandError("not_worktree_root", "Run from the top of the feature's Git worktree.")
-    runner = scripts_folder(top, require_package=True) / "flow-trust.py"
-    if not runner.is_file():
+    script = scripts_folder(top, require_package=True) / "flow-trust.py"
+    if not script.is_file():
         raise BlockCommandError("runner_unavailable", "Install Skywrights's trusted runner before proposing a change.")
     if not os.environ.get("FLOW_SESSION") or not os.environ.get("FLOW_TRUST"):
         raise BlockCommandError("session_required", "Pass FLOW_SESSION and the latest FLOW_TRUST for the active run.")
-    command = [sys.executable, "-I", "-c", _RUNNER_LOADER, str(runner.resolve()), _RUNNER_PIN, args.feature, "propose"]
+    command = [sys.executable, "-I", "-c", runner.LOADER, str(script.resolve()), runner.PIN, args.feature, "propose"]
     if digest is None:
         action = str(Path(args.file).resolve())  # an absolute path never starts with approval= or discard=
     else:
@@ -223,7 +219,7 @@ def _trusted_check(command, action, env=None):
         raise BlockCommandError("runner_unavailable", "Cannot run the Skywrights trusted runner: %s" % err) from err
     output = result.stdout
     if result.returncode == 0 and action.startswith("approval="):
-        trust = _TRUST_LINE.match(output)
+        trust = runner.TRUST_LINE.match(output)
         feature, check_id = command[-3], command[-1]
         committed = "\nCOMMITTED Block Flow check " + check_id + "\n"
         prefix, separator, continuation = output.rpartition(committed)

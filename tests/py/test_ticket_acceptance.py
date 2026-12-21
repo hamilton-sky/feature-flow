@@ -11,7 +11,7 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.commands import report
+from skywrights.commands import log_summary
 from skywrights.infra import state
 from skywrights.verify import proof  # noqa: E402
 from test_phases import ACCEPT, PASSES_WHEN_BUILT, PYTHON, T1, Session, ticket  # noqa: E402
@@ -91,7 +91,7 @@ class Gate(unittest.TestCase):
         notes = repo.state().get("review_notes", "")
         self.assertIn("test_story_9.py", notes)
         self.assertIn("they fail", notes)
-        rendered = report.render("f", state.parse_log(repo.log()))
+        rendered = log_summary.render("f", state.parse_log(repo.log()))
         self.assertIn("because these paths are missing: plans/f/acceptance/test_story_9.py", rendered)
         self.assertIn("Feature suite failed in an advisory run", rendered)
 
@@ -113,7 +113,7 @@ class Gate(unittest.TestCase):
         self.assertTrue(s.next().startswith("REVIEW %s 01 " % T1))  # shown to the reviewer, not blocking
         self.assertIn("ruled at least one of them wrong", repo.state().get("review_notes", ""))
         self.assertIn("RULING-TEST", self.log(repo))
-        rendered = report.render("f", state.parse_log(repo.log()))
+        rendered = log_summary.render("f", state.parse_log(repo.log()))
         self.assertIn("Reviewer must assess failures outside the product owner's ruling", rendered)
         self.assertIn("ACCEPT-GATE-FAIL x1", rendered)
 

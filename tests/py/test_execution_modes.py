@@ -8,7 +8,8 @@ from unittest.mock import Mock, patch
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from skywrights.commands import decisions, routing, run
+from skywrights.commands import decisions, run
+from skywrights.plan import routing
 
 
 class Modes(unittest.TestCase):

@@ -9,13 +9,14 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights.commands import install  # the package under test, from this checkout
+from skywrights.infra import paths
 
 
 class TransformTests(unittest.TestCase):
     def test_user_home_without_home_uses_profile(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as profile, patch.dict(os.environ, {"USERPROFILE": profile}, clear=True):
-            self.assertEqual(Path(install.flow_home()), Path(profile) / ".skywrights")
+            self.assertEqual(Path(paths.flow_home()), Path(profile) / ".skywrights")
 
     def test_codex_header_keeps_name_and_quotes_the_description(self):
         src = b'---\nname: q\ndescription: \t Says "hi" \\ there: ok \t\nargument-hint: "[a]"\n---\n\nbody\n'
@@ -336,14 +337,14 @@ class PackageTests(unittest.TestCase):
     """The installed package: the assets sit in skywrights/_bundle/, which is never installed into a repo."""
 
     def test_the_source_root_of_a_checkout_is_the_checkout(self):
-        self.assertEqual(Path(install.source_root()), helpers.ROOT)
+        self.assertEqual(Path(paths.source_root()), helpers.ROOT)
 
     def test_an_installed_package_installs_from_its_bundle_and_leaves_the_bundle_out(self):
         with tempfile.TemporaryDirectory() as tmp:
             package = Path(tmp) / "site" / "skywrights"
             shutil.copytree(str(helpers.ROOT / "skywrights"), str(package),
                             ignore=shutil.ignore_patterns("__pycache__"))
-            bundle = package / install.BUNDLE
+            bundle = package / paths.BUNDLE
             for name in ("skills", "agents", "guides", "scripts"):
                 shutil.copytree(str(helpers.ROOT / name), str(bundle / name))
             shutil.copytree(str(helpers.ROOT / "adapters"), str(bundle / "adapters"))
@@ -356,7 +357,7 @@ class PackageTests(unittest.TestCase):
             self.assertTrue((target / ".skywrights" / "skywrights" / "conductor" / "__init__.py").is_file())
             self.assertTrue((target / ".claude" / "skills" / "skywrights" / "SKILL.md").is_file())
             self.assertTrue((target / ".agents" / "skills" / "skywrights" / "SKILL.md").is_file())
-            self.assertFalse((target / ".skywrights" / "skywrights" / install.BUNDLE).exists())
+            self.assertFalse((target / ".skywrights" / "skywrights" / paths.BUNDLE).exists())
 
 
 class CommandTests(unittest.TestCase):

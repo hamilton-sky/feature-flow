@@ -27,7 +27,7 @@ import sys
 import skywrights
 from skywrights.commands import install_manifest as manifest
 from skywrights.commands.released import RELEASED
-from skywrights.infra.paths import BUNDLE, agent_home, flow_home, source_root, user_home  # noqa: F401
+from skywrights.infra.paths import BUNDLE, agent_home, flow_home
 
 # the help text
 USAGE = """\

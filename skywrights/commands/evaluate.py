@@ -23,9 +23,7 @@ from pathlib import Path
 
 from skywrights import __version__
 from skywrights.commands import eval_blocks, eval_counts, stop_kinds
-from skywrights.commands.log_summary import (  # noqa: F401  (the log readers moved to log_summary; callers still say evaluate.timed)
-    BACK_AT_REVIEW, CATCHES, PHASE_OF, VERIFIED, catch_ids, finding_to_fix, parse_time, rebuilds_by_lane, run_summary,
-    spread, timed, timing)
+from skywrights.commands.log_summary import catch_ids, run_summary, timed, timing
 from skywrights.conductor import codeintel, lanes
 from skywrights.plan import brainstorm_mode, tickets
 from skywrights.infra import git, redaction, state, suggest, usage

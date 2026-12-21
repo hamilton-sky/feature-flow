@@ -54,9 +54,9 @@ class SkillLoaderText(unittest.TestCase):
             self.assertEqual(loader_line(rel)[1], runner_sha(), rel)
 
     def test_add_check_pins_the_same_trusted_runner_as_the_skills(self):
-        from skywrights.commands.blocks import _RUNNER_PIN
+        from skywrights.infra.runner import PIN
 
-        self.assertEqual(_RUNNER_PIN, runner_sha())
+        self.assertEqual(PIN, runner_sha())
 
     def test_every_pinned_sha_in_a_skill_is_the_same(self):
         for rel in SKILLS:

@@ -7,7 +7,6 @@ import re
 import subprocess
 
 from skywrights.commands import delivery, delivery_verify
-from skywrights.commands.delivery_verify import verify  # noqa: F401
 from skywrights.infra import git
 
 

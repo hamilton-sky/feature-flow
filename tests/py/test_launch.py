@@ -16,6 +16,7 @@ from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
 from skywrights.commands import launch
+from skywrights.infra import runner
 from benchmarks import paired, provider
 
 PROMPT = "Read /x/prompt-f-1.md in full (its sha256 is %s) and follow it as your whole prompt." % ("a" * 64)
@@ -169,12 +170,12 @@ class Launchers(unittest.TestCase):
         program.chmod(program.stat().st_mode | stat.S_IEXEC)
         (self.tmp / "claude.cmd").write_text("@echo off\r\n", encoding="utf-8")
         with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):
-            found = launch.resolved(["claude", "-p"])
+            found = runner.resolved(["claude", "-p"])
         self.assertEqual(Path(found[0]).parent, self.tmp)
         self.assertEqual(Path(found[0]).stem.lower(), "claude")
         self.assertEqual(found[1:], ["-p"])
         with mock.patch.dict(os.environ, {"PATH": str(self.tmp / "none")}):
-            self.assertEqual(launch.resolved(["claude", "-p"]), ["claude", "-p"])
+            self.assertEqual(runner.resolved(["claude", "-p"]), ["claude", "-p"])
 
 
 class PairedRuns(unittest.TestCase):

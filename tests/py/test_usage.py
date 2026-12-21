@@ -15,6 +15,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights.commands import evaluate, launch
+from skywrights.commands import log_summary
 from skywrights.infra import state, usage
 
 LOG = """2026-10-23T10:00:00Z,-,START
@@ -80,12 +81,12 @@ class Records(unittest.TestCase):
         self.assertNotIn("ticket", usage.read(self.top, "f")[1])
 
     def test_a_named_ticket_wins_over_the_time_split(self):
-        rows = evaluate.timed(LOG)
+        rows = log_summary.timed(LOG)
         items = [{"time": "2026-10-23T10:06:00Z", "role": "builder", "model": "sonnet", "total": 5, "ticket": "01"}]
         self.assertEqual(usage.summary(items, rows, evaluate.parse_iso)["by_ticket"], {"01": {"total": 5}})
 
     def test_the_summary_splits_by_model_role_and_ticket(self):
-        rows = evaluate.timed(LOG)
+        rows = log_summary.timed(LOG)
         items = [{"time": "2026-10-23T10:01:00Z", "role": "builder", "model": "sonnet", "total": 100, "output": 7},
                  {"time": "2026-10-23T10:06:00Z", "role": "reviewer", "model": "sonnet", "total": 40},
                  {"time": "2026-10-23T10:07:00Z", "role": "builder", "model": "opus", "total": 10}]

@@ -330,7 +330,7 @@ class Planner:
                 reply = self.read_text(path, role + " reply")
                 engineering.merge(rows, engineering.reports(reply, role))
                 if role == "plan-reviewer":
-                    review = contract.parse(reply, role)
+                    review = contract.parse(reply, role, strict=True)
         engineering.guard({engineering.KEY: json.dumps(rows[engineering.KEY])})
         if (review is not None and (review.problem or review.status != "done")
                 and plan_steps.has(mode or plan_steps.DEFAULT, "plan-review", "agent")):

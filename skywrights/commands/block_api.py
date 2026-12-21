@@ -1,6 +1,5 @@
 """Block operations and command errors for the blocks command."""
 
-from skywrights.infra.git import project_root  # noqa: F401
 from skywrights.plan import block_catalog
 from skywrights.plan.block_modes import mode_flow
 

@@ -16,6 +16,7 @@ from skywrights.conductor.policy import engineering
 from skywrights.conductor import modefit, settings
 from skywrights.infra import git, plan_lock, state
 from skywrights.plan import commands, proof
+from skywrights.plan import routing as plan_routing
 from skywrights.verify import checks, direct
 
 
@@ -25,7 +26,7 @@ def options(argv):
     for key in ("task", "ticket", "plan", "resume"):
         source.add_argument("--" + key)
     parser.add_argument("--feature", help="stable name for a task or ticket")
-    parser.add_argument("--route", choices=routing.ROUTES, default=os.getenv("FLOW_ROUTE") or "auto")
+    parser.add_argument("--route", choices=plan_routing.ROUTES, default=os.getenv("FLOW_ROUTE") or "auto")
     parser.add_argument("--scope", action="append", default=[], help="one repository-relative file, repeatable")
     parser.add_argument("--assessment", type=Path, help="routing facts supplied by a trusted orchestrator")
     parser.add_argument("--launcher")
@@ -268,7 +269,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     engineering.merge(result, wake.get(engineering.KEY, []))
     check_pending(result)
     message = result.get("next_action", {}).get("action", "see driver_result for the decision and next action")
-    if code == 10:
+    if code == drive_result.EXIT_CODES["ask-user"]:
         if wake.get("text", "").startswith(engineering.APPROVAL):
             status = "approval_required"
         message = wake.get("text", "Decision required")
@@ -295,7 +296,7 @@ def recheck(top, args, marker, result):
     expected = direct_binding(top, result["feature"], result["execution_mode"], base, scope)
     if record.get("direct_binding") != expected or saved.get("plan_root") != expected["plan_root"]:
         raise delivery.CheckpointError("restore the original Quick baseline, scope and plan root")
-    selected, _, why = routing.choose("quick", {}, scope, top)
+    selected, _, why = plan_routing.choose("quick", {}, scope, top)
     if selected != "quick":
         raise Stop("escalation_required", why, 11)
     result.update(base=base, scope=scope, selected_route="quick", strategy="direct", source="session")
@@ -340,11 +341,11 @@ def existing_draft(top, args, task, draft, result):
         raise Stop("blocked", "restore the original routing checkpoint for this draft")
     if args.assessment:
         updated = routing.assessment(args.assessment.read_text(encoding="utf-8"))
-        routing.choose("auto", updated, args.scope, top)
-        facts = routing.reconcile(facts, updated, top, args.scope)
+        plan_routing.choose("auto", updated, args.scope, top)
+        facts = plan_routing.reconcile(facts, updated, top, args.scope)
     if args.scope and not facts.get("scope"):
         facts = dict(facts, scope=args.scope)
-    required, scope, reason = routing.choose("auto", facts, args.scope, top)
+    required, scope, reason = plan_routing.choose("auto", facts, args.scope, top)
     if args.assessment or args.scope:
         checkpoint.save(facts, required, scope, top)
     result.update(scope=scope, routing_reason=reason)
@@ -357,7 +358,7 @@ def existing_draft(top, args, task, draft, result):
     mode = modefit.plan_mode(draft)
     if not mode:
         raise Stop("planning_required", "draft mode differs from selected route")
-    if not routing.covers(mode, required):
+    if not plan_routing.covers(mode, required):
         result.update(selected_route=mode, next_route=required)
         raise Stop("escalation_required", f"revise the draft for the required {required} route and obtain a new review", 11)
     if (not args.approve and not args.dry_run and args.launcher and
@@ -377,11 +378,11 @@ def new_task(top, args, task, draft, result):
     previous = checkpoint.load()
 
     def select(facts):
-        selected, scope, reason = routing.choose(args.route, facts, args.scope, top)
+        selected, scope, reason = plan_routing.choose(args.route, facts, args.scope, top)
         if previous and selected != facts.get("route"):
-            adjusted = routing.reconcile(previous, dict(facts, route=selected, scope=scope), top)
+            adjusted = plan_routing.reconcile(previous, dict(facts, route=selected, scope=scope), top)
             if adjusted["route"] != selected:
-                return routing.choose("auto", adjusted, args.scope, top)
+                return plan_routing.choose("auto", adjusted, args.scope, top)
         return selected, scope, reason
 
     def remember(facts):
@@ -391,9 +392,9 @@ def new_task(top, args, task, draft, result):
 
     if args.assessment:
         facts = routing.assessment(args.assessment.read_text(encoding="utf-8"))
-        routing.choose(args.route, facts, args.scope, top)
+        plan_routing.choose(args.route, facts, args.scope, top)
         if previous:
-            facts = routing.reconcile(previous, facts, top, args.scope)
+            facts = plan_routing.reconcile(previous, facts, top, args.scope)
         remember(facts)
         if facts.get("consult"):
             if not agents:
@@ -415,7 +416,7 @@ def new_task(top, args, task, draft, result):
     else:
         facts = {}
         if previous:
-            facts = routing.reconcile(previous, dict(route=args.route, risk="low", scope=args.scope or
+            facts = plan_routing.reconcile(previous, dict(route=args.route, risk="low", scope=args.scope or
                                                       previous.get("scope", [])), top)
     selected, scope, reason = select(facts)
     if selected == "quick" and (preflight.requirements(task) or
@@ -501,11 +502,11 @@ def execute(top, args, task, plan, result, start):
         result.update(feature_accepted=False, terminal_reason="stale_evidence", next_action=dict(
             owner="maintainer", action="Restore the complete checkpoint from the same job.",
             evidence=delivery.path(top, result["feature"]).relative_to(top).as_posix()))
-        return finish(result, "blocked", str(err), 12)
+        return finish(result, "blocked", str(err), drive_result.EXIT_CODES["stop"])
     except Stop as err:
         code = finish(result, err.status, str(err), err.code)
     except (OSError, ValueError, RuntimeError, drive.Wake, drive_session.Refused) as err:
-        code = finish(result, "blocked", str(err)[:500], 12)
+        code = finish(result, "blocked", str(err)[:500], drive_result.EXIT_CODES["stop"])
     if args.dry_run:
         return code
     wake = result.pop("_driver_wake", None)
@@ -517,7 +518,7 @@ def execute(top, args, task, plan, result, start):
             result.pop(key, None)
         if result.get("strategy") == "planned":
             result["feature_accepted"] = False
-        return finish(result, "blocked", "could not save delivery result: %s" % err, 12)
+        return finish(result, "blocked", "could not save delivery result: %s" % err, drive_result.EXIT_CODES["stop"])
     if wake is not None:
         try:
             drive_result.publish(top, result, wake)
@@ -564,7 +565,7 @@ def main(argv):
     try:
         if git.toplevel() != top:
             raise ValueError("run from the root of a Git worktree")
-        if args.route not in routing.ROUTES:
+        if args.route not in plan_routing.ROUTES:
             raise ValueError("unknown FLOW_ROUTE")
         # Only the legacy subprocess boundary needs environment settings.
         os.environ["FLOW_UNATTENDED"] = "1" if args.ci else "0"
@@ -590,7 +591,7 @@ def main(argv):
     except Stop as err:
         code = finish(result, err.status, str(err), err.code)
     except (OSError, ValueError, RuntimeError, drive.Wake, drive_session.Refused) as err:
-        code = finish(result, "blocked", str(err)[:500], 12)
+        code = finish(result, "blocked", str(err)[:500], drive_result.EXIT_CODES["stop"])
     finally:
         for key, value in old.items():
             if value is None:

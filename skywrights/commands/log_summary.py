@@ -1,7 +1,7 @@
 """What a run's log says, shared by `report`, `eval`, the retrospective and the delivery report.
 
 The log's time and event rows, per ticket counts, the run summary and the wall-clock timing live here so the
-readers of a run's log need neither the `report` nor the `eval` command. report.py and evaluate.py re-export them.
+readers of a run's log need neither the `report` nor the `eval` command. report.py and evaluate.py import what they use.
 """
 
 import os

@@ -16,6 +16,7 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 from skywrights.commands import evaluate, install  # noqa: E402
+from skywrights.commands import log_summary
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -262,7 +263,7 @@ class Timing(unittest.TestCase):
         return [(start + datetime.timedelta(minutes=m), n, e, "") for m, n, e in events]
 
     def test_the_wall_clock_is_split_by_phase_ticket_and_level(self):
-        result = evaluate.timing(self.rows(), {"01": {"level": 2}, "02": {"level": 1}})
+        result = log_summary.timing(self.rows(), {"01": {"level": 2}, "02": {"level": 1}})
         self.assertEqual(result["wall_minutes"], 24)
         self.assertEqual(result["by_phase"]["build"], 12)
         self.assertEqual(result["by_phase"]["checks"], 3)
@@ -277,11 +278,11 @@ class Timing(unittest.TestCase):
         rows = self.rows()
         rows.insert(4, (rows[3][0], "01", "GATE-TIME", "Test=150 Lint=6"))
         rows.insert(5, (rows[3][0], "02", "GATE-TIME", "Test=90 Check_web/=30"))
-        result = evaluate.timing(rows, {"01": {"level": 2}, "02": {"level": 1}})
+        result = log_summary.timing(rows, {"01": {"level": 2}, "02": {"level": 1}})
         self.assertEqual(result["gate_minutes"], {"Check_web/": 0.5, "Lint": 0.1, "Test": 4.0})
 
     def test_a_log_without_dates_has_no_timing(self):
-        self.assertIsNone(evaluate.timing([(None, "01", "BUILD", "")], {}))
+        self.assertIsNone(log_summary.timing([(None, "01", "BUILD", "")], {}))
 
     def test_compare_puts_earlier_runs_beside_this_one(self):
         earlier = Path(self.id().replace(".", "-") + ".json")

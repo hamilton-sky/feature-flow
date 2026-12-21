@@ -19,7 +19,7 @@ import helpers
 from helpers import Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.commands import blocks
+from skywrights.infra import runner
 
 T1 = "plans/f/tasks/01-a.md"
 T2 = "plans/f/tasks/02-b.md"
@@ -367,8 +367,8 @@ class Fixture:
 
     def start(self):
         env = self.env(FLOW_TRUST="new")
-        done = subprocess.run([sys.executable, "-I", "-c", blocks._RUNNER_LOADER, str(self.runner.resolve()),
-                               blocks._RUNNER_PIN, "f", "start"], cwd=str(self.repo.dir), env=env,
+        done = subprocess.run([sys.executable, "-I", "-c", runner.LOADER, str(self.runner.resolve()),
+                               runner.PIN, "f", "start"], cwd=str(self.repo.dir), env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         lines = done.stdout.splitlines()
         self.test.assertTrue(lines and TRUST.match(lines[0]), (lines, done.stderr))

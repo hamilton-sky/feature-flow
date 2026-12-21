@@ -6,6 +6,7 @@ import re
 import tempfile
 
 from skywrights.commands import routing
+from skywrights.plan import routing as plan_routing
 from skywrights.conductor import contract
 from skywrights.conductor.policy import engineering
 
@@ -43,7 +44,7 @@ CONTROL = re.compile(r"^\s*(?:STATUS|ENGINEERING|ASK|EVIDENCE|PLAN|PLAN-REVIEW|R
 ROUTE_SCHEMA = {
     "type": "object",
     "properties": {
-        "route": {"type": "string", "enum": list(routing.ROUTES[1:])},
+        "route": {"type": "string", "enum": list(plan_routing.ROUTES[1:])},
         "scope": {
             "type": "array",
             "items": {"type": "string"},

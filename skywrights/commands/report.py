@@ -8,5 +8,4 @@ build changed. Read-only. It cannot see a trust-runner STOP (the runner stops be
 logs anything): the session's own output shows those, so count them by hand.
 """
 
-from skywrights.commands.log_summary import (  # noqa: F401  (the code moved so the run's readers need not import this command)
-    ACCEPTANCE_EVENTS, FAILS, RUN_EVENTS, USAGE, block_flow, main, render, summarize)
+from skywrights.commands.log_summary import main  # noqa: F401  (the command's entry point: the code lives in log_summary)

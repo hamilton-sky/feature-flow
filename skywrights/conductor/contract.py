@@ -120,9 +120,9 @@ def _read(lines, role, strict=False):
 
 def parse(text, role, *, strict=False):
     """The Reply of one agent's text for a role key of ROLES. The last line of each kind counts; unknown lines,
-    indented lines and fenced lines are ignored. With strict (a managed run), two different values of one
-    decision line (STATUS, ASK or the old last line) make the reply ambiguous instead of the last one winning;
-    identical repeats are fine."""
+    indented lines and fenced lines are ignored. With strict, two different values of one decision line (STATUS,
+    ASK or the old last line) make the reply ambiguous instead of the last one winning; identical repeats are
+    fine."""
     if role not in ROLES:
         raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
     lines = _live(text)

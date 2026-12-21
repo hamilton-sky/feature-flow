@@ -14,7 +14,7 @@ from pathlib import Path
 from skywrights.commands import model_policy
 from skywrights.conductor import prompts
 from skywrights.infra import paths
-from skywrights.infra.runner import SESSION_VARIABLES, failed, resolved  # noqa: F401
+from skywrights.infra.runner import failed, resolved
 from skywrights.infra.runner import environment as _environment
 
 WRITE_TOOLS = ("Edit", "Write")
