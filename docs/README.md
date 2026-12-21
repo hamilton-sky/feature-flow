@@ -31,7 +31,7 @@ The README covers what skywrights is and how to start. These pages hold the rest
 | | [Speed and long runs](speed.md) | you want the profiles behind the modes, side-by-side lanes, the fast path, checkpoints, a time budget, handoffs, or a run that stopped (`doctor`, `resume`, plan repairs) |
 | | [Scouts and helper agents](helpers.md) | you want the scouts, codeintel, the architect, designer and product owner, or the tester |
 | | [Limits and safety](limits.md) | you want to know what the checks cannot stop, and what is protected |
-| **Reference** | [Commands and settings](commands-and-settings.md) | you need a script command or a `FLOW_` setting |
+| **Reference** | [Commands and settings](commands-and-settings.md) | you need a script command or a setting |
 | | [Releases](releases.md) | you want to know what each version added |
 | **Project** | [Plans inventory](plans-inventory.md) | you want to know where the repository's own development history went |
 | | [Contributing](contributing.md) | you want to run the tests, try it by hand, or release |

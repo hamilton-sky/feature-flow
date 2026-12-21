@@ -69,7 +69,7 @@ For a check tied to ticket `03`, set its inputs to `{"check_id": "compat", "tick
 
 ### Add a check during a run
 
-Use `blocks add-check` to schedule a feature-wide check after the tickets finish. Run it from the root of the feature's Git worktree with the trusted runner installed, an active approved Block Flow run, its the `session` key of `SKYWRIGHTS_INTERNAL` token and the latest the `trust` key of `SKYWRIGHTS_INTERNAL` digest. Start with a clean worktree and finish any busy lanes or conflicting repair before requesting the change.
+Use `blocks add-check` to schedule a feature-wide check after the tickets finish. Run it from the root of the feature's Git worktree with the trusted runner installed, an active approved Block Flow run, the `session` key (its token) and the latest `trust` key (the digest) of `SKYWRIGHTS_INTERNAL`. Start with a clean worktree and finish any busy lanes or conflicting repair before requesting the change.
 
 The check must already have a named `Block check` binding in the approved `commands.md`. In this example, the `export` plan approved the `compat` command above and left it unscheduled in `flow.json`. The interactive command asks why the check belongs in the feature and shows the proposed change.
 
@@ -151,7 +151,7 @@ Run `skywrights blocks propose export .skywrights/state/review-focus.json` with 
 
 **Choose a safe moment.** Propose between dispatches, with a clean checkout and no occupied lane. The runner accepts the idle, build and consult phases. Finish any pending review, decision or repair first. Use `blocks pending` to inspect a waiting proposal. The orchestrator must carry forward the latest `TRUST` value after each command.
 
-**Change the structure.** An agent can propose a change to the flow it runs, or a new ticket, with `blocks propose`. The proposal file is `{"reason": "<one line>", "flow": {<the whole new flow>}, "tickets": {"NN-slug.md": "<text>"}}`; `tickets` is optional. Like `blocks add-check`, it needs the run's the `session` key of `SKYWRIGHTS_INTERNAL` and the latest the `trust` key of `SKYWRIGHTS_INTERNAL`.
+**Change the structure.** An agent can propose a change to the flow it runs, or a new ticket, with `blocks propose`. The proposal file is `{"reason": "<one line>", "flow": {<the whole new flow>}, "tickets": {"NN-slug.md": "<text>"}}`; `tickets` is optional. Like `blocks add-check`, it needs the run's `session` key and the latest `trust` key of `SKYWRIGHTS_INTERNAL`.
 
 ```sh
 skywrights blocks propose export proposal.json

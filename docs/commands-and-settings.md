@@ -65,7 +65,7 @@ See the [large repository benchmark](performance.md) for the cost of checking ga
 | `skywrights blocks progress FEATURE` | Read active conductor work, specialist handoffs, verification attempts and the next action. |
 | `skywrights blocks consultations FEATURE` | Read saved consultation questions, advice and human decisions. |
 | `skywrights blocks replay FEATURE` | Read check attempts and accepted repairs in order. |
-| `skywrights blocks propose FEATURE FILE`, `--approve DIGEST` or `--discard DIGEST` | Propose a [single step edit or full flow change](block-flow.md#change-a-running-flow), or answer a waiting proposal by its digest. Needs the `session` key of `SKYWRIGHTS_INTERNAL` and the `trust` key of `SKYWRIGHTS_INTERNAL`. [Change a running flow](block-flow.md#change-a-running-flow). |
+| `skywrights blocks propose FEATURE FILE`, `--approve DIGEST` or `--discard DIGEST` | Propose a [single step edit or full flow change](block-flow.md#change-a-running-flow), or answer a waiting proposal by its digest. Needs the `session` and `trust` keys of `SKYWRIGHTS_INTERNAL`. [Change a running flow](block-flow.md#change-a-running-flow). |
 | `skywrights blocks diff FILE\|-` | Classify a flow against its mode's template: `none`, `stricter`, `scope`, `looser` or `forbidden`. |
 | `skywrights blocks pending FEATURE` | List the decisions and the change waiting for an answer. |
 | `skywrights blocks book [ID] [--markdown]` | Read the book of blocks: its chapters, one page, or all of it as the text of `guides/flow-book.md`. |

@@ -18,7 +18,7 @@ Feature Flow is now **Skywrights**, by Sky Studio: "From requirements to verifie
 | "needs the full Feature Flow install" (exit 2) | "needs the full Skywrights install" (exit 2) |
 | GitHub `hamilton-sky/feature-flow` | `hamilton-sky/skywrights` (the old address redirects) |
 
-Kept because they name the mechanism and not the product: `FLOW_*` variables, `FLOW-VERIFICATION`, `flow-<feature>.state`, `scripts/flow.py`, `flow-trust.py`, `flow-status.py`, `flow.json`, the `flow-*` role names, `plans/<feature>/` paths and the JSON field names. `scripts/flow-trust.py` changed with the rename, so its pin changed: the old pin was `5c9ce12ee8c5cf1ec69381723728abe514c39ed1c11dd2a5178bfdccc8cd6d82`, the new one is in `skywrights/infra/runner.py` (`PIN`) and in the four skill copies.
+Kept because they name the mechanism and not the product: `FLOW-VERIFICATION`, `flow-<feature>.state`, `scripts/flow.py`, `flow-trust.py`, `flow-status.py`, `flow.json`, the `flow-*` role names, `plans/<feature>/` paths and the JSON field names. `scripts/flow-trust.py` changed with the rename, so its pin changed: the old pin was `5c9ce12ee8c5cf1ec69381723728abe514c39ed1c11dd2a5178bfdccc8cd6d82`, the new one is in `skywrights/infra/runner.py` (`PIN`) and in the four skill copies. The `FLOW_*` variables were not kept: 0.76.0 reads none of them ([From 0.75 settings](commands-and-settings.md#from-075-settings)).
 
 ## Moving an existing install
 

@@ -248,7 +248,7 @@ engine-only wheel `tools/build_engine.py` builds (see [Profiles in install.md](i
    tickets, `execution_policy.limits` and `obligations` the limits. The task text and command text are not in the
    JSON, only command names (`obligations.checks`).
 5. **Stale digest.** A wrong or stale `--approve` is **exit 10** `approval_required` with the fresh digest, not an
-   error exit. Nothing runs. The digest changes with the `FLOW_*` environment.
+   error exit. Nothing runs. The digest changes with the run's flags and `SKYWRIGHTS_*` environment.
 6. **Attempts.** `attempt` advances on every saved decision: approval requests, wrong-digest repeats and no-op
    resumes. Publish the attempt printed by the final stdout.
 7. **Baseline.** Planned deliveries keep one baseline (`delivery_base`); a Quick delivery's baseline (`base`) is
