@@ -145,8 +145,9 @@ class AskPrompt(unittest.TestCase):
             s.verdict("## Answer\n\nKeep it.\n\nANSWER: GIVEN\n")
             self.assertTrue(line_of(s).startswith("BUILD"))
         path = s.repo.path(".feature-flow/state/flow-f.state")
-        with open(str(path), "a", encoding="utf-8") as handle:
-            handle.write("ask_step=consult-before-review\n")
+        # the stale id as save() would leave it: one ask_step record (a second, appended one is a damaged file)
+        kept = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("ask_step=")]
+        path.write_text("\n".join(kept + ["ask_step=consult-before-review"]) + "\n", encoding="utf-8")
         s.append(T1, QUESTION)
         line = line_of(s)
         self.assertFalse(line.startswith("ASK"), line)

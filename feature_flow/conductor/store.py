@@ -6,12 +6,18 @@ the same dict and the same file; the keys and the format never change. This modu
 `feature_flow.lanes`, which re-exports RUN_KEYS and Scoped from here.
 """
 
+import re
+
 from feature_flow.infra import state
 from feature_flow.conductor.errors import Stop
 
 # the run's own state keys; every other key belongs to one lane and is stored as L<k>.<key>
 RUN_KEYS = frozenset(("owner", "limit", "runs", "done", "session_done", "followups", "lanes", "relay_handoff",
                       "findings_for"))
+# every phase a run or a lane can be in: phases.TRANSITIONS's keys ("" is between tickets); test_store keeps
+# the two the same. A state naming another phase was not written by this flow and must not schedule work.
+PHASES = ("", "build", "review", "ask", "test", "final", "merge")
+LANE_PHASE = re.compile(r"L(\d+)\.phase\Z")
 NOTE_SEP = "\t"  # the state file keeps one line per key, so the review notes are tab separated
 
 
@@ -63,6 +69,15 @@ def number(value, key, path):
         raise Stop("the state file %s is damaged: %s is not a number" % (path, key))
 
 
+def unknown_phase(data):
+    """The first phase in data this flow never writes, described, else None."""
+    for key, value in data.items():
+        lane = LANE_PHASE.match(key)
+        if (key == "phase" or lane) and value not in PHASES:
+            return "unknown phase %r%s" % (value, " in lane %s" % lane[1] if lane else "")
+    return None
+
+
 class RunState(dict):
     """The whole run state, read from and saved to path."""
 
@@ -70,12 +85,25 @@ class RunState(dict):
         super().__init__(data)
         self.path = path
 
+    damage = None  # why the file as read cannot be trusted to schedule or claim work, else None
+
     @classmethod
     def load(cls, path):
         try:
-            return cls(path, state.load(path, "state"))
+            text = state.read_text(path, "state")
         except UnicodeDecodeError:
             raise Stop("the state file %s is damaged: it is not UTF-8 text" % path)
+        run = cls(path, state.parse(text))
+        run.damage = state.damage(text) or unknown_phase(run)
+        return run
+
+    def check(self):
+        """Stop before any scheduling or claim when the file read was damaged. The file is left as it is, so
+        `reset` (which keeps a copy of it) or a person can recover it."""
+        if self.damage:
+            raise Stop("the state file %s is damaged: %s. it was left as it is. see `feature-flow doctor <feature>`, "
+                       "then `feature-flow reset <feature>` keeps a copy of it and starts the run over"
+                       % (self.path, self.damage))
 
     def num(self, key):
         return number(self.get(key, "0"), key, self.path)

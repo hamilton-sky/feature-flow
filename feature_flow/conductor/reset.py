@@ -3,6 +3,8 @@ counters go."""
 
 import os
 import re
+import shutil
+import time
 from pathlib import Path
 
 from feature_flow.plan import tickets
@@ -86,6 +88,9 @@ def reset(c, num=None):
         kept.update({k: c.all[k] for k in ("phase", "num", "test_base", "test_mode", "test_note") if c.all.get(k)})
     if kept and c.all.get("specialty_sha"):
         kept["specialty_sha"] = c.all["specialty_sha"]
+    if getattr(c.all, "damage", None) and c.state_file.is_file():  # the damaged bytes stay, for a person to recover
+        shutil.copyfile(str(c.state_file), str(c.state_file.with_name(
+            "%s.damaged-%s" % (c.state_file.name, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())))))
     for path, kind in ((c.state_file, "state"), (c.findings_file, "findings")):
         state.remove(path, kind)
     # Recovery patches may be the only copy of a user's work. Keep them across resets.

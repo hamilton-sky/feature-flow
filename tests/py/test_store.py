@@ -125,6 +125,60 @@ class TicketView(Folder):
                          OLD.replace(b"L2.phase=merge", b"L2.phase=build").replace(b"\nphase=build", b"\nphase=review"))
 
 
+class DamagedStateFile(Folder):
+    """A damaged file is refused before any command can schedule or claim work, and is left byte for byte."""
+
+    def damage(self, data):
+        self.path.write_bytes(data)
+        run = RunState.load(self.path)
+        with self.assertRaises(Stop) as caught:
+            run.check()
+        self.assertEqual(self.path.read_bytes(), data)  # the original bytes stay for recovery
+        self.assertIn("the state file %s is damaged" % self.path, str(caught.exception))
+        self.assertIn("reset", str(caught.exception))
+        return str(caught.exception)
+
+    def test_an_unknown_phase_is_refused(self):
+        self.assertIn("unknown phase 'deploy'", self.damage(b"owner=o\nphase=deploy\nnum=01\n"))
+
+    def test_an_unknown_lane_phase_is_refused(self):
+        self.assertIn("unknown phase 'revew' in lane 2", self.damage(b"lanes=2\nL1.phase=build\nL2.phase=revew\n"))
+
+    def test_a_duplicate_key_is_refused(self):
+        self.assertIn("phase appears twice", self.damage(b"phase=build\nnum=01\nphase=review\n"))
+
+    def test_a_truncated_record_is_refused(self):
+        self.assertIn("cut off", self.damage(b"owner=o\nnum=01\nphas"))
+        self.assertIn("line 3", self.damage(b"owner=o\nnum=01\nphas\n"))
+        self.assertIn("cut off", self.damage(b"owner=o\nnum=01\nphase=build"))
+
+    def test_a_line_without_a_key_is_refused(self):
+        self.assertIn("line 2", self.damage(b"owner=o\n=build\n"))
+
+    def test_valid_old_idle_and_lane_states_pass(self):
+        for data in (OLD, b"", b"owner=o\nlimit=3\nruns=0\ndone=0\n", b"phase=\nnum=\n",
+                     b"lanes=2\nL1.phase=merge\nL2.phase=\nphase=final\n",
+                     b"phase=test\ntest_base=abc\n", b"owner=o\r\nphase=ask\r\n",
+                     "note=a\x0cb\u2028c\n".encode("utf-8")):
+            self.path.write_bytes(data)
+            run = RunState.load(self.path)
+            run.check()  # no Stop
+            self.assertIsNone(run.damage)
+
+    def test_a_value_with_a_form_feed_or_line_separator_is_kept_whole(self):
+        self.path.write_bytes("note=a\x0cb\u2028c\nphase=build\n".encode("utf-8"))
+        run = RunState.load(self.path)
+        self.assertEqual(run["note"], "a\x0cb\u2028c")
+        self.assertEqual(run["phase"], "build")
+
+    def test_the_known_phases_are_the_transition_table(self):
+        from feature_flow.conductor.phases import TRANSITIONS
+        self.assertEqual(set(store.PHASES), set(TRANSITIONS))
+
+    def test_no_file_is_a_valid_empty_state(self):
+        RunState.load(self.path).check()
+
+
 class LanesReexport(unittest.TestCase):
     def test_lanes_scoped_and_run_keys_are_the_stores(self):
         self.assertIs(lanes.Scoped, store.Scoped)

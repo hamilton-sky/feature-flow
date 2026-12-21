@@ -123,13 +123,42 @@ def migrate(old_folder, new_folder, feature):
     return True
 
 
+def lines(text):
+    """The records of a state file: one per "\n" (save() never writes one inside a value), a trailing "\r"
+    dropped. Unlike str.splitlines, a form feed or a line separator inside a value stays in the value."""
+    out = (text or "").split("\n")
+    if out and out[-1] == "":
+        out.pop()
+    return [line[:-1] if line.endswith("\r") else line for line in out]
+
+
 def parse(text):
     data = {}
-    for line in (text or "").splitlines():
+    for line in lines(text):
         key, sep, value = line.partition("=")
         if sep and key.strip():
             data[key.strip()] = value
     return data
+
+
+def damage(text):
+    """Why a state file's text is not one save() could have written, else None: a record that is not
+    key=value, a key written twice, or a last record cut off before its newline."""
+    if not text:
+        return None
+    if not text.endswith("\n"):
+        return "its last line is cut off"
+    seen = set()
+    for number, line in enumerate(lines(text), 1):
+        if not line.strip():
+            continue
+        key, sep, _ = line.partition("=")
+        if not sep or not key.strip():
+            return "line %d is not key=value" % number
+        if key.strip() in seen:
+            return "%s appears twice" % key.strip()
+        seen.add(key.strip())
+    return None
 
 
 def load(path, kind=None):

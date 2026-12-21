@@ -139,6 +139,8 @@ def run(args, scripts, trusted):
     try:
         stack.enter_context(block_lock.serialized(feature, command, trusted))
         conductor = Conductor(feature, scripts)
+        if command != "reset":  # a damaged state schedules and claims nothing; reset recovers it, keeping a copy
+            conductor.all.check()
         if command == "verdict":
             line = conductor.verdict(*args[2:])
         elif command == "plan-prompt":
