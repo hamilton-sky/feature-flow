@@ -67,22 +67,27 @@ $CLI run --ci --task "$TASK" --feature NAME --route auto --launcher $LAUNCHER   
   independent plan review run; no builder) and stops with exit 10, `approval_required`, `plan` pointing at the
   draft. Repeat the identical request with `--approve DIGEST`.
 
-Required `run` fields by status (every `run` result also has `schema_version`, `status`, `exit_code`, `feature`,
-`operation: "run"`, `reason`, `execution_mode: "ci"`, `requested_route`, `agent_calls`, `direct_agent_calls`,
-`driver_agent_calls`, `consultations`, `duration_seconds`):
+Fields by result, taken from the key sets of the installed-wheel run (every key listed was present in every
+result of that class; extra keys appear on drafts and resumes, so ignore unknown ones). **Common to every `run`
+result:** `schema_version`, `status`, `exit_code`, `feature`, `operation` (`"run"`), `reason`, `execution_mode`
+(`"ci"`), `requested_route`, `agent_calls`, `direct_agent_calls`, `driver_agent_calls`, `consultations`,
+`duration_seconds`.
 
-| Status (exit) | Fields beyond the common set |
+| Result (exit) | Fields beyond the common set |
 |---|---|
-| `preview` (0), planned | `approval_digest`, `approved_scope`, `reviewed_revision`, `execution_policy`, `obligations`, `plan`, `source: "plan"`, `strategy: "planned"`, `selected_route`, `model_policy`, `coverage` |
-| `preview` (0), Quick | `base`, `scope`, `selected_route`, `routing_reason`, `source`, `strategy: "direct"` |
-| `approval_required` (10) | all the planned-preview fields plus `delivery_id`, `attempt`, `feature_accepted: false`, `outcome`, `next_action`, `reports` |
-| `clarification_required` (10) | Quick/direct fields plus `delivery_id`, `attempt`, `consultations: ["user"]`, `reason` = the question, `next_action`, `outcome`, `reports`; **no** `approval_digest` |
-| `completed` (0), Quick | `delivery_id`, `attempt`, `base`, `head`, `revision`, `scope`, `outcome.scoped_success: true`, `verification {checks,passed,failed}`, `reports`, `selected_route`, `routing_reason` |
-| `completed` (0), planned | `delivery_id`, `attempt`, `delivery_base`, `approval_digest`, `approved_scope`, `revision`, `feature_accepted`, `outcome.delivery_accepted`, `evidence {tickets,review_base,reviewed,verified,revision}`, `driver_result`, `reports`, gate and review counters |
-| `paused` (13, 15, 17, 14) | planned fields plus `terminal_reason`, `next_action {action,evidence,owner}`, `outcome.status: "paused"`, `feature_accepted: false` |
-| `blocked` (12, 16) | `delivery_id`, `attempt`, `next_action`, `outcome`, `reports`; planned blocks add `terminal_reason: "blocked"` and driver fields |
-| `escalation_required` (11) | `selected_route: "careful"`, `next_action`, `outcome` |
-| `planning_required` (12) | common set only |
+| `preview` (0), planned plan | `approval_digest`, `approved_scope`, `coverage`, `execution_policy`, `model_policy`, `obligations`, `plan`, `reviewed_revision`, `selected_route`, `source`, `strategy` (no `delivery_id`/`attempt`: nothing is saved) |
+| `preview` (0), Quick | `base`, `routing_reason`, `scope`, `selected_route`, `source`, `strategy` |
+| `planning_required` (12), dry-run | nothing more |
+| `planning_required` (12), not a dry-run | `attempt`, `delivery_id`, `next_action`, `outcome`, `reports` |
+| `approval_required` (10) | the planned-plan preview fields plus `attempt`, `delivery_id`, `feature_accepted: false`, `next_action`, `outcome`, `reports`. A drafted plan also has `planning_scouts`, `steps`, `routing_reason`, `scope` |
+| `clarification_required` (10), Quick | `attempt`, `base`, `delivery_id`, `model_policy`, `model_usage`, `next_action`, `outcome`, `preflight`, `repair_attempts`, `reports`, `routing_reason`, `scope`, `selected_route`, `source`, `strategy`; **no** `approval_digest`; the question is `reason` |
+| `completed` (0), Quick | `attempt`, `base`, `delivery_id`, `gate_seconds`, `head`, `model_policy`, `model_usage`, `outcome`, `preflight`, `repair_attempts`, `reports`, `revision`, `routing_reason`, `scope`, `selected_route`, `source`, `strategy`, `verification {checks,passed,failed}` |
+| `completed` (0), planned | `approval_digest`, `approved_scope`, `attempt`, `delivery_base`, `delivery_id`, `dispatch_digest`, `driver`, `driver_result`, `eval`, `event_cutoff`, `event_digest`, `evidence {tickets,review_base,reviewed,verified,revision,acceptance}`, `execution_policy`, `feature_accepted`, `gate_failures`, `gate_passes`, `model_policy`, `model_usage`, `obligations`, `outcome`, `preflight`, `reports`, `resolved`, `review_failures`, `reviewed_revision`, `reviews`, `revision`, `selected_route`, `source`, `stops`, `strategy` |
+| `paused` (13, 15, 17) planned | the completed-planned set minus `eval` and `evidence`, plus `coverage`, `plan`, `next_action`, `terminal_reason` |
+| `blocked` (12), Quick | the Quick-completed set plus `next_action` (`outcome.verification` is `inconclusive` or `incomplete`) |
+| `blocked` (12), planned | the paused set (`terminal_reason: "blocked"`) |
+| `blocked` (12, 16) before any work | `next_action`; usually `attempt`, `delivery_id`, `outcome`, `reports` and `preflight`; **absent** for `--resume` of an unknown feature (`reason: "could not save delivery result..."`) |
+| `escalation_required` (11) | `attempt`, `delivery_id`, `feature_accepted`, `model_policy`, `next_action`, `outcome`, `preflight`, `reports`, `routing_reason`, `scope`, `selected_route: "careful"`, `source`, `strategy` (a dry-run escalation has no `next_action` or `outcome`) |
 
 `outcome` is always the same eleven keys: `status`, `reason`, `exit_code`, `phase`, `revision`, `verification`,
 `review`, `acceptance`, `execution_completed`, `delivery_accepted`, `scoped_success`. `next_action` is
@@ -156,6 +161,9 @@ $CLI publish NAME --delivery-id ID --attempt N --revision SHA --baseline BASE \
   The inputs must come from the controller, not from the result being checked.
 * Planned baseline = `delivery_base` (constant for the delivery). Quick baseline = the `base` of **that attempt**.
 * `--result` and `--run-exit` are a pair: each alone is refused. `--run-exit` must be an integer (else exit 2).
+  **They are optional for the CLI**: `publish` with neither exits 0 with `verified: true`. The producer-stdout and
+  exit cross-check is therefore opt-in, and a controller must always supply both. The runner pins this for Quick and
+  planned deliveries.
 * Success: exit 0, stdout `{"delivery_id", "attempt", "revision", "strategy", "verified": true}`, empty stderr.
   Repeating the request returns the same JSON (idempotent).
 * Refusal: exit **12**, stdout **empty**, one explanatory line on stderr. `verified: false` is never printed;
@@ -251,11 +259,27 @@ contract does not depend on it. "planned" marks something the lean engine must p
 12. **No engine version in results.** Version detection is `--version` only.
 13. **`doctor --portable`** prints text and applies to planned deliveries only; for a Quick delivery it exits 1
     (no flow state files).
-14. **Result files must live outside the checkout.** Writing stdout inside the repository changes the worktree
+14. **Producer inputs are optional.** `publish` verifies without `--result` and `--run-exit` (see Verify). The
+    cross-check that the producer stdout and exit match the saved receipt only happens when both are given.
+15. **A blocked Quick run poisons the worktree.** Later runs in the same worktree exit 12, `blocked`, reason
+    "another run has unverified work in this worktree", until the work is committed or discarded.
+16. **Result files must live outside the checkout.** Writing stdout inside the repository changes the worktree
     and turns the next approving request into exit 10 `checkout changed during approval`.
 
-No fail-open behavior and no unparseable stdout was found; every deviation above stops safely, so none is
-reported as a gap.
+Every deviation above stops safely when the controller follows the rules in this document, and no unparseable
+stdout was found. Difference 14 is the one place the baseline is opt-in rather than enforced: a controller that
+omits `--result`/`--run-exit` gets a verification without the stdout cross-check. That is how 0.75.11 works
+(`tests/py/test_publish.py` does the same) and is reported for a decision, not treated as a bug.
+
+## Not verified by the runner
+
+Taken from [ci.md](ci.md), not observed here: exit 14 and its JSON shape, exit 18, `--amend` and a fresh digest after
+added tickets, parked tickets in `--ticket`, that the digest also covers the launcher and model policy (only
+`FLOW_TICKETS_PER_SESSION` was seen to change it), `publish --draft`, `FLOW_UNATTENDED` exit-code mode and the
+real launchers. The superseded-attempt rule is pinned for Quick only; the planned scenario refuses a superseded
+paused attempt but never a completed one. The only one-ticket plan that completes in the runner is the drafted one.
+The engine probes optional `codeintel` and `pyrepnix` executables on `PATH`; the runner strips `PATH` to git, the
+interpreter and the system folders so they never run.
 
 ## Scenario map
 

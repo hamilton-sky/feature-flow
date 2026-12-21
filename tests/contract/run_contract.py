@@ -36,7 +36,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DEFAULT_EXAMPLES = HERE.parents[1] / "examples" / "contract"
 TIMEOUT = 900  # seconds for one CLI call; a driver-backed run is the slow case
-SHA = re.compile(r"^[0-9a-f]{40}$")
 DIGEST = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -295,7 +294,7 @@ def preflight(ctx):
     wanted = {"run": ["--ci", "--task", "--plan", "--resume", "--feature", "--route", "--launcher", "--approve",
                       "--amend", "--dry-run", "--scope", "--assessment"],
               "publish": ["--delivery-id", "--attempt", "--revision", "--baseline", "--approval", "--ticket",
-                          "--quick-file", "--result", "--run-exit", "--draft"]}
+                          "--quick-file", "--result", "--run-exit"]}
     for command, flags in wanted.items():
         done = h.cli_run(command, "--help")
         check(done.code == 0, "%s --help must exit 0\n%s" % (command, done.brief()))
@@ -413,6 +412,10 @@ def quick_success(ctx):
     expect_verified(h, pub, run, "direct")
     again = publish_quick(h, run)
     check(again.out == pub.out and again.code == 0, "a repeated publication request is idempotent")
+    # verify-only also succeeds WITHOUT the producer inputs: the stdout/exit cross-check is opt-in, so a
+    # controller must always pass --result and --run-exit (the contract requires both)
+    bare = publish_quick(h, run, result=False)
+    check(bare.code == 0 and bare.out == pub.out, "publish without --result/--run-exit still verifies (opt-in cross-check)\n" + bare.brief())
     retro = h.cli_run("retro", "greet", "--strict", "--format", "json")
     check(retro.code == 0 and retro.json and retro.json["status"] == "completed" and retro.json["delivery_id"] == run["delivery_id"], "strict retro json\n" + retro.brief())
     check(retro.json["schema"] == 1 and retro.json["attempt"] == 1, "retro uses `schema`, not schema_version")
@@ -436,7 +439,6 @@ def publish_refusals(ctx):
                          "--run-exit", run_exit)
 
     expect_verified(h, with_body(good), run, "direct")
-    body = json.loads(good)
     for label, mutate in (("other delivery", lambda b: b.update(delivery_id="0" * 32)), ("other attempt", lambda b: b.update(attempt=9)),
                           ("status blocked", lambda b: b.update(status="blocked")), ("no outcome", lambda b: b.pop("outcome")),
                           ("exit_code 12 in body", lambda b: b.update(exit_code=12)), ("other revision", lambda b: b.update(revision="a" * 40)),
@@ -622,6 +624,8 @@ def planned_handoff(ctx):
     pub = planned_publish(h, final, "two-story", digest, base, tickets)
     expect_verified(h, pub, final, "planned")
     expect_verified(h, planned_publish(h, final, "two-story", digest, base, tickets), final, "planned")   # repeated
+    bare = planned_publish(h, final, "two-story", digest, base, tickets, result=False)   # opt-in cross-check
+    check(bare.code == 0 and bare.out == pub.out, "planned publish without --result/--run-exit: exit %s\n%s" % (bare.code, bare.brief()))
     expect_refused(planned_publish(h, final, "two-story", digest, base, tickets[:3]))            # a ticket left out
     expect_refused(planned_publish(h, final, "two-story", digest, base, tickets + ["05"]))       # an unknown ticket
     expect_refused(planned_publish(h, final, "two-story", "1" * 64, base, tickets))              # another approval
