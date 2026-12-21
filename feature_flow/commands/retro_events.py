@@ -4,7 +4,7 @@ from collections import Counter
 import hashlib
 import re
 
-from feature_flow.commands import evaluate
+from feature_flow.commands import log_summary
 from feature_flow.infra import git, state
 
 
@@ -48,7 +48,7 @@ def event_evidence(folder, feature):
     path = state.log_path(folder, feature)
     safe = not any(item.is_symlink() for item in (folder.parent, folder, path))
     content = path.read_bytes() if safe and path.is_file() else b""
-    rows = evaluate.timed(content.decode("utf-8"))
+    rows = log_summary.timed(content.decode("utf-8"))
     return rows, {"event_cutoff": len(rows), "event_digest": hashlib.sha256(content).hexdigest()}
 
 
@@ -94,7 +94,7 @@ def metrics(rows, routes):
                                         for _, _, event, _ in rows)
     data["stops"] = 0
     data["stories"] = story_counts(rows)
-    per, totals, human, _ = evaluate.run_summary(rows)
+    per, totals, human, _ = log_summary.run_summary(rows)
     events = [event for _, _, event, _ in rows]
     for event in events:
         if event.startswith("MODE-") and event[5:].lower() in routes:
@@ -127,7 +127,7 @@ def metrics(rows, routes):
     data["review_failures"] = len(review_ids) + sum(not re.fullmatch(r"[0-9a-f]{64}", detail)
                                                   for detail in failed_reviews)
     data.update(_role_counts(rows))
-    timing = evaluate.timing(rows, per)
+    timing = log_summary.timing(rows, per)
     if timing and timing.get("gate_runs"):
         data["gate_seconds"] = timing["gate_runs"]["total_seconds"]
     return data
