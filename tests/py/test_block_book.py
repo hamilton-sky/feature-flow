@@ -16,7 +16,6 @@ from skywrights.plan import block_book, block_catalog
 CHAPTERS = ["reading-a-flow", "doing-work", "proving", "scheduling", "choosing-the-path",
             "changing-a-running-flow", "recipes"]
 HAS_VALIDATOR = importlib.util.find_spec("jsonschema") is not None
-HAS_MCP = importlib.util.find_spec("mcp") is not None
 
 
 def cli(*args):
@@ -110,32 +109,6 @@ class BookTests(unittest.TestCase):
         self.assertEqual(run.returncode, 2)
         self.assertEqual(run.stdout, b"")
         self.assertEqual(json.loads(run.stderr)["error"]["code"], "unknown_page")
-
-
-@unittest.skipUnless(HAS_MCP, "install the mcp extra")
-class BookOverMcpTests(unittest.IsolatedAsyncioTestCase):
-    async def test_the_tools_give_what_the_cli_prints(self):
-        from mcp import ClientSession, StdioServerParameters
-        from mcp.client.stdio import stdio_client
-
-        params = StdioServerParameters(
-            command=sys.executable, args=["-m", "skywrights", "blocks", "mcp"],
-            env={"PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1"}, cwd=ROOT,
-        )
-        async with stdio_client(params) as (read, write):
-            async with ClientSession(read, write) as client:
-                await client.initialize()
-                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-                for name in ("blocks_book", "blocks_page"):
-                    self.assertTrue(tools[name].annotations.readOnlyHint)
-                    self.assertIsNotNone(tools[name].outputSchema)
-                book = await client.call_tool("blocks_book", {})
-                self.assertEqual(book.structuredContent, json.loads(cli("book").stdout))
-                page = await client.call_tool("blocks_page", {"page": "decide"})
-                self.assertEqual(page.structuredContent, json.loads(cli("book", "decide").stdout))
-                missing = await client.call_tool("blocks_page", {"page": "no-such-page"})
-                self.assertTrue(missing.isError)
-                self.assertEqual(missing.structuredContent["error"]["code"], "unknown_page")
 
 
 if __name__ == "__main__":

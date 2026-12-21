@@ -51,7 +51,7 @@ flowchart TD
     gate -.-> evidence["Saved progress, specialty handoffs, check results and decisions"]
     advice -.-> evidence
     done -.-> evidence
-    evidence -.-> views["Build page, CLI, read-only MCP and evidence replay"]
+    evidence -.-> views["CLI and evidence replay"]
 ```
 
 Review cadence follows the approved mode and ticket risk. A failed verification can return work to the builder. Exhausted retry budgets, an unresolved user decision, or an integrity failure can stop the run for operator action. A mid-run block repair can add a named check whose command the plan already approved. [Modes](modes.md) · [Block flow guide](block-flow.md)
@@ -98,6 +98,6 @@ Use `skywrights blocks profiles` to list the built-in role and profile combinati
 }
 ```
 
-Select it with `Reviewer: payments`. Inspect the available profiles for that plan with `skywrights blocks profiles <feature>` or the read-only MCP tool `blocks_profiles`. The catalog describes the plan being authored. During execution, the conductor uses the approved revision.
+Select it with `Reviewer: payments`. Inspect the available profiles for that plan with `skywrights blocks profiles <feature>`. The catalog describes the plan being authored. During execution, the conductor uses the approved revision.
 
-Use `skywrights blocks progress <feature>` or open the Build tab to see the specialty actually handed out, its source, the prompt digest and the judged outcome when recorded. A requested prompt alone proves dispatch. The conductor records a verdict, verification result or consultation reference separately when it judges the work. [Consultations and MCP](block-integrations.md)
+Use `skywrights blocks progress <feature>` to see the specialty actually handed out, its source, the prompt digest and the judged outcome when recorded. A requested prompt alone proves dispatch. The conductor records a verdict, verification result or consultation reference separately when it judges the work. [Consultations and MCP](block-integrations.md)

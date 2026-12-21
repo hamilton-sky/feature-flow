@@ -4,8 +4,7 @@
 
 How to compose a Block Flow, chapter by chapter. Each page gives a block's parameters,
 a whole example flow that passes `skywrights blocks validate`, the ratchet class of adding it
-and the evidence it leaves. The same pages are served by `skywrights blocks book [PAGE]`
-and over the MCP as `blocks_book` and `blocks_page`.
+and the evidence it leaves. The same pages are served by `skywrights blocks book [PAGE]`.
 
 ## Reading a flow
 

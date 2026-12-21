@@ -1,4 +1,4 @@
-"""Share block operations and command errors across CLI and MCP."""
+"""Block operations and command errors for the blocks command."""
 
 from skywrights.infra.git import project_root  # noqa: F401
 from skywrights.plan import block_catalog

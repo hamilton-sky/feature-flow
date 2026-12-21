@@ -1,6 +1,6 @@
 """The one place a draft plan is edited: which folder is the draft, the freeze rule, the lock and the stale-write check.
 
-The browser page, the MCP tools and the mode-fit command ask this module to write; none of them locks, compares
+The mode-fit command and the plan's approval path ask this module to write; none of them locks, compares
 digests or decides what is frozen on its own. A draft lives in `.skywrights/state/draft/<feature>`; once
 `<plans>/<feature>` holds tickets the plan is accepted and its draft can no longer be edited (a re-plan edits the
 accepted plan through the planner). Inside the plan lock the write re-checks the draft's digest against the one the

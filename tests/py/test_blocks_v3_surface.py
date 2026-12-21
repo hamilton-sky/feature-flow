@@ -1,15 +1,11 @@
-"""Version 3 through the CLI, the book and the MCP tools (flow-interpreter, Story 8)."""
+"""Version 3 through the CLI, the book (flow-interpreter, Story 8)."""
 
-import asyncio
 import importlib.util
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
-from contextlib import asynccontextmanager
-from datetime import timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,7 +15,6 @@ from skywrights.plan import block_book
 from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 HAS_VALIDATOR = importlib.util.find_spec("jsonschema") is not None
-HAS_MCP = importlib.util.find_spec("mcp") is not None
 NEW = ("brainstorm", "scout", "tester", "acceptance_run", "fix_tickets", "consult", "plan_repair", "handoff")
 RECIPES = ("recipe-tester-after-first-ticket", "recipe-consult-before-review", "recipe-acceptance-run")
 CLASSES = ("none", "stricter", "scope", "looser", "forbidden")
@@ -139,43 +134,6 @@ class BookVersionTests(unittest.TestCase):
             self.assertIn(block_book.page(ident)["title"], text)
         self.assertIn("## Program steps", text)
         self.assertNotIn("## Program steps", block_book.render_markdown(2))
-
-
-@unittest.skipUnless(HAS_MCP, "install the mcp extra")
-class McpVersionTests(unittest.IsolatedAsyncioTestCase):
-    @asynccontextmanager
-    async def client(self):
-        from mcp import ClientSession, StdioServerParameters
-        from mcp.client.stdio import stdio_client
-
-        with tempfile.TemporaryDirectory(prefix="flow-v3-mcp-") as cwd, tempfile.TemporaryFile(mode="w+") as err:
-            params = StdioServerParameters(
-                command=sys.executable, args=["-m", "skywrights", "blocks", "mcp"], cwd=cwd,
-                env={"PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1", "FLOW_DIR": "plans"})
-            async with stdio_client(params, errlog=err) as (read, write):
-                async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=120)) as client:
-                    await client.initialize()
-                    yield client
-
-    async def test_the_tools_take_a_version_and_answer_as_the_cli_does(self):
-        async def call(client, name, arguments, *cli_args):
-            result = await client.call_tool("blocks_" + name, arguments)
-            self.assertFalse(result.isError, result.content)
-            expected = await asyncio.to_thread(out, *cli_args)
-            self.assertEqual(result.structuredContent, expected)
-
-        async with self.client() as client:
-            await call(client, "list", {"version": 3}, "list", "--version", "3")
-            await call(client, "list", {}, "list")
-            await call(client, "get", {"type": "tester", "version": 3}, "get", "tester", "--version", "3")
-            await call(client, "mode", {"mode": "careful", "version": 3}, "mode", "careful", "--version", "3")
-            await call(client, "mode", {"mode": "careful"}, "mode", "careful")
-            await call(client, "book", {"version": 3}, "book", "--version", "3")
-            await call(client, "book", {}, "book")
-            await call(client, "page", {"page": "handoff", "version": 3}, "book", "handoff", "--version", "3")
-            bad = await client.call_tool("blocks_list", {"version": 4})
-            self.assertTrue(bad.isError)
-            self.assertEqual(bad.structuredContent["error"]["code"], "usage")
 
 
 if __name__ == "__main__":

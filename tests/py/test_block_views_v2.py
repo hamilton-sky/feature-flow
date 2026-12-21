@@ -1,7 +1,6 @@
 """Routes, decisions and changes of version 2 evidence show in progress, replay, the report, eval and the Flow
 section, and a version 1 run shows what it showed before."""
 
-import importlib.util
 import io
 import json
 import os
@@ -16,7 +15,6 @@ sys.path.insert(0, str(ROOT))
 from skywrights.infra import state
 from skywrights.infra.block_evidence import KEY, digest, encode
 from skywrights.commands import evaluate, report
-from skywrights.commands.block_mcp_schemas import OUTPUT_SCHEMAS
 
 LOG = "2026-10-23T10:00:00Z,-,START\n2026-10-23T10:01:00Z,01,BUILD\n"
 ADOPTED, REFUSED, WAITING = (digest(name) for name in (b"adopted", b"refused", b"waiting"))
@@ -91,10 +89,6 @@ class Views(unittest.TestCase):
         self.assertEqual(events[0]["route_kind"], "when")
         self.assertEqual(events[2]["by"], "flow-architect")
         self.assertEqual((events[1]["digest"], events[1]["class"]), (ADOPTED, "stricter"))
-        if importlib.util.find_spec("jsonschema"):
-            import jsonschema
-            jsonschema.validate(progress, OUTPUT_SCHEMAS["progress"])
-            jsonschema.validate(json.loads(self.cli("blocks", "replay", "f")), OUTPUT_SCHEMAS["replay"])
 
     def test_current_step_is_the_latest_route_when_nothing_waits(self):
         data = self.checkpoint(2)

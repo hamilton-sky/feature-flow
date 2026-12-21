@@ -7,7 +7,7 @@ skywrights is a small, standard-library Python project with one maintainer. Issu
 
   Quick: python3 tests/shard.py only {changed:tests/py/test_*.py}
 
-- Code health is a report, not a gate. CI's "code health (report only)" job writes three things to its job summary and never fails the build: `pyrepnix audit` (which checks the repo has, and what it still misses), `pip-audit` over the optional extras `[blocks,mcp]` (the package itself has no dependencies), and the unit tests' coverage, child processes included. The tools are in `pyproject.toml`'s `dev` dependency group; locally: `pip install coverage pip-audit pyrepnix`, then `pyrepnix audit` or `coverage run tests/shard.py all 4 && coverage combine && coverage report`. CI splits the coverage run across two runners with four workers each and combines their reports. The normal unit jobs decide whether tests passed.
+- Code health is a report, not a gate. CI's "code health (report only)" job writes three things to its job summary and never fails the build: `pyrepnix audit` (which checks the repo has, and what it still misses), `pip-audit` over the optional extras `[blocks]` (the package itself has no dependencies), and the unit tests' coverage, child processes included. The tools are in `pyproject.toml`'s `dev` dependency group; locally: `pip install coverage pip-audit pyrepnix`, then `pyrepnix audit` or `coverage run tests/shard.py all 4 && coverage combine && coverage report`. CI splits the coverage run across two runners with four workers each and combines their reports. The normal unit jobs decide whether tests passed.
 - Tests must not skip by platform (`skipUnless`): the floor guard treats a new skip as weakening the bar. Write test commands that work everywhere, for example `python -c` scripts.
 - Editing `scripts/flow-trust.py` changes the sha256 its skills pin. Re-pin it in `skills/skywrights/SKILL.md` and `adapters/codex/skywrights/SKILL.md` and run the tests.
 - Keep to what a bug or an observed run shows. A new option multiplies the combinations the tests have to cover (`tests/py/test_mode_matrix.py`).
@@ -24,7 +24,7 @@ pyrepnix check tests --probes
 
 The first two checks import one test module per interpreter, using each suite's own helpers. The probes run selected unittest modules through the same runner as CI. To run one probe, use `pyrepnix check tests --probes=review-recovery`. The other IDs are `verification-evidence` and `ci-publication`. The publication tests mock GitHub and use disposable repositories.
 
-Use the full test commands above before a pull request. For tests of the optional block and MCP integrations, install `python -m pip install '.[blocks,mcp]'` in the test environment and check the test output for skips.
+Use the full test commands above before a pull request. For tests of the optional block integrations, install `python -m pip install '.[blocks]'` in the test environment and check the test output for skips.
 
 ## Where code lives
 
@@ -40,6 +40,6 @@ Use the full test commands above before a pull request. For tests of the optiona
 
 Beside the package: `skills/`, `agents/`, `guides/`, `adapters/` and `scripts/` ship inside the wheel as `skywrights/_bundle/` (the `package-dir` table in `pyproject.toml`); `tools/build_engine.py` builds the lean engine wheel from the same source; `examples/` and `tests/contract/` hold the synthetic fixtures and harness the integration contract is checked with; `plans/` is this repo's own development history ([inventory](docs/plans-inventory.md)).
 
-The lean engine leaves out the optional modules listed in `tests/py/test_engine_imports.py` (`OPTIONAL`): the `commands/` modules `install`, `uninstall`, `migrate`, `importer`, `evaluate`, `report`, `blocks`, `block_api`, `block_mcp`, `block_mcp_write`, `publish`, `launch_providers`. `tools/build_engine.py` (`EXCLUDED`) stays in step with that list, and an engine entry (`command`, `run`, `drive`, `retro`) must not import any of them at module level. [Profiles](docs/install.md#profiles) says what each install does.
+The lean engine leaves out the optional modules listed in `tests/py/test_engine_imports.py` (`OPTIONAL`): the `commands/` modules `install`, `uninstall`, `migrate`, `importer`, `evaluate`, `report`, `blocks`, `block_api`, `publish`, `launch_providers`. `tools/build_engine.py` (`EXCLUDED`) stays in step with that list, and an engine entry (`command`, `run`, `drive`, `retro`) must not import any of them at module level. [Profiles](docs/install.md#profiles) says what each install does.
 
 A module may import its own folder or any folder below it, never one above, and `infra/` imports nothing else from `skywrights`. `tests/py/test_layout.py` checks this with every import, including those inside functions, and also checks for import cycles, that every folder is in `pyproject.toml`'s `packages`, and the line limits. A new module goes in the folder whose job it does; a new folder needs a line in `pyproject.toml`.

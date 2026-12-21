@@ -36,7 +36,7 @@ def _parser():
         description="Inspect and preview block flows and read feature evidence.",
         epilog="Inspection results are JSON on stdout. Invalid flows return exit code 1. "
         "Command errors return exit code 2 with JSON on stderr. "
-        "Validation and explanation require the blocks extra. The MCP server requires the mcp extra.",
+        "Validation and explanation require the blocks extra.",
     )
     commands = parser.add_subparsers(dest="action", required=True)
     versioned = (("--version",), {"type": int, "choices": (1, 2, 3), "help": "The catalog version (default: 1)."})
@@ -87,10 +87,6 @@ def _parser():
         "file", metavar="FILE|-", help="Read the named file or use - for standard input.")
     commands.add_parser("pending", help="Show the decisions and the change waiting for an answer.").add_argument(
         "feature", metavar="FEATURE")
-    mcp = commands.add_parser("mcp", help="Serve the block tools over MCP stdio: read-only unless --write.")
-    mcp.add_argument("--repo", metavar="PATH", help="Set the repository for evidence reads. Defaults to the current directory.")
-    mcp.add_argument("--write", action="store_true",
-                     help="Also offer diff, pending and the tools that save a draft, propose a change and record a decision.")
     return parser
 
 
@@ -129,22 +125,6 @@ def _run(args):
 
     flow = _read_flow(args.file)
     return getattr(block_api, args.action)(flow)
-
-
-def _start_mcp(repo, write=False):
-    from skywrights.commands import block_mcp
-
-    top = block_api.project_root(repo)
-    if repo is not None and top is None:
-        raise BlockCommandError("not_git_repo", "The --repo directory must be inside a Git repository.")
-    try:
-        block_mcp.run(top, write)
-    except ImportError as exc:
-        raise BlockCommandError(
-            "mcp_unavailable",
-            "Block MCP requires Python 3.10 or newer and the MCP extra. Install it with "
-            "`python -m pip install 'skywrights[mcp]'` using the Python that runs Skywrights.",
-        ) from exc
 
 
 def _add_check(args):
@@ -258,9 +238,6 @@ def _trusted_check(command, action, env=None):
 def main(argv):
     try:
         args = _parser().parse_args(argv)
-        if args.action == "mcp":
-            _start_mcp(args.repo, args.write)
-            return 0
         if args.action == "add-check":
             return _add_check(args)
         if args.action == "propose":

@@ -26,7 +26,7 @@ The package puts a `skywrights` command on your PATH with `install`, `uninstall`
 
 You need `git` and `python3` (3.9 or later, standard library only), and Claude Code or Codex. No `bash` or `awk` is needed to run skywrights: every script is Python. On Windows use `python` where this page says `python3`.
 
-For block validation and execution, install this checkout with `python -m pip install '.[blocks]'`. For the MCP server, use Python 3.10 or newer and `python -m pip install '.[mcp]'`. The basic catalog and built-in profile listing work with the base installation. [MCP client setup](block-integrations.md)
+For block validation and execution, install this checkout with `python -m pip install '.[blocks]'`. The basic catalog and built-in profile listing work with the base installation.
 
 
 ```bash
@@ -66,7 +66,7 @@ Skywrights comes in two profiles built from the same source, under the same dist
 | `run --ci`, `drive`, `retro`, `doctor`, `publish` verify-only, `status`, `resume`, `reset`, `config`, `models` | yes | yes |
 | Launchers | `claude`, `codex`, `subagent`, `fake:` | `subagent`, `fake:` |
 | `install`, `uninstall`, skills, plugin | yes | no: a driver-backed run lays out the runner scripts it ships itself, in `$SKYWRIGHTS_HOME/engine/` (default `~/.skywrights/engine/<version>-<hash>/`), on first use |
-| `import`, `eval`, `report`, `blocks` and the MCP host, `publish --draft` | yes | no: the command says it needs the full install and exits 2 |
+| `import`, `eval`, `report`, `blocks` and `publish --draft` | yes | no: the command says it needs the full install and exits 2 |
 | Prompts, role contracts, schemas, templates | yes | yes, offline |
 
 Build the lean wheel from a checkout with `python tools/build_engine.py --outdir DIST` (add `--isolation` to let `build` fetch its own setuptools). It writes a wheel and an sdist and does not touch the checkout. The lean wheel carries the same pinned `flow-trust.py`, byte for byte: the trust check is unchanged. To go back to the full install, uninstall or `--force-reinstall` as above; `rm -rf ~/.skywrights/engine` then removes the lean runner copies, which are the only thing it writes outside the Python environment. `tests/py/test_engine_package.py` (run on every pull request by CI's `engine-package` job) builds both wheels, installs each into a fresh environment outside the checkout, runs a planned delivery through the lean one with no install step, and swaps the two checking nothing is left behind.

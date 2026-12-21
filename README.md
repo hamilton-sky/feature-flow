@@ -36,7 +36,7 @@ skywrights install --user --agent all   # installs for both Claude Code and Code
 
 `--user` writes nothing into your repo. Claude Code on the web (claude.ai/code) cannot see a user install, so there install into the repo instead: `skywrights install /path/to/repo`, then commit what it wrote with `git add --pathspec-from-file=.skywrights/installed.txt` (or add `--private` to keep it out of git). `skywrights uninstall` removes the install and never touches your plans. The plugin, a clone and every option are in [docs/install.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/install.md).
 
-**Lean engine.** CI and controllers that only need the decide, dispatch, verify and record loop can build an engine-only wheel from a clone (`python tools/build_engine.py`). It has no installer, importers or MCP host, and it lays out its own pinned runner on first use. It is an alternative to the full install, not a companion: see [Profiles](https://github.com/hamilton-sky/skywrights/blob/main/docs/install.md#profiles) and the [integration contract](https://github.com/hamilton-sky/skywrights/blob/main/docs/integration-contract.md).
+**Lean engine.** CI and controllers that only need the decide, dispatch, verify and record loop can build an engine-only wheel from a clone (`python tools/build_engine.py`). It has no installer, importers or blocks authoring, and it lays out its own pinned runner on first use. It is an alternative to the full install, not a companion: see [Profiles](https://github.com/hamilton-sky/skywrights/blob/main/docs/install.md#profiles) and the [integration contract](https://github.com/hamilton-sky/skywrights/blob/main/docs/integration-contract.md).
 
 **Your first feature**
 

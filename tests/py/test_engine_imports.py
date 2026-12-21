@@ -19,8 +19,7 @@ ENTRIES = ("skywrights.command", "skywrights.commands.run", "skywrights.commands
            "skywrights.commands.retro")
 OPTIONAL = ("skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate",
             "skywrights.commands.importer", "skywrights.commands.evaluate", "skywrights.commands.report",
-            "skywrights.commands.blocks", "skywrights.commands.block_api", "skywrights.commands.block_mcp",
-            "skywrights.commands.block_mcp_write", "skywrights.commands.publish",
+            "skywrights.commands.blocks", "skywrights.commands.block_api", "skywrights.commands.publish",
             "skywrights.commands.launch_providers")
 
 BLOCKER = """

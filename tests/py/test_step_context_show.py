@@ -10,7 +10,6 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.commands.block_mcp_schemas import OUTPUT_SCHEMAS
 from skywrights.plan import block_catalog, lint
 from skywrights.plan.block_modes_v3 import mode_flow_v3
 
@@ -41,12 +40,6 @@ class ContextIsShown(unittest.TestCase):
         steps = {e["id"]: e for e in block_catalog.explain_flow(with_contexts({"build": SHORT}))["steps"]}
         self.assertEqual(steps["build"]["context"], SHORT)
         self.assertEqual([i for i, e in steps.items() if "context" in e], ["build"])
-
-    def test_the_mcp_explain_result_validates_with_a_context(self):
-        from jsonschema import Draft202012Validator
-
-        result = block_catalog.explain_flow(with_contexts({"build": SHORT}))
-        Draft202012Validator(OUTPUT_SCHEMAS["explain"]).validate(result)
 
     def test_lint_warns_once_per_step_with_a_context(self):
         errors, warnings = lint_of(self, with_contexts({"build": SHORT, "tester": "Keep tests short."}))

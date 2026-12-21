@@ -1,7 +1,6 @@
 """One door for draft edits (skywrights/plan/draft_edit.py): the lock, the freeze rule, stale writes and approvals,
-reached through the core, the approval path, the MCP save_draft and mode-fit set."""
+reached through the core, the approval path and mode-fit set."""
 
-import json
 import os
 import shutil
 import subprocess
@@ -15,11 +14,9 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.commands import block_api, block_mcp_write
 from skywrights.conductor import modefit
 from skywrights.infra import plan_approval, plan_lock
 from skywrights.plan import draft_edit
-from skywrights.plan.block_modes import mode_flow
 from test_lanes_width import CSV, write_plan
 
 
@@ -169,34 +166,6 @@ class Approval(Draft):
         with self.assertRaises(draft_edit.Frozen):
             draft_edit.commit(self.draft, self.edit(b"Lanes: `3`\n"))
         self.assertEqual(self.snapshot(), saved)
-
-
-class Mcp(Draft):
-    def test_save_draft_changes_the_digest(self):
-        before = self.digest()
-        flow = mode_flow("careful")
-        out = block_mcp_write.save_draft(self.dir, "csv", flow)
-        self.assertTrue(out["saved"])
-        self.assertEqual(json.loads((self.draft / "flow.json").read_text(encoding="utf-8")), flow)
-        self.assertNotEqual(self.digest(), before)
-
-    def test_save_draft_into_an_accepted_plan_is_refused_and_writes_nothing(self):
-        self.accept()
-        with self.assertRaises(block_api.BlockCommandError) as caught:
-            block_mcp_write.save_draft(self.dir, "csv", mode_flow("careful"))
-        self.assertEqual(caught.exception.code, "plan_accepted")
-        self.assertFalse((self.draft / "flow.json").exists())
-        self.assertEqual([p.name for p in self.draft.glob("*.tmp")], [])
-
-    def test_save_draft_waits_for_the_plan_lock(self):
-        done = threading.Event()
-        thread = threading.Thread(target=lambda: (block_mcp_write.save_draft(self.dir, "csv", mode_flow("careful")),
-                                                  done.set()))
-        with plan_lock.lock(self.dir, "csv"):
-            thread.start()
-            self.assertFalse(done.wait(.2))
-        thread.join(5)
-        self.assertTrue(done.is_set())
 
 
 class ModeFit(Draft):

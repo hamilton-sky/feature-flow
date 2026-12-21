@@ -3,7 +3,7 @@
 usage: python tools/build_engine.py [--outdir DIR] [--stage DIR] [--isolation]
 
 The engine is the same source with the optional front ends left out: the installer,
-uninstaller, importers, evaluation and report, Block Flow authoring and its MCP host, the provider clients and
+uninstaller, importers, evaluation and report, Block Flow authoring, the provider clients and
 the privileged publisher. It keeps the prompts, role files, schemas and templates it needs offline, and lays its
 own runner out on first use (skywrights.infra.paths.runtime_scripts), so no `install --user` step exists.
 
@@ -30,9 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED = (
     "skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate", "skywrights.commands.importer",
     "skywrights.commands.evaluate", "skywrights.commands.report", "skywrights.commands.blocks",
-    "skywrights.commands.block_api", "skywrights.commands.block_mcp", "skywrights.commands.block_mcp_write",
+    "skywrights.commands.block_api",
     "skywrights.commands.publish", "skywrights.commands.launch_providers",
-    "skywrights.commands.block_mcp_schemas", "skywrights.commands.eval_blocks", "skywrights.commands.released",
+    "skywrights.commands.eval_blocks", "skywrights.commands.released",
     "skywrights.plan.block_book", "skywrights.plan.block_history",
 )
 KEPT_SECTIONS = ("build-system", "project", "project.urls", "project.scripts", "tool.setuptools.dynamic")

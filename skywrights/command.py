@@ -37,7 +37,6 @@ usage: skywrights install [target-repo] [--agent claude|codex|all] [--user] [--p
        skywrights blocks pending FEATURE
        skywrights blocks book [ID] [--markdown]
        skywrights blocks propose FEATURE FILE | --approve DIGEST | --discard DIGEST
-       skywrights blocks mcp [--repo PATH] [--write]
        skywrights run (--task TEXT | --ticket FILE | --plan DIR | --resume FEATURE) [--route ROUTE] [--dry-run]
        skywrights publish FEATURE --delivery-id ID --attempt N --revision SHA --baseline SHA [--draft]
        skywrights retro [FEATURE] [--format terminal|markdown|json] [--strict]
@@ -59,7 +58,7 @@ mode-fit checks the drafted plan's mode against its own facts (ticket count, lev
 prints `MODE-FIT ok|raise|lighter <mode>: <reason>`; set <mode> rewrites the draft's Mode: line. It needs a plan.
 report prints what a run did (builds, reviews, failed checks, stops) from its log in .skywrights/state/. Read-only.
 given a Spec Kit or OpenSpec task list, `import` starts plans/<feature>/ with one ticket per phase or section.
-blocks lists and inspects block types, validates or explains flow JSON, prints built-in mode flow definitions, and reads recorded feature evidence through the CLI or MCP. diff classifies a flow against its mode's template, pending shows the decisions and the change waiting for an answer, book reads the book of blocks, and propose sends a change to the running flow.
+blocks lists and inspects block types, validates or explains flow JSON, prints built-in mode flow definitions, and reads recorded feature evidence. diff classifies a flow against its mode's template, pending shows the decisions and the change waiting for an answer, book reads the book of blocks, and propose sends a change to the running flow.
 blocks add-check reviews a named check from the approved plan, then commits and continues after confirmation.
 drive runs the routine build loop itself and ends with one `WAKE <reason>: <what to do>` line when the orchestrator is needed. It needs FLOW_TRUST and FLOW_SESSION. Every WAKE also writes .skywrights/state/result-<feature>.json; --exit-codes (or FLOW_UNATTENDED=1) gives each reason its own exit code.
 eval records a field run in plans/<feature>/eval.json: cost, tokens, what each check caught, where it needed you, and your verdict from eval-verdict.md.

@@ -8,7 +8,7 @@ The [managed delivery diagram](managed-delivery.md) connects the skill and condu
 
 ## What is in the box
 
-The skywrights skill drives one Python conductor on Linux, macOS and Windows. The base installation uses the standard library. The optional `blocks` extra supplies JSON Schema validation, and the `mcp` extra supplies the read-only stdio server.
+The skywrights skill drives one Python conductor on Linux, macOS and Windows. The base installation uses the standard library. The optional `blocks` extra supplies JSON Schema validation.
 
 ### How the layers fit together
 
@@ -20,7 +20,7 @@ The skywrights skill drives one Python conductor on Linux, macOS and Windows. Th
 | Conductor | Admits a supported template, schedules tickets in the configured mode, composes role prompts from approved selections, runs verification and decides the next handoff. |
 | Agent roles | Build, test, review or advise within the permissions of their assigned role. A specialty adds focus topics to that role. |
 | CI controller | Restores Git and private state, retains the producing exit and JSON, supplies approved inputs and isolates publication credentials. |
-| Evidence readers | The CLI, the Build tab and the read-only MCP server expose recorded progress. Replay reads check attempts and accepted flow repairs without dispatching work. |
+| Evidence readers | The CLI exposes recorded progress. Replay reads check attempts and accepted flow repairs without dispatching work. |
 
 An agent may propose a plan or request advice mid-run. The conductor checks an executable flow before work starts. Between steps, the orchestrator can propose changes to a running flow, including editing a single step in version 3. The conductor validates the whole proposal. Only a stricter change with prior authorization can be adopted automatically. Changes to reviewer context or scope need your approval. Ticket and feature acceptance remain the conductor’s responsibility. [Lifecycle diagram](block-flow-lifecycle.md) · [Block authoring and execution](block-flow.md)
 

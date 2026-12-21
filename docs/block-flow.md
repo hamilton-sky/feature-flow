@@ -184,4 +184,4 @@ Progress prints the recorded plan revision, check ID, ticket when applicable, re
 
 The Git revision and command and output digests identify an attempt. The readout checks the run state's exact bytes against the local runner manifest and reports whether they match. Legacy state without a manifest is marked `unverified`. Both readouts operate on saved progress.
 
-See [consultations, replay and MCP](block-integrations.md) for the installed stdio adapter, advisory handoffs and read-only evidence replay.
+See [consultations and replay](block-integrations.md) for advisory handoffs and read-only evidence replay.
