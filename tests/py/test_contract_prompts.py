@@ -206,6 +206,7 @@ class Planning(Case):
 
     def flow(self, *args):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env["FLOW_CODEINTEL"] = "off"
         done = subprocess.run([sys.executable, "scripts/flow.py", "g"] + list(args), cwd=str(self.repo.dir),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

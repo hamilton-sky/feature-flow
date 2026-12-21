@@ -71,13 +71,30 @@ def clock(seconds):
     return "%dm%02ds" % (seconds // 60, seconds % 60) if seconds >= 60 else "%ds" % seconds
 
 
+def checkout_state():
+    """The files under this checkout's .feature-flow. Compared before and after a run, never to empty: an old run
+    may have left the folder behind, and only what the tests add is a leak."""
+    root = HERE.parents[1]
+    folder = root / ".feature-flow"
+    return {p.relative_to(root).as_posix() for p in folder.rglob("*") if p.is_file()} if folder.is_dir() else set()
+
+
+def run_guarded(suite, verbose):
+    """Run suite; fail when it left new files in this checkout's .feature-flow (tests must work in temp folders)."""
+    before = checkout_state()
+    result = unittest.TextTestRunner(verbosity=2 if verbose else 1).run(suite)
+    leaked = sorted(checkout_state() - before)
+    if leaked:
+        print("tests wrote into the source checkout (run them in a temp folder):\n  " + "\n  ".join(leaked[:10]),
+              file=sys.stderr)
+    return 0 if result.wasSuccessful() and not leaked else 1
+
+
 def one(k, n, verbose):
     names = shards(n)[k - 1]
     print("shard %s of %s: %s" % (k, n, " ".join(names)), flush=True)
     sys.path.insert(0, str(HERE))
-    suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-    result = unittest.TextTestRunner(verbosity=2 if verbose else 1).run(suite)
-    return 0 if result.wasSuccessful() else 1
+    return run_guarded(unittest.defaultTestLoader.loadTestsFromNames(names), verbose)
 
 
 def only(names, verbose):
@@ -90,8 +107,7 @@ def only(names, verbose):
             return 2
         modules.append(path.stem)
     sys.path.insert(0, str(HERE))
-    result = unittest.TextTestRunner(verbosity=2 if verbose else 1).run(unittest.defaultTestLoader.loadTestsFromNames(modules))
-    return 0 if result.wasSuccessful() else 1
+    return run_guarded(unittest.defaultTestLoader.loadTestsFromNames(modules), verbose)
 
 
 def shard_command(k, n, verbose):
