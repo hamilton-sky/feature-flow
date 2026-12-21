@@ -50,22 +50,33 @@ with a `Quick:` line keeps `selected_route` legacy/small/feature/careful and `st
 needs no `Quick:` line. QuickVersusQuick below asserts both and that the line never changes the route.
 
 Offline limits (nearest seam used, and why):
-- Fix and Careful complete deliveries need a realistic test-first builder and a tester that writes failing
-  acceptance tests; the fake has neither. Fix is covered at the preview/escalation seam (obligations and the
-  one-ticket rule). Careful is run for real and stops, as designed, at checkpoint 7 with `acceptance_inconclusive`
-  (exit 12) when the tester writes nothing; its later checkpoints are shared with Feature and covered there.
+- Fix, Explore and Careful: the fake CLI launcher cannot play a test-first builder, a tester that writes failing
+  acceptance tests or two lanes, so a full `run --plan` delivery stops short of DONE for them. Attempted, stops at:
+  Careful through `run` stops at checkpoint 7 with `acceptance_inconclusive` (exit 12, the tester wrote nothing),
+  asserted as such. Fix through `run` is validated only up to the approval preview (one `Type: fix`, test-first
+  ticket with a reproduction check; anything else is exit 11 or 12). Their complete sessions, checkpoints 7 to 12
+  and DONE, are evidenced one level down, through scripts/flow.py with the golden-flow scenarios (EngineSeam).
 - Checkpoint 13's time limit (exit 14, WAKE time) needs FLOW_DRIVE_MINUTES of at least one real minute; it is
-  covered at the Driver seam (out_of_time raises Wake("time")) plus the exit-code table. The ticket limit (exit 15)
-  is run for real. Usage limit (13), launcher unavailable (16), external assignment (17) and waiting (18) are
-  asserted from the exit-code table; test_run_drive.py runs the external-assignment path for real.
+  covered at the Driver seam (out_of_time raises Wake("time"), in a temp folder) plus the exit-code table. The
+  ticket limit (exit 15) is run for real. Usage limit (13), launcher unavailable (16), external assignment (17) and
+  waiting (18) are asserted from the exit-code table; test_run_drive.py runs the external-assignment path for real.
 - Checkpoint 17 stops short of `--draft` (GitHub). test_publish.py mocks `gh`; here only the verify-only path runs.
 - The headless planning path (task without a plan: scouts, planner, independent plan review, draft approval) runs
   for real for the Feature route with the PREPARE fake of test_run_planning.py.
+- Windows and Linux are untested (this was written and run on macOS only).
+
+Findings pinned here as current behavior (not endorsed; a refactor that "fixes" them should change this file on
+purpose): (1) `DONE` is not logged exactly once per delivery. A repeated `next` after completion and a no-op
+`run --resume` of a completed delivery each re-log `DONE <same revision>`; no ticket is rebuilt, re-verified or
+resolved again. (2) A direct (Quick) delivery has no ticket graph: `status <f> --json` exits 2. (3) A `Quick:` line
+in a direct run replaces `Test` in `verification.checks`.
 """
 
 import json
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import helpers
 import lifecycle_scenarios as lab
@@ -222,6 +233,8 @@ class Checkpoints(unittest.TestCase):
         # argparse: exactly one of --task/--ticket/--plan/--resume, a usage error (exit 2) with no JSON
         self.assertEqual(routes.get("two_inputs")["code"], 2)
         self.assertIn("--plan: not allowed with argument --task", routes.get("two_inputs")["stderr"])
+        ticket = final(routes, "ticket_intake")  # the third input kind; `--resume` is covered by checkpoint 2
+        self.assertEqual((ticket["status"], ticket["selected_route"], ticket["source"]), ("preview", "small", "override"))
         self.assertEqual(routes.get("no_input")["code"], 2)
         self.assertIn("is required", routes.get("no_input")["stderr"])
         planned = rec("planned_pause_resume")
@@ -442,13 +455,16 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(engine.get("next_pause")["stdout"], "HANDOFF /feature-flow f")
         self.assertEqual(engine.get("resume_next_0")["stdout"].split()[:2], ["BUILD", "plans/f/tasks/03-t3.md"])
         # the time limit (exit 14, WAKE time) is covered at the Driver seam
-        driver = drive.Driver("f", helpers.ROOT, None, None, {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s",
-                                                               "FLOW_DRIVE_MINUTES": "5"})
-        driver.deadline = 0.0
-        with self.assertRaises(drive.Wake) as caught:
-            driver.out_of_time()
-        self.assertEqual(caught.exception.reason, "time")
-        self.assertEqual(drive_result.exit_code("time"), 14)
+        with tempfile.TemporaryDirectory() as outer:
+            top = Path(outer).resolve()
+            driver = drive.Driver("f", top, None, None, {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s",
+                                                         "FLOW_DRIVE_MINUTES": "5"})
+            driver.deadline = 0.0
+            with self.assertRaises(drive.Wake) as caught:
+                driver.out_of_time()
+            self.assertEqual(caught.exception.reason, "time")
+            self.assertEqual(drive_result.exit_code("time"), 14)
+            self.assertFalse((helpers.ROOT / ".feature-flow").exists())
 
     # 14 ------------------------------------------------------------------------------------------------------
     def test_14_decision_reads_exit_status_outcome_and_revision_together(self):
@@ -563,6 +579,82 @@ class Checkpoints(unittest.TestCase):
             self.assertFalse([s for s in record.steps if "--draft" in s["argv"]])
 
 
+class EngineSeam(unittest.TestCase):
+    """Whole sessions of Fix, Explore, Small, Feature and Careful through scripts/flow.py (the golden-flow
+    scenarios, run to DONE). The fake CLI launcher cannot play a test-first builder or a tester, so these modes'
+    later checkpoints are evidenced here, at the engine, by the conductor log."""
+
+    def events(self, mode):
+        record = rec("engine_" + mode)
+        self.assertTrue(record.facts["last_answer"].startswith("DONE "), record.facts["last_answer"])
+        self.assertEqual(record.facts["events"].count("DONE"), 1)
+        return record.facts["events"]
+
+    def test_fix_one_ticket_one_reviewer_full_gate_each_ticket(self):
+        events = self.events("fix")
+        self.assertEqual(events[:4], ["MODE-FIX", "START", "DRIVER-PERSON", "PROFILE-NORMAL"])
+        for name in ("BUILD", "GATE-FULL", "GUARD-PASS", "DONEWHEN-PASS", "REVIEW-SINGLE", "VERDICT-PASS"):
+            self.assertIn(name, events, name)
+        self.assertNotIn("BASE-GATE-PASS", events)  # cp7: a fix needs no base gate; its plan must be test-first
+        self.assertEqual(events.count("BUILD"), 1)
+        self.assertEqual(events.count("REVIEW"), 1)
+        self.assertEqual(rec("engine_fix").facts["calls"].count("next"), 3)
+
+    def test_fix_plan_must_be_one_test_first_ticket(self):
+        pre = rec("planned_preview_and_approval")
+        self.assertEqual(pre.get("preview_mode_fix")["code"], 11)  # two tickets
+        blocked = final(pre, "preview_fix_not_test_first")
+        self.assertEqual(blocked["exit_code"], 12)
+        self.assertIn("test-first", blocked["reason"])
+        self.assertNotIn("approval_digest", blocked)
+        ready = final(pre, "preview_fix_test_first")
+        self.assertEqual((ready["status"], ready["selected_route"], ready["approved_scope"]), ("preview", "fix", ["01"]))
+        self.assertTrue(ready["approval_digest"])  # a Type: fix, Test first: yes ticket with a check block is approvable
+
+    def test_explore_is_built_as_feature_after_discovery(self):
+        events = self.events("explore")
+        self.assertEqual(events[0], "MODE-EXPLORE")
+        self.assertIn("PROFILE-STANDARD", events)  # standard profile, i.e. Feature
+        self.assertLess(events.index("BASE-GATE-PASS"), events.index("BUILD"))
+        for name in ("REVIEW-DEFERRED", "CHECKPOINT-PASS", "FEATURE-PASS"):
+            self.assertIn(name, events, name)
+
+    def test_small_defers_ticket_reviews_to_one_review_of_the_whole_feature(self):
+        events = self.events("small")
+        self.assertEqual(events[:2], ["MODE-SMALL", "GATE-END"])
+        self.assertIn("PROFILE-FAST", events)
+        self.assertNotIn("BASE-GATE-PASS", events)
+        self.assertEqual(events.count("REVIEW-DEFERRED"), 2)
+        self.assertEqual(events.count("REVIEW"), 1)
+        self.assertLess(events.index("CHECKPOINT"), events.index("REVIEW"))
+        self.assertLess(events.index("REVIEW"), events.index("FEATURE-PASS"))
+
+    def test_feature_writes_acceptance_tests_first_and_a_failed_review_becomes_a_fix_ticket(self):
+        events = self.events("feature")
+        self.assertLess(events.index("BASE-GATE-PASS"), events.index("TEST"))
+        self.assertLess(events.index("TEST-WRITTEN"), events.index("BUILD"))  # cp7 before cp9
+        self.assertEqual(events.count("BUILD"), 3)  # two tickets and the review-fix ticket
+        fail = events.index("FEATURE-FAIL")
+        self.assertLess(events.index("VERDICT-FAIL"), fail)
+        self.assertIn("BUILD", events[fail:])
+        self.assertEqual(events.count("ACCEPT-PASS"), 3)
+        self.assertIn("FEATURE-PASS", events)
+        self.assertIn("03-feature-review-fixes-1.md", rec("engine_feature").files["transcript"])
+
+    def test_careful_leases_two_lanes_and_merges_each_after_the_full_gate(self):
+        events = self.events("careful")
+        self.assertEqual(events[:4], ["MODE-CAREFUL", "START", "DRIVER-PERSON", "PROFILE-CAREFUL"])
+        self.assertLess(events.index("BASE-GATE-PASS"), events.index("LEASE-1"))
+        self.assertEqual((events.count("LEASE-1"), events.count("LEASE-2")), (1, 1))
+        self.assertEqual(events.count("GATE-FULL"), 3)  # the full gate on each ticket and once more at the end
+        self.assertEqual(events.count("FOOTPRINT-PASS"), 2)
+        self.assertEqual(events.count("MERGE-GATE-FULL-PASS"), 2)
+        self.assertEqual(sorted(e for e in events if e.startswith("MERGED-")), ["MERGED-1", "MERGED-2"])
+        self.assertIn("WAIT", events)
+        self.assertEqual(events.count("VERDICT-PASS"), 3)  # two ticket reviews and the whole-round review
+        self.assertIn("FEATURE-PASS", events)
+
+
 class QuickVersusQuick(unittest.TestCase):
     """Quick as a ROUTE (no plan, direct edit) versus a `Quick:` CHECK line (a fast gate inside a planned run)."""
 
@@ -668,6 +760,11 @@ class Stories(unittest.TestCase):
         verified_one = next(i for i, r in enumerate(rows) if r[1] == "TICKET-VERIFIED" and r[0] == "01")
         self.assertLess(verified_one, claims[0])  # ticket 02 is leased only after 01 was verified
         self.assertEqual(engine.facts["state_before_resume"]["done"], "3")
+        self.assertEqual(engine.facts["story_lane_while_s1_claimed"], {"story_lane.s1": "0"})  # owned on lane 0
+        self.assertEqual(engine.facts["story_lane_while_s2_claimed"].get("story_lane.s2"), "0")
+        for row in rows:
+            if row[1] in ("STORY-CLAIM", "TICKET-CLAIM"):
+                self.assertEqual(row[2].split()[1], "0", row)  # the claim names the story's single lane
 
     def test_a_fresh_builder_takes_over_with_the_handoff_note(self):
         engine = rec("stories_engine")
@@ -700,23 +797,39 @@ class Stories(unittest.TestCase):
         self.assertEqual(engine.facts["tickets"][4].count("Status: resolved"), 1)
         self.assertEqual(engine.facts["porcelain"], "")
 
-    def test_no_duplicate_completion_and_nothing_resolved_after_done(self):
+    def test_completion_never_resolves_or_builds_again_and_a_repeated_done_is_pinned(self):
+        # FINDING (pinned, current behavior): DONE is not logged exactly once. A repeated `next` after completion
+        # (engine) and a no-op `--resume` of a completed delivery (CLI, attempt 3) both re-log `DONE <same sha>`.
+        # Nothing is rebuilt, re-verified or resolved again; only the log line repeats.
         engine = rec("stories_engine")
-        self.assertEqual(engine.facts["at_completion"]["done"], 1)
+        self.assertEqual(engine.facts["at_completion"]["done"], 1)  # exactly one DONE until the extra `next`
         rows = log_rows(engine.facts["log"])
         done = [i for i, r in enumerate(rows) if r[1] == "DONE"]
-        # pinned: a repeated `next` after completion answers DONE again and re-logs it, for the same revision
         self.assertEqual(len(done), 2)
-        self.assertEqual(rows[done[0]][2], rows[done[1]][2])
-        after = [r[1] for r in rows[done[0] + 1:]]
-        self.assertEqual(after, ["DONE"])
-        self.assertEqual(engine.get("next_after_done")["stdout"], engine.get("resume_next_%d" % 3)["stdout"])
-        verified_by_ticket = [r[0] for r in rows if r[1] == "TICKET-VERIFIED"]
-        self.assertEqual(len(verified_by_ticket), engine.facts["at_completion"]["verified"])
+        self.assertEqual(rows[done[0]][2], rows[done[1]][2])  # the same revision
+        self.assertEqual([r[1] for r in rows[done[0] + 1:]], ["DONE"])  # nothing between or after but the repeat
+        self.assertEqual(engine.get("next_after_done")["stdout"], engine.get("resume_next_3")["stdout"])
+        verified = [(i, r[0]) for i, r in enumerate(rows) if r[1] == "TICKET-VERIFIED"]
+        self.assertEqual(len(verified), engine.facts["at_completion"]["verified"])
         for ticket in ("01", "03", "04"):
-            self.assertEqual(verified_by_ticket.count(ticket), 1, ticket)
+            self.assertEqual([n for _, n in verified].count(ticket), 1, ticket)
+        # ticket 02 is verified twice, once on each side of the story-review rejection that reopened it
+        fail = [i for i, r in enumerate(rows) if r[1] == "STORY-FAIL"]
+        self.assertEqual(len(fail), 1)
+        second = [i for i, n in verified if n == "02"]
+        self.assertEqual(len(second), 2)
+        self.assertLess(second[0], fail[0])
+        self.assertGreater(second[1], fail[0])
         for number in (1, 2, 3, 4):
             self.assertEqual(engine.facts["tickets"][number].count("Status: resolved"), 1)
+        # the CLI path: attempt 2 completes (one DONE), attempt 3 re-checks, starts no builder, logs DONE again
+        planned = rec("planned_pause_resume")
+        two, three = planned.facts["attempt2/done_lines"], planned.facts["attempt3/done_lines"]
+        self.assertEqual(len(two), 1)
+        self.assertEqual(three, two + two)
+        self.assertEqual(planned.facts["attempt3/events"].count("BUILD"), planned.facts["attempt2/events"].count("BUILD"))
+        self.assertEqual(planned.facts["builders_after_3"], planned.facts["builders_after_2"])
+        self.assertEqual(final(planned, "attempt3")["agent_calls"], 0)
 
     def test_only_the_engine_resolves_a_story_ticket(self):
         refused = rec("story_builder_cannot_resolve")

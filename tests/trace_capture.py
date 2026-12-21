@@ -41,7 +41,9 @@ import lifecycle_scenarios as scenarios  # noqa: E402
 # the representative subset: every route family, both CLIs, receipts, pauses and stories (roughly 10 minutes)
 DEFAULT = ("direct_quick", "direct_quick_command_line", "direct_routes", "direct_pause_and_block",
            "planned_preview_and_approval", "planned_small_run", "planned_careful_blocked", "planned_pause_resume",
-           "stories_engine", "story_builder_cannot_resolve", "single_tickets_engine", "stories_cli")
+           "stories_engine", "story_builder_cannot_resolve", "single_tickets_engine", "stories_cli",
+           "planned_feature_run", "headless_planning", "engine_fix", "engine_explore", "engine_small",
+           "engine_feature", "engine_careful")
 
 WORKERS = 4  # scenarios run side by side; their records do not depend on it
 
@@ -55,6 +57,7 @@ SHORT = re.compile(r"(?<![0-9A-Za-z.\-])[0-9a-f]{12}(?![0-9A-Za-z])")
 TIMED_CELL = re.compile(r"(?<![0-9A-Za-z.])\d+(?:\.\d+)? s(?![0-9A-Za-z])")
 STAMP = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?")
 TEMP = re.compile(r"(?:/private)?/(?:var/folders/[^/\s\"']+/[^/\s\"']+/T|tmp)/([A-Za-z0-9_.-]+)")
+GATE_TIME = re.compile(r"(GATE-TIME [A-Za-z]+=)\d+")  # whole seconds of a gate run, in the log
 SECONDS_ROW = re.compile(r"(?im)^(\|[^|\n]*(?:seconds|duration)[^|\n]*\|\s*)[0-9.]+")
 
 
@@ -87,6 +90,7 @@ class Normalizer:
             value = value.replace(literal, label)
         value = TEMP.sub(lambda m: self.ordinal("tmp", m.group(1)), value)
         value = STAMP.sub("<time>", value)
+        value = GATE_TIME.sub(r"\1<seconds>", value)
         value = SECONDS_ROW.sub(lambda m: m.group(1) + "<seconds>", value)
         value = TIMED_CELL.sub("<seconds> s", value)
         value = HEX.sub(self.hexed, value)

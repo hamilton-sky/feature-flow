@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 
 import helpers
@@ -210,6 +211,7 @@ def direct_routes(scope):
     run_direct(rec, "quick_forced_on_shared", repo, "--task", "change", "--scope", "shared/a", "--route",
                "quick", "--dry-run", mode="--ci")
     run_direct(rec, "no_launcher", repo, "--task", "unknown", mode="--ci")
+    run_direct(rec, "ticket_intake", repo, "--ticket", "agent.py", "--route", "small", "--dry-run", mode="--ci")
     run_direct(rec, "two_inputs", repo, "--task", "x", "--plan", "plans/f", "--dry-run", mode="--ci")
     run_direct(rec, "no_input", repo, "--dry-run", mode="--ci")
     run_direct(rec, "resume_unknown_delivery", repo, "--resume", "never-started", mode="--ci")
@@ -338,6 +340,16 @@ def planned_preview_and_approval(scope):
         config.write_text(base_config + "\nMode: %s\n%s" % (mode, extra), encoding="utf-8")
         fx.repo.commit("mode " + mode)
         run_planned(rec, "preview_mode_" + mode, fx, "--plan", "plans/f", "--dry-run")
+    # a Fix plan is one ticket and its ticket must be test-first
+    fx.repo.path(T2).unlink()
+    config.write_text(base_config + "\nMode: fix\n", encoding="utf-8")
+    fx.repo.commit("one ticket, not test-first")
+    run_planned(rec, "preview_fix_not_test_first", fx, "--plan", "plans/f", "--dry-run")
+    check = "```check\n$ \"%s\" t.py\nexit 0\n```\n\n" % sys.executable
+    ticket.write_text(ticket.read_text(encoding="utf-8").replace("Test first: no", "Test first: yes")
+                      .replace("Type: task", "Type: fix").replace("## Answer", check + "## Answer"), encoding="utf-8")
+    fx.repo.commit("a test-first fix ticket with a reproduction check")
+    run_planned(rec, "preview_fix_test_first", fx, "--plan", "plans/f", "--dry-run")
     rec.facts["agent_calls_total"] = len(fx.calls())
     return rec
 
@@ -473,6 +485,8 @@ def stories_engine(scope):
     case = story_session(scope, [("s1", []), ("s1", []), ("s2", []), ("s2", [])], FLOW_TICKETS_PER_SESSION="3")
     rec.facts["start"] = list(case.start)
     flow_call(rec, case, "next_claim_s1", "next")
+    rec.facts["story_lane_while_s1_claimed"] = {k: v for k, v in sorted(case.repo.state().items())
+                                                if k.startswith("story_lane")}
     case.finish(1, handoff="A is done; B reads it")
     flow_call(rec, case, "next_ticket_2", "next")
     flow_call(rec, case, "next_ticket_2_second_builder", "next")  # the first builder stopped: a fresh one takes over
@@ -490,8 +504,8 @@ def stories_engine(scope):
     flow_call(rec, case, "next_pause", "next")
     flow_call(rec, case, "next_pause_again", "next")
     rec.facts["events_before_resume"] = case.events()
-    rec.facts["state_before_resume"] = {k: v for k, v in case.repo.state().items()
-                                        if k in ("done", "session_done", "limit", "runs", "phase")}
+    state = case.repo.state()
+    rec.facts["state_before_resume"] = {k: v for k, v in state.items() if k in ("done", "session_done", "phase")}
     code, out = case.repo.flow("start", **case.env)
     rec.step("start_new_session", ["scripts/flow.py", "f", "start"], _Proc(code, out.split()[0] if out else out))
     if code == 0:
@@ -500,6 +514,9 @@ def stories_engine(scope):
         code, out = flow_call(rec, case, "resume_next_%d" % index, "next")
         word = out.split()[0] if out else ""
         if word == "BUILD":
+            if "story_lane_while_s2_claimed" not in rec.facts:
+                rec.facts["story_lane_while_s2_claimed"] = {k: v for k, v in sorted(case.repo.state().items())
+                                                           if k.startswith("story_lane")}
             case.finish(int(out.split()[2]))
         elif word == "REVIEW":
             case.reply.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")
@@ -638,6 +655,58 @@ def headless_planning(scope):
     return rec
 
 
+class _Host(unittest.TestCase):
+    """A TestCase instance for helpers written for unittest (Session wants addCleanup and assertEqual)."""
+
+    def runTest(self):
+        pass
+
+
+def engine_mode(scope, mode):
+    """A whole session of one mode through scripts/flow.py (the golden-flow scenarios), to DONE. Evidence for the
+    routes whose full delivery the fake CLI launcher cannot play: Fix, Explore (built as Feature) and Careful."""
+    import test_golden
+    import test_golden_flow as golden
+
+    host = _Host()
+    scope.addCleanup(host.doCleanups)
+    scenario, plan, commands, spec, env = golden.SCENARIOS[mode]
+    session = test_golden.Session(host, plan, commands="Mode: %s\n%s" % (mode, commands), spec=spec, **env)
+    scenario(session)
+    if mode == "careful":  # the golden scenario stops at the whole-round review; answer it
+        session.verdict(test_golden.PASS)
+        session.call("next")
+    text = session.text()
+    head, log = text.split(test_golden.LOG_MARK + "\n")
+    log = log.split(test_golden.KEYS_MARK)[0]
+    rec = Record("engine_" + mode)
+    rec.facts["calls"] = [line[2:] for line in head.splitlines() if line.startswith("$ ")]
+    rec.facts["events"] = [line.split(",", 1)[1].split()[0] for line in log.splitlines() if "," in line]
+    rec.facts["last_answer"] = [line for line in head.splitlines() if line and not line.startswith(("#", "$"))][-1]
+    rec.files["transcript"] = text
+    return rec
+
+
+def engine_fix(scope):
+    return engine_mode(scope, "fix")
+
+
+def engine_explore(scope):
+    return engine_mode(scope, "explore")
+
+
+def engine_small(scope):
+    return engine_mode(scope, "small")
+
+
+def engine_feature(scope):
+    return engine_mode(scope, "feature")
+
+
+def engine_careful(scope):
+    return engine_mode(scope, "careful")
+
+
 SCENARIOS = dict(
     direct_quick=direct_quick,
     direct_quick_command_line=direct_quick_command_line,
@@ -653,6 +722,11 @@ SCENARIOS = dict(
     single_tickets_engine=single_tickets_engine,
     stories_cli=stories_cli,
     headless_planning=headless_planning,
+    engine_fix=engine_fix,
+    engine_explore=engine_explore,
+    engine_small=engine_small,
+    engine_feature=engine_feature,
+    engine_careful=engine_careful,
 )
 
 _CACHE = {}
@@ -668,6 +742,7 @@ def get(name):
 
 # slowest first, so a pool finishes about when the longest chain does (seconds on an idle machine, roughly)
 WEIGHT = dict(planned_pause_resume=120, stories_cli=110, headless_planning=60, stories_engine=40,
+              engine_careful=40, engine_feature=38, engine_small=23, engine_fix=16, engine_explore=16,
               planned_small_run=40, planned_feature_run=40, planned_careful_blocked=20, direct_quick=15,
               direct_routes=12, direct_pause_and_block=12, planned_preview_and_approval=10)
 
