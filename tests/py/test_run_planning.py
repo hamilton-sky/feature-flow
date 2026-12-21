@@ -232,6 +232,18 @@ if sys.argv[1] == "flow-architect":
         changed = self.request(12, "--approve", first["approval_digest"])
         self.assertEqual(changed["status"], "planning_required")
 
+    def test_conflicting_status_lines_do_not_start_a_consultation(self):
+        ask = r'''
+import sys
+if sys.argv[1] == "feature-planner":
+    print("architect: Which entry?\nSTATUS: done\nEVIDENCE: x\nSTATUS: ask\nASK: architect\nPLAN: QUESTIONS")
+    sys.exit()
+'''
+        self.fx.script.write_text(ask + PREPARE + FAKE)
+        result = self.request(12)
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["consultations"], [])
+
     def test_small_uses_only_the_planner_before_approval(self):
         self.fx.script.write_text(PREPARE.replace("Mode: feature", "Mode: small") + FAKE)
         result = self.request(10, route="small")
