@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
-`/skywrights <name> fix` is the short path for one bug with one cause. It skips the brief, the planner, the plan reviewer and the brainstorm page. The checks stay the same as for any ticket: a failing regression test first, the gate, the floor guard, the footprint and a fresh reviewer.
+`/skywrights <name> fix` is the short path for one bug with one cause. It skips the brief, the planner, the plan reviewer and the brainstorm. The checks stay the same as for any ticket: a failing regression test first, the gate, the floor guard, the footprint and a fresh reviewer.
 
 ```
 /skywrights fix-empty-export fix            find the cause, then fix it after your yes

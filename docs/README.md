@@ -9,7 +9,7 @@ The README covers what skywrights is and how to start. These pages hold the rest
 | **Use** | [Installing skywrights](install.md) | you want the plugin, a clone, a private install, to uninstall, or to upgrade |
 | | [A guided run](guided-flow.md) | you want to see each of the three stops, with a picture of the page |
 | | [Fixing a bug](fix.md) | something is broken: find the cause, then fix it as one checked ticket |
-| | [Brainstorming a feature](brainstorm.md) | an idea is still fuzzy, or you want the review page, Forkboard, or the local live page for Codex |
+| | [Brainstorming a feature](brainstorm.md) | an idea is still fuzzy |
 | | [Trying it on your own repo](field-run.md) | you are running a trial, and how to record it with `eval` |
 | | [Historical interactive and CI comparison](interactive-ci-comparison.md) | you want diagrams of the routing and approval changes since 0.69.0 |
 | | [Repository checks](repository-checks.md) | you want to use existing project checks, PyRepnix or RepNix |

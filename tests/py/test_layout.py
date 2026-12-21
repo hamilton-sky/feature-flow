@@ -1,6 +1,6 @@
 """Where code lives in skywrights/, and which way imports may point (CONTRIBUTING.md, "Where code lives").
 
-The layers, top to bottom: entry (command, cli, __main__) > commands > pages > conductor > verify > plan > infra.
+The layers, top to bottom: entry (command, cli, __main__) > commands > conductor > verify > plan > infra.
 A module may import its own layer or any layer below it, never one above; infra imports only infra. A module's
 layer is its folder (skywrights/plan/x.py is plan); only the entry modules sit at the top of the package.
 UPWARD lists the upward imports that are allowed, and the test fails when one of them is gone, so the list only
@@ -18,7 +18,7 @@ import unittest
 from helpers import ROOT
 
 PACKAGE = ROOT / "skywrights"
-ORDER = ("infra", "plan", "verify", "conductor", "pages", "commands", "entry")
+ORDER = ("infra", "plan", "verify", "conductor", "commands", "entry")
 RANK = {name: rank for rank, name in enumerate(ORDER)}
 ENTRY = {"__init__", "__main__", "command", "cli"}
 
@@ -171,7 +171,7 @@ class Layout(unittest.TestCase):
             return lines[start:end + 1]
 
         scripts = sorted(p for p in (ROOT / "scripts").glob("*.py") if p.name != "flow-trust.py")
-        self.assertGreaterEqual(len(scripts), 5)
+        self.assertGreaterEqual(len(scripts), 4)
         first = bootstrap(scripts[0])
         for path in scripts[1:]:
             with self.subTest(script=path.name):

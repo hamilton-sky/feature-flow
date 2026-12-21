@@ -8,13 +8,10 @@ them first, which needs the build module. Checks, in a throwaway folder:
   - `skywrights --version` and `python -m skywrights --version` print the version
   - `skywrights install` puts the same files in a repo as `python install.py` from this checkout
   - the installed scripts/flow.py and the `skywrights status` command both read a plan there
-  - Forkboard comes along inside the package, and the installed flow-status.py makes a brainstorm page with it
 Network: pip installs the wheel with --no-deps --no-index, so nothing is downloaded.
 """
 
 import filecmp
-import json
-import urllib.request
 import os
 import subprocess
 import sys
@@ -66,7 +63,6 @@ BUNDLED = [
     "skywrights/_bundle/guides/templates/ticket.md",
     "skywrights/_bundle/adapters/codex/skywrights/SKILL.md",
     "skywrights/_bundle/scripts/flow.py",
-    "skywrights/_bundle/scripts/flow-view.html",
     "skywrights/commands/install.py",
     "skywrights/command.py",
     "skywrights/_forkboard/__init__.py",
@@ -145,7 +141,7 @@ def main(argv):
         with tarfile.open(str(sdist)) as tar:
             members = [m.name.split("/", 1)[-1] for m in tar.getmembers()]
         need = ["skills/skywrights/SKILL.md", "guides/build.md", "agents/ticket-builder.md",
-                "adapters/codex/skywrights/SKILL.md", "scripts/flow-view.html", "skywrights/commands/install.py",
+                "adapters/codex/skywrights/SKILL.md", "skywrights/commands/install.py",
                 "packages/forkboard/forkboard/page.py", "packages/forkboard/forkboard/assets/editor.js",
                 "packages/forkboard/forkboard/assets/providers.js", "packages/forkboard/forkboard/server.py",
                 "packages/forkboard/forkboard/storage.py"]
@@ -233,46 +229,6 @@ def main(argv):
         check("the installed scripts/flow-status.py reads the plan", code == 0 and out.strip().endswith("01-a.md"), out)
         code, out = run([command, "status", "f", "--next"], cwd=from_pkg, env=env)
         check("skywrights status reads the plan", code == 0 and out.strip().endswith("01-a.md"), out)
-        page = tmp / "page.html"
-        code, out = run([command, "view", "f", "--no-open", "--out", page], cwd=from_pkg, env=env)
-        check("skywrights view writes the page", code == 0 and page.is_file(), out)
-        brainstorm = from_pkg / ".skywrights" / "state" / "brainstorm-f.md"
-        brainstorm.parent.mkdir(parents=True, exist_ok=True)
-        brainstorm.write_text("# Brainstorm: f\n\n## Options\n\n### A. One\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
-                              encoding="utf-8")
-        code, out = run([sys.executable, "-I", "scripts/flow-status.py", "f", "--brainstorm-page"], cwd=from_pkg, env=env)
-        check("the installed flow-status.py makes the brainstorm page with Forkboard, under -I too",
-              code == 0 and 'class="dg graph"' in brainstorm.with_suffix(".html").read_text(encoding="utf-8"), out)
-        live_dir = work / "installed-live"
-        code, out = run([command, "brainstorm-page", "f", "--live", live_dir, "--provider", "local"],
-                        cwd=from_pkg, env=env)
-        check("installed local render", code == 0 and (live_dir / "index.html").is_file(), out)
-        if code == 0:
-            proc = subprocess.Popen([str(command), "brainstorm-page", "f", "--serve", str(live_dir), "--port", "0"],
-                                    cwd=str(from_pkg), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    universal_newlines=True)
-            try:
-                line = proc.stdout.readline()
-                if line.startswith("wrote "):
-                    line = proc.stdout.readline()
-                check("installed local serve", line.startswith("serving http://127.0.0.1:"), line)
-                if line.startswith("serving http://127.0.0.1:"):
-                    url = line.split()[1]
-                    with urllib.request.urlopen(url + "state.json", timeout=5) as response:
-                        revision = response.headers["ETag"]
-                    request = urllib.request.Request(url + "api/change",
-                        data=json.dumps({"id": "installed-smoke", "change": {"ask": {"text": "Installed request?"}}}).encode(),
-                        headers={"Content-Type": "application/json", "Origin": url.rstrip("/"), "If-Match": revision})
-                    with urllib.request.urlopen(request, timeout=5) as response:
-                        check("installed local request", response.status == 200)
-                    code, out = run([command, "brainstorm-page", "f", "--asks", live_dir], cwd=from_pkg, env=env)
-                    check("installed local asks", code == 0 and "Installed request?" in out, out)
-                    code, out = run([command, "brainstorm-page", "f", "--answer", live_dir, "1", "Installed answer"],
-                                    cwd=from_pkg, env=env)
-                    check("installed local answer", code == 0, out)
-            finally:
-                proc.terminate()
-                proc.wait(timeout=10)
         code, out = run([command, "nonsense"], cwd=work, env=env)
         check("an unknown command is a usage error", code == 2 and "usage:" in out, out)
 

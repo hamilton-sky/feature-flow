@@ -18,7 +18,7 @@ For an existing issue, run `skywrights run --ticket request.md --launcher codex`
 
 ```bash
 git clone https://github.com/hamilton-sky/skywrights.git && cd skywrights
-bash examples/demo.sh --open        # the animated ticket graph of a made-up project
+bash examples/demo.sh               # a made-up project in the middle of a run, and its status
 ```
 
 **Before your first run.** You need `git`, Python 3.9 or later, and Claude Code or Codex. In the repo you want to work on:
@@ -36,7 +36,7 @@ skywrights install --user --agent all   # installs for both Claude Code and Code
 
 `--user` writes nothing into your repo. Claude Code on the web (claude.ai/code) cannot see a user install, so there install into the repo instead: `skywrights install /path/to/repo`, then commit what it wrote with `git add --pathspec-from-file=.skywrights/installed.txt` (or add `--private` to keep it out of git). `skywrights uninstall` removes the install and never touches your plans. The plugin, a clone and every option are in [docs/install.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/install.md).
 
-**Lean engine.** CI and controllers that only need the decide, dispatch, verify and record loop can build an engine-only wheel from a clone (`python tools/build_engine.py`). It has no installer, Forkboard, pages, importers or MCP host, and it lays out its own pinned runner on first use. It is an alternative to the full install, not a companion: see [Profiles](https://github.com/hamilton-sky/skywrights/blob/main/docs/install.md#profiles) and the [integration contract](https://github.com/hamilton-sky/skywrights/blob/main/docs/integration-contract.md).
+**Lean engine.** CI and controllers that only need the decide, dispatch, verify and record loop can build an engine-only wheel from a clone (`python tools/build_engine.py`). It has no installer, importers or MCP host, and it lays out its own pinned runner on first use. It is an alternative to the full install, not a companion: see [Profiles](https://github.com/hamilton-sky/skywrights/blob/main/docs/install.md#profiles) and the [integration contract](https://github.com/hamilton-sky/skywrights/blob/main/docs/integration-contract.md).
 
 **Your first feature**
 
@@ -44,7 +44,7 @@ skywrights install --user --agent all   # installs for both Claude Code and Code
 2. **Approve the plan** in chat. Check the scope, assumptions and how the result will be tested. Say yes to commit the plan and build, ask for changes or cancel. A later scope change or blocked engineering decision can require another review.
 3. **Read the result** in chat. Skywrights schedules the work, runs checks, handles reviews and reports what changed, what passed and anything left to resolve. It pauses for decisions that affect scope or risk.
 
-You can do all three steps without opening Forkboard or the dashboard. Ask for a live view if you want one. Feedback is optional.
+You can do all three steps in chat. Feedback is optional.
 
 **What it costs.** Agent dispatches depend on the mode, review cadence and consultations. The two-ticket demo used about 23k output tokens and 2M cached input tokens on Sonnet. For a first try, pick a feature of 2 or 3 tickets.
 
@@ -106,16 +106,10 @@ For the CSV example, you might see this in chat.
 
 > I’ll add a download button and export only the filtered rows in the current column order. I’ll use `small` because this change is local to the report and has existing tests. I’ll test the filters, column order and an empty report, then run the suite and a final review. May I commit the plan and start building?
 
-**Forkboard and the dashboard are optional.** Ask “What’s running, and do you need anything from me?” in chat. For a quick update in another terminal, run `skywrights status csv-export` from the repo.
+**Checking in is optional.** Ask “What’s running, and do you need anything from me?” in chat. For a quick update in another terminal, run `skywrights status csv-export` from the repo.
 
-- **Watch the tickets.** Run `skywrights view csv-export --watch` for the live graph. Use **Now** after replay to return to the latest snapshot.
-- **Review the plan or compare designs.** Ask the agent to open the live review page for `csv-export`. Forkboard powers this page and comes with Skywrights. For design alternatives, ask for a brainstorm before planning.
 
-The page’s **Build** tab and the graph show the last recorded action, why it matters and what comes next. A question or failed check takes priority over routine activity.
-
-![The page at stop 3: the Plan step with the ticket graph, how many tickets can build at once and why 04 waits, and a table of each ticket's level, review and paths](https://raw.githubusercontent.com/hamilton-sky/skywrights/main/docs/images/guided-plan.png)
-
-[docs/guided-flow.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/guided-flow.md) walks through a run from your side of the chat, with a picture of each stop. [docs/brainstorm.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/brainstorm.md) covers the brainstorm and its review page.
+[docs/guided-flow.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/guided-flow.md) walks through a run from your side of the chat. [docs/brainstorm.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/brainstorm.md) covers the brainstorm.
 
 ## How each ticket is checked
 
@@ -144,8 +138,7 @@ Each ticket has a **level**, set by the planner and approved by you with the pla
 
 | Extra | What it does |
 |---|---|
-| [Brainstorm](https://github.com/hamilton-sky/skywrights/blob/main/docs/brainstorm.md) | weighs two or three ways to build it, on a review page with diagrams you can edit and share |
-| [Local live page](https://github.com/hamilton-sky/skywrights/blob/main/docs/brainstorm.md#local-live-page-with-codex) | the same live page without Claude artifacts: `skywrights brainstorm-page csv-export --serve <dir> --port 0` serves it on your machine, for Codex or any agent |
+| [Brainstorm](https://github.com/hamilton-sky/skywrights/blob/main/docs/brainstorm.md) | weighs two or three ways to build it, with diagrams |
 | [Acceptance tests](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md#acceptance-tests-the-tester) | a tester writes tests from the spec before any code; builders cannot change them |
 | [Ask the architect, designer or PO](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md#questions-for-the-architect-designer-or-product-owner) | agents answer design and product questions before they reach you |
 | [Read-ahead helpers](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md#scouts) | cheap agents read the code and the web ahead of each step; codeintel can join them |
@@ -180,7 +173,7 @@ The five modes work without a `flow.json` file. To customize a plan, start with 
 |---|---|
 | [Managed delivery](https://github.com/hamilton-sky/skywrights/blob/main/docs/managed-delivery.md) · [CI](https://github.com/hamilton-sky/skywrights/blob/main/docs/ci.md) · [Retro](https://github.com/hamilton-sky/skywrights/blob/main/docs/retro.md) | you need the decision flow, checkpoints, JSON evidence or a verified draft |
 | [Install](https://github.com/hamilton-sky/skywrights/blob/main/docs/install.md) | you want the plugin, a clone, a private install, or to upgrade |
-| [A guided run](https://github.com/hamilton-sky/skywrights/blob/main/docs/guided-flow.md) · [Brainstorm](https://github.com/hamilton-sky/skywrights/blob/main/docs/brainstorm.md) | you want to see each stop and the review page |
+| [A guided run](https://github.com/hamilton-sky/skywrights/blob/main/docs/guided-flow.md) · [Brainstorm](https://github.com/hamilton-sky/skywrights/blob/main/docs/brainstorm.md) | you want to see each stop |
 | [How it works](https://github.com/hamilton-sky/skywrights/blob/main/docs/how-it-works.md) · [Plans and tickets](https://github.com/hamilton-sky/skywrights/blob/main/docs/plans-and-tickets.md) | you want the checks, the roles and the files in detail |
 | [Speed and long runs](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md) · [Scouts and helper agents](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md) | you want to tune a run |
 | [Commands and settings](https://github.com/hamilton-sky/skywrights/blob/main/docs/commands-and-settings.md) | you need a script command or a `FLOW_` setting |

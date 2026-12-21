@@ -76,13 +76,13 @@ Run `mode-fit` through `flow-trust.py` before you show the plan. It reads the dr
 
 Record `asked plan` through `flow-trust.py` before requesting approval on the active surface. Ask once per draft. In auto mode, skip this call and the approval request.
 
-Use chat for routine approval. If the user asks for a diagram, show it with the plan. Use the Plan tab when there is already a live brainstorm page, including a local page, or when the user asks for a live plan page or artifact. Keep the existing link. For a published artifact, generate and publish the live page (`--page --live` in the brainstorm guide). For a new local page, follow the brainstorm guide's local live page instructions. The Plan tab shows the tickets, their order, the build flow and the checks, with the mode, the lanes, when the gate runs (`each`, `batch N`, `end`), the full reviews and each ticket's builder notes as choices, each saying what it means, and an Approve button. If the user requests a static plan page, generate it with `--page` and use chat for approval.
+Use chat for approval. If the user asks for a diagram, show it with the plan.
 
 When the user asks for a check, add its line to the draft's `commands.md` with the shell (`Typecheck:`, `Security:`, or `Check <path>:` for one part of the repo); to relax one, write `Floor: allow <category>, reason: <their reason>`, and add the reason to the draft's `decisions.md`; the gate goes off only as `Gate: off unsafe`, and say plainly that the run is then unsafe.
 
-In chat, ask once whether to commit this plan and start building. Wait for explicit approval unless the user authorized unattended execution. An edit requires approval of the revised draft. The user can say yes, edit or cancel, or ask to stop after the commit. On a live page, present the Plan tab for approval. When the user approves it, run `--page --picks <live folder>` to apply their picks to the draft's `commands.md` and tickets, say what it wrote, and take that approval as the yes. One yes approves the plan and its build flow together, and they are frozen with it. On an edit, add it to the brief under `Decided:`, save, and go back to Step 3. On cancel, stop: the draft stays in the state folder and nothing in the repo changed.
+In chat, ask once whether to commit this plan and start building. Wait for explicit approval unless the user authorized unattended execution. An edit requires approval of the revised draft. The user can say yes, edit or cancel, or ask to stop after the commit. One yes approves the plan and its build flow together, and they are frozen with it. On an edit, add it to the brief under `Decided:`, save, and go back to Step 3. On cancel, stop: the draft stays in the state folder and nothing in the repo changed.
 
-If the live draft changes, refresh the page and get fresh approval. Stop if applying picks or accepting the draft reports a mismatch. A previous approval applies only to the reviewed draft and its selected settings.
+If the draft changes, get fresh approval. Stop if applying picks or accepting the draft reports a mismatch. A previous approval applies only to the reviewed draft and its selected settings.
 
 ## Step 6: Accept
 

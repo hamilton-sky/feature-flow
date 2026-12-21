@@ -4,7 +4,6 @@ It installs the flow into a repo and reads a plan. The flow itself runs from the
 python3 scripts/flow.py, with the copy the installer put there.
 """
 
-import os
 import re
 import sys
 from importlib import import_module
@@ -21,7 +20,6 @@ usage: skywrights install [target-repo] [--agent claude|codex|all] [--user] [--p
        skywrights uninstall [target-repo] [--user] [--force] [--dry-run]
        skywrights migrate [--dry-run] [--home-only | --repo PATH]
        skywrights status <feature> [--next | --counts | --check | --mermaid [plain] | --json]
-       skywrights view <feature> [--watch] [--no-open] [--out FILE]
        skywrights reset <feature> [NN]
        skywrights resume <feature> [NN] [--from <commit>] [--accept-code] [--dry-run]
        skywrights doctor <feature> [--trust <digest> | --portable]
@@ -44,14 +42,11 @@ usage: skywrights install [target-repo] [--agent claude|codex|all] [--user] [--p
        skywrights publish FEATURE --delivery-id ID --attempt N --revision SHA --baseline SHA [--draft]
        skywrights retro [FEATURE] [--format terminal|markdown|json] [--strict]
        skywrights drive <feature> [--launcher claude|codex|fake:<script>] [--exit-codes] [--start | --from-state]
-       skywrights brainstorm-page <feature> [--style NAME] [--fragment] [--out FILE]
-       skywrights brainstorm-page <feature> --live DIR | --asks STATE | --answer STATE <n> <text> | --apply STATE <figure> <version> | --picks STATE
-       skywrights brainstorm-page <feature> --serve DIR [--port N] [--agent-label NAME] | --answer-graph STATE <n> <graph.json>
        skywrights --version
 install copies the skill, its roles, scripts and guides into a repo; --user installs them once for every repo, in ~/.claude, ~/.agents and ~/.skywrights, and writes nothing into a repo. skywrights install --help says more.
 uninstall removes exactly what install wrote (files you edited are kept); --user removes the personal install in ~/.claude, ~/.agents and ~/.skywrights.
 migrate moves a Feature Flow 0.75.x install (~/.feature-flow, the old skills) and a repo's .feature-flow to the Skywrights names, with a backup; --dry-run shows the plan first.
-status and view read plans/<feature>/ in the current directory, like scripts/flow-status.py and scripts/flow-view.py.
+status reads plans/<feature>/ in the current directory, like scripts/flow-status.py.
 reset reopens a half-built ticket (or ticket NN), commits that, and clears the run, like scripts/flow.py <feature> reset.
 resume carries on after an upgrade, a change to the flow's code or a reset: it keeps where the ticket started (else it
 starts just before the ticket's failing test commit, or at --from), and with --accept-code accepts the flow code as it is
@@ -67,7 +62,6 @@ given a Spec Kit or OpenSpec task list, `import` starts plans/<feature>/ with on
 blocks lists and inspects block types, validates or explains flow JSON, prints built-in mode flow definitions, and reads recorded feature evidence through the CLI or MCP. diff classifies a flow against its mode's template, pending shows the decisions and the change waiting for an answer, book reads the book of blocks, and propose sends a change to the running flow.
 blocks add-check reviews a named check from the approved plan, then commits and continues after confirmation.
 drive runs the routine build loop itself and ends with one `WAKE <reason>: <what to do>` line when the orchestrator is needed. It needs FLOW_TRUST and FLOW_SESSION. Every WAKE also writes .skywrights/state/result-<feature>.json; --exit-codes (or FLOW_UNATTENDED=1) gives each reason its own exit code.
-brainstorm-page writes the feature's brainstorm as a review page beside it: a section sidebar, a theme switch, diagrams you can edit. --live writes a page and its state.json to publish as an artifact that people save versions in and ask Claude through; --asks, --answer and --apply are the session's side of it.
 eval records a field run in plans/<feature>/eval.json: cost, tokens, what each check caught, where it needed you, and your verdict from eval-verdict.md.
 """
 
@@ -99,7 +93,7 @@ def warn_old_conductor(top, write=sys.stderr.write):
               % (theirs, __version__))
 
 
-COMMANDS = ("models", "run", "publish", "retro", "install", "uninstall", "migrate", "status", "view", "reset", "resume", "doctor", "config", "mode-fit", "report", "eval", "usage", "import", "blocks", "drive", "brainstorm-page", "--version",
+COMMANDS = ("models", "run", "publish", "retro", "install", "uninstall", "migrate", "status", "reset", "resume", "doctor", "config", "mode-fit", "report", "eval", "usage", "import", "blocks", "drive", "--version",
             "--help")
 
 
@@ -173,8 +167,6 @@ def _main(argv):
                     print("skywrights status: %s" % err, file=sys.stderr)
                     return 2
         return flow_status.main(rest)
-    if command == "view":
-        return _front("skywrights.pages.view").main(rest, here=os.path.join(source_root(), "scripts"))
     if command == "report":
         return _front("skywrights.commands.report").main(rest)
     if command == "eval":
@@ -211,8 +203,6 @@ def _main(argv):
         from skywrights.commands import drive
 
         return drive.main(rest)
-    if command == "brainstorm-page":
-        return _front("skywrights.pages.brainstorm_page").main(rest)
     if command == "reset":
         if not rest or len(rest) > 2:
             sys.stderr.write(USAGE)

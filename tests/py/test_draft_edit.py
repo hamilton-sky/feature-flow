@@ -1,5 +1,5 @@
 """One door for draft edits (skywrights/plan/draft_edit.py): the lock, the freeze rule, stale writes and approvals,
-reached through the core, the page's picks, the MCP save_draft and mode-fit set."""
+reached through the core, the approval path, the MCP save_draft and mode-fit set."""
 
 import json
 import os
@@ -18,7 +18,6 @@ sys.path.insert(0, str(helpers.ROOT))
 from skywrights.commands import block_api, block_mcp_write
 from skywrights.conductor import modefit
 from skywrights.infra import plan_approval, plan_lock
-from skywrights.pages import flow_plan
 from skywrights.plan import draft_edit
 from skywrights.plan.block_modes import mode_flow
 from test_lanes_width import CSV, write_plan
@@ -129,53 +128,47 @@ class Approval(Draft):
     def approved(self, picks):
         return {"digest": self.digest(), "picks": picks}
 
+    def edit(self, line):
+        return {self.commands: self.commands.read_bytes() + line}
+
     def test_approval_of_an_edited_draft_needs_the_new_digest(self):
         picks = {"profile": "careful"}
         old = self.approved(picks)
-        block_mcp_write.save_draft(self.dir, "csv", mode_flow("careful"))
+        self.commands.write_bytes(self.commands.read_bytes() + b"Note: edited elsewhere\n")
         self.assertNotEqual(self.digest(), old["digest"])
         saved = self.snapshot()
         with self.assertRaisesRegex(ValueError, "draft changed since review"):
-            flow_plan.apply_picks(self.draft, picks, approval=old, held=True)
+            draft_edit.commit(self.draft, self.edit(b"Mode: `careful`\n"), approval=old, held=True)
         self.assertEqual(self.snapshot(), saved)
-        flow_plan.apply_picks(self.draft, picks, approval=self.approved(picks), held=True)
+        self.assertTrue(draft_edit.commit(self.draft, self.edit(b"Mode: `careful`\n"),
+                                          approval=self.approved(picks), held=True))
         plan_approval.check(self.draft)
         self.assertIn("careful", self.commands.read_text(encoding="utf-8"))
 
+    def test_an_approval_that_already_applied_writes_nothing_twice(self):
+        approval = self.approved({"lanes": "2"})
+        self.assertTrue(draft_edit.commit(self.draft, self.edit(b"Lanes: `2`\n"), approval=approval, held=True))
+        saved = self.snapshot()
+        self.assertFalse(draft_edit.commit(self.draft, self.edit(b"Lanes: `2`\n"), approval=approval, held=True))
+        self.assertEqual(self.snapshot(), saved)
+
     def test_an_edit_after_a_live_approval_leaves_a_receipt_that_no_longer_matches(self):
         picks = {"lanes": "2"}
-        flow_plan.apply_picks(self.draft, picks, approval=self.approved(picks), held=True)
+        draft_edit.commit(self.draft, self.edit(b"Lanes: `2`\n"), approval=self.approved(picks), held=True)
         plan_approval.check(self.draft)
         draft_edit.commit(self.draft, {self.commands: self.commands.read_bytes() + b"Note: x\n"})
         with self.assertRaisesRegex(ValueError, "draft changed since review"):
             plan_approval.check(self.draft)
 
-    def test_an_accepted_plan_refuses_the_pages_picks_even_with_an_approval(self):
+    def test_an_accepted_plan_refuses_an_approval(self):
         approval = self.approved({"lanes": "2"})
         self.accept()
         saved = self.snapshot()
         with self.assertRaises(draft_edit.Frozen):
-            flow_plan.apply_picks(self.draft, {"lanes": "2"}, approval=approval, held=True)
+            draft_edit.commit(self.draft, self.edit(b"Lanes: `2`\n"), approval=approval, held=True)
         with self.assertRaises(draft_edit.Frozen):
-            flow_plan.apply_picks(self.draft, {"lanes": "3"})
+            draft_edit.commit(self.draft, self.edit(b"Lanes: `3`\n"))
         self.assertEqual(self.snapshot(), saved)
-
-    def test_direct_picks_that_lose_a_race_write_nothing(self):
-        real = flow_plan.Plan
-        raced = []
-
-        def racing(folder):
-            plan = real(folder)
-            if not raced:
-                raced.append(1)
-                self.commands.write_bytes(self.commands.read_bytes() + b"Other: writer\n")
-            return plan
-
-        with mock.patch.object(flow_plan, "Plan", racing):
-            with self.assertRaises(draft_edit.Stale):
-                flow_plan.apply_picks(self.draft, {"lanes": "2"})
-        self.assertIn(b"Other: writer", self.commands.read_bytes())
-        self.assertNotIn(b"Lanes: `2`", self.commands.read_bytes())
 
 
 class Mcp(Draft):

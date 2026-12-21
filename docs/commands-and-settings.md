@@ -4,7 +4,7 @@
 
 Every script command and every `FLOW_` setting. The skill runs these for you; you need them only to run a step by hand or change a default. Most runs need none of the settings: the [mode](modes.md) sets them.
 
-The `skywrights` command comes in two profiles ([install.md](install.md#profiles)). The lean engine answers `run`, `drive`, `status`, `resume`, `reset`, `doctor`, `config`, `models`, `retro`, `publish` (verify only) and `--version`; `install`, `uninstall`, `import`, `eval`, `report`, `blocks`, `view`, `brainstorm-page` and `publish --draft` need the full install, and the engine says so and exits 2.
+The `skywrights` command comes in two profiles ([install.md](install.md#profiles)). The lean engine answers `run`, `drive`, `status`, `resume`, `reset`, `doctor`, `config`, `models`, `retro`, `publish` (verify only) and `--version`; `install`, `uninstall`, `import`, `eval`, `report`, `blocks` and `publish --draft` need the full install, and the engine says so and exits 2.
 
 ## Check the first assignments
 
@@ -120,13 +120,9 @@ skywrights usage <feature> <role> <tokens> [<model>]    record the tokens one su
 skywrights usage <feature>                              what the run recorded: tokens by role, model and ticket
 skywrights mode-fit <feature> [set <mode>]              the drafted plan's MODE-FIT line; set rewrites its Mode: line
 python3 scripts/flow-status.py <feature> --width          how many tickets can build at once, and why each waiting ticket waits
-python3 scripts/flow-status.py <feature> --page           the flow's one page (Style, Team, Options, Plan, Build tabs); --picks DIR writes the live page's picks
 python3 scripts/flow-status.py <feature> --clean [--yes]  list (or delete) the brainstorm's spent files once the plan is accepted
 python3 scripts/flow-status.py <feature> --mermaid        the ticket graph, coloured by status (add "plain" for none)
 python3 scripts/flow-status.py <feature> --json           every ticket with status, blockers and readiness
-python3 scripts/flow-view.py <feature> [--watch]          the animated graph page, opened in your browser
-skywrights brainstorm-page <feature> [--style NAME] [--fragment]   the brainstorm as the flow's one page (Forkboard); --live DIR, --asks, --answer, --apply, --picks for the live page
-skywrights brainstorm-page <feature> --serve DIR [--port N] [--agent-label NAME]   the same live page served on 127.0.0.1, for Codex or any agent (keep it running); --answer-graph STATE <n> <graph.json> answers a diagram request (docs/brainstorm.md)
 python3 scripts/gate.py <feature>                         run Build, Test and Lint from commands.md
 python3 scripts/floor-guard.py <feature> <NN> [base] [plan]   check a ticket's diff, run from the repo root (plan: the commit the plan is read at, after a repair)
 ```
@@ -180,9 +176,6 @@ For the `.scratch/<feature>/issues/` layout set `FLOW_DIR=.scratch` and `FLOW_TI
 | `FLOW_GATE_TIMEOUT` | `30` | minutes each gate command and the smoke test may run; `0` means no limit. `drive` also derives its per-call timeout from it: (3 x minutes + 5) x 60 seconds, 5700 by default, with 30 used when it is `0` (`drive <feature> --print-timeout` shows it). A failed smoke test writes `.skywrights/state/<feature>.smoke.log` |
 | `FLOW_SMOKE` | the `Smoke:` line of `commands.md` | command run before every ticket; the run stops if it fails |
 | `FLOW_DIR`, `FLOW_TICKETS` | `plans`, `tasks` | where the plans and the ticket folder live |
-| `FLOW_NO_OPEN` | unset | `1` makes `flow-view.py` never open a browser |
-| `FLOW_WATCH_SECONDS` | `3` | how often `flow-view.py --watch` rewrites the page |
-| `FLOW_STYLE` | `route` | the brainstorm page's look when the brainstorm has no `Style:` line: `route`, `blueprint`, `sketch`, `paper`, `terminal` or `bright` (Forkboard's themes) |
 
 ## Project lines in commands.md
 

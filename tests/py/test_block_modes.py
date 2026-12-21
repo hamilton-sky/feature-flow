@@ -10,7 +10,6 @@ from test_golden import PASS, PYTHON, Session
 
 sys.path.insert(0, str(ROOT))
 from skywrights.conductor.settings import Settings
-from skywrights.pages import brainstorm_page, flow_page
 from skywrights.plan.block_catalog import validate_flow
 from skywrights.plan.block_modes import mode_flow
 
@@ -259,23 +258,11 @@ class ModeEquivalence(unittest.TestCase):
 
     def test_explore_describes_the_existing_guided_stop_and_next_mode(self):
         flow = index("explore")
-        text = "# Brainstorm\n\nMode: explore\nType: explore\n\n## Idea\n\nTry it.\n"
-        page = flow_page.document(brainstorm_page.document(text, "f"), text, {})
-        mode = next(choice for section in page["sections"] for choice in section.get("choices", [])
-                    if choice["key"] == "mode")
-        self.assertEqual([option["id"] for option in flow["setup"]["inputs"]["options"]],
-                         [option["value"] for option in mode["options"]])
-        self.assertEqual(mode["value"], "feature")
         for choice in ("feature", "careful"):
-            updated, _ = flow_page.apply_picks(text, {"mode": choice}, {})
-            self.assertIn(f"Mode: {choice}", updated)
             guard = flow[f"{choice}-on-go"]["inputs"]
             self.assertIn({"decision": "setup", "choice": choice}, guard["condition"]["all"])
             self.assertIn({"decision": "go-no-go", "choice": "go"}, guard["condition"]["all"])
             self.assertEqual(flow[guard["then"][0]]["inputs"]["role"], "feature-planner")
-        rejected = text + "\n## Verdict\n\nNo-go.\n"
-        page = flow_page.document(brainstorm_page.document(rejected, "f"), rejected, {})
-        self.assertEqual([step["name"] for step in page["steps"]], ["Style", "Team", "Options"])
         self.assertFalse(any(step["type"] == "for_each_ticket" for step in flow.values()))
 
 

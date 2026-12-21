@@ -228,7 +228,6 @@ engine-only wheel `tools/build_engine.py` builds (see [Profiles in install.md](i
 | `install --user` as a prerequisite of driver-backed planned runs | required | **none**: the engine lays out the runner scripts it ships on first use, under `$SKYWRIGHTS_HOME/engine/<version>-<hash>/` (default `~/.skywrights/engine/...`), so the contract needs no install step (`run_contract.py --no-install`) |
 | `install`, `uninstall` | present | removed |
 | `import`, `eval`, `report` | present | removed |
-| `view`, `brainstorm-page`, brainstorm modes, pages | present | removed |
 | `blocks` authoring and MCP | present | removed |
 | `publish --draft` | present | removed; verify-only stays in core |
 | `status`, `config`, `models`, `usage`, `mode-fit`, `reset`, `resume` (non-`run`), `drive` | present | not part of the contract; keep only what `run` needs |

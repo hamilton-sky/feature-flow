@@ -17,7 +17,6 @@ from skywrights.infra import state
 from skywrights.infra.block_evidence import KEY, digest, encode
 from skywrights.commands import evaluate, report
 from skywrights.commands.block_mcp_schemas import OUTPUT_SCHEMAS
-from skywrights.pages import flow_plan
 
 LOG = "2026-10-23T10:00:00Z,-,START\n2026-10-23T10:01:00Z,01,BUILD\n"
 ADOPTED, REFUSED, WAITING = (digest(name) for name in (b"adopted", b"refused", b"waiting"))
@@ -67,11 +66,6 @@ class Views(unittest.TestCase):
                                     options=["rebuild", "halt"], default="halt", asked=1, lane=None)]
         return data
 
-    def section(self):
-        top = self.repo.dir
-        state_, summary, sections = flow_plan.build_section(top / "plans" / "f", top, "f")
-        return state_, next(item["markdown"] for item in sections if item["title"] == "Flow")
-
     def in_repo(self, call):
         cwd = os.getcwd()
         os.chdir(str(self.repo.dir))
@@ -79,15 +73,6 @@ class Views(unittest.TestCase):
             return call()
         finally:
             os.chdir(cwd)
-
-    def test_damaged_pending_choice_prompts_inspection_instead_of_rendering_a_decision(self):
-        record = self.checkpoint(2)
-        record["pending"][0]["ticket"] = ["invalid"]
-        self.record(record)
-        top = self.repo.dir
-        _, _, sections = flow_plan.build_section(top / "plans" / "f", top, "f")
-        self.assertIn("Inspect", sections[0]["activity"]["next"])
-        self.assertNotIn("invalid", str(sections[0]["activity"]))
 
     def test_progress_and_replay_show_routes_and_changes_in_order(self):
         self.record(self.checkpoint(2))
@@ -143,19 +128,6 @@ class Views(unittest.TestCase):
             "changes": {"total": 3, "by_outcome": {"adopted": 1, "refused": 1, "pending": 1},
                         "by_class": {"stricter": 1, "looser": 1, "scope": 1}}})
 
-    def test_the_flow_section_lists_decisions_changes_and_routes(self):
-        self.record(self.checkpoint(2))
-        state_, text = self.section()
-        self.assertEqual(state_, "current")
-        for line in ("Current step  again", "Decision  again", "Answered by  flow-architect",
-                     "Options  rebuild, halt", "Default  halt", "Change  " + WAITING[:12], "Class  scope",
-                     "Outcome  pending", "Digest  " + WAITING, "Outcome  refused", "Route  auth-touch",
-                     "Selected  then", "By  script", "Reason  The ticket touches src/auth/.",
-                     "skywrights blocks propose f --approve " + WAITING,
-                     "skywrights blocks propose f --discard " + WAITING):
-            self.assertIn(line, text)
-        self.assertNotIn("--approve " + ADOPTED, text)
-
     def test_version_1_evidence_shows_none_of_it(self):
         self.record(self.checkpoint(1))
         progress = json.loads(self.cli("blocks", "progress", "f"))
@@ -166,9 +138,6 @@ class Views(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         self.assertEqual(self.in_repo(lambda: report.main(["f"], out, err)), 0, err.getvalue())
         self.assertNotIn("Block Flow", out.getvalue())
-        text = self.section()[1]
-        for label in ("Current step  ", "Decision  ", "Route  ", "Change  ", "Answered by  "):
-            self.assertNotIn(label, text)
         with tempfile.TemporaryDirectory() as home:
             self.assertEqual(self.in_repo(lambda: evaluate.main(["f", "--claude-home", home], io.StringIO(),
                                                                 io.StringIO())), 0)

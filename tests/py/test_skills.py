@@ -21,7 +21,6 @@ class SkillTextTests(unittest.TestCase):
                 self.assertIn("one plan approval in chat", text)
                 self.assertIn("without asking for a separate brief approval", text)
                 self.assertIn("only after plan approval", text)
-                self.assertIn("Only open a page when requested", text)
                 for old in ("ask for both yeses", "second yes", "with the brief approval in chat",
                             "ask the user the form's questions", "or the brainstorm guide calls for one"):
                     self.assertNotIn(old, text)
@@ -32,7 +31,7 @@ class SkillTextTests(unittest.TestCase):
                 self.assertIn("--eval", done)
                 self.assertNotIn('"ok" takes the guess', text)
 
-    def test_the_shared_guides_keep_the_plan_boundary_and_optional_visuals(self):
+    def test_the_shared_guides_keep_the_plan_boundary_and_chat_options(self):
         guide = (helpers.ROOT / "guides/brief.md").read_text(encoding="utf-8")
         self.assertIn("one plan approval", guide)
         self.assertIn("asked plan", guide)
@@ -42,7 +41,6 @@ class SkillTextTests(unittest.TestCase):
         self.assertNotIn("Approval 2", guide)
         brainstorm = (helpers.ROOT / "guides/brainstorm.md").read_text(encoding="utf-8")
         self.assertIn("in chat by default", brainstorm)
-        self.assertIn("Only publish an artifact when the user requests one", brainstorm)
         self.assertNotIn("When you can publish an artifact", brainstorm)
 
     def test_both_skills_send_the_routine_run_to_drive(self):

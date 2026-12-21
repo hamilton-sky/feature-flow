@@ -7,7 +7,7 @@ The file is `.skywrights/state/brainstorm-<feature>.md`, in the git-ignored stat
 ## When
 
 - **`careful`** (the word, `FLOW_MODE=careful`, or `Mode: careful` in the conversation; the old `FLOW_PROFILE` and `Profile:` too): always.
-- **`brainstorm`** in the arguments: always. **`brainstorm sketch`** starts from the user's own drawing (Sketch first, below).
+- **`brainstorm`** in the arguments: always.
 - **Otherwise**, offer it in one line when the idea is fuzzy: there is no bar yet, there are two real ways to build it, or the brief would carry more than two Unsure lines. On a no, go to the brief.
 - **Never** with `fast` (unless the user typed `brainstorm`), for a Spec Kit or OpenSpec import, or when a plan exists.
 - With **`auto`** and no person to ask, skip it. With **`agent`** (another agent drives), the driving agent answers for the user and picks the option: write `Picked by: agent`.
@@ -81,22 +81,9 @@ With `explore`, write the Verdict before the user picks: Go or No-go and why, in
 
 Write the brainstorm file with the options and no Chosen yet. Present the alternatives, tradeoffs and recommendation in chat by default. Run `asked options` before the choice. Users can pick, edit, mix or drop the options. If they drop the brainstorm, return to the ordinary brief. A diagram can be shown directly in chat.
 
-Generate a page only on request. For a static review, `python3 scripts/flow-status.py <feature> --page` writes `.skywrights/state/brainstorm-<feature>.html`. For a requested live page, reuse its link and show the Options tab. Approving an option there counts as the pick. An approved design still requires plan approval.
-
-Styles, and what each suits:
-
-| Style | Suits |
-|---|---|
-| `route` | the default: most features |
-| `blueprint` | architecture, backends, system design |
-| `sketch` | early, fuzzy ideas, a first sketch |
-| `paper` | a decision to share, print or send outside the team |
-| `terminal` | infrastructure, CLIs, dev tools, pipelines, data jobs |
-| `bright` | consumer apps, screens, onboarding, UI and UX |
-
 Colour boxes by role, the same way on every diagram, so a colour means one thing: people `orange`, screens `purple`, services and jobs `blue`, stored data `green`, outside systems `grey`, and `red` for the part an option puts at risk. Leave other boxes plain. In mermaid that is a `classDef <colour> ...` and a `class <ids> <colour>` line per colour; the page reads the colour name. The page's Arrange button re-lays a diagram (left to right, top to bottom, radial, grid), so draw for meaning, not for layout.
 
-Write the file with the shell, not a file tool, from [templates/brainstorm.md](templates/brainstorm.md), and again with Chosen and Rejected filled in once the user picks (make the page again if they want to see it):
+Write the file with the shell, not a file tool, from [templates/brainstorm.md](templates/brainstorm.md), and again with Chosen and Rejected filled in once the user picks:
 
 ```
 cat > .skywrights/state/brainstorm-<feature>.md <<'BRAINSTORM'
@@ -106,33 +93,6 @@ BRAINSTORM
 
 Then write the brief (brief guide, Step 1) from the chosen option, with the line `Brainstorm: .skywrights/state/brainstorm-<feature>.md`: its What and In scope follow the chosen option, its Out names the rejected ones, and the brainstorm's Open lines go under Unsure. The user's pick sets the design direction. Include the resulting brief in the plan approval before building.
 
-## The live page
-
-Only publish an artifact when the user requests one and the host provides an Artifact tool. Then the user, and the people they invite, can each save their own version of a diagram, compare it with the original (added, removed and renamed boxes are marked), ask Claude in the page to change a diagram, and send you questions. Each person they invite needs a claude.ai sign-in and edit access from the page's Share menu.
-
-The page is the guided flow's one page. It has five tabs, Style, Team, Options, Plan and Build: a finished step shows its one-line summary and a Change button, the current step is open with an Approve button, and a later one is greyed. Style holds the type and the scout levels (Off, Light, Normal, Deep), Team the helpers capped by the limits, Options a pick of the options, and Plan the build flow's choices; each option says what it means. A pick waits on the page until the user presses Approve, which saves that tab's picks and its approval into the page's `state.json` at once, and that save wakes you. The page can write only its `state.json`; you write the files. Publish it to the same link at every stop, so the user keeps one page, not one per stop.
-
-1. `python3 scripts/flow-status.py <feature> --page --live .skywrights/state/brainstorm-<feature>-live` writes `index.html` and `state.json` into that folder (`--brainstorm-page` is the same command). It opens the tab after the last one the user approved: Style first, Team once Style is approved, then Options.
-2. Publish `index.html`, with `state.json` as a file beside it and the capabilities `{"artifact": {}, "user": {"scopes": ["profile"]}, "sample": {}}`. Publish from the same path every round so the link stays the same. Give the user the link, and tell them it starts private and that they share it from its Share menu.
-3. End your turn. A save on the page republishes it, and that wakes you. Read the page's `state.json` (the Artifact tool's read, with path `state.json`) and copy it over the one in the live folder.
-4. `--page --asks <live folder>` lists the open asks, each with the asker's version of the diagram. An ask "about" an option or a ticket came from its Ask Claude button: answer that one. An ask "to approve the step <name>" is an Approve: run `--page --picks <live folder>`, which writes the approved picks into the brainstorm's header (only the `Type:`, `Scouts:` and `Helpers:` lines) or the draft plan, refuses a pick past the limits, and names an option pick for you to write as Chosen; say what it wrote. Then do that step's work: after Style, nothing more (step 5 opens Team); after Team, run the brainstorm (Steps 1 to 3) and write the options; after Options, write Chosen and the brief (Step 4); after Plan, it is the plan's yes (brief guide). An ask "to change the step <name>" is a Change button, which also took back that step's approval and the ones after it: reopen that step (for Style or Team, its tab opens again; for Options, show the options again) and leave the later steps as they are until it is done. Answer each ask:
-   - Change the brainstorm when the ask calls for it. `--page --apply <live folder> <figure> <version>` puts that person's version of a figure into the file, and `original` as the version puts the original back.
-   - Then run `--page --answer <live folder> <n> "<answer>"`, with a short answer that says what you changed or wrote.
-5. Run step 1 again, which keeps the saved versions and asks, and publish both files to the same link. If a publish is refused because the page has a newer version, take that version's `state.json` and go back to step 4.
-
-A save that only adds a version, with no ask, needs nothing from you. The user can still answer in the chat instead of pressing Approve. On Codex use the local live server described below, or make the plain page when no live host is available.
-
-## Sketch first
-
-Use this with `brainstorm sketch` in the arguments, or when the user would rather draw than describe.
-
-1. After Step 1, write the brainstorm with only the Idea section and a `## Sketch` section. The Sketch holds one small flowchart of the idea as you understand it, two to four boxes.
-2. Make the live page, and ask the user to draw their idea on it: add, rename, colour and connect boxes, press Save as my version, then send you a note with Send to Claude.
-3. When the ask comes, `--apply` their version into the Sketch and treat it as the idea in their words.
-4. Go on with Step 2 and Step 3. Your options build on their sketch, and your answer on the page says how.
-
-Sketch first needs the live page. Without a live host, ask the user to describe the idea instead.
-
 ## Rules
 
 - One question at a time; never a list of questions.
@@ -140,10 +100,3 @@ Sketch first needs the live page. Without a live host, ask the user to describe 
 - Never change files outside the state folder, and never commit: the brainstorm is committed with the plan.
 - Helpers are read only, and a hook makes them so; they never write the brainstorm and never ask the user.
 - Keep it short: a brainstorm that runs longer than the plan will is too long.
-
-
-## Local live page (Codex)
-
-Only when the user requests a local live page, run `python3 -m skywrights brainstorm-page <feature> --serve .skywrights/state/<feature>-live --port 0 --agent-label Codex` and give the user the printed loopback URL. Keep the server running; the same URL follows setup, options, draft Plan and Build updates, including plan-only features. Restarting port 0 prints a new URL and preserves state. A native Claude artifact and static HTML remain available.
-
-The server does not wake the session. Explicitly check `--asks <live folder>` and use `--answer`, `--answer-graph`, `--apply`, and `--picks` with `brainstorm-page <feature>`. Choices are staged until tab Approve records approval intent and picks; process that intent through the normal approval rules. Accepted plans remain frozen until an approved re-plan. The HTTP server writes only page state and cannot run builds or commits. On disconnect or conflict, use the page's retry/recovery controls to preserve work. The manual Codex smoke recipe is in `docs/brainstorm.md`.

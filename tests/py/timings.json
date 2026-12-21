@@ -30,7 +30,6 @@
  "test_blocks_v3_surface": 5.4,
  "test_blocks_write": 31.9,
  "test_brainstorm_mode": 13.0,
- "test_brainstorm_page": 0.4,
  "test_budget_drive": 15.7,
  "test_build_setup": 8.8,
  "test_buildchecks": 5.4,
@@ -66,8 +65,6 @@
  "test_fixture_drive": 3.0,
  "test_floorguard": 15.0,
  "test_floorguard_patterns": 4.0,
- "test_flow_page": 0.4,
- "test_flow_plan": 0.4,
  "test_gate": 4.0,
  "test_gate_note": 15.9,
  "test_gate_skip": 5.0,
@@ -109,7 +106,6 @@
  "test_plan_path_spelling": 0.1,
  "test_plugin": 0.2,
  "test_policy": 0.2,
- "test_portable_live_page": 2.2,
  "test_project_commands": 2.8,
  "test_project_contract": 0.1,
  "test_prompts": 0.2,
@@ -182,6 +178,5 @@
  "test_verification_boundary": 8.5,
  "test_verification_cadence": 4.9,
  "test_verification_execution": 0.1,
- "test_view": 2.6,
  "test_workspace": 3.6
 }

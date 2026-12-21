@@ -48,7 +48,6 @@ packages = [
     "skywrights.conductor.schedulers",
     "skywrights.conductor.handlers",
     "skywrights.infra",
-    "skywrights.pages",
     "skywrights.plan",
     "skywrights.verify",
     "skywrights._forkboard",

@@ -17,7 +17,7 @@ from helpers import ROOT
 PACKAGE = ROOT / "skywrights"
 ENTRIES = ("skywrights.command", "skywrights.commands.run", "skywrights.commands.drive",
            "skywrights.commands.retro")
-OPTIONAL = ("skywrights.pages", "skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate",
+OPTIONAL = ("skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate",
             "skywrights.commands.importer", "skywrights.commands.evaluate", "skywrights.commands.report",
             "skywrights.commands.blocks", "skywrights.commands.block_api", "skywrights.commands.block_mcp",
             "skywrights.commands.block_mcp_write", "skywrights.commands.publish",
@@ -125,8 +125,7 @@ class EngineImports(unittest.TestCase):
                               ("skywrights.commands.install", ["install", "--dry-run"]),
                               ("skywrights.commands.uninstall", ["uninstall"]),
                               ("skywrights.commands.report", ["report", "f"]),
-                              ("skywrights.commands.evaluate", ["eval", "f"]),
-                              ("skywrights.pages", ["view", "f"])):
+                              ("skywrights.commands.evaluate", ["eval", "f"])):
             with self.subTest(command=argv[0]):
                 done = probe([blocked], MAIN % (argv,))
                 self.assertEqual(done.returncode, 2, done.stderr)

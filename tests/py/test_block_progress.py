@@ -36,12 +36,6 @@ class BlockProgress(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         return json.loads(result.stdout)
 
-    def page(self):
-        path = self.repo.path("readout.html")
-        result = self.cli("brainstorm-page", "f", "--out", str(path))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return path.read_text(encoding="utf-8")
-
     def record(self, run, manifest=True):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         state.save(self.path, run)
@@ -77,9 +71,8 @@ class BlockProgress(unittest.TestCase):
         self.assertEqual((result["status"], result["checks"], result["state_integrity"]),
                          ("unavailable", [], "unverified"))
         self.assertEqual((result["conductor"][0]["role"], result["conductor"][0]["ticket"]), ("builder", "01"))
-        self.assertIn("Evidence  Unavailable", self.page())
 
-    def test_cli_and_build_tab_use_the_same_saved_proof_and_render_literal_text(self):
+    def test_cli_reads_the_saved_proof_and_leaves_it_unchanged(self):
         checkpoint = self.checkpoint()
         self.record({KEY: encode(checkpoint)})
         before = self.path.read_bytes()
@@ -87,15 +80,6 @@ class BlockProgress(unittest.TestCase):
         result = self.progress()
         self.assertEqual(result, {**checkpoint, "feature": "f", "status": "available",
                                   "conductor": [], "specialty_handoffs": [], "state_integrity": "matched_runner_manifest"})
-        page = self.page()
-        self.assertIn('data-step="Build"', page)
-        self.assertIn('id="flow"', page)
-        for text in (checkpoint["plan_revision"], "Check ID  compat", "Ticket  01", "Result  passed",
-                     "Exit code  0", "Reason  Check existing exports.", "Next action  Continue with the next ticket.",
-                     "compatibility passed", "&lt;/code&gt;&lt;script id=unexpected&gt;"):
-            self.assertIn(text, page)
-        self.assertNotIn("<script id=unexpected>", page)
-        self.assertNotIn('href="https://example.com"', page)
         self.assertEqual(self.path.read_bytes(), before)
 
     def test_specialist_outcome_and_selection_are_bound_to_the_runner_manifest(self):
@@ -105,53 +89,9 @@ class BlockProgress(unittest.TestCase):
                   "outcome": {"status": "fail", "revision": "c" * 40, "evidence": "Recorded review verdict for 01"}}
         self.record({"specialty_handoffs": json.dumps([chosen])})
         self.assertEqual(self.progress()["specialty_handoffs"], [chosen])
-        self.assertIn("Specialist  reviewer / security", self.page())
-        self.assertIn("Outcome  fail", self.page())
         self.path.write_bytes(self.path.read_bytes().replace(b"security", b"frontend"))
         self.assertEqual(self.progress()["specialty_handoffs"], [])
         self.assertEqual(self.progress()["status"], "unknown")
-
-    def test_pending_block_verification_keeps_the_build_tab_current_after_tickets_close(self):
-        for ticket in ("01-a", "02-b"):
-            self.repo.set_status(f"plans/f/tasks/{ticket}.md", "resolved")
-        checkpoint = self.checkpoint()
-        checkpoint["checks"][0].update(status="pending", evidence=None, attempts=[])
-        self.record({KEY: encode(checkpoint)})
-        page = self.page()
-        self.assertIn('class="step current" role="tabpanel" id="step-5"', page)
-        self.assertIn("2 of 2 tickets done, block verification open", page)
-        self.assertIn("Result  pending", page)
-        self.assertNotIn("Exit code", page)
-
-    def test_missing_or_corrupt_opt_in_evidence_keeps_the_build_tab_current(self):
-        for ticket in ("01-a", "02-b"):
-            self.repo.set_status(f"plans/f/tasks/{ticket}.md", "resolved")
-        self.assertIn('class="step done" role="tabpanel" id="step-5"', self.page())
-        self.repo.path("plans/f/flow.json").write_text("{}", encoding="utf-8")
-        for want in ("unavailable", "unknown"):
-            with self.subTest(want=want):
-                if want == "unknown":
-                    self.record({KEY: "{"})
-                page = self.page()
-                self.assertIn('class="step current" role="tabpanel" id="step-5"', page)
-                self.assertIn("2 of 2 tickets done, block evidence " + want, page)
-
-    def test_rejected_review_takes_priority_over_a_closed_ticket(self):
-        self.repo.set_status("plans/f/tasks/01-a.md", "resolved")
-        self.record({"phase": "review", "num": "01", "verdict": "fail", "review_pass": "pair",
-                     "session": "private-token"})
-        page = self.page()
-        self.assertIn("Review failed · 01", page)
-        self.assertIn("Check the findings", page)
-        self.assertNotIn("private-token", page)
-
-    def test_blocked_lane_keeps_its_own_action_visible_while_another_builds(self):
-        self.record({"L1.phase": "build", "L1.num": "02", "L2.phase": "review", "L2.num": "01",
-                     "L2.review_blocked": "1", "L2.verdict": "fail"})
-        page = self.page()
-        self.assertIn("Lane 2 reached its review limit", page)
-        self.assertIn("Inspect the saved lane findings", page)
-        self.assertIn("Lane 1 · Building", page)
 
     def test_templates_without_added_checks_explain_review_and_human_waits(self):
         checkpoint = self.checkpoint()
@@ -166,9 +106,6 @@ class BlockProgress(unittest.TestCase):
                           ("user", "waiting_for_human", "03", 1)])
         self.assertIn("Answer under Consulted (user)", result["next_action"])
         self.assertNotIn("never exposed", json.dumps(result))
-        page = self.page()
-        self.assertIn("Status  waiting for human", page)
-        self.assertIn("Status  waiting for review", page)
 
         run.pop("L1.block_wait_user")
         run["verdict"] = "pass"
@@ -191,9 +128,6 @@ class BlockProgress(unittest.TestCase):
         self.record({KEY: encode(checkpoint)})
         result = self.progress()
         self.assertEqual((result["status"], result["checks"]), ("unknown", []))
-        page = self.page()
-        self.assertIn("Evidence  Unknown", page)
-        self.assertNotIn("Result  passed", page)
 
     @unittest.skipUnless(hasattr(os, "symlink") and os.name != "nt", "symlinks need privileges on Windows")
     def test_run_state_and_its_directory_cannot_be_redirected(self):

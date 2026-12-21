@@ -151,7 +151,7 @@ class EnginePackage(unittest.TestCase):
             self.assertEqual(wheel.read("skywrights/_bundle/scripts/flow-trust.py"),
                              (ROOT / "scripts" / "flow-trust.py").read_bytes(), "the runner is the pinned file, byte for byte")
         self.assertNotIn("skywrights/ENGINE", self.names(self.full_wheel))
-        self.assertIn("skywrights/pages/view.py", self.names(self.full_wheel))
+        self.assertIn("skywrights/commands/install.py", self.names(self.full_wheel))
 
     def test_the_two_wheels_are_one_distribution(self):
         def read(wheel):
@@ -188,7 +188,7 @@ class EnginePackage(unittest.TestCase):
         version = run([self.cli(folder), "--version"], cwd=str(self.root), env=env)
         self.assertEqual((version.returncode, version.stdout.strip()),
                          (0, "skywrights " + __import__("skywrights").__version__), version.stderr)
-        for argv in (["install", "--dry-run"], ["uninstall"], ["migrate", "--dry-run"], ["view", "f"], ["eval", "f"], ["report", "f"],
+        for argv in (["install", "--dry-run"], ["uninstall"], ["migrate", "--dry-run"], ["eval", "f"], ["report", "f"],
                      ["import", "tasks.md", "f"]):
             with self.subTest(command=argv[0]):
                 done = run([self.cli(folder)] + argv, cwd=str(self.root), env=env)
@@ -207,7 +207,7 @@ class EnginePackage(unittest.TestCase):
                  "  pin=hashlib.sha256((first / 'flow-trust.py').read_bytes().replace(b'\\r\\n', b'\\n')).hexdigest() == runner.PIN,\n"
                  "  layout=[(root / p).exists() for p in ('skywrights/__init__.py', 'skywrights/commands/run.py', "
                  "'guides/templates/ticket.md', 'agents/ticket-builder.md', 'scripts/flow.py')],\n"
-                 "  bundle=(root / 'skywrights' / '_bundle').exists(), engine=(root / 'skywrights' / 'pages').exists())))\n")
+                 "  bundle=(root / 'skywrights' / '_bundle').exists(), engine=(root / 'skywrights' / 'commands' / 'install.py').exists())))\n")
         env = clean_env(HOME=str(home))
         repo = self.root / "repo-runtime"
         repo.mkdir(exist_ok=True)
@@ -297,9 +297,9 @@ class EnginePackage(unittest.TestCase):
         # installing one over the other (no uninstall between) replaces every file of the first
         self.install(folder, self.full_wheel)
         self.install(folder, self.engine_wheel)
-        self.assertTrue((site / "skywrights" / "pages").exists(), "without --force-reinstall pip keeps what is there")
+        self.assertTrue((site / "skywrights" / "commands" / "install.py").exists(), "without --force-reinstall pip keeps what is there")
         self.install(folder, self.engine_wheel, replace=True)
-        self.assertFalse((site / "skywrights" / "pages").exists())
+        self.assertFalse((site / "skywrights" / "commands" / "install.py").exists())
         self.assertFalse((site / "skywrights" / "_forkboard").exists())
         self.assertFalse((site / "skywrights" / "_bundle" / "skills").exists())
         self.uninstall(folder)
@@ -307,7 +307,7 @@ class EnginePackage(unittest.TestCase):
         self.install(folder, self.engine_wheel)
         self.install(folder, self.full_wheel, replace=True)
         self.assertFalse((site / "skywrights" / "ENGINE").exists())
-        self.assertTrue((site / "skywrights" / "pages" / "view.py").is_file())
+        self.assertTrue((site / "skywrights" / "commands" / "install.py").is_file())
         self.uninstall(folder)
         self.assertEqual((listing(site), listing(bin_dir)), base)
 

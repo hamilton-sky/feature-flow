@@ -11,11 +11,9 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.pages import flow_plan  # the modules under test, from this checkout
 from skywrights.conductor import prompts
 from skywrights.plan import status
 from skywrights.plan import builders
-from test_lanes_width import CSV, write_plan
 
 SCRIPTS = helpers.ROOT / "scripts"
 TICKET = "# A\n\nType: task\nStatus: open\n%sBlocked by: —\n\n## Done when\n\n- x\n"
@@ -97,45 +95,6 @@ class InTheRepo(unittest.TestCase):
             else:
                 self.assertNotEqual(code, 0)
                 self.assertIn("01: Builder must be frontend, backend, docs", out.text + err.text)
-
-
-class OnThePage(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        root = Path(self.tmp.name).resolve()
-        write_plan(root, CSV)
-        self.draft = root / "plans" / "csv"
-
-    def flow(self):
-        return flow_plan.sections(self.draft, True)[1][1]
-
-    def test_each_ticket_gets_a_builder_choice_with_its_paths_suggestion(self):
-        choices = {c["key"]: c for c in self.flow()["choices"]}
-        self.assertEqual(choices["builder-04"]["note"], "Its paths suggest frontend.")
-        self.assertEqual(choices["builder-05"]["note"], "Its paths suggest docs.")
-        self.assertEqual(choices["builder-01"]["value"], "none")
-        self.assertEqual([o["value"] for o in choices["builder-01"]["options"]], ["none", "@none", "frontend", "backend", "docs",
-                          "security", "accessibility", "api-compatibility"])
-
-    def test_a_pick_writes_and_none_removes_the_line(self):
-        said = flow_plan.apply_picks(self.draft, {"builder-04": "frontend"})
-        self.assertEqual(said, ["Builder: frontend on 04"])
-        path = next((self.draft / "tasks").glob("04-*.md"))
-        self.assertIn("Builder: frontend", path.read_text(encoding="utf-8"))
-        self.assertEqual({c["key"]: c for c in self.flow()["choices"]}["builder-04"]["value"], "frontend")
-        flow_plan.apply_picks(self.draft, {"builder-04": "none"})
-        self.assertNotIn("Builder:", path.read_text(encoding="utf-8"))
-
-    def test_a_bad_pick_writes_nothing(self):
-        before = {p: p.read_text(encoding="utf-8") for p in (self.draft / "tasks").glob("*.md")}
-        for picks, says in (({"builder-99": "docs"}, "no ticket 99"), ({"builder-01": "robots"}, "must be none or"),
-                            ({"profile": "careful", "builder-01": "robots"}, "must be none or")):
-            with self.assertRaises(ValueError) as caught:
-                flow_plan.apply_picks(self.draft, picks)
-            self.assertIn(says, str(caught.exception))
-        self.assertEqual(before, {p: p.read_text(encoding="utf-8") for p in (self.draft / "tasks").glob("*.md")})
-        self.assertNotIn("careful", (self.draft / "commands.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -13,7 +13,6 @@ from skywrights.conductor import modefit, plan_steps, settings
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.facade import Conductor
 from skywrights.infra import plan_approval
-from skywrights.pages import flow_plan
 from skywrights.plan import commands, lint
 from skywrights.verify import gate
 
@@ -40,14 +39,14 @@ class ProjectCommands(unittest.TestCase):
         self.assertEqual(gate.run("f", lambda s: None, self.fail, outcomes=results), 0)
         self.assertEqual([r.key for r in results], ["Test"])
 
-    def test_modes_are_feature_specific_and_page_edits_never_mutate_project_commands(self):
+    def test_modes_are_feature_specific_and_mode_edits_never_mutate_project_commands(self):
         original = self.shared.read_bytes()
         self.assertEqual(plan_steps.resolve_mode("f", environ={}), "small")
         self.assertEqual(settings.Settings.load("f", {}).mode, "small")
         self.assertEqual(modefit.plan_mode(self.plan), "small")
         modefit.set_mode(self.plan, "careful")
-        self.assertEqual(flow_plan.Plan(self.plan).mode(), "careful")
-        flow_plan.apply_picks(self.plan, {"profile": "feature"})
+        self.assertEqual(modefit.plan_mode(self.plan), "careful")
+        modefit.set_mode(self.plan, "feature")
         self.assertEqual(settings.Settings.load("f", {}).mode, "feature")
         self.assertEqual(self.shared.read_bytes(), original)
         self.assertFalse(self.local.exists())

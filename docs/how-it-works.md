@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
-Follow a request from planning to the last review, including the checks, agent roles and optional graph.
+Follow a request from planning to the last review, including the checks, agent roles and the graph.
 
 The [managed delivery diagram](managed-delivery.md) connects the skill and conductor described here to the CLI, private checkpoints, final reports and optional GitHub draft. Use [the CI guide](ci.md) when a job needs to persist across runners.
 
@@ -167,27 +167,9 @@ The guides in `guides/` (installed to `.skywrights/guides/`) hold the protocol: 
 
 ## See the graph
 
-![The animated ticket graph for the demo plan: five of ten tickets resolved, two ready, one in progress](flow-view.png)
-
-*The page `flow-view` writes, shown for the demo plan from `examples/demo.sh`: resolved tickets in green, ready ones in amber, the one being worked in blue, the rest waiting. Press Replay to watch the run back from git history.*
-
 ```bash
-python3 scripts/flow-view.py csv-export            write the page and open it (or: skywrights view csv-export)
-python3 scripts/flow-view.py csv-export --watch    keep it updating while tickets are built
-bash examples/demo.sh --open                    try it on a made up project, no setup needed
+python3 scripts/flow-status.py csv-export --mermaid   the ticket graph, coloured by status; GitHub renders it in a pull request
+python3 scripts/flow-status.py csv-export --json      every ticket with status, blockers and readiness, for other tools
+bash examples/demo.sh                                 try it on a made up project, no setup needed
 ```
 
-One self contained HTML file: no server, no libraries, no network, light and dark. It is written to `.git/flow-<feature>.html`, so it never dirties the tree (`--out FILE` writes it elsewhere).
-
-```
-  01 types ──► 02 service ──► 04 acceptance        ● resolved  ◉ ready (pulses)
-        └────► 03 wire ──────────┘                 ◌ being worked (spins)  ○ waiting
-  ▶ replay ──●──────●─────○──────────   drag to scrub through the run
-```
-
-- **Layered left to right**, so the order of work is visible. Dashes flow along the edges into tickets that are ready to start.
-- **Replay** plays the run back from git history: tickets turn green in the order they resolved, and a ticket sent back by the gate, the guard or the reviewer flashes red.
-- **Hover or click** a ticket for its blockers, Done when, Answer, and the rounds it was sent back.
-- **Keys:** space plays or pauses, the arrows step, End shows now, `t` switches theme. Reduced motion is respected.
-- **Safe by construction:** ticket text comes from files an agent wrote, so it is escaped when embedded and only ever inserted as text.
-- `flow-status.py <feature> --json` prints the same data for other tools. Mermaid (`--mermaid`) remains the choice for pull requests, because GitHub renders it.

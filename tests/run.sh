@@ -277,7 +277,7 @@ cd "$TMP" || exit 1
 I="$TMP/inst"; mkdir -p "$I/repo" "$I/fresh"
 out="$(python3 "$ROOT/install.py" "$I/repo" 2>&1)"; rc=$?
 expect_rc "installs into a repo" 0 $rc
-for f in .claude/skills/skywrights/SKILL.md .claude/skills/architect-review/SKILL.md .claude/skills/automation-design/SKILL.md .claude/agents/ticket-builder.md .claude/agents/ticket-reviewer.md scripts/flow.py scripts/gate.py scripts/floor-guard.py scripts/flow-status.py scripts/flow-view.py scripts/flow-trust.py scripts/flow-view.html .skywrights/skywrights/cli.py .skywrights/guides/build.md .skywrights/guides/templates/ticket.md .skywrights/agents/ticket-reviewer.md; do
+for f in .claude/skills/skywrights/SKILL.md .claude/skills/architect-review/SKILL.md .claude/skills/automation-design/SKILL.md .claude/agents/ticket-builder.md .claude/agents/ticket-reviewer.md scripts/flow.py scripts/gate.py scripts/floor-guard.py scripts/flow-status.py scripts/flow-trust.py .skywrights/skywrights/cli.py .skywrights/guides/build.md .skywrights/guides/templates/ticket.md .skywrights/agents/ticket-reviewer.md; do
   if [ -f "$I/repo/$f" ]; then ok "installed $f"; else bad "installed $f"; fi
 done
 if [ -f "$I/repo/.claude/agents/feature-planner.md" ] && [ -f "$I/repo/.claude/agents/plan-reviewer.md" ]; then ok "Claude installs both planning roles"; else bad "Claude installs both planning roles"; fi
@@ -464,143 +464,10 @@ expect_has "and the usage line names the Python command" "usage: python3 scripts
 out="$(python3 "$S" dup --json)"
 printf '%s' "$out" | jq -e . > /dev/null 2>&1; expect_rc "--json is valid JSON on a plan with a duplicate number" 0 $?
 
-echo "flow-view.py"
-V="$ROOT/scripts/flow-view.py"
-mkdir -p "$TMP/view/plans/f/tasks"
-cd "$TMP/view" || exit 1
-git init -q
-git config user.email t@t
-git config user.name t
-ticket plans/f/tasks/01-a.md 'First ticket' open "—"
-ticket plans/f/tasks/02-b.md '</script><script>window.__xss=1</script><img src=x onerror=alert(1)>' open "01"
-git add -A; GIT_AUTHOR_DATE="1790000000 +0000" GIT_COMMITTER_DATE="1790000000 +0000" git commit -qm plan
-set_status plans/f/tasks/01-a.md resolved
-printf 'Built: the first thing\nProof: it ran\n<img src=x onerror=alert(2)>\n' >> plans/f/tasks/01-a.md
-git add -A; GIT_AUTHOR_DATE="1790001000 +0000" GIT_COMMITTER_DATE="1790001000 +0000" git commit -qm resolve
-set_status plans/f/tasks/01-a.md open
-printf '\n## Review findings (round 1, gate)\n\nfix it\n' >> plans/f/tasks/01-a.md
-git add -A; GIT_AUTHOR_DATE="1790002000 +0000" GIT_COMMITTER_DATE="1790002000 +0000" git commit -qm reopen
-set_status plans/f/tasks/01-a.md resolved
-git add -A; GIT_AUTHOR_DATE="1790003000 +0000" GIT_COMMITTER_DATE="1790003000 +0000" git commit -qm resolve-again
-
-python3 "$V" f --no-open --out "$TMP/view.html" > /dev/null 2>&1; expect_rc "the page is written" 0 $?
-page="$(cat "$TMP/view.html")"
-data="$(grep -F '<script id="flow-data"' "$TMP/view.html" | sed 's/^<script id="flow-data" type="application\/json">//; s/<\/script>$//')"
-printf '%s' "$data" | jq -e . > /dev/null 2>&1; expect_rc "the embedded data is valid JSON" 0 $?
-expect_has "the page has the animated graph code" "@keyframes flow" "$page"
-[ "$(printf '%s' "$data" | jq -r '[.details["01"].history[].status] | join(",")')" = "open,resolved,open,resolved" ] && ok "history lists every status change from git" || bad "history lists every status change from git"
-[ "$(printf '%s' "$data" | jq -r '.details["01"].history[1].t')" = "1790001000" ] && ok "history carries the commit time" || bad "history carries the commit time"
-[ "$(printf '%s' "$data" | jq -r '.details["01"] | has("cost")')" = "false" ] && ok "there is no cost data" || bad "there is no cost data"
-[ "$(printf '%s' "$data" | jq -r '.details["01"].rounds[0] | "\(.n) \(.source)"')" = "1 gate" ] && ok "sent back rounds are read from the ticket" || bad "sent back rounds are read from the ticket"
-[ "$(printf '%s' "$data" | jq -r '.details["01"].done_when[0]')" = "x" ] && ok "Done when bullets are included" || bad "Done when bullets are included"
-expect_has "the Answer excerpt is included" "Built: the first thing" "$(printf '%s' "$data" | jq -r '.details["01"].answer')"
-[ "$(printf '%s' "$data" | jq -r '.details["02"].history | length')" = "1" ] && ok "a ticket with one commit has one history entry" || bad "a ticket with one commit has one history entry"
-
-expect_lacks "hostile ticket text cannot close the data script" '</script><script>window' "$page"
-expect_lacks "hostile ticket text cannot inject an element" '<img src=x' "$page"
-expect_has "the angle brackets are escaped in the data" 'u003c/script' "$page"
-expect_lacks "the page never writes HTML from data" "innerHTML" "$page"
-expect_lacks "the page never evaluates strings" "eval(" "$page"
-urls="$(grep -oE 'https?://[^" <>)]+' "$TMP/view.html" | grep -vF 'http://www.w3.org/2000/svg' || true)"
-if [ -z "$urls" ]; then ok "the page is self contained, no external addresses"; else bad "the page is self contained, no external addresses" "$urls"; fi
-expect_lacks "an ordinary page does not auto refresh" 'http-equiv="refresh"' "$page"
-
-out="$(python3 "$V" f --no-open 2>&1)"
-expect_has "the default location is inside .git" ".git/flow-f.html" "$out"
-if [ -z "$(git status --porcelain)" ]; then ok "writing the page never dirties the tree"; else bad "writing the page never dirties the tree"; fi
-python3 "$V" nosuchfeature --no-open > /dev/null 2>&1; expect_rc "a missing feature exits 2" 2 $?
-python3 "$V" f --bogus > /dev/null 2>&1; expect_rc "an unknown option exits 2" 2 $?
-python3 "$V" > /dev/null 2>&1; expect_rc "no feature exits 2" 2 $?
-
-mkdir -p "$TMP/nogit/plans/f/tasks" "$TMP/nogit_out"
-(cd "$TMP/nogit" && ticket plans/f/tasks/01-a.md A open "—" && TMPDIR="$TMP/nogit_out" python3 "$V" f --no-open > /dev/null 2>&1)
-if [ -f "$TMP/nogit_out/flow-f.html" ]; then ok "outside a git repo the page goes to the temp folder"; else bad "outside a git repo the page goes to the temp folder"; fi
-data2="$(grep -F '<script id="flow-data"' "$TMP/nogit_out/flow-f.html" | sed 's/^<script id="flow-data" type="application\/json">//; s/<\/script>$//')"
-[ "$(printf '%s' "$data2" | jq -r '.details["01"].history | length')" = "0" ] && ok "and it simply has no history" || bad "and it simply has no history"
-
-cd "$TMP/view" || exit 1
-set_status plans/f/tasks/02-b.md resolved
-git add -A; git commit -qm both
-out="$(FLOW_WATCH_SECONDS=0.1 python3 "$V" f --watch --no-open --out "$TMP/watch_done.html" 2>&1)"
-expect_has "watching a finished feature ends at once" "feature complete" "$out"
-expect_lacks "and leaves a page that does not refresh" 'http-equiv="refresh"' "$(cat "$TMP/watch_done.html")"
-set_status plans/f/tasks/02-b.md open
-git add -A; git commit -qm reopen-02
-( FLOW_WATCH_SECONDS=0.2 python3 "$V" f --watch --no-open --out "$TMP/watch_live.html" > /dev/null 2>&1 & echo $! > "$TMP/watch.pid" )
-sleep 2
-expect_has "watching a running feature writes a page that refreshes itself" 'http-equiv="refresh"' "$(cat "$TMP/watch_live.html" 2> /dev/null)"
-kill "$(cat "$TMP/watch.pid")" 2> /dev/null || true
-
-echo "flow-view.py, edge cases"
-# capitals in headings, more than 8 Done when bullets, a bullet over 240 characters, an Answer over 700,
-# quotes, backslashes and tabs, review rounds with and without a number or a source, the template's
-# Answer placeholder, a CRLF Status line. ASCII only: tests/py/test_view.py pins the non-ASCII cuts.
-VE="$TMP/viewe"
-mkdir -p "$VE/plans/e/tasks" "$VE/plans/blank/tasks" "$VE/.scratch/x/issues"
-cd "$VE" || exit 1
-git init -q
-git config user.email t@t
-git config user.name t
-ve_long="$(printf '%0300d' 0)"
-{
-  printf '# Edge "quoted" \\ back\tslash\n\nType: task\nStatus: open\nBlocked by: -\nTest first: no\n\nbody\n\n## DONE WHEN\n\n'
-  printf -- '- %s\n' "$ve_long"
-  for i in 1 2 3 4 5 6 7 8 9 10; do printf -- '- bullet %s\n' "$i"; done
-  printf -- '\n## Answer\n\n<!-- a comment -->\nBuilt: "it" \\ and\ttab\n   indented\n\t\n<b>skipped</b>\n'
-  printf '%s%s%s\nafter the cut\n' "$ve_long" "$ve_long" "$ve_long"
-  printf '\n## Review findings (round 3, gate)\n\nx\n## Review findings\n## review findings (round 12)\n## Review Findings (round 4, a, b) (c)\n'
-} > plans/e/tasks/01-a.md
-printf '# B\n\nStatus: parked (later)\nBlocked by: 01\n\n## Done when\n\n- y\n\n## Answer\n\n<left empty until the ticket is resolved>\nleft empty until done\n' > plans/e/tasks/02-b.md
-printf '# C\r\n\r\nStatus: resolved\r\nBlocked by: 01\r\n\r\n## Done when\r\n\r\n- z\r\n' > plans/e/tasks/03-c.md
-: > plans/blank/tasks/01-zero.md
-ticket .scratch/x/issues/01-a.md A ready-for-agent "-"
-git add -A; git commit -qm edge
-ve() { FLOW_NO_OPEN=1 python3 "$V" "$@"; }
-vdata() { grep -F '<script id="flow-data"' "$1" | sed 's/^<script id="flow-data" type="application\/json">//; s/<\/script>$//'; }
-ve e --no-open --out "$TMP/ve.html" > /dev/null 2>&1; expect_rc "a plan with odd tickets writes a page" 0 $?
-ed="$(vdata "$TMP/ve.html")"
-printf '%s' "$ed" | jq -e . > /dev/null 2>&1; expect_rc "and its data is valid JSON" 0 $?
-[ "$(printf '%s' "$ed" | jq -r '.details["01"].done_when | length')" = 8 ] && ok "only the first 8 Done when bullets are kept" || bad "only the first 8 Done when bullets are kept"
-[ "$(printf '%s' "$ed" | jq -r '.details["01"].done_when[0] | length')" = 240 ] && ok "a long bullet is cut at 240 characters" || bad "a long bullet is cut at 240 characters"
-[ "$(printf '%s' "$ed" | jq -r '.details["01"].answer | length')" -le 700 ] && ok "an Answer is cut at 700 characters" || bad "an Answer is cut at 700 characters"
-expect_has "the Answer keeps quotes, backslashes and tabs" 'Built: "it" \ and	tab' "$(printf '%s' "$ed" | jq -r '.details["01"].answer')"
-expect_lacks "and drops a comment line" "a comment" "$(printf '%s' "$ed" | jq -r '.details["01"].answer')"
-[ "$(printf '%s' "$ed" | jq -r '[.details["01"].rounds[] | "\(.n):\(.source)"] | join(",")')" = "3:gate,0:,12:,4:a, b" ] && ok "review rounds are read with and without a number or a source" || bad "review rounds are read with and without a number or a source"
-[ "$(printf '%s' "$ed" | jq -r '.details["02"].answer')" = "" ] && ok "the template's Answer placeholder is no answer" || bad "the template's Answer placeholder is no answer"
-[ "$(printf '%s' "$ed" | jq -r '.details["03"].history[0].status')" = "resolved" ] && ok "a CRLF Status line reads like any other in the history" || bad "a CRLF Status line reads like any other in the history"
-[ "$(printf '%s' "$ed" | jq -r '.details["02"].history[0].status')" = "parked" ] && ok "a parked ticket has a parked history" || bad "a parked ticket has a parked history"
-FLOW_DIR=.scratch FLOW_TICKETS=issues ve x --no-open --out "$TMP/vx.html" > /dev/null 2>&1; expect_rc "FLOW_DIR and FLOW_TICKETS relocate the tickets" 0 $?
-ve blank --no-open --out "$TMP/vb.html" > /dev/null 2>&1; expect_rc "an empty ticket file does not stop the page" 0 $?
-ve f --out > /dev/null 2>&1; expect_rc "--out without a value exits 2" 2 $?
-expect_has "the usage line names the Python command" "usage: python3 scripts/flow-view.py <feature>" "$(ve 2>&1)"
-mkdir -p "$TMP/vnotpl/scripts"; cp "$ROOT/scripts/flow-view.py" "$TMP/vnotpl/scripts/"; cp -R "$ROOT/skywrights" "$TMP/vnotpl/skywrights"
-out="$(FLOW_NO_OPEN=1 python3 "$TMP/vnotpl/scripts/flow-view.py" e --no-open 2>&1)"; rc=$?
-expect_rc "a copy without the page template exits 2" 2 $rc
-expect_has "and says which file is missing" "flow-view.html" "$out"
-rm -rf -- "$TMP/vnotpl"
-
-echo "demo and viewer logic"
+echo "demo"
 out="$(bash "$ROOT/examples/demo.sh" "$TMP/demo" 2>&1)"; rc=$?
-expect_rc "the demo builds a project and its page" 0 $rc
-dd="$(grep -F '<script id="flow-data"' "$TMP/demo/.git/flow-demo.html" | sed 's/^<script id="flow-data" type="application\/json">//; s/<\/script>$//')"
-[ "$(printf '%s' "$dd" | jq -r '"\(.counts.total) \(.counts.resolved) \(.counts.claimed) \(.counts.ready)"')" = "10 5 1 2" ] && ok "the demo shows 10 tickets: 5 resolved, 1 in progress, 2 ready" || bad "the demo shows 10 tickets: 5 resolved, 1 in progress, 2 ready"
-[ "$(printf '%s' "$dd" | jq -r '.details["02"].history | length')" = "4" ] && ok "the demo has a ticket that was sent back and recovered" || bad "the demo has a ticket that was sent back and recovered"
-if command -v node > /dev/null 2>&1; then
-  vout="$(node "$ROOT/tests/viewer-logic.test.js" "$ROOT/scripts/flow-view.html" 2>&1)"; vrc=$?
-  vfails=0
-  while IFS= read -r line; do
-    case "$line" in
-      "ok   "*) ok "viewer: ${line#ok   }" ;;
-      "FAIL "*) bad "viewer: ${line#FAIL }"; vfails=$((vfails + 1)) ;;
-    esac
-  done <<< "$vout"
-  # node's own exit code counts too: an uncaught exception, or a nonzero exit with no FAIL line, fails the run
-  if [ "$vrc" -ne 0 ] && [ "$vfails" -eq 0 ]; then
-    bad "viewer: node exited $vrc without a FAIL line: $(printf '%s' "$vout" | tail -5)"
-  fi
-else
-  echo "  skip  node is not installed, so the layout and replay unit tests were not run"
-fi
+expect_rc "the demo builds a project and reads its plan" 0 $rc
+expect_has "the demo shows 10 tickets: 5 resolved, 1 in progress, 2 ready" "total=10 resolved=5 open=4 claimed=1 waiting=0 parked=0 unknown=0 ready=2" "$(cd "$TMP/demo" && python3 "$ROOT/scripts/flow-status.py" demo --counts)"
 
 echo "flow.py, unit tests"
 if [ "${FLOW_UNIT_IN_SHARDS:-}" = 1 ]; then
@@ -611,7 +478,7 @@ else
   expect_rc "the unit tests in tests/py pass (python3 tests/shard.py all 4)" 0 $rc
   [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -60
 fi
-out="$(cd "$ROOT" && python3 -c 'import ast,sys; [ast.parse(open(f).read(), f, feature_version=(3, 9)) for f in sys.argv[1:]]' $(find skywrights -name '*.py' -not -path '*/__pycache__/*') packages/forkboard/forkboard/*.py scripts/flow.py 2>&1)"
+out="$(cd "$ROOT" && python3 -c 'import ast,sys; [ast.parse(open(f).read(), f, feature_version=(3, 9)) for f in sys.argv[1:]]' $(find skywrights -name '*.py' -not -path '*/__pycache__/*') scripts/flow.py 2>&1)"
 expect_rc "the conductor and Forkboard parse as Python 3.9" 0 $?
 out="$(cd "$ROOT" && python3 tests/stdlib_imports.py skywrights packages/forkboard/forkboard)"; rc=$?
 if [ "$rc" = 0 ]; then ok "the conductor and Forkboard import only the standard library"; else bad "the conductor and Forkboard import only the standard library" "$out"; fi

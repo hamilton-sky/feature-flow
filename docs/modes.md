@@ -51,10 +51,6 @@ A `small` plan has no tester and no acceptance ticket: the planner leaves out th
 
 If the full suite fails twice in a `small` run, the run gets its per-ticket reviews back by itself: fast goes off, each ticket from then on gets its own review, and the log says `MODE-ESCALATE`. A new session's `start` keeps it off. Fast mode that a time budget switched on is left alone.
 
-## On the guided page
-
-For `feature`, `careful` and `explore`, a brainstorm's start card (the Style tab of the [guided page](guided-flow.md#stop-1-the-start-card)) has the mode as its first row: `feature` or `careful`, how the plan is built once the brainstorm ends. The session's guess is picked already, and `explore` shows as `feature`, since that is how it is built. The pick goes into the brainstorm's `Mode:` line, the brief takes it from there, and the plan's yes can still change it. A `careful` brainstorm may ask more helpers (the careful limits). Routine runs use chat. You can ask to see the plan on a page.
-
 ## Older names
 
 Each mode stands on one of the old profiles, so a plan made before modes runs exactly as before:
