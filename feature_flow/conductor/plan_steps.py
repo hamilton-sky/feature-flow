@@ -6,7 +6,9 @@ exists, so the mode's template is their only source. The mode is FLOW_MODE (or F
 """
 
 import os
+from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple
 
 from feature_flow.plan import commands as plan_commands, modes
 from feature_flow.plan.block_modes_v3 import mode_flow_v3
@@ -16,14 +18,33 @@ from feature_flow.plan.tickets import commands_text_value, commands_value
 DEFAULT = "feature"
 
 
-def plan_steps(mode):
-    """The `STEP` lines of `mode`'s pre-plan; a ValueError for a mode the catalog does not have."""
+class PlanStep(NamedTuple):
+    """One pre-plan step of a mode's template; `line` is its `STEP <id> <type>` rendering for the CLI."""
+
+    id: str
+    type: str
+
+    @property
+    def line(self):
+        return "STEP %s %s" % (self.id, self.type)
+
+
+@lru_cache(maxsize=None)
+def compiled(mode):
+    """The typed pre-plan steps of `mode`, compiled once; a ValueError for a mode the catalog does not have."""
     if mode not in modes.ORDER:
         raise ValueError("the mode must be %s, not %s" % (", ".join(modes.ORDER), mode))
-    lines = []
-    for step in compile_program(mode_flow_v3(mode)).pre_plan:
-        lines.append("STEP %s %s" % (step["id"], step["type"]))
-    return lines
+    return tuple(PlanStep(step["id"], step["type"]) for step in compile_program(mode_flow_v3(mode)).pre_plan)
+
+
+def has(mode, step_id, kind):
+    """Whether `mode`'s pre-plan holds the step `step_id` of type `kind`."""
+    return PlanStep(step_id, kind) in compiled(mode)
+
+
+def plan_steps(mode):
+    """The `STEP` lines of `mode`'s pre-plan; a ValueError for a mode the catalog does not have."""
+    return [step.line for step in compiled(mode)]
 
 
 def resolve_mode(feature, brief=None, environ=None):

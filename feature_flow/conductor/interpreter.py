@@ -19,12 +19,19 @@ _SCOPES = {"pre_plan": "pre_plan", "run": "run_steps", "ticket": "ticket_steps"}
 
 
 def _approved_v3(c, data):
-    """The version 3 flow of the approved run, or None when the approved flow is version 1 or 2."""
-    files = admission.blobs(c, data["path"], data["plan_revision"])
-    if admission.pins(files)["flow_digest"] != data["flow_digest"]:
-        raise Stop("the approved Block Flow flow.json no longer matches its saved pin")
+    """The version 3 flow of the approved run, or None when the approved flow is version 1 or 2.
+
+    The committed flow.json bytes are read once per approval (path, revision and pinned digest name an immutable
+    blob), so a new approval that changes the flow reads again."""
+    key = (data["path"], data["plan_revision"], data["flow_digest"])
+    cache = c.__dict__.setdefault("_flow_blobs", {}) if hasattr(c, "__dict__") else {}
+    if key not in cache:
+        files = admission.blobs(c, data["path"], data["plan_revision"])
+        if admission.pins(files)["flow_digest"] != data["flow_digest"]:
+            raise Stop("the approved Block Flow flow.json no longer matches its saved pin")
+        cache[key] = files["flow.json"]
     try:
-        flow = json.loads(files["flow.json"].decode("utf-8"))
+        flow = json.loads(cache[key].decode("utf-8"))
     except (AttributeError, ValueError) as err:
         raise Stop("cannot read the approved Block Flow flow.json: %s" % err) from err
     return flow if isinstance(flow, dict) and flow.get("version") == 3 else None

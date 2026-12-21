@@ -333,7 +333,7 @@ class Planner:
                     review = contract.parse(reply, role)
         engineering.guard({engineering.KEY: json.dumps(rows[engineering.KEY])})
         if (review is not None and (review.problem or review.status != "done")
-                and "STEP plan-review agent" in plan_steps.plan_steps(mode or plan_steps.DEFAULT)):
+                and plan_steps.has(mode or plan_steps.DEFAULT, "plan-review", "agent")):
             raise Stop("the saved plan review did not pass. Revise the draft and obtain a passing review")
 
     def plan_accept(self):

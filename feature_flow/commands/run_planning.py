@@ -107,7 +107,7 @@ def prepare(top, feature, draft, agents, result):
         if route == "careful":
             design(agents)
         engine = conductor(top, feature, agents, mode=route)
-        if "STEP plan-scouts scout" in result["steps"]:
+        if plan_steps.has(route, "plan-scouts", "scout"):
             result["planning_scouts"] = plan_scouts(top, feature, engine, brief, agents)
         prompt = engine("plan-prompt", str(brief))
         if "Draft checks: browser" in agents.task.splitlines():
@@ -193,7 +193,7 @@ class DraftProblem(Stop):
 
 
 def checklist_complete(receipt, route, draft):
-    if not plan_checklist.enabled() or "STEP plan-review agent" not in plan_steps.plan_steps(route):
+    if not plan_checklist.enabled() or not plan_steps.has(route, "plan-review", "agent"):
         return True
     graph = tickets.Graph(tickets.ticket_files(tickets.ticket_folder(draft)))
     return plan_checklist.complete(receipt.get("checks"), required=plan_checklist.required(draft, graph))
@@ -225,7 +225,7 @@ def review_draft(top, feature, draft, agents, route, *, previous=None):
             if error.status != "planning_required":
                 raise
             issues.append(dict(code="coverage", message="Requirements do not match the brief", correction=str(error)))
-    independent = "STEP plan-review agent" in plan_steps.plan_steps(route)
+    independent = plan_steps.has(route, "plan-review", "agent")
     strict = independent and plan_checklist.enabled()
     # Collect semantic and mechanical findings before spending the single revision.
     if issues and not strict:

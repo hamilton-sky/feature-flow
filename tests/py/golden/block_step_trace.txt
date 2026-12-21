@@ -1,0 +1,227 @@
+== v3 fix
+pre_plan: diagnose agent
+pre_plan: diagnosis-approval ask_human
+run_steps: tester tester
+run_steps: tickets for_each_ticket
+run_steps: acceptance-run acceptance_run
+run_steps: acceptance-fixes fix_tickets
+run_steps: plan-repair plan_repair
+run_steps: handoff handoff
+ticket_steps: smoke command
+ticket_steps: build-scouts scout
+ticket_steps: build agent
+ticket_steps: ticket-gate gate
+ticket_steps: floor-guard run_check
+ticket_steps: footprint run_check
+ticket_steps: done-when run_check
+ticket_steps: ticket-acceptance run_check
+ticket_steps: test-first run_check
+ticket_steps: ticket-ask consult
+ticket_steps: review-scouts scout
+ticket_steps: ticket-review review
+plan-steps: STEP diagnose agent | STEP diagnosis-approval ask_human
+== v1 fix
+diagnose agent
+diagnosis-approval ask_human
+build-approved when
+tickets for_each_ticket
+smoke command
+build agent
+ticket-gate gate
+floor-guard run_check
+footprint run_check
+done-when run_check
+ticket-acceptance run_check
+test-first run_check
+ticket-review review
+== v3 small
+pre_plan: plan-scouts scout
+pre_plan: plan agent
+pre_plan: plan-approval ask_human
+run_steps: tester tester
+run_steps: tickets for_each_ticket
+run_steps: checkpoint gate
+run_steps: acceptance-run acceptance_run
+run_steps: acceptance-fixes fix_tickets
+run_steps: feature-review review
+run_steps: feature-review-fixes fix_tickets
+run_steps: plan-repair plan_repair
+run_steps: handoff handoff
+ticket_steps: smoke command
+ticket_steps: build-scouts scout
+ticket_steps: build agent
+ticket_steps: quick-gate gate
+ticket_steps: floor-guard run_check
+ticket_steps: footprint run_check
+ticket_steps: test-first run_check
+ticket_steps: ticket-ask consult
+ticket_steps: review-scouts scout
+ticket_steps: boundary when
+plan-steps: STEP plan-scouts scout | STEP plan agent | STEP plan-approval ask_human
+== v1 small
+plan agent
+plan-approval ask_human
+build-approved when
+tickets for_each_ticket
+checkpoint gate
+feature-review review
+smoke command
+build agent
+quick-gate gate
+floor-guard run_check
+footprint run_check
+test-first run_check
+boundary when
+boundary-gate gate
+review-style when
+full-spec agent
+full-quality agent
+boundary-review agent
+== v3 feature
+pre_plan: brainstorm brainstorm
+pre_plan: plan-scouts scout
+pre_plan: plan agent
+pre_plan: plan-review agent
+pre_plan: plan-approval ask_human
+run_steps: base-gate gate
+run_steps: tester tester
+run_steps: tickets for_each_ticket
+run_steps: remainder-checkpoint gate
+run_steps: acceptance-run acceptance_run
+run_steps: acceptance-fixes fix_tickets
+run_steps: feature-review review
+run_steps: feature-review-fixes fix_tickets
+run_steps: plan-repair plan_repair
+run_steps: handoff handoff
+ticket_steps: smoke command
+ticket_steps: build-scouts scout
+ticket_steps: build agent
+ticket_steps: quick-gate gate
+ticket_steps: floor-guard run_check
+ticket_steps: footprint run_check
+ticket_steps: test-first run_check
+ticket_steps: ticket-ask consult
+ticket_steps: review-scouts scout
+ticket_steps: boundary when
+ticket_steps: checkpoint gate
+ticket_steps: checkpoint-review agent
+plan-steps: STEP brainstorm brainstorm | STEP plan-scouts scout | STEP plan agent | STEP plan-review agent | STEP plan-approval ask_human
+== v1 feature
+plan agent
+plan-review agent
+plan-approval ask_human
+build-approved when
+base-gate gate
+tickets for_each_ticket
+remainder-checkpoint gate
+feature-review review
+smoke command
+build agent
+quick-gate gate
+floor-guard run_check
+footprint run_check
+test-first run_check
+boundary when
+checkpoint gate
+checkpoint-review agent
+boundary-gate gate
+review-style when
+full-spec agent
+full-quality agent
+boundary-review parallel
+quality agent
+spec agent
+== v3 careful
+pre_plan: brainstorm brainstorm
+pre_plan: plan-scouts scout
+pre_plan: plan agent
+pre_plan: plan-review agent
+pre_plan: plan-approval ask_human
+run_steps: base-gate gate
+run_steps: tester tester
+run_steps: tickets for_each_ticket
+run_steps: acceptance-run acceptance_run
+run_steps: acceptance-fixes fix_tickets
+run_steps: feature-review review
+run_steps: feature-review-fixes fix_tickets
+run_steps: plan-repair plan_repair
+run_steps: handoff handoff
+ticket_steps: smoke command
+ticket_steps: build-scouts scout
+ticket_steps: build agent
+ticket_steps: ticket-gate gate
+ticket_steps: floor-guard run_check
+ticket_steps: footprint run_check
+ticket_steps: done-when run_check
+ticket_steps: ticket-acceptance run_check
+ticket_steps: test-first run_check
+ticket_steps: ticket-ask consult
+ticket_steps: review-scouts scout
+ticket_steps: ticket-review review
+plan-steps: STEP brainstorm brainstorm | STEP plan-scouts scout | STEP plan agent | STEP plan-review agent | STEP plan-approval ask_human
+== v1 careful
+plan agent
+plan-review agent
+plan-approval ask_human
+build-approved when
+base-gate gate
+tickets for_each_ticket
+feature-review review
+smoke command
+build agent
+ticket-gate gate
+floor-guard run_check
+footprint run_check
+done-when run_check
+ticket-acceptance run_check
+test-first run_check
+ticket-review review
+== v3 explore
+pre_plan: setup ask_human
+pre_plan: explore brainstorm
+pre_plan: go-no-go ask_human
+pre_plan: feature-on-go when
+pre_plan: careful-on-go when
+plan-steps: STEP setup ask_human | STEP explore brainstorm | STEP go-no-go ask_human | STEP feature-on-go when | STEP careful-on-go when
+== v1 explore
+setup ask_human
+explore agent
+go-no-go ask_human
+feature-on-go when
+feature-planning agent
+careful-on-go when
+careful-planning agent
+== v3 custom
+pre_plan: brainstorm brainstorm
+pre_plan: plan-scouts scout
+pre_plan: plan agent
+pre_plan: plan-review agent
+pre_plan: plan-approval ask_human
+run_steps: base-gate gate
+run_steps: tester tester
+run_steps: tickets for_each_ticket
+run_steps: remainder-checkpoint gate
+run_steps: acceptance-run acceptance_run
+run_steps: acceptance-fixes fix_tickets
+run_steps: feature-review review
+run_steps: feature-review-fixes fix_tickets
+run_steps: plan-repair plan_repair
+run_steps: handoff handoff
+run_steps: audit consult
+ticket_steps: smoke command
+ticket_steps: build-scouts scout
+ticket_steps: build agent
+ticket_steps: quick-gate gate
+ticket_steps: floor-guard run_check
+ticket_steps: footprint run_check
+ticket_steps: test-first run_check
+ticket_steps: ticket-ask consult
+ticket_steps: review-scouts scout
+ticket_steps: boundary when
+ticket_steps: checkpoint gate
+ticket_steps: checkpoint-review agent
+== v1 example export
+tickets for_each_ticket
+build agent
+verify run_check
+review review
