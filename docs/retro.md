@@ -12,7 +12,7 @@ feature-flow retro customer-export --format markdown
 feature-flow retro customer-export --format json
 ```
 
-Omit the feature to select the newest report, drive result, or conductor log by file modification time. Always name the feature in CI, especially when multiple jobs share a checkout.
+`retro` is part of the lean engine as well as the full install; `report` and `eval` are not (they need the full install). Omit the feature to select the newest report, drive result, or conductor log by file modification time. Always name the feature in CI, especially when multiple jobs share a checkout.
 
 Each `run` outcome and `drive` handoff can write a snapshot to `.feature-flow/state/reports/<feature>.json`. The top-level metrics reflect current evidence when read through `feature-flow retro`. Each saved driver result records the event cutoff, event digest and available commit revision at the handoff. The ordered `attempts` list preserves prior planning decisions, failures, pauses and resumes. The report command can also read a previous release's `result-<feature>.json` with its matching log. It never launches an agent or changes verification requirements.
 

@@ -4,6 +4,8 @@
 
 Every script command and every `FLOW_` setting. The skill runs these for you; you need them only to run a step by hand or change a default. Most runs need none of the settings: the [mode](modes.md) sets them.
 
+The `feature-flow` command comes in two profiles ([install.md](install.md#profiles)). The lean engine answers `run`, `drive`, `status`, `resume`, `reset`, `doctor`, `config`, `models`, `retro`, `publish` (verify only) and `--version`; `install`, `uninstall`, `import`, `eval`, `report`, `blocks`, `view`, `brainstorm-page` and `publish --draft` need the full install, and the engine says so and exits 2.
+
 ## Check the first assignments
 
 Run `python3 scripts/flow-status.py FEATURE --width` from the repository root. The first line estimates peak concurrency across the plan. The next line shows unleased ready tickets, how many can safely coexist with current work (up to four), and the assignments that fit the available lanes. The preview assumes startup checks pass. It does not reserve work. A ticket can be ready while another holds the same file or protected folder.

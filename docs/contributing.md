@@ -40,6 +40,8 @@ Offline and free: no model is called. The suite covers the conductor's every ans
 
 A `package` job builds the wheel and the sdist and runs `tests/package_smoke.py` on Ubuntu (Python 3.9 and the latest), macOS and Windows: it installs the wheel in a fresh virtual environment, runs `feature-flow install`, and checks that the repo gets the same files as from `install.py` in a clone. Run it locally with `python3 -m pip install build && python3 tests/package_smoke.py`.
 
+An `engine-package` job runs on every pull request that changes code: it installs `build` and `setuptools`, builds the full wheel and the lean engine wheel (`tools/build_engine.py`), installs each in a fresh virtual environment outside the checkout and runs `tests/py/test_engine_package.py`, failing if the test skips. Run it locally with `python3 tests/shard.py only test_engine_package.py` (needs `build` and `setuptools`).
+
 Two jobs test Forkboard ([packages/forkboard/](../packages/forkboard/)) on its own: its unit tests and a build-and-install smoke test on Ubuntu, macOS and Windows, and the page driven in Chromium through Playwright (the diagram editor, no sideways scroll at phone width, and a live-page save that clashes with someone else's, reloads and saves again).
 
 `RUN_REAL=1 bash tests/smoke-real.sh --interactive` is the acceptance run with Claude Code. It runs real sessions on the demo project and spends money, which is why it asks for `RUN_REAL=1`.

@@ -18,6 +18,8 @@ Interactive and CI/CD runs use the same engineering and verification rules. Inte
 
 Use [PROCEED, INFORM, ASK, DEFER and BLOCK](routing.md) for engineering decisions. Reuse existing code and tests where possible. Explain significant in-scope refactors, record optional debt as a follow-up and obtain approval for contract changes or expanded scope. CI must stop on a mandatory question or missing prerequisite.
 
+Resume, `doctor` and `reset` are engine commands: the lean engine and the full install read and write the same `.feature-flow/state/` files, so a run can be resumed with either (an engine run lays out its runner under `$FEATURE_FLOW_HOME/engine/`, which the trust check pins like any other). The [integration contract](integration-contract.md) has the exit codes.
+
 ## What happens on resume?
 
 ![Resume and verification outcomes](diagrams/resume.svg)

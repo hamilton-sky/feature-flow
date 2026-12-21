@@ -6,6 +6,8 @@ Use `feature-flow run --ci` for an approved plan or a task routed through the [e
 
 For a planned delivery require process exit 0, `status == "completed"`, `outcome.delivery_accepted == true` and an `outcome.revision` matching the commit sent to project CI. A Quick edit reports `outcome.scoped_success` for its verified revision. Retrospective export has its own exit status.
 
+A CI runner needs no install step. The lean engine wheel (`python tools/build_engine.py`, see [Profiles](install.md#profiles)) runs `run --ci`, `drive`, `retro`, `doctor` and `publish` (verify only) with the `subagent` or `fake:` launcher, and lays out its pinned runner on first use. `claude` and `codex` launchers, `publish --draft`, `report`, `eval` and `import` need the full install and exit 2 on the engine. The [integration contract](integration-contract.md) lists every command, exit code and JSON field a controller may rely on.
+
 ## Planned delivery
 
 1. Commit a plan, or request a draft through `run`. Review the scope, test and acceptance commands, mode, verification requirements, launcher, model settings, decision authority and limits from the preview.

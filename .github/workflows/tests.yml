@@ -207,6 +207,28 @@ jobs:
       - name: Install the wheel in a fresh virtual environment and run it
         run: python tests/package_smoke.py dist
 
+  engine-package:
+    name: engine and full wheel smoke
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install the build tools tests/py/test_engine_package.py needs
+        run: python -m pip install build "setuptools>=77"
+
+      - name: Build the full wheel and the engine wheel, install each in a fresh virtual environment and deliver
+        # the test skips when build or setuptools is missing, and a skip passes silently: fail on one here
+        run: |
+          python -m unittest discover -s tests/py -p "test_engine_package.py" -v 2>&1 | tee engine-package.log
+          if grep -q "skipped" engine-package.log; then echo "test_engine_package skipped: the wheels were not built"; exit 1; fi
+
   forkboard:
     name: forkboard on ${{ matrix.os }}
     needs: changes

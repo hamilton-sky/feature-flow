@@ -36,6 +36,8 @@ feature-flow install --user --agent all   # installs for both Claude Code and Co
 
 `--user` writes nothing into your repo. Claude Code on the web (claude.ai/code) cannot see a user install, so there install into the repo instead: `feature-flow install /path/to/repo`, then commit what it wrote with `git add --pathspec-from-file=.feature-flow/installed.txt` (or add `--private` to keep it out of git). `feature-flow uninstall` removes the install and never touches your plans. The plugin, a clone and every option are in [docs/install.md](https://github.com/hamilton-sky/feature-flow/blob/main/docs/install.md).
 
+**Lean engine.** CI and controllers that only need the decide, dispatch, verify and record loop can build an engine-only wheel from a clone (`python tools/build_engine.py`). It has no installer, Forkboard, pages, importers or MCP host, and it lays out its own pinned runner on first use. It is an alternative to the full install, not a companion: see [Profiles](https://github.com/hamilton-sky/feature-flow/blob/main/docs/install.md#profiles) and the [integration contract](https://github.com/hamilton-sky/feature-flow/blob/main/docs/integration-contract.md).
+
 **Your first feature**
 
 1. **Describe the change** in Claude Code or Codex. For example, “Add a CSV download to the monthly report. Keep the current filters and column order.” Send `/feature-flow` in Claude Code or `$feature-flow` in Codex in the same chat. Feature Flow picks a short name, or you can give one like `csv-export`.
