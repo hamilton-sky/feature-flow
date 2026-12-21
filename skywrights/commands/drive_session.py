@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 from skywrights.infra import envvars
-from skywrights.plan import commands as plan_commands, tickets
+from skywrights.plan import commands as plan_commands, modes, tickets
 
 NAMES = ("trust", "session")
 
@@ -93,3 +93,23 @@ def call_timeout(environ, top=None, feature=None):
     except ValueError:
         raise ValueError("the gate timeout must be a whole number of minutes, not %s" % value)
     return (3 * (minutes if minutes > 0 else 30) + 5) * 60
+
+
+def agent_timeout(environ, top=None, feature=None):
+    """Seconds one agent call may run before its process group is killed: the private agent_timeout (seconds, for
+    tests), else commands.md's `Agent timeout:` line (whole minutes, above 0), else the mode's default
+    (modes.AGENT_MINUTES, the feature mode's when no mode is named). ValueError names a bad value."""
+    value = envvars.get("agent_timeout", "", environ=environ).strip()
+    if value:
+        if not value.isascii() or not value.isdigit() or not int(value):
+            raise ValueError("the agent_timeout setting must be a whole number of seconds above 0, not %s" % value)
+        return int(value)
+    plan = Path(envvars.get("dir", environ=environ) or "plans") / (feature or "")
+    document = plan_commands.optional(Path(top or ".") / plan_commands.resolve(plan, top or "."))
+    value = document.value("Agent timeout").strip()
+    if value:
+        if not value.isascii() or not value.isdigit() or not int(value):
+            raise ValueError("commands.md's Agent timeout: line must be a whole number of minutes above 0, not %s" % value)
+        return int(value) * 60
+    _, profile = modes.resolve(environ, plan_commands.mode(plan, top or ".") if feature else "", document.value("Profile"))
+    return modes.AGENT_MINUTES.get(profile, modes.AGENT_MINUTES["standard"]) * 60

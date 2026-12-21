@@ -1,15 +1,18 @@
 """What an agent call may do to the worktree and how long it may take: a read-only role that writes ends the step,
 and a call past its limit is killed with its process group. Fake launchers only; no model runs."""
 
+import os
 import shutil
 import sys
+import time
 import unittest
 
 import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from skywrights.commands import drive, launch
+from skywrights.commands import drive, drive_session, launch
+from skywrights.plan import modes
 
 class Fake:
     """A launcher whose agent runs `code` as a python program."""
@@ -77,6 +80,72 @@ class Worktree(unittest.TestCase):
         replies = self.driver(Fake("open('new.py', 'w').write('x'); print('done')")).start_all([("ticket-builder", "x")])
         self.assertEqual(replies, ["done\n"])
         self.assertTrue((self.top / "new.py").is_file())
+
+
+class AgentTimeout(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo(tickets=())
+        self.addCleanup(self.repo.close)
+        self.top = self.repo.dir.resolve()
+        self.plan = self.top / "plans" / "f"
+
+    def seconds(self, commands="", **env):
+        (self.plan / "commands.md").write_text("# Commands: f\n\n" + commands, encoding="utf-8")
+        return drive_session.agent_timeout(helpers.pack(env), self.top, "f")
+
+    def test_each_mode_has_its_default_in_minutes(self):
+        for mode, minutes in (("fix", 30), ("small", 30), ("feature", 45), ("explore", 45), ("careful", 60)):
+            self.assertEqual(self.seconds("Mode: `%s`\n" % mode), minutes * 60, mode)
+            self.assertEqual(modes.AGENT_MINUTES[modes.MODES[mode]] * 60, minutes * 60, mode)
+
+    def test_a_plan_with_no_mode_gets_the_feature_default(self):
+        self.assertEqual(self.seconds(), 45 * 60)
+
+    def test_the_commands_line_replaces_the_mode_default(self):
+        self.assertEqual(self.seconds("Mode: `careful`\nAgent timeout: `7`\n"), 7 * 60)
+        self.assertEqual(self.seconds("Agent timeout: 12\n"), 12 * 60)
+
+    def test_the_project_commands_file_is_used_when_the_plan_has_none(self):
+        (self.plan / "commands.md").unlink()
+        (self.top / ".skywrights").mkdir()
+        (self.top / ".skywrights" / "commands.md").write_text("Agent timeout: 9\n", encoding="utf-8")
+        self.assertEqual(drive_session.agent_timeout(helpers.pack({}), self.top, "f"), 9 * 60)
+
+    def test_a_bad_value_names_the_line(self):
+        for bad in ("0", "soon", "-3", "1.5"):
+            with self.assertRaisesRegex(ValueError, "Agent timeout"):
+                self.seconds("Agent timeout: %s\n" % bad)
+        with self.assertRaisesRegex(ValueError, "agent_timeout"):
+            self.seconds(agent_timeout="0")
+
+    def test_the_private_value_is_seconds_and_wins_over_the_line(self):
+        self.assertEqual(self.seconds("Agent timeout: 9\n", agent_timeout="3"), 3)
+
+    def test_drive_kills_the_whole_process_group_of_a_slow_agent(self):
+        pid = self.top / "pid.txt"
+        code = ("import os, subprocess, sys, time\n"
+                "kid = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                "open(%r, 'w').write(str(kid.pid))\ntime.sleep(60)\n" % str(pid))
+        driver = drive.Driver("f", self.top, None, Fake(code),
+                              helpers.pack({"trust": "a.b", "session": "s", "agent_timeout": "2"}))
+        with self.assertRaises(drive.Wake) as caught:
+            driver.start_all([("ticket-builder", "x")])
+        self.assertEqual(caught.exception.reason, "time")
+        self.assertIn("did not finish in 2 seconds", caught.exception.text)
+        kid = int(pid.read_text())
+        for _ in range(50):
+            try:
+                os.kill(kid, 0)
+            except OSError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("the agent's own child is still running")
+
+    def test_a_time_wake_exits_14_for_a_ci_driver(self):
+        from skywrights.infra import exits
+
+        self.assertEqual(exits.BY_REASON["time"], 14)
 
 
 if __name__ == "__main__":

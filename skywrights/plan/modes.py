@@ -33,6 +33,10 @@ PROFILES = {
     },
 }
 
+# Minutes one agent call may run, by profile; commands.md's `Agent timeout:` line replaces it. Not in PROFILES because a
+# profile's settings are filled into the private channel, where they would hide that line.
+AGENT_MINUTES = {"normal": 30, "fast": 30, "standard": 45, "careful": 60}
+
 MODES = {  # the mode -> the profile that holds its settings
     "fix": "normal",  # one bug with one cause: one ticket from the diagnosis, one reviewer
     "small": "fast",  # a clear change: no brainstorm, one review of the whole feature at the end

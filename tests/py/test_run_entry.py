@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import unittest
 
 import helpers
@@ -51,8 +52,9 @@ class Entry(unittest.TestCase):
         (self.root / "agent.py").write_text(FAKE)
         self.repo.commit("project defaults")
 
-    def invoke(self, *args, expected=0, models="", mode="--non-interactive", launcher=""):
+    def invoke(self, *args, expected=0, models="", mode="--non-interactive", launcher="", **private):
         env = helpers.clean_environ()
+        env.update(private)
         env.update(SKYWRIGHTS_MODELS=models, PYTHONPATH=str(helpers.ROOT), session="never-echo-this")
         env["SKYWRIGHTS_LAUNCHER"] = launcher
         p = subprocess.run([sys.executable, "-B", "-m", "skywrights", "run", *args, mode],
@@ -72,6 +74,22 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["status"], "blocked")
         self.assertIn("flow-scout is read only but changed the workspace (stray.txt)", result["reason"])
         self.assertTrue((self.root / "stray.txt").is_file())
+
+    def test_an_agent_past_its_time_limit_is_killed_and_the_run_pauses_with_exit_14(self):
+        (self.root / "agent.py").write_text("import os, sys, time\nopen('pid.txt', 'w').write(str(os.getpid()))\ntime.sleep(60)\n")
+        self.repo.commit("a slow agent")
+        result = self.invoke("--task", "edit button", "--launcher", "fake:agent.py", expected=14, agent_timeout="2")
+        self.assertEqual(result["status"], "paused")
+        self.assertIn("agent timed out", result["reason"])
+        pid = int((self.root / "pid.txt").read_text())
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("the agent is still running")
 
     def test_run_uses_environment_launcher_when_option_is_empty(self):
         result = self.invoke("--task", "edit button", "--launcher", "", launcher="fake:agent.py")

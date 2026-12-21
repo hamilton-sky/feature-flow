@@ -41,7 +41,6 @@ call_timeout = drive_session.call_timeout
 USAGE = "usage: SKYWRIGHTS_INTERNAL='{\"trust\": \"<digest>\", \"session\": \"<token>\"}' skywrights drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] [--start | --from-state] | skywrights drive <feature> --print-timeout"
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
 ADVISED = ("tester", "reviewer")  # an ASK for these goes to flow-advisor
-AGENT_TIMEOUT = 3600  # seconds one step's agents may run before drive gives up with WAKE launcher
 MAX_CALLS = 2000  # conductor calls one drive run may make before it hands back
 ASK_WORDS, DECIDE_WORDS = 5, 4  # words of an ASK / DECIDE line without a lane word
 PROGRESS_SECONDS = 180  # default progress setting
@@ -130,6 +129,7 @@ class Driver:
         self.limit_minutes = limit // 60 if limit else 0
         self.environ = environ
         self.call_timeout = call_timeout(environ, top, feature)
+        self.agent_timeout = drive_session.agent_timeout(environ, top, feature)
         self.depths = list(depths)  # the --depth values: one `depth` call each, before the loop
         self.interval = progress_interval(environ) if interval is None else interval
         self.ticket, self.step, self.since = "-", "next", time.monotonic()
@@ -285,7 +285,7 @@ class Driver:
                 procs.append(subprocess.Popen(trusted.resolved(argv), stdin=stdin, stdout=stdout, stderr=stderr,
                                               cwd=str(self.top), env=env, start_new_session=sys.platform != "win32"))
                 self.driver_agent_calls += 1
-            deadline = time.monotonic() + AGENT_TIMEOUT
+            deadline = time.monotonic() + self.agent_timeout
             cut = self.deadline is not None and self.deadline < deadline  # SKYWRIGHTS_DRIVE_MINUTES ends first
             deadline = min(deadline, self.deadline) if cut else deadline
             for proc in procs:
@@ -315,8 +315,9 @@ class Driver:
         except subprocess.TimeoutExpired:
             if cut:
                 self.out_of_time("%s was stopped before it finished; its step is repeated" % jobs[0][0])
-            raise Wake("launcher", "%s through %s did not finish in %d seconds. Check that command, or pass --launcher"
-                       % (jobs[0][0], self.launcher.name, AGENT_TIMEOUT), "")
+            raise Wake("time", "%s through %s did not finish in %d seconds (commands.md's Agent timeout: line or the mode's "
+                       "default sets the limit) and was stopped. Inspect the worktree, then run drive again; the step is "
+                       "repeated" % (jobs[0][0], self.launcher.name, self.agent_timeout), "")
         finally:
             for proc in procs:
                 # A launcher may exit before its children while a sibling times out.

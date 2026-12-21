@@ -292,12 +292,9 @@ class Failures(unittest.TestCase):
                 return done.stdout
 
         with tempfile.TemporaryDirectory() as outer:
-            driver = drive.Driver("f", Path(outer).resolve(), None, Slow(), helpers.pack({"trust": "a.b", "session": "s"}))
-            old, drive.AGENT_TIMEOUT = getattr(drive, "AGENT_TIMEOUT", None), 3
-            try:
-                self.assertEqual(len(driver.start_all([("a", "x")] * 2)), 2)
-            finally:
-                drive.AGENT_TIMEOUT = old
+            driver = drive.Driver("f", Path(outer).resolve(), None, Slow(),
+                                  helpers.pack({"trust": "a.b", "session": "s", "agent_timeout": "3"}))
+            self.assertEqual(len(driver.start_all([("a", "x")] * 2)), 2)
 
     def test_the_loop_has_a_ceiling_on_conductor_calls(self):
         from skywrights.commands import drive
@@ -515,7 +512,7 @@ class Hardening(unittest.TestCase):
             driver.write_resume()
             self.assertIn("SKYWRIGHTS_INTERNAL='{\"trust\": \"new\", \"session\": \"s\"}' skywrights drive f", driver.handoff.read_text(encoding="utf-8"))
 
-    def test_a_hung_agent_ends_in_a_launcher_wake_and_is_killed(self):
+    def test_a_hung_agent_ends_in_a_time_wake_and_is_killed(self):
         from skywrights.commands import drive
 
         class Hung:
@@ -529,14 +526,11 @@ class Hardening(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
-            driver = drive.Driver("f", top, None, Hung(), helpers.pack({"trust": "a.b", "session": "s"}))
-            old, drive.AGENT_TIMEOUT = getattr(drive, "AGENT_TIMEOUT", None), 1
-            try:
-                with self.assertRaises(drive.Wake) as caught:
-                    driver.start_all([("ticket-builder", "x")])
-            finally:
-                drive.AGENT_TIMEOUT = old
-            self.assertEqual(caught.exception.reason, "launcher")
+            driver = drive.Driver("f", top, None, Hung(),
+                                  helpers.pack({"trust": "a.b", "session": "s", "agent_timeout": "1"}))
+            with self.assertRaises(drive.Wake) as caught:
+                driver.start_all([("ticket-builder", "x")])
+            self.assertEqual(caught.exception.reason, "time")
 
 
 class UsageErrors(unittest.TestCase):

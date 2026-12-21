@@ -24,7 +24,7 @@ from skywrights.conductor.settings import GATE_DEFAULTS, MAX_LANES, Settings
 MODE_SETS = ("fast", "reviewers", "round_review", "base_gate", "gate_full", "batch", "max_retries", "max_review_rounds")
 USAGE = "usage: skywrights config [<feature>] [--all]\n"
 PLAN_LINES = ("Build", "Test", "Quick", "Lint", "Typecheck", "Security", "Smoke", "Run", "Setup", "Shared", "Sensitive",
-              "Acceptance", "Acceptance criteria", "Acceptance existing", "Acceptance missing", "Floor", "Rules", "Floorguard", "Python", "Health", "Model policy", "Gate timeout")
+              "Acceptance", "Acceptance criteria", "Acceptance existing", "Acceptance missing", "Floor", "Rules", "Floorguard", "Python", "Health", "Model policy", "Gate timeout", "Agent timeout")
 
 
 def _mode_source(environ, commands):

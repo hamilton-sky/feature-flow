@@ -9,12 +9,12 @@ import subprocess
 import sys
 import tempfile
 
-from skywrights.commands import drive_result, launch, model_metrics, model_policy, routing
+from skywrights.commands import drive_result, drive_session, launch, model_metrics, model_policy, routing
 from skywrights.plan import routing as plan_routing
 from skywrights.commands.decisions import Stop, clarify
 from skywrights.conductor import contract
 from skywrights.conductor.policy import engineering
-from skywrights.infra import envvars, exits, git, proc, runner, state
+from skywrights.infra import exits, git, proc, runner, state
 from skywrights.verify import direct
 
 ASK = """If a decision is needed, stop before editing and return STATUS: ask,
@@ -58,9 +58,7 @@ class Agents:
                     raise ValueError("invalid consultation checkpoint")
                 self.answers = answers
         self.seen = set()
-        self.timeout = int(envvars.get("agent_timeout") or 900)
-        if self.timeout <= 0:
-            raise ValueError("the agent_timeout setting must be positive")
+        self.timeout = drive_session.agent_timeout(os.environ, top, result["feature"])
 
     def call(self, role, prompt, readonly=False):
         agent = self.launcher
