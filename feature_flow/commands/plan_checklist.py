@@ -4,6 +4,8 @@ import os
 import re
 from pathlib import Path
 
+from feature_flow.plan import tickets
+
 IDS = set(range(1, 19))
 OPTIONAL = {11, 13, 15, 17, 18}
 ROW = re.compile(r"CHECK\s+(\d{1,2})\s+(PASS|FAIL|NA)\s+(.+)", re.I)
@@ -28,16 +30,19 @@ def enabled():
 def parse(text, status, previous=None, *, required=()):
     """Return private per-check evidence and stable transitions, or reject an incomplete record."""
     rows = {}
-    for line in text.splitlines():
+    for line in tickets.live_lines(text):
         if not re.match(r"CHECK\s+\d", line.strip(), re.I):
             continue
         match = ROW.fullmatch(line.strip())
         if not match or not match[3].strip():
             raise ValueError("malformed checklist row")
         number, decision, evidence = int(match[1]), match[2].upper(), match[3].strip()
+        row = {"decision": decision, "evidence": evidence}
+        if number in rows and rows[number] == row:
+            continue
         if number in rows or number not in IDS or (decision == "NA" and number not in OPTIONAL):
             raise ValueError("invalid checklist ID or disposition")
-        rows[number] = {"decision": decision, "evidence": evidence}
+        rows[number] = row
     if any(rows.get(n, {}).get("decision") == "NA" for n in required):
         raise ValueError("mandatory check marked inapplicable")
     if set(rows) != IDS:

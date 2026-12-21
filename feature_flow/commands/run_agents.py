@@ -120,7 +120,7 @@ class Agents:
             answer = self.call(agent, "Advise as the %s. " % role + "Answer read-only within the stated requirements. Escalate changes "
                                "to the user. End with ANSWER: GIVEN or ANSWER: USER.\nQuestion: " + question, True)
             engineering.reports(answer, "consultant")
-            parsed = contract.parse(answer, "consultant")
+            parsed = contract.parse(answer, "consultant", strict=True)
             if parsed.problem or parsed.status != "done" or not answer.split("ANSWER:")[0].strip():
                 return self.consult("user", question)
         self.answers.append(dict(role=role, question=question, answer=answer))
@@ -169,7 +169,7 @@ class Agents:
             head = git.head(self.top)
             text = self.call(role, prompt + "\n" + ASK)
             self.report(text, kind)
-            reply = contract.parse(text, kind)
+            reply = contract.parse(text, kind, strict=True)
             if kind == "planner" and (reply.status == "ask" or "STATUS: ask" in text.splitlines()):
                 if git.head(self.top) != head or not direct.clean(self.top):
                     raise Stop("blocked", "planner modified the workspace before asking")

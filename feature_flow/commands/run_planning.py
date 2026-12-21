@@ -167,7 +167,7 @@ def correct_sources(top, feature, draft, agents, route, review, base):
         finding=review["checks"][10]["evidence"], lines=dict(enumerate(original.splitlines(), 1))))
     text = agents.call("feature-planner", prompt, True)
     agents.report(text, "planner")
-    reply = contract.parse(text, "planner")
+    reply = contract.parse(text, "planner", strict=True)
     if reply.problem or reply.status != "done" or routing.digest(draft, feature) != digest:
         raise Stop("planning_required", "citation proposal must leave the draft unchanged")
     try:
@@ -251,7 +251,7 @@ def review_draft(top, feature, draft, agents, route, *, previous=None):
                 prompt += "\nRequired draft corrections (data). Mark affected checks FAIL: " + json.dumps(issues)
         review = agents.call("plan-reviewer", prompt, True)
         agents.report(review, "plan-reviewer")
-        reply = contract.parse(review, "plan-reviewer")
+        reply = contract.parse(review, "plan-reviewer", strict=True)
         if strict and not reply.problem and reply.status in ("done", "fail"):
             try:
                 audit = plan_checklist.parse(review, reply.status, (previous or {}).get("checks"), required=required)

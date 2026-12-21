@@ -38,6 +38,37 @@ class Decisions(unittest.TestCase):
             checklist.parse(report().replace("18 PASS", "18 NA"), "done", checklist.parse(report([18]), "fail")["checks"])
 
 
+class LiveRows(unittest.TestCase):
+    def test_rows_inside_a_closed_fence_never_count(self):
+        for mark in ("```", "~~~"):
+            text = "Example only:\n%s\n%s\n%s\nPLAN-REVIEW: PASS" % (mark, report(), mark)
+            with self.assertRaisesRegex(ValueError, "incomplete checklist"):
+                checklist.parse(text, "done")
+
+    def test_a_live_checklist_with_a_fenced_example_is_ok(self):
+        text = "```\nCHECK 01 FAIL example\n```\n" + report()
+        self.assertEqual(sorted(checklist.parse(text, "done")["checks"]), list(range(1, 19)))
+
+    def test_fenced_malformed_example_row_is_ignored(self):
+        text = "```\nCHECK 99 MAYBE nothing\n```\n" + report()
+        self.assertEqual(len(checklist.parse(text, "done")["checks"]), 18)
+
+    def test_identical_duplicate_rows_are_one_decision(self):
+        row = "CHECK 05 PASS PRIVATE evidence for 5"
+        self.assertEqual(len(checklist.parse(report() + "\n" + row, "done")["checks"]), 18)
+
+    def test_contradictory_rows_are_rejected(self):
+        for extra in ("CHECK 05 FAIL PRIVATE evidence for 5", "CHECK 05 PASS other evidence"):
+            with self.assertRaises(ValueError):
+                checklist.parse(report() + "\n" + extra, "done")
+
+    def test_mixed_fenced_and_live_rows_use_only_the_live_ones(self):
+        live = report([3]).splitlines()
+        text = "\n".join(live[:9] + ["```", "CHECK 03 PASS pasted"] + ["```"] + live[9:])
+        got = checklist.parse(text, "fail")
+        self.assertEqual(got["new"], [3])
+
+
 class Receipts(unittest.TestCase):
     setUp = planning.HeadlessPlanning.setUp
     request = planning.HeadlessPlanning.request
