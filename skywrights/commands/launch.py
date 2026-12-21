@@ -4,6 +4,7 @@ A launcher reads the role's tools, hooks and body from the role file the conduct
 comes from the resolved model policy. It runs nothing of the conductor.
 """
 
+import hashlib
 import os
 import re
 import subprocess
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from skywrights.commands import model_policy
 from skywrights.conductor import prompts
-from skywrights.infra import paths
+from skywrights.infra import git, paths
 from skywrights.infra.runner import failed, resolved
 from skywrights.plan import commands as plan_commands
 from skywrights.infra.runner import environment as _environment
@@ -66,6 +67,33 @@ def role_file(scripts, agent, top="."):
 
 def read_only(role):
     return not any(tool in role["tools"] for tool in WRITE_TOOLS)
+
+
+def worktree(top):
+    """What a read-only role must leave as it found it: HEAD, and the hash of every changed or untracked file except
+    the engine's own state and reports folders."""
+    top = Path(top)
+    files = {}
+    for name in git.changes(top):
+        if not name.startswith((".skywrights/state/", ".skywrights/reports/")):
+            path = top / name
+            files[name] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "-"
+    return git.head(top), files
+
+
+def dirtied(top, before):
+    """The paths (and HEAD) a role changed since worktree() returned before; empty when it left everything as it was."""
+    head, files = worktree(top)
+    found = sorted(name for name in set(files) | set(before[1]) if files.get(name) != before[1].get(name))
+    return (["HEAD"] if head != before[0] else []) + found
+
+
+def read_only_role(agent, top):
+    """True when agent's role file lists no write tool; False for a role with no file."""
+    try:
+        return read_only(role_file(paths.scripts_folder(Path(top)), agent, top))
+    except (OSError, ValueError):
+        return False
 
 
 def permissions(role, repo):

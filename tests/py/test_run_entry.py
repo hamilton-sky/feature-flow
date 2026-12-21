@@ -64,6 +64,15 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["exit_code"], expected)
         return result
 
+    def test_a_read_only_scout_that_writes_a_file_blocks_the_run_and_the_file_stays(self):
+        scout = 'if role == "flow-scout":\n'
+        (self.root / "agent.py").write_text(FAKE.replace(scout, scout + '    Path("stray.txt").write_text("x")\n'))
+        self.repo.commit("a scout that writes")
+        result = self.invoke("--task", "edit button", "--launcher", "fake:agent.py", expected=12)
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("flow-scout is read only but changed the workspace (stray.txt)", result["reason"])
+        self.assertTrue((self.root / "stray.txt").is_file())
+
     def test_run_uses_environment_launcher_when_option_is_empty(self):
         result = self.invoke("--task", "edit button", "--launcher", "", launcher="fake:agent.py")
         self.assertEqual(result["status"], "completed")

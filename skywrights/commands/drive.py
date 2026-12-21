@@ -268,6 +268,8 @@ class Driver:
             raise Wake("spawn", drive_spawn.hand_out(self.state, self.feature, self.digest, self.step, self.line, jobs,
                                                      self.launcher, targets), self.line)
         files = [self.reply_file() for _ in jobs]
+        guarded = all(launch.read_only_role(agent, self.top) for agent, _ in jobs)
+        before = launch.worktree(self.top) if guarded else None
         procs, streams = [], []
         completed = False
         env = trusted.environment()
@@ -301,6 +303,10 @@ class Driver:
                     raise Wake("launcher", "%s through %s failed (exit %s)" %
                                (agent, self.launcher.name, done.returncode), "")
                 replies.append(self.launcher.reply(done, reply) or "")
+            moved = launch.dirtied(self.top, before) if guarded else []
+            if moved:
+                raise Wake("stop", "%s is read only but changed the worktree (%s). The change is left in place; inspect "
+                           "it, then revert it before running drive again" % (jobs[0][0], ", ".join(moved[:5])), "")
             completed = True
             return replies
         except (OSError, ValueError) as err:

@@ -74,7 +74,7 @@ class Agents:
         elif role == "ticket-builder":
             role_prompt = ("Implement one scoped edit. Follow project Rules, keep the code simple, "
                            "preserve verification and return the requested evidence.")
-        before = git.head(self.top)
+        before = launch.worktree(self.top)
         prompt += "\nTask data: " + json.dumps(self.task) + "\nPrior decisions: " + json.dumps(self.answers)
         with tempfile.TemporaryDirectory() as folder:
             reply = Path(folder) / "answer"
@@ -100,8 +100,11 @@ class Agents:
             if runner.failed(agent, done):
                 raise Stop("blocked", "agent launcher failed", exits.LAUNCHER)
             text = agent.reply(done, reply)
-        if readonly and (git.head(self.top) != before or not direct.clean(self.top)):
-            raise Stop("blocked", "workspace changed during read-only assessment or consultation")
+        if readonly:
+            moved = launch.dirtied(self.top, before)
+            if moved or not direct.clean(self.top):
+                raise Stop("blocked", "%s is read only but changed the workspace%s. The change is left in place; "
+                           "inspect it before continuing" % (role, " (%s)" % ", ".join(moved[:5]) if moved else ""))
         return text
 
     def consult(self, role, question):
