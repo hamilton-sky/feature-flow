@@ -43,8 +43,9 @@ for name in %r:
     importlib.import_module(name)
 """
 MAIN = """
-from feature_flow import command
-sys.exit(command.main(%r))
+import runpy
+sys.argv = ["feature_flow"] + %r
+runpy.run_module("feature_flow", run_name="__main__")
 """
 
 
@@ -161,7 +162,7 @@ top = Path(sys.argv[2])
 built = fixer.build(text, "bug", top, "plans", guides_home(top))
 assert not isinstance(built, str), built
 files, carried = built
-assert files["commands.md"].startswith("#") and "bug" in files["commands.md"], files["commands.md"]
+assert "Build:" in files["commands.md"] and "Smoke:" in files["commands.md"], files["commands.md"]
 assert "tasks/01-fix-csv-export-drops-the-last-row.md" in files, sorted(files)
 """
         diagnosis = ("# Fix: CSV export drops the last row\n\nRepro: `python -c \"import sys; sys.exit(0)\"`\n"

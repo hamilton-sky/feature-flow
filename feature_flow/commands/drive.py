@@ -30,9 +30,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from feature_flow.infra import git, redaction, runner as trusted
+from feature_flow.infra import git, proc as processes, redaction, runner as trusted, state
 from feature_flow.commands import drive_result, drive_session, drive_spawn, drive_unattended, launch, model_metrics, model_policy
-from feature_flow.infra import proc as processes, state
 from feature_flow.infra.paths import scripts_folder
 from feature_flow.conductor import paired
 from feature_flow.conductor.policy import engineering
