@@ -9,7 +9,7 @@ The file is `.skywrights/state/brainstorm-<feature>.md`, in the git-ignored stat
 - **`careful`** (the word, `SKYWRIGHTS_MODE=careful`, or `Mode: careful` in the conversation; the old `Profile:` line too): always.
 - **`brainstorm`** in the arguments: always.
 - **Otherwise**, offer it in one line when the idea is fuzzy: there is no bar yet, there are two real ways to build it, or the brief would carry more than two Unsure lines. On a no, go to the brief.
-- **Never** with `fast` (unless the user typed `brainstorm`), for a Spec Kit or OpenSpec import, or when a plan exists.
+- **Never** with `fast` (unless the user typed `brainstorm`), or when a plan exists.
 - With **`auto`** and no person to ask, skip it. With **`agent`** (another agent drives), the driving agent answers for the user and picks the option: write `Picked by: agent`.
 
 ## The type and the scouts

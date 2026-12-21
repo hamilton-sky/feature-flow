@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
-The files a plan is made of, the lines `commands.md` can hold, the ticket format and its rules, and how to start a plan from Spec Kit or OpenSpec.
+The files a plan is made of, the lines `commands.md` can hold, the ticket format and its rules.
 
 ## The plan folder
 
@@ -82,22 +82,3 @@ prints OK
 - The guard needs the plan to be tracked by git. If you keep tickets in an ignored folder, it cannot see changes to them.
 - The commands in `commands.md` run with nobody watching and must exit non zero on failure.
 
-## Starting from Spec Kit or OpenSpec
-
-If you already plan with [GitHub Spec Kit](https://github.com/github/spec-kit) or [OpenSpec](https://github.com/Fission-AI/OpenSpec), skywrights can build what they planned:
-
-```bash
-skywrights import specs/001-photo-albums albums              # a Spec Kit feature folder (or its tasks.md)
-skywrights import openspec/changes/add-auth auth             # an OpenSpec change folder
-python3 scripts/flow-status.py albums --import specs/001-photo-albums   # the same, from a repo install
-```
-
-Or ask the session to plan `albums` from `specs/001-photo-albums`. Either way it writes `plans/<feature>/`, never over an existing plan (`--dry-run` shows what it would write):
-
-- **One ticket per phase or section**, its tasks as the Done when items, so thirty small tasks become five tickets with real reviews, not thirty.
-- **Order:** each section waits for the one before. Spec Kit's user story phases (`[US1]`, `[US2]`) wait only for the phases before the first story, so with lanes they are built side by side, and the polish phase waits for every story.
-- **Touches:** the paths the tasks name, when every task in the section names one.
-- **spec.md** carries the source's `spec.md` and `plan.md` (Spec Kit) or `proposal.md` and `design.md` (OpenSpec).
-- **What you add:** the commands (`commands.md` is the template), a `check` block per ticket and the levels. `flow-status.py <feature> --lint` says what is missing. The skill does this with you, then asks for a yes before it commits the plan.
-
-**Ticket text that runs the conductor (0.53.0).** `--lint` rejects a ticket whose text, above `## Answer`, sets a conductor state (`parked`, `wontfix`, `needs-triage`, `needs-info`, `ready-for-human`, `waiting`) or tells a builder to run a conductor command (`skywrights resume`, `flow.py next` and the like). It reports one error per line. The header's `Status:` line and the Answer are not read. Only the orchestrator does those things: a ticket records its results and resolves. So a ticket that "proves the bar" runs its commands, records the results in its Answer and resolves even when one fails, because the conductor runs the acceptance tests itself once every ticket is resolved.

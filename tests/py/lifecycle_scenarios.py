@@ -101,6 +101,17 @@ def skywrights(rec, name, cwd, env, *args, timeout=600, stdin=subprocess.DEVNULL
     return rec.step(name, list(args), proc)
 
 
+GRAPH = ("import json, sys\nfrom pathlib import Path\nfrom skywrights.commands import delivery_report\n"
+         "print(json.dumps(delivery_report.status(Path.cwd().resolve(), sys.argv[1])))")
+
+
+def graph_status(rec, name, cwd, env, feature):
+    """The ticket graph with the approved delivery's outstanding work, as the status export writes it."""
+    proc = subprocess.run([sys.executable, "-B", "-c", GRAPH, feature], cwd=str(cwd), env=env,
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=600)
+    return rec.step(name, [feature], proc)
+
+
 def state_files(top):
     """Sorted relative paths of every file under .skywrights/state, as a stable inventory (no gate attempt logs)."""
     base = Path(top) / STATE
@@ -158,7 +169,6 @@ def direct_quick(scope):
     rec.facts["porcelain_after_run"] = repo.porcelain()
     skywrights(rec, "retro_json", repo.dir, env, "retro", feature, "--strict", "--format", "json")
     skywrights(rec, "retro_markdown", repo.dir, env, "retro", feature, "--format", "markdown")
-    skywrights(rec, "status_graph", repo.dir, env, "status", feature, "--json")
     # receipt: verify-only publish (no --draft), with the exact allowed file list
     producer = Path(tempfile.mkdtemp(prefix="producer-"))
     scope.addCleanup(shutil.rmtree, str(producer), True)
@@ -368,7 +378,7 @@ def planned_mode_run(scope, mode, extra="", name=None):
         snap_exports(rec, fx, "run", result)
     rec.facts["state_files"] = state_files(top)
     rec.facts["porcelain"] = fx.repo.porcelain()
-    skywrights(rec, "status_graph", top, env, "status", "f", "--json")
+    graph_status(rec, "status_graph", top, env, "f")
     skywrights(rec, "retro_json", top, env, "retro", "f", "--strict", "--format", "json")
     skywrights(rec, "retro_markdown", top, env, "retro", "f", "--format", "markdown")
     if result.get("status") == "completed":
@@ -416,7 +426,7 @@ def planned_pause_resume(scope):
     snap_planned(rec, fx, "attempt1")
     snap_exports(rec, fx, "attempt1", a1["json"])
     rec.facts["tickets_after_1"] = {n: fx.read(p) for n, p in (("01", T1), ("02", T2))}
-    skywrights(rec, "status_after_1", top, env, "status", "f", "--json")
+    graph_status(rec, "status_after_1", top, env, "f")
     skywrights(rec, "retro_after_1", top, env, "retro", "f", "--strict", "--format", "json")
     rec.facts["builders_after_1"] = fx.counts().get("ticket-builder", 0)
     a2 = run_planned(rec, "attempt2", fx, "--resume", "f")
@@ -424,7 +434,7 @@ def planned_pause_resume(scope):
     snap_exports(rec, fx, "attempt2", a2["json"])
     rec.facts["state_files"] = state_files(top)
     rec.facts["builders_after_2"] = fx.counts().get("ticket-builder", 0)
-    skywrights(rec, "status_after_2", top, env, "status", "f", "--json")
+    graph_status(rec, "status_after_2", top, env, "f")
     skywrights(rec, "retro_after_2", top, env, "retro", "f", "--strict", "--format", "json")
     r2 = dict(a2["json"], revision=fx.repo.head())
     stdout1, stdout2 = producer_file(scope, rec, "attempt1"), producer_file(scope, rec, "attempt2")
@@ -594,7 +604,7 @@ def stories_cli(scope):
     digest = run_planned(rec, "preview", fx, "--plan", "plans/f", "--dry-run")["json"]["approval_digest"]
     a1 = run_planned(rec, "attempt1", fx, "--plan", "plans/f", "--approve", digest)
     snap_planned(rec, fx, "attempt1")
-    skywrights(rec, "status_after_1", top, env, "status", "f", "--json")
+    graph_status(rec, "status_after_1", top, env, "f")
     rec.facts["tickets_after_1"] = {i: fx.read("plans/f/tasks/%02d-t%d.md" % (i, i)) for i in range(1, 5)}
     attempt = a1["json"]["attempt"]
     code = a1["code"]
@@ -606,7 +616,7 @@ def stories_cli(scope):
         code = step["code"]
         attempt = index
     rec.facts["last_attempt"] = attempt
-    skywrights(rec, "status_final", top, env, "status", "f", "--json")
+    graph_status(rec, "status_final", top, env, "f")
     skywrights(rec, "retro_final", top, env, "retro", "f", "--strict", "--format", "json")
     rec.facts["tickets_final"] = {i: fx.read("plans/f/tasks/%02d-t%d.md" % (i, i)) for i in range(1, 5)}
     last = rec.steps[[s["name"] for s in rec.steps].index("attempt%d" % attempt)]

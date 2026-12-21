@@ -1,7 +1,7 @@
-"""What a run's log says, shared by `report`, `eval`, the retrospective and the delivery report.
+"""What a run's log says: `retro --report`, and what `retro --eval`, the retrospective and the delivery report share.
 
 The log's time and event rows, per ticket counts, the run summary and the wall-clock timing live here so the
-readers of a run's log need neither the `report` nor the `eval` command. report.py and evaluate.py import what they use.
+readers of a run's log do not need the optional evaluate module. evaluate.py imports what it uses.
 """
 
 import re
@@ -13,7 +13,7 @@ from skywrights.commands import eval_counts, stop_kinds
 from skywrights.infra import envvars, git, state, suggest
 from skywrights.plan import tickets
 
-USAGE = "usage: skywrights report <feature>"
+USAGE = "usage: skywrights retro <feature> --report"
 FAILS = ("GATE-FAIL", "GUARD-FAIL", "DONEWHEN-FAIL", "ACCEPT-GATE-FAIL", "TESTFIRST-FAIL", "VERDICT-FAIL")
 RUN_EVENTS = ("START", "TAKEOVER", "RESET", "HANDOFF", "STOP")
 ACCEPTANCE_EVENTS = {

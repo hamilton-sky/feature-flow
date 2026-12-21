@@ -1,6 +1,7 @@
 """Best-effort run metrics for CI. Export only known categories and counts, never free-form wake or agent text."""
 
 import argparse
+import importlib
 from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -563,12 +564,75 @@ def _delivery_outcome(top, feature, snapshot, attempt, saved):
     return snapshot
 
 
-def main(argv):
+MODES = ("report", "eval", "usage", "models")
+
+
+def parser():
     parser = argparse.ArgumentParser(prog="skywrights retro")
     parser.add_argument("feature", nargs="?")
-    parser.add_argument("--format", choices=("json", "markdown", "terminal"), default="terminal")
+    parser.add_argument("more", nargs="*", help="with --usage: ROLE TOKENS [MODEL], to record a subagent's tokens")
+    parser.add_argument("--format", choices=("json", "markdown", "terminal"), help="the retrospective's format")
     parser.add_argument("--strict", action="store_true", help="fail when the current outcome cannot be verified")
-    args = parser.parse_args(argv)
+    parser.add_argument("--report", action="store_true", help="what the run did, from its log, then plan vs reality")
+    parser.add_argument("--eval", action="store_true", help="record the run in plans/<feature>/eval.json, with your verdict")
+    parser.add_argument("--later", action="store_true", help="with --eval: also the fixes and reverts since the run")
+    parser.add_argument("--out", help="with --eval: the folder for eval.json (default plans/<feature>)")
+    parser.add_argument("--claude-home", help="with --eval: the Claude Code folder to read transcripts from")
+    parser.add_argument("--compare", nargs="+", help="with --eval: earlier eval.json files to compare with")
+    parser.add_argument("--usage", action="store_true", help="the tokens the run recorded, by role, model and ticket")
+    parser.add_argument("--models", action="store_true", help="preview the role assignments without launching agents")
+    parser.add_argument("--launcher", choices=("claude", "codex", "subagent"), help="with --models")
+    parser.add_argument("--role", help="with --models: one role")
+    return parser
+
+
+OWN = {"eval": ("later", "out", "claude_home", "compare"), "models": ("launcher", "role"), "usage": ("more",)}
+
+
+def other(args, parse, front):
+    """Run the folded-in view the options name (report, eval, usage or models) and return its exit code; None when no
+    such option is set."""
+    chosen = [name for name in MODES if getattr(args, name)]
+    if len(chosen) > 1 or (chosen and (args.strict or args.format)):
+        parse.error("--%s stands alone: it takes no other view, --strict or --format" % chosen[0])
+    mode = chosen[0] if chosen else None
+    for name, fields in OWN.items():
+        for field in fields:
+            if getattr(args, field) and mode != name:
+                parse.error("%s goes with --%s" % ("extra arguments" if field == "more" else "--" + field.replace("_", "-"), name))
+    if mode is None:
+        return None
+    feature = args.feature
+    if mode == "models":
+        if feature and not state.plain_feature(feature):
+            parse.error("invalid feature name")
+        from skywrights.commands import model_policy
+        return model_policy.main(([feature] if feature else []) + (["--launcher", args.launcher] if args.launcher else [])
+                                 + (["--role", args.role] if args.role else []))
+    if not feature:
+        parse.error("--%s needs a feature" % mode)
+    if mode == "report":
+        from skywrights.commands import log_summary
+        return log_summary.main([feature])
+    if mode == "usage":
+        from skywrights.infra import usage
+        return usage.main([feature] + args.more, git.toplevel() or Path.cwd())
+    evaluate = front("skywrights.commands.evaluate")
+    return evaluate.main([feature] + (["--later"] if args.later else []) + (["--out", args.out] if args.out else [])
+                         + (["--claude-home", args.claude_home] if args.claude_home else [])
+                         + (["--compare"] + args.compare if args.compare else []))
+
+
+def main(argv, front=importlib.import_module):
+    """The retrospective of a run (CI's), or with --report, --eval, --usage or --models one of the views folded in.
+    front imports the optional evaluate module; skywrights.command passes the one that ends a missing module with a
+    message."""
+    parse = parser()
+    args = parse.parse_args(argv)
+    done = other(args, parse, front)
+    if done is not None:
+        return done
+    args.format = args.format or "terminal"
     folder = Path.cwd() / state.STATE_DIR
     try:
         feature = args.feature
@@ -582,7 +646,7 @@ def main(argv):
             else:
                 feature = recent.stem[len("flow-" if recent.suffix == ".log" else "result-"):]
         if not state.plain_feature(feature) or not feature.isprintable():
-            parser.error("expected a plain feature name")
+            parse.error("expected a plain feature name")
         report = _read(folder, feature)
         print(render(report, args.format))
         missing_log = report.get("operation") in ("drive", "conductor") and not report.get("event_cutoff")

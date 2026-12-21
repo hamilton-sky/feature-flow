@@ -15,7 +15,7 @@ from helpers import ROOT, Repo
 sys.path.insert(0, str(ROOT))
 from skywrights.infra import state
 from skywrights.infra.block_evidence import KEY, digest, encode
-from skywrights.commands import evaluate, report
+from skywrights.commands import evaluate, log_summary
 
 LOG = "2026-10-23T10:00:00Z,-,START\n2026-10-23T10:01:00Z,01,BUILD\n"
 ADOPTED, REFUSED, WAITING = (digest(name) for name in (b"adopted", b"refused", b"waiting"))
@@ -103,7 +103,7 @@ class Views(unittest.TestCase):
     def test_the_report_has_a_block_flow_part(self):
         self.record(self.checkpoint(2))
         out, err = io.StringIO(), io.StringIO()
-        self.assertEqual(self.in_repo(lambda: report.main(["f"], out, err)), 0, err.getvalue())
+        self.assertEqual(self.in_repo(lambda: log_summary.main(["f"], out, err)), 0, err.getvalue())
         text = out.getvalue()
         self.assertIn("Block Flow", text)
         self.assertIn("route auth-touch -> then by script (ticket 01)", text.splitlines())
@@ -131,7 +131,7 @@ class Views(unittest.TestCase):
         events = json.loads(self.cli("blocks", "replay", "f"))["events"]
         self.assertEqual(events, [])
         out, err = io.StringIO(), io.StringIO()
-        self.assertEqual(self.in_repo(lambda: report.main(["f"], out, err)), 0, err.getvalue())
+        self.assertEqual(self.in_repo(lambda: log_summary.main(["f"], out, err)), 0, err.getvalue())
         self.assertNotIn("Block Flow", out.getvalue())
         with tempfile.TemporaryDirectory() as home:
             self.assertEqual(self.in_repo(lambda: evaluate.main(["f", "--claude-home", home], io.StringIO(),

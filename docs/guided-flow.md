@@ -77,14 +77,14 @@ One yes approves the plan and its build setup together. Both are frozen with the
 
 ## The build
 
-`skywrights report` shows each ticket's status as the run goes, and once a ticket is built, a Plan vs reality table: what each ticket planned to change next to what its build changed, and how they differ ([how it is made](source-of-truth.md#plan-vs-reality)). Nothing on it is a choice. A ticket is built, gated and reviewed as [How a ticket flows](how-it-works.md#how-a-ticket-flows) says, in as many [lanes](speed.md#tickets-side-by-side-lanes) as the plan's yes allowed.
+`skywrights retro <feature> --report` shows each ticket's status as the run goes, and once a ticket is built, a Plan vs reality table: what each ticket planned to change next to what its build changed, and how they differ ([how it is made](source-of-truth.md#plan-vs-reality)). Nothing on it is a choice. A ticket is built, gated and reviewed as [How a ticket flows](how-it-works.md#how-a-ticket-flows) says, in as many [lanes](speed.md#tickets-side-by-side-lanes) as the plan's yes allowed.
 
 
 After the plan is accepted, the session offers to clean up the brainstorm's spent files: `python3 scripts/flow-status.py <feature> --clean` lists them, and `--clean --yes` deletes them.
 
 ## How it is measured
 
-`skywrights eval <feature>` prints two lines for the guided flow:
+`skywrights retro <feature> --eval` prints two lines for the guided flow:
 
 ```
 guided stops: 3 (setup, options, plan; the aim is 3 or fewer)
@@ -113,7 +113,7 @@ A guided brainstorm has **three stops**, including plan approval. Say "ok" to ac
 - **Adding checks.** Ask in the chat and the session adds the line to the draft's `commands.md`: `Typecheck:` and `Security:` run after Lint, and `Check <path>: <command>` runs only for a ticket that changes that path. The checks have their own 3 send-backs, so a flaky test does not use up a ticket's review rounds.
 - **Relaxing checks.** `Floor: allow <category>, reason: <why>` relaxes the floor guard for the whole plan, and the reason goes into `decisions.md`; a line without a reason stops the run (`FLOOR-RELAXED-<CAT>` in the log). The gate goes off from the plan only as `Gate: off unsafe`, and the report and eval then say "gate off (unsafe)" in their first line.
 
-**Measuring it.** The session logs each stop (`asked setup`, `asked options`, `asked plan`), and every idea a brainstorm takes from a helper ends with that helper's name in brackets (`[architect]`, `[ux]`). `skywrights eval` prints how many times the run stopped for you (the aim is 3 or fewer) and, per helper, how often it was asked, how many of its ideas went in and how many reached the option you picked, so a helper that never helps can be dropped.
+**Measuring it.** The session logs each stop (`asked setup`, `asked options`, `asked plan`), and every idea a brainstorm takes from a helper ends with that helper's name in brackets (`[architect]`, `[ux]`). `skywrights retro <feature> --eval` prints how many times the run stopped for you (the aim is 3 or fewer) and, per helper, how often it was asked, how many of its ideas went in and how many reached the option you picked, so a helper that never helps can be dropped.
 
 **Cleaning up.** After the plan is accepted, `flow-status.py <feature> --clean` lists the brainstorm's spent files in `.skywrights/state/` (the helpers' question and reply files, its counts), and `--clean --yes` deletes them. The plan keeps its own copy of the brainstorm.
 

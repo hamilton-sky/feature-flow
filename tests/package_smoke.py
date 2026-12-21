@@ -7,7 +7,7 @@ them first, which needs the build module. Checks, in a throwaway folder:
   - the wheel, local installs and user install can read the Block Flow catalog and example
   - `skywrights --version` and `python -m skywrights --version` print the version
   - `skywrights install` puts the same files in a repo as `python install.py` from this checkout
-  - the installed scripts/flow.py and the `skywrights status` command both read a plan there
+  - the installed scripts/flow-status.py reads a plan there
 Network: pip installs the wheel with --no-deps --no-index, so nothing is downloaded.
 """
 
@@ -216,8 +216,6 @@ def main(argv):
 
         code, out = run([sys.executable, "scripts/flow-status.py", "f", "--next"], cwd=from_pkg, env=env)
         check("the installed scripts/flow-status.py reads the plan", code == 0 and out.strip().endswith("01-a.md"), out)
-        code, out = run([command, "status", "f", "--next"], cwd=from_pkg, env=env)
-        check("skywrights status reads the plan", code == 0 and out.strip().endswith("01-a.md"), out)
         code, out = run([command, "nonsense"], cwd=work, env=env)
         check("an unknown command is a usage error", code == 2 and "usage:" in out, out)
 

@@ -139,8 +139,8 @@ class Routing(unittest.TestCase):
     def test_models_command_is_read_only(self):
         env = helpers.clean_environ()
         env.update(PYTHONPATH=str(ROOT), available_models="gpt-6-luna,gpt-6.2-sol")
-        out = subprocess.check_output([sys.executable, "-m", "skywrights", "models", "demo", "--role",
-                                       "planner", "--launcher", "codex"], env=helpers.pack(env), cwd=self.top)
+        out = subprocess.check_output([sys.executable, "-m", "skywrights", "retro", "demo", "--models",
+                                       "--role", "planner", "--launcher", "codex"], env=helpers.pack(env), cwd=self.top)
         self.assertEqual(json.loads(out)["agents"]["planner"]["effort"], "high")
         self.assertFalse((self.top / ".skywrights").exists())
 

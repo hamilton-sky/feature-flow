@@ -527,18 +527,15 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(planned.get("retro_after_2")["code"], 0)
         self.assertEqual((retro["status"], retro["attempt"], len(retro["attempts"])), ("completed", 2, 2))
         self.assertTrue(retro["feature_accepted"])
-        # status format 1, the graph: `skywrights status f --json`
+        # status format 1, the graph (delivery_report.status, which the status export writes)
         graph = final(planned, "status_after_2")
         self.assertEqual((graph["counts"]["resolved"], graph["counts"]["total"]), (2, 2))
         self.assertEqual((graph["delivery_id"], graph["outstanding"]), (retro["delivery_id"], []))
         self.assertEqual(json.loads(planned.files["attempt2/export/status.json"])["counts"], graph["counts"])
         # status format 2, the run/delivery JSON: stdout of `run`, outcome.json and retro.json agree on the outcome
         self.assertEqual(retro["outcome"], final(planned, "attempt2")["outcome"])
-        # a direct delivery has no ticket graph: graph status refuses (exit 2); retro and exports stand in
+        # a direct delivery has no ticket graph: retro and exports stand in
         direct = rec("direct_quick")
-        self.assertEqual(direct.get("status_graph")["code"], 2)
-        self.assertIn("cannot read the current ticket inventory", direct.get("status_graph")["stderr"])
-        self.assertIn("direct (Quick) delivery has no ticket graph", direct.get("status_graph")["stderr"])
         self.assertEqual(direct.get("retro_json")["code"], 0)
         self.assertEqual(sorted(k for k in direct.files if k.startswith("export/")),
                          ["export/outcome.json", "export/retro.json", "export/retro.md"])

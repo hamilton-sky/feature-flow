@@ -23,7 +23,7 @@ The README covers what skywrights is and how to start. These pages hold the rest
 | | [Integration contract](integration-contract.md) | you build a controller that drives the CLI and reads its JSON, exits and reports |
 | **Understand** | [How it works](how-it-works.md) | you want every check, the review levels, the agent roles and the graph page |
 | | [Files are the truth](source-of-truth.md) | you want to know what the page can and cannot change, and what Plan vs reality shows |
-| | [Plans and tickets](plans-and-tickets.md) | you are reading or editing a plan, or importing one from Spec Kit or OpenSpec |
+| | [Plans and tickets](plans-and-tickets.md) | you are reading or editing a plan |
 | | [Consultations and replay](block-integrations.md) | you want to inspect advisor decisions or replay check evidence |
 | | [Block flow diagram and specialist roles](block-flow-lifecycle.md) | follow a feature from intent through implementation, consultation, verification and acceptance |
 | | [Block flow CLI](block-flow.md) | you want to inspect a mode, discover block inputs or validate a proposed flow |

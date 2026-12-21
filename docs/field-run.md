@@ -1,6 +1,6 @@
 # Trying skywrights on your own repo
 
-A run on your repo, with a feature you actually need, teaches more than another release. The field runs so far are why 0.19.0 to 0.23.0 exist (see [releases.md](releases.md)). This page is the checklist, and `skywrights eval` and `skywrights report` give you the numbers.
+A run on your repo, with a feature you actually need, teaches more than another release. The field runs so far are why 0.19.0 to 0.23.0 exist (see [releases.md](releases.md)). This page is the checklist, and `skywrights retro --eval` and `skywrights retro --report` give you the numbers.
 
 ## What the add-check trial showed
 
@@ -59,9 +59,9 @@ Talk the feature through, then `/skywrights` (Codex: `$skywrights`). Say yes twi
 The skill records the run when it reaches `DONE`: `plans/<feature>/eval.json` and the form `plans/<feature>/eval-verdict.md`, which it fills in with your answers. If it did not (an old install, or a run that stopped), run it from the repo:
 
 ```bash
-skywrights eval <feature>          # writes eval.json and the form; fill the form, run it again
-skywrights report <feature>        # the same log, as a table
-skywrights eval <feature> --later  # a week or two later: fixes and reverts on the files the run touched
+skywrights retro <feature> --eval          # writes eval.json and the form; fill the form, run it again
+skywrights retro <feature> --report        # the same log, as a table
+skywrights retro <feature> --eval --later  # a week or two later: fixes and reverts on the files the run touched
 ```
 
 It reads `.skywrights/state/flow-<feature>.log` and prints, per ticket, how many times it was built and reviewed, which checks failed, and the run's STOPs with their reasons, resets and handoffs. A ticket built more than once was reworked; a STOP is where the flow wanted you.
@@ -83,7 +83,7 @@ Keep `.skywrights/state/` (the log and state files) and open an issue at https:/
 
 ## Recording a run (eval)
 
-On `DONE` the skill records the run with `python3 scripts/flow-status.py <feature> --eval`. You can also run `skywrights eval <feature>` yourself. The session reports the result in chat and asks the optional feedback questions only on request.
+On `DONE` the skill records the run with `python3 scripts/flow-status.py <feature> --eval`. You can also run `skywrights retro <feature> --eval` yourself. The session reports the result in chat and asks the optional feedback questions only on request.
 
 - **`plans/<feature>/eval.json`**: tickets, builds, reviews and rework; tickets settled when the plan was approved and never built; every catch by the check that made it (gate, floor guard, Done when, test first, footprint, reviewer, feature review); the follow-ups in `followups.md` and the deferred checks; who drove the run (`driver`: `person` or `agent`); how often `drive` woke the orchestrator (`wakes`: the total and the count by reason, from `.skywrights/state/progress-<feature>.log`; `null` when `drive` left no log); where the run needed its driver (stops, questions, handoffs, resets); active minutes; and tokens.
 - **`plans/<feature>/followups.md`**: what the run left for later, committed as it goes: the `minor` findings of every passing review, the findings a level 2 ticket passed with after its full rounds, and each `needs` check (below) that could not pass on this host.
@@ -91,7 +91,7 @@ On `DONE` the skill records the run with `python3 scripts/flow-status.py <featur
 - **codeintel**: when an agent asked [codeintel](helpers.md#codeintel-optional), `codeintel` in `eval.json` counts the queries by op and what the agents said of the answers (helped, no answer, wrong, and why), and the form below asks whether it helped.
 - **`plans/<feature>/eval-verdict.md`**: a form for you. Was the plan right, how many fixes you made by hand, would you use it again, and for each catch whether it was real or a false alarm. Run `--eval` again and your answers land in `eval.json`. The false-alarm count is the only way to tell whether the checks are worth their cost.
 - **Stories and checks**: the `eval` summary line gives three totals when a run has any: stories built, quick checks run, and full runs skipped as unchanged (`GATE-SKIP-UNCHANGED` in the log).
-- **Timing**: `timing` in `eval.json` gives the wall clock, the minutes by phase, by ticket and by level, the slowest ticket and how many times the whole `Test` ran, the gate runs and their minutes, the test-first checks (`TESTFIRST-TIME` in the log), and finding-to-fix minutes: how long from a finding to the ticket being back at review, and to a pass. `skywrights eval <feature> --compare <eval.json> ...` puts several runs side by side.
-- **Later:** `skywrights eval <feature> --later`, a week or two on, lists the commits since the run whose subject says fix, revert, bug or regression on the paths each ticket's `Touches:` names: the defects the run let through.
+- **Timing**: `timing` in `eval.json` gives the wall clock, the minutes by phase, by ticket and by level, the slowest ticket and how many times the whole `Test` ran, the gate runs and their minutes, the test-first checks (`TESTFIRST-TIME` in the log), and finding-to-fix minutes: how long from a finding to the ticket being back at review, and to a pass. `skywrights retro <feature> --eval --compare <eval.json> ...` puts several runs side by side.
+- **Later:** `skywrights retro <feature> --eval --later`, a week or two on, lists the commits since the run whose subject says fix, revert, bug or regression on the paths each ticket's `Touches:` names: the defects the run let through.
 
-Both files sit in the plan folder, so they are committed with it and survive a cloud session. Nothing is sent anywhere; attach `eval.json` to a field-run issue if you want to share it. Run logs from before 0.15.0 have no dates, so they give no tokens. Where no Claude Code transcript can be read (a cloud session, or subagents that keep none in this repo), eval reads the tokens the run recorded itself in `.skywrights/state/flow-<feature>.usage`: `drive` records each agent it starts, and an orchestrator records a subagent's total with `skywrights usage <feature> <role> <tokens>`.
+Both files sit in the plan folder, so they are committed with it and survive a cloud session. Nothing is sent anywhere; attach `eval.json` to a field-run issue if you want to share it. Run logs from before 0.15.0 have no dates, so they give no tokens. Where no Claude Code transcript can be read (a cloud session, or subagents that keep none in this repo), eval reads the tokens the run recorded itself in `.skywrights/state/flow-<feature>.usage`: `drive` records each agent it starts, and an orchestrator records a subagent's total with `skywrights retro <feature> --usage <role> <tokens>`.

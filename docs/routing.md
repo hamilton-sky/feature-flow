@@ -105,7 +105,7 @@ Check ui/: make test-ui
 
 Direct work needs a tracked Test fallback. A Quick pattern matching no files runs Test. Actual scope is checked against the original commit, including renamed files and a clean worktree requirement. A project requiring independent acceptance goes through planning. Shared files, unknown scope, reduced assertion counts and changes outside scope cannot pass as a successful quick edit. Verification cannot establish more than the configured checks cover. For visual work provide an appropriate project check.
 
-Story scheduling reserves all paths touched by the story. Use `skywrights status <feature> --width` to see which ticket must wait and why. For Level 3 work, different filenames in the same top-level source folder do not prove independence. Review depth and lane count are separate decisions.
+Story scheduling reserves all paths touched by the story. Use `python3 scripts/flow-status.py <feature> --width` to see which ticket must wait and why. For Level 3 work, different filenames in the same top-level source folder do not prove independence. Review depth and lane count are separate decisions.
 
 When an independent story reviewer finds conflicting API requirements, use a numbered `major` or `blocker` finding beginning with `API-CONFLICT` and identify both requirements. After a prior rejection of that story the engine asks an architect once, before the next builder assignment, to compare the approved requirements and specify a combined regression. The builder and subsequent reviewers must check both behaviors. Scope changes still need a human decision and the original repair limit applies.
 

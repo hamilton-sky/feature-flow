@@ -18,7 +18,7 @@ PACKAGE = ROOT / "skywrights"
 ENTRIES = ("skywrights.command", "skywrights.commands.run", "skywrights.commands.drive",
            "skywrights.commands.retro")
 OPTIONAL = ("skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate",
-            "skywrights.commands.importer", "skywrights.commands.evaluate", "skywrights.commands.report",
+            "skywrights.commands.evaluate",
             "skywrights.commands.blocks", "skywrights.commands.block_api", "skywrights.commands.publish",
             "skywrights.commands.launch_providers")
 
@@ -120,11 +120,9 @@ class EngineImports(unittest.TestCase):
         self.assertIn("usage: skywrights", done.stderr)
 
     def test_a_command_whose_module_is_missing_says_so(self):
-        for blocked, argv in (("skywrights.commands.importer", ["import", "tasks.md", "f"]),
-                              ("skywrights.commands.install", ["install", "--dry-run"]),
+        for blocked, argv in (("skywrights.commands.install", ["install", "--dry-run"]),
                               ("skywrights.commands.uninstall", ["uninstall"]),
-                              ("skywrights.commands.report", ["report", "f"]),
-                              ("skywrights.commands.evaluate", ["eval", "f"])):
+                              ("skywrights.commands.evaluate", ["retro", "f", "--eval"])):
             with self.subTest(command=argv[0]):
                 done = probe([blocked], MAIN % (argv,))
                 self.assertEqual(done.returncode, 2, done.stderr)
@@ -150,7 +148,7 @@ else:
         done = probe(["skywrights.commands.launch_providers"], body)
         self.assertEqual(done.returncode, 0, done.stderr)
 
-    def test_fix_planning_finds_its_template_without_the_importer(self):
+    def test_fix_planning_finds_its_template_without_the_optional_modules(self):
         body = ENTER % (("skywrights.commands.fixer", "skywrights.commands.run_planning"),) + """
 from pathlib import Path
 from skywrights.commands import fixer

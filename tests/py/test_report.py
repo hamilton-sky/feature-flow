@@ -6,8 +6,7 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.commands import report  # the package under test, from this checkout
-from skywrights.commands import log_summary
+from skywrights.commands import log_summary  # the package under test, from this checkout
 from skywrights.infra import state
 
 LOG = """10:00:00,-,START
@@ -71,7 +70,7 @@ class ReportCommandTests(unittest.TestCase):
 
     def run_report(self, *args):
         out, err = io.StringIO(), io.StringIO()
-        code = report.main(list(args), out, err)
+        code = log_summary.main(list(args), out, err)
         return code, out.getvalue(), err.getvalue()
 
     def test_no_log_is_a_usage_style_error_with_a_hint(self):
@@ -97,8 +96,8 @@ class ReportCommandTests(unittest.TestCase):
 
     def test_the_command_is_wired_in(self):
         from skywrights import command
-        self.assertIn("report", command.COMMANDS)
-        self.assertIn("skywrights report <feature>", command.USAGE)
+        self.assertNotIn("report", command.COMMANDS)
+        self.assertIn("skywrights retro FEATURE (--report", command.USAGE)
 
 
 if __name__ == "__main__":

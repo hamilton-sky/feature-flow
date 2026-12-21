@@ -110,13 +110,12 @@ python3 scripts/flow-status.py <feature> --ready          every ready ticket, on
 python3 scripts/flow-status.py <feature> --counts         one line of counts
 python3 scripts/flow-status.py <feature> --check          cycles, missing blockers, missing Done when, unordered mentions
 python3 scripts/flow-status.py <feature> --lint           --check plus: a check block (or `Check: none <why>`) on every ticket, a Test command
-skywrights report <feature>                             what a run did, from its log: builds, reviews, failed checks, stops, then plan vs reality per ticket
-skywrights import <spec-kit or openspec folder> <feature>   start plans/<feature>/ from their task list
+skywrights retro <feature> --report                     what a run did, from its log: builds, reviews, failed checks, stops, then plan vs reality per ticket
 python3 scripts/flow-status.py <feature> --fix <diagnosis.md>   start plans/<feature>/ as one Type: fix ticket from the session's diagnosis (docs/fix.md)
-skywrights eval <feature> [--later]                     record the run in plans/<feature>/eval.json, with your verdict (also: flow-status.py <feature> --eval)
-skywrights models [feature] [--launcher claude|codex|subagent] [--role ROLE]   preview assignments
-skywrights usage <feature> <role> <tokens> [<model>]    record the tokens one subagent used, for eval where no Claude Code transcript can be read (drive records its own agents)
-skywrights usage <feature>                              what the run recorded: tokens by role, model and ticket
+skywrights retro <feature> --eval [--later]             record the run in plans/<feature>/eval.json, with your verdict (also: flow-status.py <feature> --eval)
+skywrights retro [feature] --models [--launcher claude|codex|subagent] [--role ROLE]   preview assignments
+skywrights retro <feature> --usage <role> <tokens> [<model>]   record the tokens one subagent used, for eval where no Claude Code transcript can be read (drive records its own agents)
+skywrights retro <feature> --usage                      what the run recorded: tokens by role, model and ticket
 skywrights mode-fit <feature> [set <mode>]              the drafted plan's MODE-FIT line; set rewrites its Mode: line
 python3 scripts/flow-status.py <feature> --width          how many tickets can build at once, and why each waiting ticket waits
 python3 scripts/flow-status.py <feature> --clean [--yes]  list (or delete) the brainstorm's spent files once the plan is accepted
@@ -291,5 +290,5 @@ When [pyrepnix](https://github.com/hamilton-sky/pyrepnix) is on PATH (`pip insta
 2. At the end, before `DONE`, a second audit is compared with the first, and `pyrepnix check <category> --changed <start>` runs each check the repo has on the files the run changed, five minutes in all. Tests and coverage are left out: the gate already ran the suite. Findings in the changed files count as the run's; findings elsewhere (a whole-program tool such as mypy reports every file) are counted apart. The report goes to `flow-<feature>.health`, and the log says `HEALTH-END 6 -> 7 covered (+lint); 2 new finding(s) in changed files (lint 2)`.
 3. A check the repo had at the start and lost by the end, such as a removed lint step or coverage threshold, **stops a `careful` run** before `DONE`. Put the check back, or allow it with `Floor: allow config, reason: <why>` in `commands.md`, then run `next` again. Other modes log `HEALTH-LOST` and go on.
 
-`skywrights eval` shows the report as a `code health:` line and a `health` block in `eval.json`, and an unattended run's `result-<feature>.json` has it as `health`, for the draft PR. A missing tool, an error or a timeout never stops a run; the report says what was not checked. `Health: off` in `commands.md` turns it off, and `skywrights config` shows whether it is on.
+`skywrights retro <feature> --eval` shows the report as a `code health:` line and a `health` block in `eval.json`, and an unattended run's `result-<feature>.json` has it as `health`, for the draft PR. A missing tool, an error or a timeout never stops a run; the report says what was not checked. `Health: off` in `commands.md` turns it off, and `skywrights config` shows whether it is on.
 

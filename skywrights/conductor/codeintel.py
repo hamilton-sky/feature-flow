@@ -3,7 +3,7 @@
 skywrights never imports or installs it (`pip install skywrights[codeintel]` does). When the `codeintel`
 command is on PATH and its `doctor` says an engine is ready for this repository, the scout's and the reviewer's
 prompts get a short section on when to ask it, and each agent ends its reply with one line per question it asked.
-`skywrights eval` counts the questions and those lines, so a run says whether codeintel helped. The doctor's
+`retro --eval` counts the questions and those lines, so a run says whether codeintel helped. The doctor's
 answer is kept for an hour in the state folder. the codeintel setting `off` leaves codeintel out.
 """
 

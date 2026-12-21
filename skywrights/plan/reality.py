@@ -6,7 +6,7 @@ footprint check saw changed (`CHANGED [...]`, latest and cumulative), the level 
 the builds, a file outside Touches the builder named (`FOOTPRINT-EXTRA`), a build sent back for leaving Touches
 (`FOOTPRINT-FAIL`), the questions the roles decided (`DECISION`, in the plan's decisions.md), the findings left
 for later (`FOLLOWUPS <n>`, in followups.md) and the re-plans and repairs. Read-only; nothing here is a source
-of truth of its own. `skywrights report` prints it, and the guided flow's Build tab shows it.
+of truth of its own. `skywrights retro <feature> --report` prints it, and the guided flow's Build tab shows it.
 """
 
 import json

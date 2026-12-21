@@ -1,4 +1,4 @@
-"""Token use the run records itself (drive's agents, `skywrights usage`), and eval reading it when no Claude Code
+"""Token use the run records itself (drive's agents, `retro --usage`), and eval reading it when no Claude Code
 transcript can be found."""
 
 import io
@@ -122,7 +122,7 @@ class EvalFallback(unittest.TestCase):
     def test_no_transcript_and_no_record_says_how_to_get_one(self):
         out, record = self.run_eval()
         self.assertIsNone(record["tokens"])
-        self.assertIn("skywrights usage", out)
+        self.assertIn("skywrights retro <feature> --usage", out)
 
     def test_recorded_usage_fills_the_tokens(self):
         usage.record(self.repo.dir, "f", "builder", "sonnet", {"total": 900}, "usage")

@@ -186,7 +186,7 @@ def check_binding(router, top, feature, resume=False):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog="skywrights models", description="Preview role assignments without launching agents")
+    parser = argparse.ArgumentParser(prog="skywrights retro --models", description="Preview role assignments without launching agents")
     parser.add_argument("feature", nargs="?")
     parser.add_argument("--launcher", default=os.getenv("SKYWRIGHTS_LAUNCHER") or "claude", choices=("claude", "codex", "subagent"))
     parser.add_argument("--role")
@@ -197,5 +197,5 @@ def main(argv):
         print(json.dumps(for_feature(args.launcher, Path.cwd(), args.feature, os.environ).describe(args.role), indent=2))
         return 0
     except (OSError, ValueError) as err:
-        print("skywrights models: %s" % err, file=sys.stderr)
+        print("skywrights retro --models: %s" % err, file=sys.stderr)
         return 2

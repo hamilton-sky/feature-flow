@@ -11,7 +11,6 @@ from pathlib import Path
 
 from skywrights import __version__, cli
 from skywrights.commands import config, doctor
-from skywrights.commands import flow_status
 from skywrights.infra import envvars, git, state, suggest
 from skywrights.infra.paths import source_root
 
@@ -19,17 +18,11 @@ USAGE = """\
 usage: skywrights install [target-repo] [--agent claude|codex|all] [--user] [--private] [--force] [--dry-run]
        skywrights uninstall [target-repo] [--user] [--force] [--dry-run]
        skywrights migrate [--dry-run] [--home-only | --repo PATH]
-       skywrights status <feature> [--next | --counts | --check | --mermaid [plain] | --json]
        skywrights reset <feature> [NN]
        skywrights resume <feature> [NN] [--from <commit>] [--accept-code] [--dry-run]
        skywrights doctor <feature> [--trust <digest> | --portable]
        skywrights config [<feature>] [--all]
        skywrights mode-fit <feature> [set <mode>]
-       skywrights report <feature>
-       skywrights eval <feature> [--later] [--out DIR] [--claude-home DIR]
-       skywrights models [feature] [--launcher claude|codex|subagent] [--role ROLE]
-       skywrights usage <feature> [<role> <tokens> [<model>]]
-       skywrights import <spec-kit or openspec folder, or its tasks.md> <feature> [--dry-run]
        skywrights blocks list [--version N] | get TYPE [--version N] | validate FILE|- | explain FILE|- | mode MODE [--version N]
        skywrights blocks progress FEATURE | replay FEATURE | consultations FEATURE
        skywrights blocks add-check FEATURE CHECK_ID --after tickets [--reason TEXT | --approve DIGEST | --discard DIGEST]
@@ -40,12 +33,13 @@ usage: skywrights install [target-repo] [--agent claude|codex|all] [--user] [--p
        skywrights run (--task TEXT | --ticket FILE | --plan DIR | --resume FEATURE) [--route ROUTE] [--dry-run]
        skywrights publish FEATURE --delivery-id ID --attempt N --revision SHA --baseline SHA [--draft]
        skywrights retro [FEATURE] [--format terminal|markdown|json] [--strict]
+       skywrights retro FEATURE (--report | --eval [--later] [--out DIR] [--claude-home DIR] | --usage [ROLE TOKENS [MODEL]])
+       skywrights retro [FEATURE] --models [--launcher claude|codex|subagent] [--role ROLE]
        skywrights drive <feature> [--launcher claude|codex|fake:<script>] [--exit-codes] [--start | --from-state]
        skywrights --version
 install copies the skill, its roles, scripts and guides into a repo; --user installs them once for every repo, in ~/.claude, ~/.agents and ~/.skywrights, and writes nothing into a repo. skywrights install --help says more.
 uninstall removes exactly what install wrote (files you edited are kept); --user removes the personal install in ~/.claude, ~/.agents and ~/.skywrights.
 migrate moves a Feature Flow 0.75.x install (~/.feature-flow, the old skills) and a repo's .feature-flow to the Skywrights names, with a backup; --dry-run shows the plan first.
-status reads plans/<feature>/ in the current directory, like scripts/flow-status.py.
 reset reopens a half-built ticket (or ticket NN), commits that, and clears the run, like scripts/flow.py <feature> reset.
 resume carries on after an upgrade, a change to the flow's code or a reset: it keeps where the ticket started (else it
 starts just before the ticket's failing test commit, or at --from), and with --accept-code accepts the flow code as it is
@@ -56,12 +50,10 @@ config prints the mode and every setting a run of <feature> will use, its value 
 feature, what a new plan gets); --all adds the internal ones. Read-only.
 mode-fit checks the drafted plan's mode against its own facts (ticket count, level 3 tickets, Sensitive: paths) and
 prints `MODE-FIT ok|raise|lighter <mode>: <reason>`; set <mode> rewrites the draft's Mode: line. It needs a plan.
-report prints what a run did (builds, reviews, failed checks, stops) from its log in .skywrights/state/. Read-only.
-given a Spec Kit or OpenSpec task list, `import` starts plans/<feature>/ with one ticket per phase or section.
+retro prints the sanitized retrospective of a run for CI (--strict fails when it cannot be verified). --report prints what the run did (builds, reviews, failed checks, stops) from its log in .skywrights/state/, then plan vs reality; --eval records the run in plans/<feature>/eval.json, with your verdict from eval-verdict.md (cost, tokens, what each check caught, where it needed you; --later adds fixes and reverts since); --usage prints the tokens the run recorded, or with a role and a count records the tokens one subagent used; --models previews the role assignments without launching agents.
 blocks lists and inspects block types, validates or explains flow JSON, prints built-in mode flow definitions, and reads recorded feature evidence. diff classifies a flow against its mode's template, pending shows the decisions and the change waiting for an answer, book reads the book of blocks, and propose sends a change to the running flow.
 blocks add-check reviews a named check from the approved plan, then commits and continues after confirmation.
 drive runs the routine build loop itself and ends with one `WAKE <reason>: <what to do>` line when the orchestrator is needed. It needs trust and session in SKYWRIGHTS_INTERNAL. Every WAKE also writes .skywrights/state/result-<feature>.json; --exit-codes (or SKYWRIGHTS_UNATTENDED=1) gives each reason its own exit code.
-eval records a field run in plans/<feature>/eval.json: cost, tokens, what each check caught, where it needed you, and your verdict from eval-verdict.md.
 """
 
 
@@ -92,7 +84,7 @@ def warn_old_conductor(top, write=sys.stderr.write):
               % (theirs, __version__))
 
 
-COMMANDS = ("models", "run", "publish", "retro", "install", "uninstall", "migrate", "status", "reset", "resume", "doctor", "config", "mode-fit", "report", "eval", "usage", "import", "blocks", "drive", "--version",
+COMMANDS = ("run", "publish", "retro", "install", "uninstall", "migrate", "reset", "resume", "doctor", "config", "mode-fit", "blocks", "drive", "--version",
             "--help")
 
 
@@ -136,7 +128,7 @@ def _main(argv):
         return _front("skywrights.commands.uninstall").main(rest)
     if command == "migrate":
         return _front("skywrights.commands.migrate").main(rest)
-    if command in ("status", "reset", "resume", "report", "doctor"):
+    if command in ("reset", "resume", "doctor"):
         warn_old_conductor(git.toplevel() or Path.cwd())
     if command == "doctor":
         return doctor.main(rest)
@@ -147,41 +139,6 @@ def _main(argv):
             sys.stderr.write(USAGE)
             return 2
         return cli.mode_fit(rest[0], rest[1:])
-    if command == "status":
-        if len(rest) == 2 and rest[1] == "--json" and state.plain_feature(rest[0]):
-            import json
-            from skywrights.commands import delivery, delivery_report
-
-            top = Path.cwd().resolve()
-            if delivery.path(top, rest[0]).is_file():
-                try:
-                    print(json.dumps(delivery_report.status(top, rest[0])))
-                    return 0
-                except (ValueError, OSError, RuntimeError) as err:
-                    try:
-                        direct = not delivery.read(top, rest[0]).get("approvals")
-                    except (ValueError, OSError, AttributeError):
-                        direct = False
-                    if direct:
-                        err = "%s: a direct (Quick) delivery has no ticket graph; read its result with `retro %s`" % (
-                            err, rest[0])
-                    print("skywrights status: %s" % err, file=sys.stderr)
-                    return 2
-        return flow_status.main(rest)
-    if command == "report":
-        return _front("skywrights.commands.report").main(rest)
-    if command == "eval":
-        return _front("skywrights.commands.evaluate").main(rest)
-    if command == "models":
-        from skywrights.commands import model_policy
-
-        return model_policy.main(rest)
-    if command == "usage":
-        from skywrights.infra import usage
-
-        return usage.main(rest, git.toplevel() or Path.cwd())
-    if command == "import":
-        return _front("skywrights.commands.importer").main(rest)
     if command == "blocks":
         from skywrights.commands import blocks
 
@@ -199,7 +156,7 @@ def _main(argv):
     if command == "retro":
         from skywrights.commands import retro
 
-        return retro.main(rest)
+        return retro.main(rest, _front)
     if command == "drive":
         from skywrights.commands import drive
 

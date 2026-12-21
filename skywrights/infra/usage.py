@@ -1,4 +1,4 @@
-"""Token use that the run records itself, for `skywrights eval` where no Claude Code transcript can be read (a
+"""Token use that the run records itself, for `retro --eval` where no Claude Code transcript can be read (a
 cloud session, or an orchestrator whose subagents keep no transcript in this repo).
 
 One JSON line per agent in `.skywrights/state/flow-<feature>.usage`: when, the role, the model, the source
@@ -90,7 +90,7 @@ def summary(items, rows, parse):
 
 
 def flow_tokens(seen, recorded):
-    """eval's tokens: the flow's own. What the run recorded (drive's agents, `skywrights usage`) wins over seen,
+    """eval's tokens: the flow's own. What the run recorded (drive's agents, `retro --usage`) wins over seen,
     the Claude Code transcripts, which also hold the session that drove the run: they go under with_driver."""
     if not recorded:
         return seen
@@ -109,7 +109,7 @@ def eval_lines(tok):
     """eval's summary lines for its tokens record."""
     if not tok:
         return ["  tokens: not found (no Claude Code transcripts for this repo in the run window, and no recorded "
-                "usage: drive records its agents, `skywrights usage` records a subagent's)"]
+                "usage: drive records its agents, `skywrights retro <feature> --usage` records a subagent's)"]
     if "agents" not in tok:
         return ["  tokens: " + _whole(tok["total"], tok["files"])]
     roles = sorted(((role, n.get("total", 0)) for role, n in tok["by_role"].items()), key=lambda kv: -kv[1])
@@ -121,13 +121,13 @@ def eval_lines(tok):
     return out
 
 
-USAGE = "usage: skywrights usage <feature> [<role> <tokens> [<model>]]"
+USAGE = "usage: skywrights retro <feature> --usage [<role> <tokens> [<model>]]"
 
 
 def show(items, feature):
     """The recorded usage of a run, one line per role and per model, then the total."""
     if not items:
-        return "no recorded usage for %s yet (drive records its agents; `skywrights usage %s <role> <tokens>` " \
+        return "no recorded usage for %s yet (drive records its agents; `skywrights retro %s --usage <role> <tokens>` " \
                "records a subagent's)" % (feature, feature)
     got = summary(items, [], lambda value: None)
     lines = ["usage for %s: %d agent(s), %d tokens (%s)" % (feature, got["agents"], got["total"].get("total", 0),
@@ -142,7 +142,7 @@ def show(items, feature):
 
 
 def main(argv, top):
-    """`skywrights usage <feature>` prints what the run recorded; with a role and a count, the orchestrator records
+    """`skywrights retro <feature> --usage` prints what the run recorded; with a role and a count, the orchestrator records
     the tokens one of its subagents used (its total)."""
     if len(argv) == 1 and state.plain_feature(argv[0]):
         print(show(read(top, argv[0]), argv[0]))

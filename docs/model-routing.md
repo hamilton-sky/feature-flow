@@ -5,8 +5,8 @@ Skywrights selects the specialist and capability. The launcher translates that c
 ## Preview assignments
 
 ~~~sh
-skywrights models --launcher codex
-skywrights models export --launcher claude --role feature-planner
+skywrights retro --models --launcher codex
+skywrights retro --models --launcher claude --role feature-planner
 ~~~
 
 The optional feature selects the same commands file used by the plan. Without it, the preview reads the shared project file. This command starts no agents. The launcher setting defaults to Claude. Select the actual provider in the command or environment.
@@ -37,7 +37,7 @@ Set `Model policy:` in `commands.md` to change the policy; the `model_tiers` key
 export SKYWRIGHTS_LAUNCHER=codex
 # Model policy: balanced   (in commands.md)
 export SKYWRIGHTS_INTERNAL='{"available_models":"gpt-6-luna,gpt-6.2-sol"}'
-skywrights models export
+skywrights retro --models
 ~~~
 
 Role keys are builder, tester, reviewer, scout, web, planner, plan-reviewer, architect, designer, po, advisor, lens, skeptic and decider. The legacy decider override still covers planning and decision roles without a more specific override.
@@ -51,7 +51,7 @@ For manual delegation the installed skills use the same preview. With the subage
 ~~~sh
 export SKYWRIGHTS_LAUNCHER=subagent
 export SKYWRIGHTS_INTERNAL='{"model_provider":"other","model_tiers":"lightweight=small,standard=medium,smart=large"}'
-skywrights models export
+skywrights retro --models
 ~~~
 
 Preserve the same launcher, policy and model assignments when resuming a new approved run. If a catalog changes, restore the original inventory or review a new run. Pending native handoffs include provider, tier, model and effort. The host must honor those instructions. Skywrights cannot enforce the actual execution of an external agent.

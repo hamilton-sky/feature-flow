@@ -106,7 +106,7 @@ For the CSV example, you might see this in chat.
 
 > I’ll add a download button and export only the filtered rows in the current column order. I’ll use `small` because this change is local to the report and has existing tests. I’ll test the filters, column order and an empty report, then run the suite and a final review. May I commit the plan and start building?
 
-**Checking in is optional.** Ask “What’s running, and do you need anything from me?” in chat. For a quick update in another terminal, run `skywrights status csv-export` from the repo.
+**Checking in is optional.** Ask “What’s running, and do you need anything from me?” in chat. For a quick update in another terminal, run `skywrights retro csv-export --report` from the repo.
 
 
 [docs/guided-flow.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/guided-flow.md) walks through a run from your side of the chat. [docs/brainstorm.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/brainstorm.md) covers the brainstorm.
@@ -144,7 +144,6 @@ Each ticket has a **level**, set by the planner and approved by you with the pla
 | [Read-ahead helpers](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md#scouts) | cheap agents read the code and the web ahead of each step; codeintel can join them |
 | [Side by side](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md#tickets-side-by-side-lanes) | tickets that touch different files build at the same time, in their own worktrees |
 | [Time budget](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md#a-time-budget) | switches to fast mode by itself when the run takes too long |
-| [Import a plan](https://github.com/hamilton-sky/skywrights/blob/main/docs/plans-and-tickets.md#starting-from-spec-kit-or-openspec) | builds what Spec Kit or OpenSpec planned |
 | [Graph view](https://github.com/hamilton-sky/skywrights/blob/main/docs/how-it-works.md#see-the-graph) | an animated page of the tickets, with a replay of the run |
 | [Run record](https://github.com/hamilton-sky/skywrights/blob/main/docs/field-run.md#recording-a-run-eval) | `eval.json`: cost, time, and what each check caught |
 | [Long features](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md#long-features-and-handoff) | moves to a fresh session every few tickets and picks up where it stopped |

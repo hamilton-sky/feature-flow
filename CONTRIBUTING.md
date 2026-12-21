@@ -32,7 +32,7 @@ Use the full test commands above before a pull request. For tests of the optiona
 
 | Folder | Holds |
 |---|---|
-| `commands/` | one module per user command: `flow_status` (the `flow-status.py` dispatcher), `doctor`, `report`, `evaluate`, `importer`, `fixer`, `clean`, `install`, `uninstall`, `config`, `released` |
+| `commands/` | one module per user command: `flow_status` (the `flow-status.py` dispatcher), `doctor`, `log_summary` (`retro --report`), `evaluate` (`retro --eval`), `fixer`, `clean`, `install`, `uninstall`, `config`, `released` |
 | `conductor/` | the run's state machine and its helpers: phases, schedulers, policy, `lanes`, `scouts`, `prompts`, `codehash`, `codeintel` |
 | `verify/` | the checks that judge a ticket: `gate`, `floorguard`, `proof`, `checks` |
 | `plan/` | reading and checking plan files, no processes: `tickets`, `status` (the graph reader), `lint`, `modes`, `builders`, `brainstorm_mode`, `repaircheck`, `reality` |
@@ -40,6 +40,6 @@ Use the full test commands above before a pull request. For tests of the optiona
 
 Beside the package: `skills/`, `agents/`, `guides/`, `adapters/` and `scripts/` ship inside the wheel as `skywrights/_bundle/` (the `package-dir` table in `pyproject.toml`); `tools/build_engine.py` builds the lean engine wheel from the same source; `examples/` and `tests/contract/` hold the synthetic fixtures and harness the integration contract is checked with; `plans/` is this repo's own development history ([inventory](docs/plans-inventory.md)).
 
-The lean engine leaves out the optional modules listed in `tests/py/test_engine_imports.py` (`OPTIONAL`): the `commands/` modules `install`, `uninstall`, `migrate`, `importer`, `evaluate`, `report`, `blocks`, `block_api`, `publish`, `launch_providers`. `tools/build_engine.py` (`EXCLUDED`) stays in step with that list, and an engine entry (`command`, `run`, `drive`, `retro`) must not import any of them at module level. [Profiles](docs/install.md#profiles) says what each install does.
+The lean engine leaves out the optional modules listed in `tests/py/test_engine_imports.py` (`OPTIONAL`): the `commands/` modules `install`, `uninstall`, `migrate`, `evaluate`, `blocks`, `block_api`, `publish`, `launch_providers`. `tools/build_engine.py` (`EXCLUDED`) stays in step with that list, and an engine entry (`command`, `run`, `drive`, `retro`) must not import any of them at module level. [Profiles](docs/install.md#profiles) says what each install does.
 
 A module may import its own folder or any folder below it, never one above, and `infra/` imports nothing else from `skywrights`. `tests/py/test_layout.py` checks this with every import, including those inside functions, and also checks for import cycles, that every folder is in `pyproject.toml`'s `packages`, and the line limits. A new module goes in the folder whose job it does; a new folder needs a line in `pyproject.toml`.

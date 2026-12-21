@@ -6,7 +6,7 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.commands import report  # the package under test, from this checkout
+from skywrights.commands import log_summary  # the package under test, from this checkout
 from skywrights.plan import reality
 from skywrights.infra import state
 
@@ -100,7 +100,7 @@ class RealityDrive(unittest.TestCase):
         os.chdir(str(self.repo.dir))
         try:
             out, err = io.StringIO(), io.StringIO()
-            self.assertEqual(report.main(["f"], out, err), 0, err.getvalue())
+            self.assertEqual(log_summary.main(["f"], out, err), 0, err.getvalue())
         finally:
             os.chdir(cwd)
         text = out.getvalue()

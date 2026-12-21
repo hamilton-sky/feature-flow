@@ -1,6 +1,6 @@
-"""skywrights eval <feature>: record what a run cost and what it caught, for a field run.
+"""skywrights retro <feature> --eval: record what a run cost and what it caught, for a field run.
 
-usage: skywrights eval <feature> [--later] [--out DIR] [--claude-home DIR]
+usage: skywrights retro <feature> --eval [--later] [--out DIR] [--claude-home DIR]
 Reads the run log and state in .skywrights/state/, the plan's tickets, and, when it finds them, the
 Claude Code session transcripts of this repo (for tokens). Writes <out>/eval.json, and the first time
 <out>/eval-verdict.md, a short form you fill in: was the plan right, what did you fix by hand, and was
@@ -28,7 +28,7 @@ from skywrights.conductor import codeintel, lanes
 from skywrights.plan import brainstorm_mode, tickets
 from skywrights.infra import envvars, git, redaction, state, suggest, usage
 
-USAGE = "usage: skywrights eval <feature> [--later] [--out DIR] [--claude-home DIR] [--compare <eval.json> ...]"
+USAGE = "usage: skywrights retro <feature> --eval [--later] [--out DIR] [--claude-home DIR] [--compare <eval.json> ...]"
 VERDICT_FILE = "eval-verdict.md"
 PLAN_ANSWERS = ("right", "partly", "wrong")
 FIX_WORDS = re.compile(r"\b(fix(es|ed)?|revert(s|ed)?|bug|hotfix|regression)\b", re.I)
@@ -161,7 +161,7 @@ def verdict_template(feature, catches, driven_by="person", asked_codeintel=False
     lines = [
         "# Eval verdict: %s" % feature,
         "",
-        "Fill in after the run, then run `skywrights eval %s` again. One answer after each colon." % feature,
+        "Fill in after the run, then run `skywrights retro %s --eval` again. One answer after each colon." % feature,
         "",
         "plan: (right | partly | wrong: did the tickets build what you wanted?)",
         "hand-fixes: (how many changes you made by hand after DONE, 0 if none)",

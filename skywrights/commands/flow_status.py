@@ -19,9 +19,6 @@ def main(argv=None):
     if len(argv) > 1 and argv[1] == "--clean":  # the brainstorm's spent files, skywrights/commands/clean.py
         from skywrights.commands import clean
         return clean.main(argv[:1] + argv[2:], sys.stdout, sys.stderr)
-    if len(argv) > 2 and argv[1] == "--import":  # start the plan from a Spec Kit or OpenSpec task list
-        from skywrights.commands import importer
-        return importer.main(argv[2:] + argv[:1])
     if len(argv) > 2 and argv[1] == "--fix":  # a one-ticket plan from the session's diagnosis, guides/fix.md
         from skywrights.commands import fixer
         return fixer.main(argv[2:] + argv[:1])

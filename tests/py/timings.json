@@ -72,7 +72,6 @@
  "test_guards": 2.4,
  "test_health": 1.3,
  "test_home_conductor": 3.0,
- "test_importer": 0.8,
  "test_install": 1.0,
  "test_interpreter_agents": 13.8,
  "test_interpreter_preplan": 0.2,
