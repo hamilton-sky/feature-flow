@@ -12,6 +12,7 @@ from pathlib import Path
 
 from feature_flow.commands import block_api
 from feature_flow.commands.block_api import BlockCommandError
+from feature_flow.plan import draft_edit
 
 _TRUST = re.compile(r"TRUST ([0-9a-f]{16}\.[0-9a-f]{16})")
 _CHANGE = re.compile(r"CHANGE (\w+) ([0-9a-f]{64})")
@@ -55,7 +56,16 @@ def save_draft(top, feature, flow):
         issues = "; ".join("%s: %s" % (item["path"], item["message"]) for item in result.get("issues", []))
         raise BlockCommandError("invalid_flow", "The flow does not validate: %s" % issues)
     path = folder / "flow.json"
-    _write(path, json.dumps(flow, indent=2, ensure_ascii=True, allow_nan=False) + "\n")
+    text = json.dumps(flow, indent=2, ensure_ascii=True, allow_nan=False) + "\n"
+    try:
+        draft_edit.commit(folder, {path: text.encode("utf-8")})
+    except draft_edit.NoDraft:
+        raise BlockCommandError("no_draft", "There is no draft folder for %s to save into." % feature)
+    except draft_edit.Frozen as exc:
+        raise BlockCommandError("plan_accepted", "The plan for %s is accepted, so its draft cannot be saved into: %s"
+                                % (feature, exc)) from exc
+    except (OSError, ValueError) as exc:
+        raise BlockCommandError("write_error", "Cannot write %s: %s" % (path.name, exc)) from exc
     return {"saved": True, "path": str(path)}
 
 

@@ -13,7 +13,7 @@ move on one Approve at a time. The session publishes the page to the same link a
 
 import os
 
-from feature_flow.plan import brainstorm_mode, tickets
+from feature_flow.plan import brainstorm_mode, draft_edit
 
 STEPS = ("Style", "Team", "Options", "Plan", "Build")
 STYLE_SECTIONS = ("idea", "sketch")  # the brainstorm's sections that belong to Style; the rest are Options
@@ -139,11 +139,7 @@ def option_choice(options, picked):
 
 def folders(top, feature, environ=None):
     """(the draft plan's folder or None, the accepted plan's folder or None)."""
-    environ = os.environ if environ is None else environ
-    from pathlib import Path
-    draft = Path(top) / ".feature-flow" / "state" / "draft" / feature
-    plan = Path(top) / (environ.get("FLOW_DIR") or "plans") / feature
-    return tuple(folder if tickets.ticket_folder(folder, environ).is_dir() else None for folder in (draft, plan))
+    return draft_edit.folders(top, feature, environ)
 
 
 def document(base, text, environ=None, top=None, feature=None, approved=None):
