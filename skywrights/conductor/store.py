@@ -3,7 +3,7 @@
 RunState is the whole run state: the dict `state.load` returns, with `num` and `save`. TicketState is one
 ticket's view of it: the run's keys pass through, a lane's keys are stored as `L<k>.<key>`. Both work on
 the same dict and the same file; the keys and the format never change. This module must not import
-`skywrights.lanes`, which re-exports RUN_KEYS and Scoped from here.
+`skywrights.conductor.lanes`, which imports from here.
 """
 
 import re

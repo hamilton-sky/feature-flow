@@ -84,7 +84,7 @@ def reports(text, role):
         if role not in PHASE or len(found) > 8:
             raise ValueError
         rows = [_item(line, PHASE[role]) for line in found]
-        reply = contract.parse(text, role)
+        reply = contract.parse(text, role, strict=True)
         stops = [r for r in rows if r["action"] in ("ask", "block")]
         statuses = [line for line in lines if line.startswith("STATUS:")]
         endings = [line for line in lines if line.startswith(("REVIEW:", "PLAN:", "PLAN-REVIEW:", "ANSWER:", "ASK:"))]
