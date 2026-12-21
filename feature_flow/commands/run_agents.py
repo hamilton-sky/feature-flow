@@ -170,7 +170,8 @@ class Agents:
             text = self.call(role, prompt + "\n" + ASK)
             self.report(text, kind)
             reply = contract.parse(text, kind, strict=True)
-            if kind == "planner" and (reply.status == "ask" or "STATUS: ask" in text.splitlines()):
+            ambiguous = (reply.problem or "").startswith("ambiguous")
+            if kind == "planner" and not ambiguous and (reply.status == "ask" or "STATUS: ask" in text.splitlines()):
                 if git.head(self.top) != head or not direct.clean(self.top):
                     raise Stop("blocked", "planner modified the workspace before asking")
                 if revision:

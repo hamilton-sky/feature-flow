@@ -7,9 +7,9 @@ from feature_flow.commands import drive, drive_result, fixer, plan_checklist, pl
 from feature_flow.commands.run_agents import Stop
 from feature_flow.conductor import contract, modefit, plan_steps, scouts
 from feature_flow.conductor.policy import engineering
-from feature_flow.infra import git
+from feature_flow.infra import git, plan_approval, plan_lock
 from feature_flow.infra.paths import guides_home, scripts_folder
-from feature_flow.plan import commands, proof, stories, tickets
+from feature_flow.plan import commands, draft_edit, proof, stories, tickets
 from feature_flow.verify import direct, draft_checks
 
 
@@ -37,14 +37,17 @@ Observed failure and supporting details
     if isinstance(built, str):
         raise Stop("clarification_required", built, 10)
     files, _ = built
-    for name, body in files.items():
-        path = draft / name
-        if name.startswith("tasks/"):
-            path = tickets.ticket_folder(draft) / path.name
-        if not path.resolve().is_relative_to(draft):
-            raise ValueError("ticket folder must remain inside the draft")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body, encoding="utf-8")
+    with plan_lock.lock(top, feature):  # a creation: an existing draft is never overwritten
+        if draft.exists():
+            raise Stop("blocked", "a draft appeared while the diagnosis ran, inspect it before planning")
+        for name, body in files.items():
+            path = draft / name
+            if name.startswith("tasks/"):
+                path = tickets.ticket_folder(draft) / path.name
+            if not path.resolve().is_relative_to(draft):
+                raise ValueError("ticket folder must remain inside the draft")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body, encoding="utf-8")
 
 
 def conductor(top, feature, agents, *, mode=None):
@@ -163,6 +166,7 @@ def correct_sources(top, feature, draft, agents, route, review, base):
     if git.head(top) != base or not direct.clean(top) or routing.digest(draft, feature) != digest:
         raise Stop("blocked", "draft changed before citation correction")
     original = path.read_bytes().decode("utf-8")
+    before = plan_approval.digest(draft, feature)
     agents.result["plan_revision"]["docs_fix"] = archive_review(top, feature, draft, digest, review)
     prompt = plan_sources.PROMPT + json.dumps(dict(
         finding=review["checks"][10]["evidence"], lines=dict(enumerate(original.splitlines(), 1))))
@@ -175,7 +179,12 @@ def correct_sources(top, feature, draft, agents, route, review, base):
         updated = plan_sources.append_links(original, text)
     except ValueError as error:
         raise Stop("planning_required", str(error)) from error
-    drive_result.write_text(path, updated)
+    try:
+        draft_edit.commit(draft, {path: updated.encode("utf-8")}, expected=before)
+    except draft_edit.Stale:
+        raise Stop("blocked", "draft changed during citation correction") from None
+    except (draft_edit.Frozen, draft_edit.NoDraft) as error:
+        raise Stop("blocked", str(error)) from None
     for key in ("terminal_reason", "review_findings"):
         agents.result.pop(key, None)
     review_draft(top, feature, draft, agents, route, previous=review)

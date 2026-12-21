@@ -137,6 +137,20 @@ class AskDrive(unittest.TestCase):
         self.assertIn("ASK-USER-TO-PO", repo.log())
         self.assertEqual(repo.porcelain(), "")
 
+    def test_conflicting_answer_lines_are_retried_not_accepted(self):
+        self.setup(FLOW_MAX_RETRIES="3")
+        self.flow("next")
+        self.ask_in_ticket("po", "Should deleted rows be exported?")
+        self.flow("next")
+        self.reply.write_text("## Answer\n\nx\n\nANSWER: USER\nANSWER: GIVEN\n", encoding="utf-8")
+        rc, out = self.flow("verdict", str(self.reply))
+        self.assertEqual((rc, out.startswith("RETRY ambiguous")), (0, True), out)
+        self.assertNotIn("ASK-PO-GIVEN", self.repo.log())
+        self.assertEqual(self.flow("next")[1].split()[:2], ["ASK", "po"])  # one bounded retry, same question
+        self.reply.write_text("```\nANSWER: USER\n```\n## Answer\n\nyes\n\nANSWER: GIVEN\nANSWER: GIVEN\n",
+                              encoding="utf-8")
+        self.assertEqual(self.flow("verdict", str(self.reply)), (0, "OK"))
+
     def test_a_consultant_that_says_user_stops_with_its_options_in_the_ticket(self):
         repo, env = self.setup()
         self.flow("next")

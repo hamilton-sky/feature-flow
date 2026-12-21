@@ -180,6 +180,15 @@ class DecideAndAskHuman(unittest.TestCase):
         self.assertTrue(out.startswith("STOP "), out)
         self.assertEqual(self.flow("next"), "DECIDE flow-architect %s next-move" % TICKET)
 
+    def test_conflicting_pick_lines_are_refused_but_repeats_and_fenced_examples_are_fine(self):
+        self.start(EXAMPLE)
+        self.fail_twice()
+        out = self.decide("next-move", "DECIDE: rebuild now\nDECIDE: halt no\n", want=1)
+        self.assertTrue(out.startswith("STOP ") and "ambiguous" in out, out)
+        self.assertEqual(self.flow("next"), "DECIDE flow-architect %s next-move" % TICKET)
+        text = "```\nDECIDE: halt example\n```\nDECIDE: rebuild now\nDECIDE: rebuild again\n"
+        self.assertEqual(self.decide("next-move", text), "OK next-move rebuild")
+
     def test_a_step_that_is_not_pending_is_refused(self):
         self.start(EXAMPLE)
         self.assertTrue(self.flow("next").startswith("BUILD "))

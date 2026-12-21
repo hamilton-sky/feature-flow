@@ -1,9 +1,14 @@
 """The extra citation proposal cannot grant a second general revision."""
 
 import json
+import os
+import shutil
 import unittest
+from unittest import mock
 
-from feature_flow.commands import plan_sources
+from helpers import Repo
+from feature_flow.commands import plan_sources, routing, run_planning
+from feature_flow.commands.run_agents import Stop
 from test_drive import FAKE
 from test_plan_checklist import report
 import test_run_planning as planning
@@ -29,6 +34,81 @@ class Citations(unittest.TestCase):
         for key in ("validation", "contract_problem", "checklist_error"):
             self.assertFalse(plan_sources.eligible(dict(review, **{key: "issue"})))
         self.assertFalse(plan_sources.eligible(plan_checklist.parse(report([10, 17]), "fail")))
+
+
+class CitationWrite(unittest.TestCase):
+    """The citation append is a draft edit: stale or frozen writes are refused and leave the files untouched."""
+
+    def setUp(self):
+        self.repo = Repo()
+        self.addCleanup(self.repo.close)
+        self.old = os.getcwd()
+        self.root = self.repo.dir.resolve()
+        os.chdir(str(self.root))
+        self.addCleanup(os.chdir, self.old)
+        self.draft = self.root / ".feature-flow/state/draft/f"
+        shutil.copytree(str(self.repo.path("plans/f")), str(self.draft))
+        (self.draft / "map.md").write_text("# Map: f\nAPI fact\n", encoding="utf-8")
+        self.repo.commit("draft")
+        self.agents = mock.Mock(result={"plan_revision": {}})
+        self.agents.call.return_value = "SOURCE 2 https://docs.example/api\nPLAN: READY\n"
+
+    def correct(self):
+        digest = routing.digest(self.draft, "f")
+        self.review = {"reviewed_digest": digest, "checks": [{}] * 10 + [{"evidence": "uncited"}]}
+        run_planning.correct_sources(self.root, "f", self.draft, self.agents, "feature", self.review,
+                                     self.repo.head())
+
+    def unaccept(self):
+        shutil.rmtree(str(self.repo.path("plans/f")))
+        self.repo.commit("no accepted plan")
+
+    def snapshot(self):
+        return {p.name: p.read_bytes() for p in self.draft.rglob("*") if p.is_file()}
+
+    def test_an_edit_during_the_append_is_refused_and_nothing_is_written(self):
+        self.unaccept()
+        real = plan_sources.append_links
+
+        def racing(original, text):
+            (self.draft / "spec.md").write_text("# Spec\nedited by someone else\n", encoding="utf-8")
+            return real(original, text)
+
+        before = self.snapshot()
+        with mock.patch.object(plan_sources, "append_links", racing), mock.patch.object(
+                run_planning, "review_draft") as review:
+            with self.assertRaises(Stop) as stopped:
+                self.correct()
+        self.assertIn("changed during citation correction", str(stopped.exception))
+        review.assert_not_called()
+        self.assertEqual(self.snapshot(), dict(before, **{"spec.md": b"# Spec\nedited by someone else\n"}))
+        self.assertNotIn(b"docs.example", (self.draft / "map.md").read_bytes())
+
+    def test_an_unchanged_draft_gets_its_links(self):
+        self.unaccept()
+        with mock.patch.object(run_planning, "review_draft") as review:
+            self.correct()
+        review.assert_called_once()
+        self.assertIn(b"https://docs.example/api", (self.draft / "map.md").read_bytes())
+
+    def test_an_accepted_plan_keeps_its_draft_frozen(self):
+        before = self.snapshot()
+        with mock.patch.object(run_planning, "review_draft") as review:
+            with self.assertRaises(Stop) as stopped:
+                self.correct()
+        self.assertIn("accepted", str(stopped.exception))
+        review.assert_not_called()
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_diagnosis_never_overwrites_an_existing_draft(self):
+        self.agents.call.return_value = "# Fix: x\n"
+        with mock.patch.object(run_planning.fixer, "build", return_value=({"spec.md": "new"}, None)), \
+                mock.patch.object(run_planning.fixer, "parse", return_value={"evidence": "e"}), \
+                mock.patch.object(run_planning.commands, "project", return_value=self.repo.path("spec.md")):
+            before = self.snapshot()
+            with self.assertRaises(Stop):
+                run_planning.diagnose(self.root, "f", self.draft, self.agents)
+        self.assertEqual(self.snapshot(), before)
 
 
 class Correction(unittest.TestCase):

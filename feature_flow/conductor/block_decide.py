@@ -203,7 +203,7 @@ def _reply(path):
         raise Stop("cannot read the reply %s: %s" % (path, err.strerror))
     if len(raw) > _READ_LIMIT:
         raise Stop("the reply %s is larger than %d bytes" % (path, _READ_LIMIT))
-    got = contract.parse(raw.decode("utf-8", errors="replace"), "decider")
+    got = contract.parse(raw.decode("utf-8", errors="replace"), "decider", strict=True)
     if got.legacy is None and got.status != "blocked":
         raise Stop("the reply %s has no last line DECIDE: <option id> <reason>" % path)
     if got.problem:
