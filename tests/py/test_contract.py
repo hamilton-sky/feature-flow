@@ -284,5 +284,33 @@ class RoundFour(unittest.TestCase):
         self.assertEqual(section_after(text, "## Question"), "Q\nASK: who owns this?\nSTATUS: unsure\nEVIDENCE note\nmore")
 
 
+class Ambiguity(unittest.TestCase):
+    PAIRS = (("planner", "PLAN: QUESTIONS\nPLAN: READY"), ("planner", "PLAN: READY\nPLAN: QUESTIONS"),
+             ("consultant", "ANSWER: USER\nANSWER: GIVEN"), ("builder", "STATUS: blocked\nEVIDENCE: x\nSTATUS: done"),
+             ("builder", "STATUS: done\nEVIDENCE: x\nSTATUS: ask\nASK: po"),
+             ("builder", "STATUS: ask\nASK: po\nASK: user\nEVIDENCE: x"))
+
+    def test_conflicting_decision_lines_are_ambiguous_when_managed(self):
+        for role, text in self.PAIRS:
+            with self.subTest(text=text):
+                got = contract.parse(text + "\n", role, strict=True)
+                self.assertIsNone(got.status)
+                self.assertIn("ambiguous", got.problem)
+
+    def test_legacy_parsing_still_takes_the_last_line(self):
+        self.assertEqual(contract.parse("PLAN: QUESTIONS\nPLAN: READY\n", "planner").status, "done")
+        self.assertEqual(contract.parse("ANSWER: USER\nANSWER: GIVEN\n", "consultant").status, "done")
+        self.assertEqual(contract.parse("STATUS: blocked\nEVIDENCE: x\nSTATUS: done\n", "builder").status, "done")
+
+    def test_identical_duplicates_and_fenced_examples_are_fine_when_managed(self):
+        self.assertEqual(contract.parse("PLAN: READY\nPLAN: READY\n", "planner", strict=True).status, "done")
+        text = "```\nPLAN: QUESTIONS\n```\nPLAN: READY\n"
+        self.assertEqual(contract.parse(text, "planner", strict=True).status, "done")
+
+    def test_the_shared_scanner_serves_the_checklist_and_the_contract(self):
+        from feature_flow.plan import tickets
+        self.assertIs(contract._live, tickets.live_lines)
+
+
 if __name__ == "__main__":
     unittest.main()

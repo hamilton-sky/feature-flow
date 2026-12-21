@@ -3,6 +3,8 @@
 import re
 from typing import Any, NamedTuple, Optional, Tuple
 
+from feature_flow.plan import tickets
+
 STATUSES = ("done", "fail", "ask", "blocked")
 TARGETS = ("architect", "designer", "po", "tester", "reviewer", "user")
 
@@ -55,23 +57,7 @@ _WORD = {"PASS": "done", "FAIL": "fail", "ASK": "ask", "GIVEN": "done", "USER": 
          "QUESTIONS": "ask", "DONE": "done"}
 
 
-def _live(text):
-    """The lines of text, with the ones inside a closed code fence blanked: a fenced line is an example, not an
-    ending. A fence that is never closed hides nothing, and only a fence of the same mark closes one."""
-    lines = text.splitlines()
-    out, opened = list(lines), None
-    for i, line in enumerate(lines):
-        mark = line.lstrip()
-        run = len(mark) - len(mark.lstrip(mark[:1])) if mark[:1] in ("`", "~") else 0
-        if run < 3:
-            continue
-        if opened is None:
-            opened = (i, mark[0], run)
-        elif mark[0] == opened[1] and run >= opened[2] and not mark.strip(mark[0]):
-            for k in range(opened[0], i + 1):
-                out[k] = ""
-            opened = None
-    return out
+_live = tickets.live_lines
 
 
 def _old(role, groups):
@@ -82,9 +68,10 @@ def _old(role, groups):
     return _WORD[word[0]], (word[1] if word[0] == "ASK" else "user" if word[0] == "USER" else None)
 
 
-def _read(lines, role):
+def _read(lines, role, strict=False):
     spec = ROLES[role]
     status = ask = legacy = ruling = None
+    seen = {}
     evidence, level = "", 0
     for line in lines:
         for pattern, kind in ((_STATUS, "status"), (_EVIDENCE, "evidence"), (_ASK, "ask"), (_LEVEL, "level"),
@@ -92,6 +79,8 @@ def _read(lines, role):
             match = pattern.match(line) if pattern else None
             if not match:
                 continue
+            if kind in ("status", "ask", "legacy"):
+                seen.setdefault(kind, set()).add(match.group(1))
             if kind == "status":
                 status = match.group(1)
             elif kind == "evidence":
@@ -104,6 +93,10 @@ def _read(lines, role):
                 ruling = match.group(1).lower()
             else:
                 legacy = Legacy(line, match.groups())
+    clash = sorted(kind for kind, values in seen.items() if strict and len(values) > 1)
+    if clash:
+        return Reply(None, evidence, None, legacy, level, ruling or "",
+                     "ambiguous %s: conflicting decision lines" % ", ".join(clash))
     problem, got, target = "", status, None
     if legacy:
         got, target = _old(role, legacy.groups)
@@ -125,13 +118,15 @@ def _read(lines, role):
     return Reply(got, evidence, target, legacy, level, ruling or "", problem)
 
 
-def parse(text, role):
+def parse(text, role, *, strict=False):
     """The Reply of one agent's text for a role key of ROLES. The last line of each kind counts; unknown lines,
-    indented lines and fenced lines are ignored."""
+    indented lines and fenced lines are ignored. With strict (a managed run), two different values of one
+    decision line (STATUS, ASK or the old last line) make the reply ambiguous instead of the last one winning;
+    identical repeats are fine."""
     if role not in ROLES:
         raise ValueError("unknown role %r: one of %s" % (role, ", ".join(ROLES)))
     lines = _live(text)
-    reply = _read(lines, role)
+    reply = _read(lines, role, strict)
     if role == "plan-reviewer" and reply.status != "blocked":
         live = [line for line in lines if line.strip()]
         verdicts = [line for line in live if line.startswith("PLAN-REVIEW:")]

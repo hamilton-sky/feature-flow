@@ -16,6 +16,25 @@ def name(path):
     return Path(path).stem
 
 
+def live_lines(text):
+    """The lines of text, with the ones inside a closed code fence blanked: a fenced line is an example, not a
+    decision. A fence that is never closed hides nothing, and only a fence of the same mark closes one."""
+    lines = text.splitlines()
+    out, opened = list(lines), None
+    for i, line in enumerate(lines):
+        mark = line.lstrip()
+        run = len(mark) - len(mark.lstrip(mark[:1])) if mark[:1] in ("`", "~") else 0
+        if run < 3:
+            continue
+        if opened is None:
+            opened = (i, mark[0], run)
+        elif mark[0] == opened[1] and run >= opened[2] and not mark.strip(mark[0]):
+            for k in range(opened[0], i + 1):
+                out[k] = ""
+            opened = None
+    return out
+
+
 def number(path):
     return name(path).split("-", 1)[0]
 
