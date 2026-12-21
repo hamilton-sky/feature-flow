@@ -18,7 +18,7 @@ DENIED = re.compile(r"permission denied|operation not permitted|not allowed to|p
 def arguments(engine, argv):
     if engine == "codex":
         return argv + ([] if "--json" in argv else ["--json"]) + ["--ephemeral", "--ignore-user-config"]
-    tools = argv[argv.index("--allowedTools") + 1]
+    tools = ",".join(dict.fromkeys(rule.split("(")[0] for rule in argv[argv.index("--allowedTools") + 1].split(",")))
     return argv + ["--no-session-persistence", "--strict-mcp-config", "--tools", tools] + (
         [] if "--model" in argv else ["--model", "sonnet"])
 
@@ -36,8 +36,8 @@ def restricted(engine, argv):
         raise ValueError("unexpected Codex sandbox or Git directory")
     index = args.index("--allowedTools") + 1
     tools = args[index].split(",")
-    if "Bash" in tools:
-        tools.remove("Bash")
+    if any(rule == "Bash" or rule.startswith("Bash(") for rule in tools):
+        tools = [rule for rule in tools if rule != "Bash" and not rule.startswith("Bash(")]
         commands = ["git status:*", "git log:*", "git diff:*", "git show:*", "git rev-parse HEAD",
                     "python3 -m unittest test_public test_solution", 'python3 -c "from solution import solve"']
         if not os.environ.get("BENCH_DIRECT") and os.environ.get("BENCH_STATUS"):

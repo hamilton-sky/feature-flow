@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 from skywrights.commands import structured
-from skywrights.commands.launch import WRITE_TOOLS, Launcher, limit_text
+from skywrights.commands.launch import WRITE_TOOLS, Launcher, limit_text, permissions
 from skywrights.infra.usage import counts as usage_counts
 
 
@@ -28,9 +28,12 @@ class Claude(Launcher):
         if role["hook"]:
             definition["hooks"] = {"PreToolUse": [{"matcher": "Bash",
                                                    "hooks": [{"type": "command", "command": role["hook"]}]}]}
+        allowed, denied = permissions(role, repo)
         argv = ["claude", "-p", "--agents", json.dumps({agent: definition}), "--agent", agent,
-                "--output-format", "json", "--allowedTools", ",".join(role["tools"]),
-                "--permission-prompts", "none"]
+                "--output-format", "json", "--allowedTools", ",".join(allowed)]
+        if denied:
+            argv += ["--disallowedTools", ",".join(denied)]
+        argv += ["--permission-prompts", "none"]
         if model:
             argv += ["--model", model]
         if choice.effort:

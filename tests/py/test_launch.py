@@ -23,6 +23,10 @@ from benchmarks import paired, provider
 PROMPT = "Read /x/prompt-f-1.md in full (its sha256 is %s) and follow it as your whole prompt." % ("a" * 64)
 
 
+READ_ONLY = ("flow-advisor", "flow-architect", "flow-designer", "flow-lens", "flow-po", "flow-scout", "flow-skeptic",
+             "flow-web", "plan-reviewer", "ticket-reviewer")
+
+
 def after(argv, flag):
     return argv[argv.index(flag) + 1]
 
@@ -63,7 +67,52 @@ class Launchers(unittest.TestCase):
         self.assertTrue(hook["command"].startswith("python3 -I -c '\n"))
         self.assertIn("it changes files", hook["command"])
         self.assertTrue(hook["command"].rstrip().endswith("'"))
-        self.assertEqual(after(argv, "--allowedTools"), "Read,Glob,Grep,Bash")
+        self.assertEqual(after(argv, "--allowedTools"), after(self.claude("ticket-reviewer"), "--allowedTools"))
+        self.assertTrue(after(argv, "--allowedTools").startswith("Read,Glob,Grep,Bash(git log:*),"))
+
+    def test_a_read_only_role_gets_its_limit_as_arguments(self):
+        for agent in READ_ONLY:
+            argv = self.claude(agent)
+            definition = json.loads(after(argv, "--agents"))[agent]
+            self.assertFalse(set(definition["tools"]) & {"Write", "Edit", "MultiEdit", "NotebookEdit"}, agent)
+            allowed = after(argv, "--allowedTools").split(",")
+            self.assertNotIn("Bash", allowed, agent)
+            self.assertFalse({"Write", "Edit", "MultiEdit", "NotebookEdit"} & set(allowed), agent)
+            denied = after(argv, "--disallowedTools").split(",")
+            self.assertEqual(denied[:4], ["Write", "Edit", "MultiEdit", "NotebookEdit"], agent)
+            bash = [rule for rule in allowed if rule.startswith("Bash")]
+            self.assertEqual(bool(bash), "Bash" in definition["tools"], agent)
+            for rule in bash:
+                self.assertIn(rule[5:-3], launch.READ_COMMANDS, agent)
+
+    def test_the_reviewer_may_also_run_the_projects_checks(self):
+        commands = self.tmp / "commands.md"
+        commands.write_text("Test: `python -m pytest tests -q`\nQuick: `python -m pytest {changed} -q`\n", encoding="utf-8")
+        with mock.patch.object(launch.plan_commands, "project", return_value=commands):
+            argv = self.claude("ticket-reviewer")
+            scout = self.claude("flow-scout")
+        allowed = after(argv, "--allowedTools").split(",")
+        self.assertIn("Bash(python -m pytest tests -q:*)", allowed)
+        self.assertIn("Bash(python -m pytest:*)", allowed)
+        self.assertNotIn("Bash(python -m pytest tests -q:*)", after(scout, "--allowedTools").split(","))
+
+    def test_a_role_that_writes_is_not_limited(self):
+        for agent in ("ticket-builder", "flow-tester", "feature-planner"):
+            argv = self.claude(agent)
+            self.assertNotIn("--disallowedTools", argv, agent)
+            self.assertIn("Write", after(argv, "--allowedTools").split(","), agent)
+            self.assertIn("Bash", after(argv, "--allowedTools").split(","), agent)
+
+    def test_the_read_only_roles_are_exactly_the_files_without_write_tools(self):
+        found = sorted(path.stem for path in (ROOT / "agents").glob("*.md")
+                       if launch.read_only(launch.role_file(ROOT / "scripts", path.stem, ROOT)))
+        self.assertEqual(found, sorted(READ_ONLY))
+
+    def test_codex_runs_a_read_only_role_in_the_read_only_sandbox(self):
+        argv = launch.get("codex").command("ticket-reviewer", PROMPT, ROOT, self.reply)
+        self.assertEqual(after(argv, "--sandbox"), "read-only")
+        argv = launch.get("codex").command("flow-web", PROMPT, ROOT, self.reply)
+        self.assertEqual(after(argv, "--sandbox"), "read-only")
 
     def test_role_file_reads_the_front_matter(self):
         role = launch.role_file(ROOT / "scripts", "flow-scout", ROOT)
@@ -79,7 +128,7 @@ class Launchers(unittest.TestCase):
         args = launcher.command("flow-scout", PROMPT, ROOT, self.reply, role_prompt="Assess the direct task.")
         definition = json.loads(after(args, "--agents"))["flow-scout"]
         self.assertEqual(definition["prompt"], "Assess the direct task.")
-        self.assertEqual(after(args, "--allowedTools"), "Read,Glob,Grep,Bash")
+        self.assertEqual(after(args, "--allowedTools"), after(self.claude("flow-scout"), "--allowedTools"))
         self.assertNotEqual(json.loads(after(self.claude("flow-scout"), "--agents"))["flow-scout"]["prompt"],
                             definition["prompt"])
 
@@ -380,7 +429,9 @@ class PairedRuns(unittest.TestCase):
                     self.assertEqual(after(adapted, "--model"), "sonnet")
                     self.assertIn("--no-session-persistence", adapted)
                     self.assertIn("--strict-mcp-config", adapted)
-                    self.assertEqual(after(adapted, "--tools"), after(argv, "--allowedTools"))
+                    names = {rule.split("(")[0] for rule in after(argv, "--allowedTools").split(",")}
+                    self.assertEqual(set(after(adapted, "--tools").split(",")), names)
+                    self.assertNotIn("(", after(adapted, "--tools"))
                     limited = provider.restricted(engine, argv)
                     allowed = after(limited, "--allowedTools").split(",")
                     self.assertNotIn("Bash", allowed)

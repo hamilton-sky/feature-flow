@@ -15,9 +15,16 @@ from skywrights.commands import model_policy
 from skywrights.conductor import prompts
 from skywrights.infra import paths
 from skywrights.infra.runner import failed, resolved
+from skywrights.plan import commands as plan_commands
 from skywrights.infra.runner import environment as _environment
 
 WRITE_TOOLS = ("Edit", "Write")
+# A read-only role is one whose role file lists neither of WRITE_TOOLS. Claude Code gets that limit as arguments, not
+# from the role file: plugin agent files ignore hooks, so the argv is what holds.
+DENIED = ("Write", "Edit", "MultiEdit", "NotebookEdit", "Bash(find * -delete*)", "Bash(find * -exec*)",
+          "Bash(find * -execdir*)", "Bash(find * -ok*)", "Bash(find * -fprint*)", "Bash(git diff * --output*)")
+READ_COMMANDS = ("git log", "git show", "git diff", "git status", "ls", "cat", "grep", "rg", "find", "head", "tail", "wc")
+TESTING_ROLES = ("ticket-reviewer",)  # these also run the project's own checks (commands.md Test: and Quick:)
 # A launched agent that stopped on a usage or rate limit, as Claude Code and Codex word it (code.claude.com/docs/en/
 # errors). Read only from a run that failed, so a builder whose reply talks about rate limits is never taken for one.
 LIMIT = re.compile(r"you'?ve hit your [\w' -]*limit|usage limit|rate[ _-]?limit|request rejected \(429\)|"
@@ -55,6 +62,29 @@ def role_file(scripts, agent, top="."):
         code = "\n".join(line[12:] for line in found.group(1).split("\n"))
         role["hook"] = "python3 -I -c '\n%s\n'" % code
     return role
+
+
+def read_only(role):
+    return not any(tool in role["tools"] for tool in WRITE_TOOLS)
+
+
+def permissions(role, repo):
+    """(allowed, denied) tool rules for `claude -p`. A role that may write gets its tools as listed and nothing denied;
+    a read-only role keeps its file's tools except Bash, which narrows to READ_COMMANDS (and, for a role that runs the
+    checks, the project's Test: and Quick: commands), and may never use DENIED."""
+    if not read_only(role):
+        return list(role["tools"]), []
+    allowed = [tool for tool in role["tools"] if tool != "Bash"]
+    if "Bash" in role["tools"]:
+        commands = list(READ_COMMANDS)
+        if role["name"] in TESTING_ROLES:
+            document = plan_commands.optional(plan_commands.project(repo))
+            for key in ("Test", "Quick"):
+                command = document.value(key).split("{")[0].strip()
+                if command and command not in commands:
+                    commands.append(command)
+        allowed += ["Bash(%s:*)" % command for command in commands]
+    return allowed, list(DENIED)
 
 
 def limit_text(text):
