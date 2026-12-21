@@ -170,6 +170,7 @@ A driver such as AI Teammate sets these with flags, not environment variables.
 | `Lanes:` | `auto` or `1` to `4`: tickets with disjoint `Touches:` build side by side in worktrees (not with relay). |
 | `Gate:` | `each`, `batch N`, `end` or `off unsafe`: when the full gate and the review run. The mode picks without it. |
 | `Gate timeout:` | Minutes each gate command and the smoke test may run (default `30`, `0` for no limit). The driver derives its per-call timeout from it: (3 x minutes + 5) x 60 seconds, 5700 by default, with 30 used when it is `0`. |
+| `Agent timeout:` | Minutes one agent call may run, above `0`. The call's process group is killed and the run ends with `WAKE time` (exit 14); drive repeats the step on the next run. Without the line the [mode](modes.md#agent-time-limit) sets it: 60 for `careful`, 45 for `feature` and `explore`, 30 for `small` and `fix`. |
 | `Smoke:` | Command run before every ticket; the run stops if it fails. |
 | `Health:` | `off` skips the [code health](#code-health) report. |
 | `Model policy:` | `economy`, `balanced` or `quality` ([model routing](model-routing.md)). |

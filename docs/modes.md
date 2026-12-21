@@ -51,6 +51,10 @@ A `small` plan has no tester and no acceptance ticket: the planner leaves out th
 
 If the full suite fails twice in a `small` run, the run gets its per-ticket reviews back by itself: fast goes off, each ticket from then on gets its own review, and the log says `MODE-ESCALATE`. A new session's `start` keeps it off. Fast mode that a time budget switched on is left alone.
 
+## Agent time limit
+
+Every agent call has a wall-clock limit that the mode sets: 60 minutes for `careful`, 45 for `feature` and `explore`, 30 for `small` and `fix` (45 for a plan with no mode). A `commands.md` line `Agent timeout: <minutes>` replaces it ([all settings](commands-and-settings.md)). When a call passes the limit, its process group is killed and the step ends with `WAKE time` from `drive` or a paused result from `run`, both exit 14; the step is repeated on resume. There is no token cap, because neither launcher passes one to the agent.
+
 ## Older names
 
 Each mode stands on one of the old profiles, so a plan made before modes runs exactly as before:

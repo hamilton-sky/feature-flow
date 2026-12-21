@@ -122,6 +122,8 @@ The gate does not depend on the level: it still runs Quick mid-plan and the full
 | `flow-skeptic` | Read, Glob, Grep, Bash (no Edit, no Write) | Attacks each option a brainstorm drafted: one objection and one hidden cost each. |
 | `flow-lens` | Read, Glob, Grep, Bash (no Edit, no Write) | Looks at a brainstorm's options through one lens (`positive`, `researcher`, `open-minded`, `artistic`, `ux`, `security`) and reports what it sees. |
 
+**Read-only is enforced by the launcher.** A role whose file lists no `Edit` or `Write` (every role except `ticket-builder`, `flow-tester` and `feature-planner`) is started with `--disallowedTools` for `Write`, `Edit`, `MultiEdit` and `NotebookEdit`, and its Bash is cut to `git log`, `git show`, `git diff`, `git status`, `ls`, `cat`, `grep`, `rg`, `find`, `head`, `tail` and `wc`; `ticket-reviewer` also gets the project's `Test:` and `Quick:` commands. These are arguments to `claude -p`, because plugin agent files ignore hooks. Codex runs the same roles with `--sandbox read-only`. Either way, `drive` and `run` compare the worktree before and after the call: if a read-only role changed or committed anything, the step stops with exit 12 and leaves the change for you to inspect.
+
 ### The agent contract
 
 Every agent step ends its reply the same way, so the conductor reads one shape whatever the role. The lines, flush left and in this order, are `STATUS: done | fail | ask | blocked` (a role gets only the statuses it may use), `EVIDENCE: <the command you ran and what it printed>`, and `ASK: <role>` (only with `STATUS: ask`; the role is `architect`, `designer`, `po`, `tester`, `reviewer` or `user`). A role that already had a last line keeps it, as the very last line.
