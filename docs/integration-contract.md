@@ -137,6 +137,8 @@ continue.
 and `report.txt`. `outcome.json` is `{attempt, base, delivery_id, feature, outcome, scope, strategy,
 verification}`. `retro.json` equals `retro NAME --format json` at that moment.
 
+An export is optional and never changes the decision. A file that cannot be written is left out, named in `export_failures` (and `warnings`), and `status`, `exit_code` and `outcome` stay as saved.
+
 ```sh
 $CLI retro NAME --strict --format json        # exit 0 readable (including blocked/paused), 2 missing/incomplete/stale
 $CLI retro NAME --format markdown             # '### Feature Flow retrospective — NAME' then a metric table, exit 0
@@ -228,6 +230,8 @@ contract does not depend on it. "planned" marks something the lean engine must p
 | `blocks` authoring and MCP | present | removed (planned) |
 | `publish --draft` | present | removed (planned); verify-only stays in core |
 | `status`, `config`, `models`, `usage`, `mode-fit`, `reset`, `resume` (non-`run`), `drive` | present | not part of the contract; keep only what `run` needs |
+
+`status NAME --json` reads the ticket graph (and the approved plan's progress). A direct (Quick) delivery has no ticket graph, so it exits **2** with a message saying so; read a Quick delivery's decision from the `run` JSON, `retro NAME` or its exports.
 
 ## Differences from the shared table
 

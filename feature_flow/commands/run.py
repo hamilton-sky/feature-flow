@@ -245,8 +245,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     previous = path.stat() if path.is_file() else None
     with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), retro.wrapper(result):
         code = drive.main(flags)
-    status = {0: "completed", 10: "clarification_required", 11: "escalation_required", 13: "paused",
-              14: "paused", 15: "paused", drive_result.exit_code("waiting"): "waiting"}.get(code, "blocked")
+    status = drive_result.status(code)
     if code == 2 or not path.is_file() or path.is_symlink() or path.stat() == previous:
         return finish(result, "blocked", "driver did not produce a result, check launcher and project setup", code or 12)
     result["driver_result"] = str(path)
@@ -523,17 +522,18 @@ def execute(top, args, task, plan, result, start):
         try:
             drive_result.publish(top, result, wake)
         except (OSError, ValueError, RuntimeError) as err:
+            stop = drive_result.EXIT_CODES["stop"]
             result["feature_accepted"] = False
-            result["outcome"].update(status="blocked", delivery_accepted=False, exit_code=12,
+            result["outcome"].update(status="blocked", delivery_accepted=False, exit_code=stop,
                                      reason="publication_failed")
             result["status"] = "blocked"
             result["reason"] = "could not publish the driver result: %s" % err
             result["terminal_reason"] = "publication_failed"
-            result.update(exit_code=12, next_action=dict(owner="maintainer", evidence=result["driver_result"],
+            result.update(exit_code=stop, next_action=dict(owner="maintainer", evidence=result["driver_result"],
                           action="Restore the private result directory and retry the saved delivery."))
             delivery.record(top, result, os.environ.get("FLOW_SESSION"), publication_failed=True)
             delivery_report.export(top, result)
-            return 12
+            return stop
     if result["outcome"]["scoped_success"]:
         marker = top / state.STATE_DIR / ("direct-" + result["feature"] + ".json")
         try:

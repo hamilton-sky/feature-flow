@@ -58,6 +58,7 @@ def export(top, result):
 
     def warn(name):
         result.setdefault("warnings", []).append(name + " unavailable")
+        result.setdefault("export_failures", []).append(name)  # the verdict stays what the decision saved
         print("feature-flow: optional %s unavailable" % name, file=sys.stderr)
 
     try:

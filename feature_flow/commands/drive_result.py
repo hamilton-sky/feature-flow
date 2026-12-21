@@ -23,6 +23,9 @@ SCHEMA = 1
 EXIT_CODES = {"done": 0, "ask-user": 10, "replan": 11, "stop": 12, "limit": 13, "time": 14, "handoff": 15,
               "launcher": 16, "waiting": 18}
 OTHER = 17  # lanes, spawn, unknown: whatever else hands the run back
+# The `run` status each driver reason reports; any other exit is "blocked". Exit codes live only in EXIT_CODES.
+STATUS = {"done": "completed", "ask-user": "clarification_required", "replan": "escalation_required",
+          "limit": "paused", "time": "paused", "handoff": "paused", "waiting": "waiting"}
 
 
 def unattended(environ):
@@ -31,6 +34,10 @@ def unattended(environ):
 
 def exit_code(reason):
     return EXIT_CODES.get(reason, OTHER)
+
+
+def status(code):
+    return next((name for reason, name in STATUS.items() if EXIT_CODES[reason] == code), "blocked")
 
 
 def path(state_dir, feature):
