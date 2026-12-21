@@ -4,19 +4,18 @@ A launcher reads the role's tools, hooks and body from the role file the conduct
 comes from the resolved model policy. It runs nothing of the conductor.
 """
 
-import json
 import os
 import re
 import subprocess
 import sys
+from importlib import import_module
 from pathlib import Path
 
-from feature_flow.commands import model_policy, structured
+from feature_flow.commands import model_policy
 from feature_flow.conductor import prompts
 from feature_flow.infra import paths
 from feature_flow.infra.runner import SESSION_VARIABLES, failed, resolved  # noqa: F401
 from feature_flow.infra.runner import environment as _environment
-from feature_flow.infra.usage import counts as usage_counts
 
 WRITE_TOOLS = ("Edit", "Write")
 # A launched agent that stopped on a usage or rate limit, as Claude Code and Codex word it (code.claude.com/docs/en/
@@ -117,131 +116,6 @@ class Launcher:
         return limit_text("%s\n%s" % (done.stdout or "", done.stderr or ""))
 
 
-class Claude(Launcher):
-    name = "claude"
-
-    def command(self, agent, prompt, repo, reply_file, *, role_prompt=None):
-        role = self.role(agent, repo)
-        choice = self.choice(agent)
-        model = choice.model
-        definition = {"description": role["description"], "tools": role["tools"],
-                      "prompt": role["body"] if role_prompt is None else role_prompt}
-        own = model or (role["model"] if role["model"] not in (None, "", "inherit") else None)
-        if own:
-            definition["model"] = own
-        if role["hook"]:
-            definition["hooks"] = {"PreToolUse": [{"matcher": "Bash",
-                                                   "hooks": [{"type": "command", "command": role["hook"]}]}]}
-        argv = ["claude", "-p", "--agents", json.dumps({agent: definition}), "--agent", agent,
-                "--output-format", "json", "--allowedTools", ",".join(role["tools"]),
-                "--permission-prompts", "none"]
-        if model:
-            argv += ["--model", model]
-        if choice.effort:
-            argv += ["--effort", choice.effort]
-        structured.configure(agent, definition, argv)
-        return argv
-
-    def reply(self, done, reply_file):
-        args = getattr(done, "args", None) or []
-        if isinstance(args, (tuple, list)) and "--json-schema" in args and "--agent" in args:
-            agent = args[args.index("--agent")+1]
-            if agent in structured.ROLES or agent == "flow-scout":
-                return structured.decode(agent, done.stdout)
-        try:
-            data = json.loads(done.stdout)
-        except ValueError:
-            return done.stdout
-        if isinstance(data, dict) and isinstance(data.get("result"), str):
-            return data["result"]
-        return done.stdout
-
-    def usage(self, done):
-        """`claude -p --output-format json` ends with one result object that holds `usage` and `modelUsage`."""
-        try:
-            data = json.loads(done.stdout)
-        except ValueError:
-            return None
-        if not isinstance(data, dict) or not isinstance(data.get("usage"), dict):
-            return None
-        models = data.get("modelUsage")
-        model = ",".join(sorted(models)) if isinstance(models, dict) and models else ""
-        return model, usage_counts(data["usage"])
-
-    def limit(self, done):
-        """claude -p --output-format json reports an API error as a result with is_error true (and, in some
-        versions, exit 0); a failed exit with no JSON is read as text."""
-        try:
-            data = json.loads(done.stdout)
-        except ValueError:
-            data = None
-        if isinstance(data, dict):
-            failed = data.get("is_error") is True or done.returncode != 0
-            status = data.get("api_error_status")
-            text = "%s\n%s" % (data.get("result") if isinstance(data.get("result"), str) else "", done.stderr or "")
-            if failed and status == 429:
-                return limit_text(text) or ((" ".join(text.split())[:300] or "rate limited (429)"), None)
-            return limit_text(text) if failed else None
-        return Launcher.limit(self, done)
-
-
-class Codex(Launcher):
-    name = "codex"
-
-    def usage(self, done):
-        counts, model = {}, ""
-        for line in done.stdout.splitlines():
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(event, dict):
-                continue
-            if event.get("type") in ("thread.started", "turn.started", "turn.completed"):
-                if isinstance(event.get("model"), str):
-                    model = event["model"]
-                if event["type"] == "turn.completed" and isinstance(event.get("usage"), dict):
-                    for key, count in usage_counts(event["usage"]).items():
-                        counts[key] = counts.get(key, 0) + count
-        return (model, counts) if counts or model else None
-
-    def _git_dir(self, repo):
-        done = subprocess.run(["git", "rev-parse", "--git-common-dir"], stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, cwd=str(repo), universal_newlines=True, encoding="utf-8")
-        if done.returncode != 0 or not done.stdout.strip():
-            raise OSError("cannot find the git folder of %s: %s" % (repo, done.stderr.strip()))
-        return str((Path(repo) / done.stdout.strip()).resolve())
-
-    def command(self, agent, prompt, repo, reply_file, *, role_prompt=None):
-        role = self.role(agent, repo)
-        argv = ["codex", "exec", "-"]
-        choice = self.choice(agent)
-        model = choice.model
-        if model:
-            argv += ["-m", model]
-        if choice.effort:
-            argv += ["-c", 'model_reasoning_effort="%s"' % choice.effort]
-        argv.append("--json")
-        argv += ["-o", str(reply_file)]
-        if any(tool in role["tools"] for tool in WRITE_TOOLS):
-            return argv + ["--sandbox", "workspace-write", "--add-dir", self._git_dir(repo)]
-        return argv + ["--sandbox", "read-only"]
-
-    def run(self, agent, prompt, repo, reply_file):
-        argv = self.command(agent, prompt, repo, reply_file)
-        reply_file = Path(reply_file)
-        reply_file.parent.mkdir(parents=True, exist_ok=True)
-        if reply_file.exists():
-            reply_file.unlink()
-        done = self._start(argv, prompt, repo)
-        done.check_returncode()
-        return self.reply(done, reply_file)
-
-    def reply(self, done, reply_file):
-        path = Path(reply_file)
-        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-
-
 class Subagent(Launcher):
     """Starts nothing: drive hands each agent step back to the orchestrator (drive_spawn.py), so run is never called."""
 
@@ -258,12 +132,27 @@ class Fake(Launcher):
         return [sys.executable, self.script, agent, self.model(agent) or "default"]
 
 
+def _providers(name):
+    """The module with the Claude Code and Codex launchers, loaded when one is asked for."""
+    try:
+        launch_providers = import_module("feature_flow.commands.launch_providers")
+    except ModuleNotFoundError as err:
+        if err.name != "feature_flow.commands.launch_providers":
+            raise
+        raise ValueError("the %s launcher needs the full Feature Flow install; use subagent or fake:<script>" % name) from err
+    return launch_providers
+
+
+def __getattr__(name):
+    if name in ("Claude", "Codex"):
+        return getattr(_providers(name.lower()), name)
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
+
+
 def get(name):
     """The launcher for `claude`, `codex`, `subagent` or `fake:<script>`; anything else raises ValueError."""
-    if name == "claude":
-        return Claude()
-    if name == "codex":
-        return Codex()
+    if name in ("claude", "codex"):
+        return getattr(_providers(name), name.capitalize())()
     if name == "subagent":
         return Subagent()
     if name.startswith("fake:") and name[5:]:

@@ -187,8 +187,10 @@ def _main(argv):
 
         return run.main(rest)
     if command == "publish":
-        from feature_flow.commands import publish
-
+        try:
+            publish = _front("feature_flow.commands.publish")
+        except _Missing:
+            from feature_flow.commands import delivery_verify as publish
         return publish.main(rest)
     if command == "retro":
         from feature_flow.commands import retro
