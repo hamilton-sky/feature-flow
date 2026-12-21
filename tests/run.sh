@@ -479,9 +479,9 @@ else
   [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -60
 fi
 out="$(cd "$ROOT" && python3 -c 'import ast,sys; [ast.parse(open(f).read(), f, feature_version=(3, 9)) for f in sys.argv[1:]]' $(find skywrights -name '*.py' -not -path '*/__pycache__/*') scripts/flow.py 2>&1)"
-expect_rc "the conductor and Forkboard parse as Python 3.9" 0 $?
-out="$(cd "$ROOT" && python3 tests/stdlib_imports.py skywrights packages/forkboard/forkboard)"; rc=$?
-if [ "$rc" = 0 ]; then ok "the conductor and Forkboard import only the standard library"; else bad "the conductor and Forkboard import only the standard library" "$out"; fi
+expect_rc "the conductor parses as Python 3.9" 0 $?
+out="$(cd "$ROOT" && python3 tests/stdlib_imports.py skywrights)"; rc=$?
+if [ "$rc" = 0 ]; then ok "the conductor imports only the standard library"; else bad "the conductor imports only the standard library" "$out"; fi
 
 flowrepo() { # name -> prints a newrepo dir that also has scripts/flow.py and skywrights/
   local d

@@ -2,7 +2,7 @@
 
 usage: python tools/build_engine.py [--outdir DIR] [--stage DIR] [--isolation]
 
-The engine is the same source with the optional front ends left out: Forkboard, the installer,
+The engine is the same source with the optional front ends left out: the installer,
 uninstaller, importers, evaluation and report, Block Flow authoring and its MCP host, the provider clients and
 the privileged publisher. It keeps the prompts, role files, schemas and templates it needs offline, and lays its
 own runner out on first use (skywrights.infra.paths.runtime_scripts), so no `install --user` step exists.
@@ -28,7 +28,6 @@ ROOT = Path(__file__).resolve().parents[1]
 # modules (a dotted module or package) the engine wheel leaves out. The first group is skywrights.commands'
 # optional front ends (tests/py/test_engine_imports.py OPTIONAL); the second is what only those use.
 EXCLUDED = (
-    "skywrights._forkboard",
     "skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate", "skywrights.commands.importer",
     "skywrights.commands.evaluate", "skywrights.commands.report", "skywrights.commands.blocks",
     "skywrights.commands.block_api", "skywrights.commands.block_mcp", "skywrights.commands.block_mcp_write",

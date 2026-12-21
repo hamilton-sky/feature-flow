@@ -3,7 +3,6 @@ graft skills
 graft agents
 graft guides
 graft adapters/codex
-graft packages/forkboard/forkboard
 include scripts/*.py scripts/*.html
 recursive-include skywrights/plan/block_data *.json
 include LICENSE README.md install.py install.sh

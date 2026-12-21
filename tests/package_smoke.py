@@ -65,14 +65,6 @@ BUNDLED = [
     "skywrights/_bundle/scripts/flow.py",
     "skywrights/commands/install.py",
     "skywrights/command.py",
-    "skywrights/_forkboard/__init__.py",
-    "skywrights/_forkboard/page.py",
-    "skywrights/_forkboard/assets/editor.js",
-    "skywrights/_forkboard/assets/live.js",
-    "skywrights/_forkboard/assets/providers.js",
-    "skywrights/_forkboard/server.py",
-    "skywrights/_forkboard/storage.py",
-    "skywrights/_forkboard/themes/route.css",
 ]
 FAILED = []
 
@@ -141,10 +133,7 @@ def main(argv):
         with tarfile.open(str(sdist)) as tar:
             members = [m.name.split("/", 1)[-1] for m in tar.getmembers()]
         need = ["skills/skywrights/SKILL.md", "guides/build.md", "agents/ticket-builder.md",
-                "adapters/codex/skywrights/SKILL.md", "skywrights/commands/install.py",
-                "packages/forkboard/forkboard/page.py", "packages/forkboard/forkboard/assets/editor.js",
-                "packages/forkboard/forkboard/assets/providers.js", "packages/forkboard/forkboard/server.py",
-                "packages/forkboard/forkboard/storage.py"]
+                "adapters/codex/skywrights/SKILL.md", "skywrights/commands/install.py"]
         missing = [n for n in need if n not in members]
         check("the sdist holds the files the wheel bundles", not missing, "missing %s" % missing)
         missing = sorted(BLOCK_RESOURCES.difference(members))

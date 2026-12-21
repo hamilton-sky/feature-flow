@@ -300,7 +300,6 @@ class EnginePackage(unittest.TestCase):
         self.assertTrue((site / "skywrights" / "commands" / "install.py").exists(), "without --force-reinstall pip keeps what is there")
         self.install(folder, self.engine_wheel, replace=True)
         self.assertFalse((site / "skywrights" / "commands" / "install.py").exists())
-        self.assertFalse((site / "skywrights" / "_forkboard").exists())
         self.assertFalse((site / "skywrights" / "_bundle" / "skills").exists())
         self.uninstall(folder)
         self.assertEqual((listing(site), listing(bin_dir)), base)

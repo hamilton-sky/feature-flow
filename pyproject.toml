@@ -50,7 +50,6 @@ packages = [
     "skywrights.infra",
     "skywrights.plan",
     "skywrights.verify",
-    "skywrights._forkboard",
     "skywrights._bundle.skills",
     "skywrights._bundle.agents",
     "skywrights._bundle.guides",
@@ -60,7 +59,6 @@ packages = [
 include-package-data = false
 
 [tool.setuptools.package-dir]
-"skywrights._forkboard" = "packages/forkboard/forkboard"  # the brainstorm's review page, its own package
 "skywrights._bundle.skills" = "skills"
 "skywrights._bundle.agents" = "agents"
 "skywrights._bundle.guides" = "guides"
@@ -69,7 +67,6 @@ include-package-data = false
 
 [tool.setuptools.package-data]
 "skywrights.plan" = ["block_data/v1/*.json", "block_data/v1/blocks/*.json", "block_data/v1/examples/*.json", "block_data/v2/*.json", "block_data/v2/blocks/*.json", "block_data/v3/*.json", "block_data/v3/blocks/*.json"]
-"skywrights._forkboard" = ["assets/*", "themes/*"]
 "skywrights._bundle.skills" = ["**/*"]
 "skywrights._bundle.agents" = ["*.md"]
 "skywrights._bundle.guides" = ["**/*"]
@@ -98,7 +95,7 @@ select = ["E9", "F"]  # syntax errors and real mistakes: unused or undefined nam
 dev = ["coverage>=7.10", "pip-audit>=2.7", "ruff==0.16.9", "pyrepnix>=0.4.0; python_version >= '3.10'"]
 
 [tool.coverage.run]
-source = ["skywrights", "packages/forkboard/forkboard"]
+source = ["skywrights"]
 branch = true
 parallel = true
 # many tests run the skywrights CLI in a child process; measure those too
@@ -117,10 +114,6 @@ command = "python tests/shard.py all 4"  # four local shards side by side, inste
 [tool.pyrepnix.tests.suites."tests/py"]
 import-cwd = "."
 import-path = ["tests/py"]
-
-[tool.pyrepnix.tests.suites."packages/forkboard/tests"]
-import-cwd = "."
-import-path = ["packages/forkboard/tests", "packages/forkboard"]
 
 [[tool.pyrepnix.probes]]
 id = "verification-evidence"

@@ -7,7 +7,6 @@ skywrights is a small, standard-library Python project with one maintainer. Issu
 
   Quick: python3 tests/shard.py only {changed:tests/py/test_*.py}
 
-- Forkboard, the brainstorm's review page, is its own package in [packages/forkboard/](packages/forkboard/), with its own checks: `python3 -m unittest discover -s packages/forkboard/tests`, and `npm install && npm test` in `packages/forkboard/tests/browser/` to drive the page in Chromium. It never reads or writes skywrights's files; skywrights hands it a review document.
 - Code health is a report, not a gate. CI's "code health (report only)" job writes three things to its job summary and never fails the build: `pyrepnix audit` (which checks the repo has, and what it still misses), `pip-audit` over the optional extras `[blocks,mcp]` (the package itself has no dependencies), and the unit tests' coverage, child processes included. The tools are in `pyproject.toml`'s `dev` dependency group; locally: `pip install coverage pip-audit pyrepnix`, then `pyrepnix audit` or `coverage run tests/shard.py all 4 && coverage combine && coverage report`. CI splits the coverage run across two runners with four workers each and combines their reports. The normal unit jobs decide whether tests passed.
 - Tests must not skip by platform (`skipUnless`): the floor guard treats a new skip as weakening the bar. Write test commands that work everywhere, for example `python -c` scripts.
 - Editing `scripts/flow-trust.py` changes the sha256 its skills pin. Re-pin it in `skills/skywrights/SKILL.md` and `adapters/codex/skywrights/SKILL.md` and run the tests.
@@ -20,7 +19,6 @@ With Pyrepnix 0.4.0 or later in the development environment, run these commands 
 
 ```sh
 pyrepnix check tests --isolated-imports=tests/py
-pyrepnix check tests --isolated-imports=packages/forkboard/tests
 pyrepnix check tests --probes
 ```
 
@@ -40,8 +38,8 @@ Use the full test commands above before a pull request. For tests of the optiona
 | `plan/` | reading and checking plan files, no processes: `tickets`, `status` (the graph reader), `lint`, `modes`, `builders`, `brainstorm_mode`, `repaircheck`, `reality` |
 | `infra/` | leaves: `git`, `state`, `proc`, `suggest`, `plan_lock` |
 
-Beside the package: `skills/`, `agents/`, `guides/`, `adapters/` and `scripts/` ship inside the wheel as `skywrights/_bundle/` (the `package-dir` table in `pyproject.toml`); `packages/forkboard/` ships as `skywrights/_forkboard`; `tools/build_engine.py` builds the lean engine wheel from the same source; `examples/` and `tests/contract/` hold the synthetic fixtures and harness the integration contract is checked with; `plans/` is this repo's own development history ([inventory](docs/plans-inventory.md)).
+Beside the package: `skills/`, `agents/`, `guides/`, `adapters/` and `scripts/` ship inside the wheel as `skywrights/_bundle/` (the `package-dir` table in `pyproject.toml`); `tools/build_engine.py` builds the lean engine wheel from the same source; `examples/` and `tests/contract/` hold the synthetic fixtures and harness the integration contract is checked with; `plans/` is this repo's own development history ([inventory](docs/plans-inventory.md)).
 
-The lean engine leaves out the optional modules listed in `tests/py/test_engine_imports.py` (`OPTIONAL`): `_forkboard`, and the `commands/` modules `install`, `uninstall`, `migrate`, `importer`, `evaluate`, `report`, `blocks`, `block_api`, `block_mcp`, `block_mcp_write`, `publish`, `launch_providers`. `tools/build_engine.py` (`EXCLUDED`) stays in step with that list, and an engine entry (`command`, `run`, `drive`, `retro`) must not import any of them at module level. [Profiles](docs/install.md#profiles) says what each install does.
+The lean engine leaves out the optional modules listed in `tests/py/test_engine_imports.py` (`OPTIONAL`): the `commands/` modules `install`, `uninstall`, `migrate`, `importer`, `evaluate`, `report`, `blocks`, `block_api`, `block_mcp`, `block_mcp_write`, `publish`, `launch_providers`. `tools/build_engine.py` (`EXCLUDED`) stays in step with that list, and an engine entry (`command`, `run`, `drive`, `retro`) must not import any of them at module level. [Profiles](docs/install.md#profiles) says what each install does.
 
 A module may import its own folder or any folder below it, never one above, and `infra/` imports nothing else from `skywrights`. `tests/py/test_layout.py` checks this with every import, including those inside functions, and also checks for import cycles, that every folder is in `pyproject.toml`'s `packages`, and the line limits. A new module goes in the folder whose job it does; a new folder needs a line in `pyproject.toml`.
