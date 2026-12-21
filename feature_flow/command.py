@@ -7,14 +7,14 @@ python3 scripts/flow.py, with the copy the installer put there.
 import os
 import re
 import sys
-
+from importlib import import_module
 from pathlib import Path
 
 from feature_flow import __version__, cli
-from feature_flow.commands import config, doctor, install, evaluate, importer, report, uninstall
-from feature_flow.pages import brainstorm_page, view
+from feature_flow.commands import config, doctor
 from feature_flow.commands import flow_status
 from feature_flow.infra import git, state, suggest
+from feature_flow.infra.paths import source_root
 
 USAGE = """\
 usage: feature-flow install [target-repo] [--agent claude|codex|all] [--user] [--private] [--force] [--dry-run]
@@ -101,7 +101,29 @@ COMMANDS = ("models", "run", "publish", "retro", "install", "uninstall", "status
             "--help")
 
 
+class _Missing(Exception):
+    pass
+
+
+def _front(name):
+    """An optional front end, imported when its command runs; a module this install lacks ends the command."""
+    try:
+        return import_module(name)
+    except ModuleNotFoundError as err:
+        if err.name and (name == err.name or name.startswith(err.name + ".")):
+            raise _Missing(name) from err
+        raise
+
+
 def main(argv=None):
+    try:
+        return _main(argv)
+    except _Missing as err:
+        sys.stderr.write("feature-flow: this command needs the full Feature Flow install (%s is not in this one)\n" % err)
+        return 2
+
+
+def _main(argv):
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in ("-h", "--help", "help"):
         out = sys.stdout if args else sys.stderr
@@ -112,9 +134,9 @@ def main(argv=None):
         print("feature-flow " + __version__)
         return 0
     if command == "install":
-        return install.main(install.source_root(), rest)
+        return _front("feature_flow.commands.install").main(source_root(), rest)
     if command == "uninstall":
-        return uninstall.main(rest)
+        return _front("feature_flow.commands.uninstall").main(rest)
     if command in ("status", "reset", "resume", "report", "doctor"):
         warn_old_conductor(git.toplevel() or Path.cwd())
     if command == "doctor":
@@ -141,11 +163,11 @@ def main(argv=None):
                     return 2
         return flow_status.main(rest)
     if command == "view":
-        return view.main(rest, here=os.path.join(install.source_root(), "scripts"))
+        return _front("feature_flow.pages.view").main(rest, here=os.path.join(source_root(), "scripts"))
     if command == "report":
-        return report.main(rest)
+        return _front("feature_flow.commands.report").main(rest)
     if command == "eval":
-        return evaluate.main(rest)
+        return _front("feature_flow.commands.evaluate").main(rest)
     if command == "models":
         from feature_flow.commands import model_policy
 
@@ -155,7 +177,7 @@ def main(argv=None):
 
         return usage.main(rest, git.toplevel() or Path.cwd())
     if command == "import":
-        return importer.main(rest)
+        return _front("feature_flow.commands.importer").main(rest)
     if command == "blocks":
         from feature_flow.commands import blocks
 
@@ -165,8 +187,10 @@ def main(argv=None):
 
         return run.main(rest)
     if command == "publish":
-        from feature_flow.commands import publish
-
+        try:
+            publish = _front("feature_flow.commands.publish")
+        except _Missing:
+            from feature_flow.commands import delivery_verify as publish
         return publish.main(rest)
     if command == "retro":
         from feature_flow.commands import retro
@@ -177,7 +201,7 @@ def main(argv=None):
 
         return drive.main(rest)
     if command == "brainstorm-page":
-        return brainstorm_page.main(rest)
+        return _front("feature_flow.pages.brainstorm_page").main(rest)
     if command == "reset":
         if not rest or len(rest) > 2:
             sys.stderr.write(USAGE)

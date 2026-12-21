@@ -10,6 +10,7 @@ from pathlib import Path
 
 from feature_flow.commands import block_api
 from feature_flow.commands.block_api import BlockCommandError
+from feature_flow.infra import runner
 from feature_flow.plan.block_catalog import catalog_list
 
 
@@ -19,15 +20,9 @@ _EVIDENCE_HELP = {
     "consultations": "Show recorded consultations for a feature.",
 }
 
-# This is the same loader and runner pin used by the Feature Flow skill.
-_RUNNER_PIN = "5c9ce12ee8c5cf1ec69381723728abe514c39ed1c11dd2a5178bfdccc8cd6d82"
-_RUNNER_LOADER = (
-    "import hashlib,sys;"
-    "b=open(sys.argv[1],'rb').read().replace(b'\\r\\n',b'\\n');"
-    "sys.exit(exec(compile(b,'flow-trust','exec')) if hashlib.sha256(b).hexdigest()==sys.argv[2] "
-    "else 'flow-trust.py does not match this Feature Flow release')"
-)
-_TRUST_LINE = re.compile(r"TRUST ([0-9a-f]{16}\.[0-9a-f]{16})\n")
+_RUNNER_PIN = runner.PIN
+_RUNNER_LOADER = runner.LOADER
+_TRUST_LINE = runner.TRUST_LINE
 
 
 class _Parser(argparse.ArgumentParser):
@@ -153,7 +148,7 @@ def _start_mcp(repo, write=False):
 
 
 def _add_check(args):
-    from feature_flow.commands.doctor import scripts_folder
+    from feature_flow.infra.paths import scripts_folder
     from feature_flow.infra.state import plain_feature
 
     if not plain_feature(args.feature) or not args.feature.isprintable():
@@ -213,7 +208,7 @@ def _add_check(args):
 
 
 def _propose(args):
-    from feature_flow.commands.doctor import scripts_folder
+    from feature_flow.infra.paths import scripts_folder
     from feature_flow.infra.state import plain_feature
 
     if not plain_feature(args.feature) or not args.feature.isprintable():

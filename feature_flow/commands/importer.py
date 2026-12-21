@@ -23,9 +23,10 @@ import sys
 from contextlib import nullcontext
 from pathlib import Path
 
-import feature_flow
 from feature_flow.infra import git, plan_lock
+from feature_flow.infra.paths import guides_home
 from feature_flow.plan import commands
+from feature_flow.plan.templates import slug, template  # noqa: F401
 
 USAGE = "usage: feature-flow import <spec-kit or openspec folder, or its tasks.md> <feature> [--dry-run]"
 TASK = re.compile(r"^\s*[-*]\s+\[[ xX]\]\s+(.*\S)\s*$")
@@ -92,12 +93,6 @@ def paths(items):
     return found
 
 
-def slug(title):
-    words = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
-    words = re.sub(r"^(phase-\d+-|\d+-)", "", words)
-    return "-".join(words.split("-")[:6]) or "tasks"
-
-
 def blockers(parts, kind):
     """Blocked by numbers per section (1-based), from the order and, for Spec Kit, the user stories."""
     stories = [story(items) for _, items in parts]
@@ -155,13 +150,6 @@ def spec_text(folder, kind, feature):
     return "\n".join(parts) + "\n"
 
 
-def template(root, name, feature):
-    path = root / "guides" / "templates" / name
-    if path.is_file():
-        return path.read_text(encoding="utf-8").replace("<feature>", feature)
-    return "# %s: %s\n" % (name[:-3].capitalize(), feature)
-
-
 def build(path, feature, guides_root):
     """{relative path: text} for the new plan folder, or an error string."""
     tasks, kind = find_tasks(path)
@@ -180,16 +168,6 @@ def build(path, feature, guides_root):
     for index, ((title, items), blocked) in enumerate(zip(parts, blockers(parts, kind)), 1):
         files["tasks/%02d-%s.md" % (index, slug(title))] = ticket(title, items, blocked, kind, source)
     return files
-
-
-def guides_home(top):
-    """The folder whose guides/templates/ this install uses: beside the package (a checkout, or .feature-flow/
-    in a repo install), the package's own bundle, else the repo's .feature-flow/."""
-    here = Path(feature_flow.__file__).resolve().parent
-    for root in (here.parent, here / "_bundle"):
-        if (root / "guides" / "templates").is_dir():
-            return root
-    return Path(top) / ".feature-flow"
 
 
 def main(argv, out=None, err=None, guides_root=None):

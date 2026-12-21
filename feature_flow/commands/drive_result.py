@@ -14,6 +14,7 @@ from pathlib import Path
 
 import feature_flow
 from feature_flow.infra import redaction
+from feature_flow.infra.runner import ALL_SESSION_VARIABLES as SESSION_VARIABLES
 from feature_flow.plan import tickets as plan_tickets
 from feature_flow.conductor.policy import engineering
 from feature_flow.infra import state
@@ -22,7 +23,6 @@ SCHEMA = 1
 EXIT_CODES = {"done": 0, "ask-user": 10, "replan": 11, "stop": 12, "limit": 13, "time": 14, "handoff": 15,
               "launcher": 16, "waiting": 18}
 OTHER = 17  # lanes, spawn, unknown: whatever else hands the run back
-SESSION_VARIABLES = ("FLOW_SESSION", "FLOW_TRUST", "FLOW_TRUST_ACCEPT", "FLOW_TAKEOVER")
 
 
 def unattended(environ):

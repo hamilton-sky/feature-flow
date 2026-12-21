@@ -1,5 +1,6 @@
 """Share block operations and command errors across CLI and MCP."""
 
+from feature_flow.infra.git import project_root  # noqa: F401
 from feature_flow.plan import block_catalog
 from feature_flow.plan.block_modes import mode_flow
 
@@ -80,17 +81,6 @@ def diff(flow):
     mode = flow["flow"]
     template = _lookup(template_of, "no_template", mode)
     return {"mode": mode, **classify(template, flow)}
-
-
-def project_root(directory=None):
-    """Resolve a trusted working directory to its Git root, if available."""
-    from feature_flow.infra import git
-
-    try:
-        top = git.toplevel(cwd=directory)
-        return top.resolve() if top else None
-    except (OSError, RuntimeError):
-        return None
 
 
 def profiles(top, feature=None):

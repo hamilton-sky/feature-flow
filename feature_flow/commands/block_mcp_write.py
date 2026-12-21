@@ -12,6 +12,7 @@ from pathlib import Path
 
 from feature_flow.commands import block_api
 from feature_flow.commands.block_api import BlockCommandError
+from feature_flow.infra import runner as trust_runner
 from feature_flow.plan import draft_edit
 
 _TRUST = re.compile(r"TRUST ([0-9a-f]{16}\.[0-9a-f]{16})")
@@ -71,8 +72,7 @@ def save_draft(top, feature, flow):
 
 def _runner(top, feature, verb, args, session, trust):
     """(the lines, the next TRUST) of one trusted-runner call; the token is in the child's environment only."""
-    from feature_flow.commands import blocks
-    from feature_flow.commands.doctor import scripts_folder
+    from feature_flow.infra.paths import scripts_folder
 
     if not session or not trust:
         raise BlockCommandError("session_required", "Pass the run's session and its latest trust token.")
@@ -80,9 +80,9 @@ def _runner(top, feature, verb, args, session, trust):
     if not runner.is_file():
         raise BlockCommandError("runner_unavailable", "Install Feature Flow's trusted runner before changing a run.")
     env = {key: value for key, value in os.environ.items()
-           if key not in ("FLOW_SESSION", "FLOW_TRUST", "FLOW_TRUST_ACCEPT", "FLOW_TAKEOVER")}
+           if key not in trust_runner.ALL_SESSION_VARIABLES}
     env.update(FLOW_SESSION=session, FLOW_TRUST=trust)
-    command = [sys.executable, "-I", "-c", blocks._RUNNER_LOADER, str(runner.resolve()), blocks._RUNNER_PIN,
+    command = [sys.executable, "-I", "-c", trust_runner.LOADER, str(runner.resolve()), trust_runner.PIN,
                feature, verb, *args]
     try:
         run = subprocess.run(command, cwd=str(top), env=env, stdin=subprocess.DEVNULL, capture_output=True,

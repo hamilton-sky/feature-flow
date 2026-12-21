@@ -29,9 +29,10 @@ import sys
 from contextlib import nullcontext
 from pathlib import Path
 
-from feature_flow.commands import importer
 from feature_flow.plan import commands as plan_commands
+from feature_flow.plan.templates import slug, template
 from feature_flow.infra import git, plan_lock, redaction
+from feature_flow.infra.paths import guides_home
 
 USAGE = "usage: python3 scripts/flow-status.py <feature> --fix <diagnosis.md> [--dry-run]"
 HEADER = re.compile(r"^(Repro|Expect|Touches|Level|Cause|Fix):[ \t]*(.*?)\s*$")
@@ -85,7 +86,7 @@ def commands(top, plans, feature, guides_root):
         carried = [line.rstrip() for line in newest.read_text(encoding="utf-8", errors="replace").splitlines()
                    if CARRY.match(line)]
     if not any(line.startswith(("Build:", "Test:")) for line in carried):
-        return importer.template(guides_root, "commands.md", feature).replace(
+        return template(guides_root, "commands.md", feature).replace(
             "Mode: `feature`", "Mode: `fix`"), None
     text = ("# Commands: %s\n\nThe command lines of %s, for a one-ticket fix. Approved by a human with the fix; "
             "workers must not change it. `fix` gives the ticket the full gate and its own review.\n\n%s\n"
@@ -151,7 +152,7 @@ def build(text, feature, top, plans, guides_root):
                        "## Decisions so far\n\n<One line per resolved ticket.>\n" % feature,
              "learnings.md": "# Learnings: %s\n\n- (NN) <what you found>\n" % feature,
              "commands.md": cmds,
-             "tasks/01-fix-%s.md" % importer.slug(d["title"]): ticket(d)}
+             "tasks/01-fix-%s.md" % slug(d["title"]): ticket(d)}
     if shared:
         files.pop("commands.md")
         files["spec.md"] += "\nMode: fix\n"
@@ -181,7 +182,7 @@ def main(argv, out=None, err=None, guides_root=None):
     except OSError as e:
         err.write("cannot read the diagnosis %s: %s\n" % (path, e.strerror))
         return 1
-    result = build(text, feature, top, plans, Path(guides_root) if guides_root else importer.guides_home(top))
+    result = build(text, feature, top, plans, Path(guides_root) if guides_root else guides_home(top))
     if isinstance(result, str):
         err.write(result + "\n")
         return 1

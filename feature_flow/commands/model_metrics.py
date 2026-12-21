@@ -36,7 +36,7 @@ def finish(call, launcher, agent, done, top, feature, source):
     row, started = call
     row["seconds"] = round(time.monotonic() - started, 3)
     try:
-        from feature_flow.commands.launch import failed
+        from feature_flow.infra.runner import failed
         if not failed(launcher, done):
             row["outcome"] = "completed"
         used = launcher.usage(done)

@@ -13,7 +13,9 @@ import os
 import tempfile
 from pathlib import Path
 
-NAMES = ("FLOW_TRUST", "FLOW_SESSION")
+from feature_flow.infra.runner import SESSION_VARIABLES
+
+NAMES = tuple(reversed(SESSION_VARIABLES))
 
 
 class Refused(Exception):

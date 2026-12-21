@@ -4,7 +4,8 @@ from io import StringIO
 import json
 import sys
 
-from feature_flow.commands import delivery, drive_result, report, retro
+from feature_flow.commands import delivery, drive_result, retro
+from feature_flow.commands import log_summary as report
 from feature_flow.infra import git, redaction, state
 from feature_flow.plan import tickets
 from feature_flow.verify import checks

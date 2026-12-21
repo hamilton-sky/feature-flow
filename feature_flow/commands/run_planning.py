@@ -3,11 +3,12 @@
 import json
 import os
 
-from feature_flow.commands import doctor, drive, drive_result, fixer, importer, plan_checklist, plan_sources, preflight, routing
+from feature_flow.commands import drive, drive_result, fixer, plan_checklist, plan_sources, preflight, routing
 from feature_flow.commands.run_agents import Stop
 from feature_flow.conductor import contract, modefit, plan_steps, scouts
 from feature_flow.conductor.policy import engineering
 from feature_flow.infra import git
+from feature_flow.infra.paths import guides_home, scripts_folder
 from feature_flow.plan import commands, proof, stories, tickets
 from feature_flow.verify import direct, draft_checks
 
@@ -32,7 +33,7 @@ Observed failure and supporting details
     diagnosis = fixer.parse(text)
     if isinstance(diagnosis, str) or not diagnosis["evidence"] or "ANSWER: USER" in text:
         raise Stop("clarification_required", "provide a reproducible failure and evidence of one cause", 10)
-    built = fixer.build(text, feature, top, os.getenv("FLOW_DIR") or "plans", importer.guides_home(top))
+    built = fixer.build(text, feature, top, os.getenv("FLOW_DIR") or "plans", guides_home(top))
     if isinstance(built, str):
         raise Stop("clarification_required", built, 10)
     files, _ = built
@@ -47,7 +48,7 @@ Observed failure and supporting details
 
 
 def conductor(top, feature, agents, *, mode=None):
-    runner = doctor.scripts_folder(top, require_package=True) / "flow-trust.py"
+    runner = scripts_folder(top, require_package=True) / "flow-trust.py"
     if not runner.is_file():
         raise Stop("planning_required", "install Feature Flow in the project or for the user to prepare a plan")
     env = {k: v for k, v in os.environ.items() if k not in drive_result.SESSION_VARIABLES}

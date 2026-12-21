@@ -23,6 +23,7 @@ import sys
 
 import feature_flow
 from feature_flow.commands.released import RELEASED
+from feature_flow.infra.paths import BUNDLE, agent_home, flow_home, source_root, user_home  # noqa: F401
 
 # the help text
 USAGE = """\
@@ -46,9 +47,6 @@ a file that already exists and differs is kept and reported, unless --force is g
 nothing is ever deleted. CLAUDE_HOME overrides ~/.claude, AGENTS_HOME ~/.agents and FEATURE_FLOW_HOME
   ~/.feature-flow for --user.
 """
-
-# inside an installed package the skills, roles, guides and scripts sit in this folder of feature_flow
-BUNDLE = "_bundle"
 
 # the skills this installs
 SKILLS = ("feature-flow", "architect-review", "automation-design")
@@ -156,13 +154,6 @@ def _files(src, skip_python=True):
     return sorted(found, key=os.fsencode)
 
 
-def source_root():
-    """Where the skills, roles, guides and scripts are: the copy inside an installed package, else the checkout."""
-    package = os.path.dirname(os.path.abspath(feature_flow.__file__))
-    bundle = os.path.join(package, BUNDLE)
-    return bundle if os.path.isdir(bundle) else os.path.dirname(package)
-
-
 def _read(path):
     try:
         with open(path, "rb") as f:
@@ -180,22 +171,6 @@ def _logical_cwd():
     except OSError:
         pass
     return os.getcwd()
-
-
-def user_home():
-    home = os.environ.get("HOME") or os.environ.get("USERPROFILE") or os.path.expanduser("~")
-    if not os.path.isabs(home) or os.path.dirname(os.path.normpath(home)) == os.path.normpath(home):
-        raise OSError("Set HOME or USERPROFILE to a personal folder before installing or uninstalling")
-    return home
-
-
-def agent_home(name):
-    return os.environ.get(name.upper() + "_HOME") or user_home() + "/." + name
-
-
-def flow_home():
-    """The personal home folder of the flow: $FEATURE_FLOW_HOME or ~/.feature-flow."""
-    return os.environ.get("FEATURE_FLOW_HOME") or user_home() + "/.feature-flow"
 
 
 class Installer:

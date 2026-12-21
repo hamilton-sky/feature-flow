@@ -22,6 +22,7 @@ from feature_flow.conductor import codehash, review_history
 from feature_flow.conductor.policy import engineering
 from feature_flow.plan import tickets
 from feature_flow.infra import git, state
+from feature_flow.infra.paths import scripts_folder  # noqa: F401
 
 USAGE = "usage: feature-flow doctor <feature> [--trust <digest> | --portable]"
 MOVED_NOT = ("STOP", "ROLE-ASSIGNED", "ROLE-RETURNED")  # log events that are not a step of the run (nor are failed checks: -FAIL, -BLOCKED, -SAME)
@@ -59,17 +60,6 @@ def log_rows(path):
             event, _, detail = parts[2].strip().partition(" ")
             rows.append((parts[0], parts[1], event, detail))
     return rows
-
-
-def scripts_folder(top, *, require_package=False):
-    """The scripts folder the run uses: the repo's own, else the personal install's."""
-    if (top / "scripts" / "flow.py").is_file():
-        if not require_package or any(
-            (root / "feature_flow" / "__init__.py").is_file() for root in (top, top / ".feature-flow")
-        ):
-            return top / "scripts"
-    from feature_flow.commands.install import flow_home
-    return Path(flow_home()) / "scripts"
 
 
 def code_check(run, scripts, top):
