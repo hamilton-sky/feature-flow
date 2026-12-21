@@ -69,8 +69,8 @@ class UninstallTests(unittest.TestCase):
         code, out, _ = self.uninstall(str(self.target))
         self.assertEqual(code, 0)
         self.assertIn("kept    %s (edited" % skill, out)
-        self.assertEqual(self.files(), [".claude/skills/feature-flow/SKILL.md", ".feature-flow/installed.sha256",
-                                        ".feature-flow/installed.txt"])
+        self.assertEqual(self.files(), [".claude/skills/feature-flow/SKILL.md", ".feature-flow/install-manifest.json",
+                                        ".feature-flow/installed.sha256", ".feature-flow/installed.txt"])
         code, out, _ = self.uninstall(str(self.target), "--force")
         self.assertEqual(self.files(), [])
 

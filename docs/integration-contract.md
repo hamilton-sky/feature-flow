@@ -45,7 +45,7 @@ the exit code; a result file inside the repository dirties the checkout and the 
 
 | | |
 |---|---|
-| Commands | `$CLI --version`; `git` on `PATH`; for a driver-backed planned run, `$CLI install --user` once per runner (see the lean column). |
+| Commands | `$CLI --version`; `git` on `PATH`; for a driver-backed planned run on the full install, `$CLI install --user` once per runner (the lean engine needs no install step, see the lean column). |
 | stdout | `--version`: one text line. `install`: human text, not JSON. |
 | stderr | empty on success. |
 | Exits | 0 ok. 2 for an unknown command or a usage error. |
@@ -214,19 +214,21 @@ agent text.
 
 ## Profiles
 
-"core" means the contract depends on it. "removed (planned)" means the lean engine is expected to drop it; the
-contract does not depend on it. "planned" marks something the lean engine must provide that does not yet hold.
+"core" means the contract depends on it. "removed" means the lean engine does not ship it (the command answers
+"needs the full Feature Flow install", exit 2); the contract does not depend on it. The lean engine is the
+engine-only wheel `tools/build_engine.py` builds (see [Profiles in install.md](install.md#profiles)).
 
 | Capability | Full (0.75.11) | Lean |
 |---|---|---|
 | `--version`, `run --ci` (preview, approval, resume, Quick, planned), `publish` verify-only, `retro`, `doctor --portable` | present | **core** |
-| Launchers `claude`, `codex`, `subagent`, `fake:` | present | core (`fake:` needed for offline proof) |
-| `install --user` as a prerequisite of driver-backed planned runs | required | **planned**: the runner scripts must come from the package itself so no install step exists; the contract then needs no `--install` before `run` (`run_contract.py --no-install`) |
-| `install`, `uninstall` | present | removed (planned) |
-| `import`, `eval`, `report` | present | removed (planned) |
-| `view`, `brainstorm-page`, brainstorm modes, pages | present | removed (planned) |
-| `blocks` authoring and MCP | present | removed (planned) |
-| `publish --draft` | present | removed (planned); verify-only stays in core |
+| Launchers `subagent`, `fake:` | present | core (`fake:` needed for offline proof) |
+| Launchers `claude`, `codex` | present | removed (provider clients stay in the full install) |
+| `install --user` as a prerequisite of driver-backed planned runs | required | **none**: the engine lays out the runner scripts it ships on first use, under `$FEATURE_FLOW_HOME/engine/<version>-<hash>/` (default `~/.feature-flow/engine/...`), so the contract needs no install step (`run_contract.py --no-install`) |
+| `install`, `uninstall` | present | removed |
+| `import`, `eval`, `report` | present | removed |
+| `view`, `brainstorm-page`, brainstorm modes, pages | present | removed |
+| `blocks` authoring and MCP | present | removed |
+| `publish --draft` | present | removed; verify-only stays in core |
 | `status`, `config`, `models`, `usage`, `mode-fit`, `reset`, `resume` (non-`run`), `drive` | present | not part of the contract; keep only what `run` needs |
 
 ## Differences from the shared table
