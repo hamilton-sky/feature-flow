@@ -677,6 +677,34 @@ def task_draft(ctx):
     return "draft -> approval_required -> approve -> completed -> verified"
 
 
+@scenario("exit-codes-11-13-17", slow=True)
+def other_exit_codes(ctx):
+    """Exits the other scenarios cannot reach cheaply: 11 escalation, 13 usage limit, 17 external assignment.
+    14 (time handoff, needs FLOW_DRIVE_MINUTES of wall clock) and 18 (an active worker) are not exercised."""
+    q = ctx.harness()
+    q.quick_repo()
+    (q.repo / ".feature-flow" / "commands.md").write_text("Test: %s check.py\nSensitive: billing/\n" % q.python(), encoding="utf-8")
+    q.commit("protected path")
+    esc = q.one_json(q.run("--task", "change", "--feature", "s1", "--route", "quick", "--scope", "billing/a"), 11)
+    check(esc["status"] == "escalation_required" and esc["selected_route"] == "careful" and esc["agent_calls"] == 0, "escalation shape")
+    check(esc["outcome"]["delivery_accepted"] is False and esc["next_action"]["owner"], "escalation names an owner")
+    h = ctx.harness(CONTRACT_WORKER_MODE="limit")
+    install_profile(h)
+    plan = h.planned_repo("one-ticket")
+    digest = h.one_json(h.run("--plan", plan, "--dry-run"), 0)["approval_digest"]
+    limit = h.one_json(h.run("--plan", plan, "--approve", digest), 13)
+    check(limit["status"] == "paused" and limit["feature_accepted"] is False and limit["outcome"]["status"] == "paused", "usage limit pauses")
+    e = ctx.harness()
+    install_profile(e)
+    plan = e.planned_repo("one-ticket")
+    ext = ("--launcher", "subagent", "--plan", plan)
+    digest = e.one_json(e.cli_run("run", "--ci", *ext, "--dry-run"), 0)["approval_digest"]
+    pending = e.one_json(e.cli_run("run", "--ci", *ext, "--approve", digest), 17)
+    check(pending["terminal_reason"] == "dispatch_required" and pending["agent_calls"] == 0 and pending["next_action"]["owner"] == "runner", "external assignment")
+    check((e.repo / pending["next_action"]["evidence"]).is_file(), "the assignment file named in next_action.evidence exists")
+    return "11 escalation, 13 usage limit, 17 external assignment"
+
+
 # ====================================================================== main
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])

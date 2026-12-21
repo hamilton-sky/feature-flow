@@ -4,6 +4,7 @@ Feature Flow starts it as `python worker.py <role> <model>` with the prompt on s
 from stdout. It never calls a model or the network. CONTRACT_WORKER_MODE selects a behavior:
   (unset)      builders resolve the next open ticket (or edit notes/greeting.txt for a Quick task) and commit
   noop         builders change nothing, so verification cannot succeed
+  limit        builders fail the way a provider usage limit does (exit 1, message on stderr)
   ask          builders stop with a question for the user (a clarification, not an approval)
 CONTRACT_WORKER_ROUTE selects what the routing scout answers (default quick; "feature" makes a planless
 task draft a plan, which the planner and plan reviewer roles below then supply).
@@ -19,6 +20,9 @@ from pathlib import Path
 role = sys.argv[1] if len(sys.argv) > 1 else ""
 prompt = sys.stdin.read()
 mode = os.environ.get("CONTRACT_WORKER_MODE", "")
+if mode == "limit" and role == "ticket-builder":
+    sys.stderr.write("Claude usage limit reached. Your limit will reset at 3pm (UTC).\n")
+    sys.exit(1)
 if os.environ.get("CONTRACT_WORKER_LOG"):
     with open(os.environ["CONTRACT_WORKER_LOG"], "a") as log:
         log.write("%s %s\n" % (role, mode))

@@ -20,6 +20,7 @@ The README covers what feature-flow is and how to start. These pages hold the re
 | | [Running in CI](ci.md) | you need the approval, resume and publication commands for a managed delivery |
 | | [Verification contract](verification-contract.md) | you need to report execution counts, distinguish product failures from setup errors or require positive evidence |
 | | [Managed delivery in 17 phases](managed-delivery.md) | you want to see the CLI, conductor, project CI and controller together |
+| | [Integration contract](integration-contract.md) | you build a controller that drives the CLI and reads its JSON, exits and reports |
 | **Understand** | [How it works](how-it-works.md) | you want every check, the review levels, the agent roles and the graph page |
 | | [Files are the truth](source-of-truth.md) | you want to know what the page can and cannot change, and what Plan vs reality shows |
 | | [Plans and tickets](plans-and-tickets.md) | you are reading or editing a plan, or importing one from Spec Kit or OpenSpec |
