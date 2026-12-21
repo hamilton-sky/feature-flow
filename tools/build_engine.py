@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # optional front ends (tests/py/test_engine_imports.py OPTIONAL); the second is what only those use.
 EXCLUDED = (
     "skywrights.pages", "skywrights._forkboard",
-    "skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.importer",
+    "skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate", "skywrights.commands.importer",
     "skywrights.commands.evaluate", "skywrights.commands.report", "skywrights.commands.blocks",
     "skywrights.commands.block_api", "skywrights.commands.block_mcp", "skywrights.commands.block_mcp_write",
     "skywrights.commands.publish", "skywrights.commands.launch_providers",

@@ -188,7 +188,7 @@ class EnginePackage(unittest.TestCase):
         version = run([self.cli(folder), "--version"], cwd=str(self.root), env=env)
         self.assertEqual((version.returncode, version.stdout.strip()),
                          (0, "skywrights " + __import__("skywrights").__version__), version.stderr)
-        for argv in (["install", "--dry-run"], ["uninstall"], ["view", "f"], ["eval", "f"], ["report", "f"],
+        for argv in (["install", "--dry-run"], ["uninstall"], ["migrate", "--dry-run"], ["view", "f"], ["eval", "f"], ["report", "f"],
                      ["import", "tasks.md", "f"]):
             with self.subTest(command=argv[0]):
                 done = run([self.cli(folder)] + argv, cwd=str(self.root), env=env)

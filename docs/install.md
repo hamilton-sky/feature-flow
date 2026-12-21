@@ -110,6 +110,18 @@ The installer never deletes the old skill folders, but it names any it finds. De
 
 **Between versions, upgrade between features, not in the middle of a run.** The skill pins the sha256 of `scripts/flow-trust.py`, so a session started with the old skill stops with `flow-trust.py does not match this skill` once the new runner is installed. Finish the feature (or reach a `HANDOFF`), install the new version, commit it, and start the next session. Plans keep working across versions: a ticket with no `Level:` line keeps the pre-0.9.0 review rules, a plan with no `Touches:` lines runs one ticket at a time, and a plan with no `Acceptance:` line runs without a tester. [docs/releases.md](releases.md) lists what changed in each version.
 
+## Migrating from Feature Flow
+
+0.76.0 renamed everything ([the rename](rename-skywrights.md)). Install `skywrights`, then move an existing 0.75.x install and its repos:
+
+```bash
+skywrights migrate --dry-run     # the user install and the repo you are in: prints the plan, changes nothing
+skywrights migrate               # ~/.feature-flow becomes ~/.skywrights, the skill is reinstalled as /skywrights
+skywrights migrate --repo PATH   # one repository's .feature-flow becomes .skywrights; --home-only does the user install only
+```
+
+The old `~/.feature-flow` is kept as `.feature-flow.migrated-<UTC>` and a repo's old state as a tar in `.git/`; the command prints the roll-back line. It never overwrites: when `~/.skywrights` or `.skywrights` exists it stops. The old `feature-flow` skill folders are removed only while they hold the bytes the old install recorded. A run paused at a handoff has a session file whose TRUST digest covered the old flow code, so migrate sets it to `new` (a fresh session start); `skywrights run --resume <feature>` then continues, and if the conductor still stops with "flow code changed", `skywrights resume <feature> --dry-run` shows what and `--accept-code` accepts it. A repo with its own install needs `skywrights install <repo>` afterwards, and a tracked `.gitignore` that names `.feature-flow/` is reported, not edited. `tests/migrate_resume.py` runs the whole sequence against a 0.75.11 source tree.
+
 ## Migrating and rolling back
 
 Ownership. Each install writes `install-manifest.json` (`"manifest": 1`): per file its path under a root (`repo`, or `flow`, `claude`, `agents` for `--user`), the sha256 written, the owning profile (`full`) and the package version. It sits in `<repo>/.skywrights/` or in `~/.skywrights/`, next to the older hash records, which are still written so an older installer can read them. A manifest from a newer format is reported and never used to remove anything. An install from before the manifest is owned by its hash record, or by `RELEASED`; a file with neither is not ours and is left alone.

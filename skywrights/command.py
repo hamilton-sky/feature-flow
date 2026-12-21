@@ -19,6 +19,7 @@ from skywrights.infra.paths import source_root
 USAGE = """\
 usage: skywrights install [target-repo] [--agent claude|codex|all] [--user] [--private] [--force] [--dry-run]
        skywrights uninstall [target-repo] [--user] [--force] [--dry-run]
+       skywrights migrate [--dry-run] [--home-only | --repo PATH]
        skywrights status <feature> [--next | --counts | --check | --mermaid [plain] | --json]
        skywrights view <feature> [--watch] [--no-open] [--out FILE]
        skywrights reset <feature> [NN]
@@ -49,6 +50,7 @@ usage: skywrights install [target-repo] [--agent claude|codex|all] [--user] [--p
        skywrights --version
 install copies the skill, its roles, scripts and guides into a repo; --user installs them once for every repo, in ~/.claude, ~/.agents and ~/.skywrights, and writes nothing into a repo. skywrights install --help says more.
 uninstall removes exactly what install wrote (files you edited are kept); --user removes the personal install in ~/.claude, ~/.agents and ~/.skywrights.
+migrate moves a Feature Flow 0.75.x install (~/.feature-flow, the old skills) and a repo's .feature-flow to the Skywrights names, with a backup; --dry-run shows the plan first.
 status and view read plans/<feature>/ in the current directory, like scripts/flow-status.py and scripts/flow-view.py.
 reset reopens a half-built ticket (or ticket NN), commits that, and clears the run, like scripts/flow.py <feature> reset.
 resume carries on after an upgrade, a change to the flow's code or a reset: it keeps where the ticket started (else it
@@ -97,7 +99,7 @@ def warn_old_conductor(top, write=sys.stderr.write):
               % (theirs, __version__))
 
 
-COMMANDS = ("models", "run", "publish", "retro", "install", "uninstall", "status", "view", "reset", "resume", "doctor", "config", "mode-fit", "report", "eval", "usage", "import", "blocks", "drive", "brainstorm-page", "--version",
+COMMANDS = ("models", "run", "publish", "retro", "install", "uninstall", "migrate", "status", "view", "reset", "resume", "doctor", "config", "mode-fit", "report", "eval", "usage", "import", "blocks", "drive", "brainstorm-page", "--version",
             "--help")
 
 
@@ -137,6 +139,8 @@ def _main(argv):
         return _front("skywrights.commands.install").main(source_root(), rest)
     if command == "uninstall":
         return _front("skywrights.commands.uninstall").main(rest)
+    if command == "migrate":
+        return _front("skywrights.commands.migrate").main(rest)
     if command in ("status", "reset", "resume", "report", "doctor"):
         warn_old_conductor(git.toplevel() or Path.cwd())
     if command == "doctor":

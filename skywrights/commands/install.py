@@ -54,6 +54,8 @@ nothing else is ever deleted. CLAUDE_HOME overrides ~/.claude, AGENTS_HOME ~/.ag
 
 # the skills this installs
 SKILLS = ("skywrights", "architect-review", "automation-design")
+# the skill folder a 0.75.x install wrote under the old product name: retired like any file this version no longer ships
+RENAMED = ("feature-flow",)
 # the in-repo files an install wrote, one path per line, relative to the target. The conductor does not
 # count them as a dirty tree while they are untracked, and `git add --pathspec-from-file` commits them.
 INSTALLED = ".skywrights/installed.txt"
@@ -309,7 +311,7 @@ class Installer:
 
     def install_codex(self):
         here = self.here
-        self.handled.update(self.agents_dir + "/skills/" + name for name in SKILLS)
+        self.handled.update(self.agents_dir + "/skills/" + name for name in SKILLS + RENAMED)
         self.handled.add(self.target + "/.agents/flow-roles")
         self.copy_tree(here + "/adapters/codex/skywrights", self.agents_dir + "/skills/skywrights")
         for name in SKILLS:
@@ -524,6 +526,7 @@ class Installer:
             for name in SKILLS:
                 self.copy_tree(here + "/skills/" + name, self.claude_dir + "/skills/" + name)
             self.copy_tree(here + "/agents", self.claude_dir + "/agents")
+            self.handled.update(self.claude_dir + "/skills/" + name for name in RENAMED)
             left.append(self.claude_dir + "/skills")
         if agent in ("codex", "all"):
             self.install_codex()
