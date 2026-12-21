@@ -30,10 +30,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from feature_flow.infra import redaction
-from feature_flow.commands import block_api, blocks, doctor, drive_result, drive_session, drive_spawn, drive_unattended, launch, model_metrics, model_policy
-from feature_flow.infra import proc as processes
-from feature_flow.infra import state
+from feature_flow.infra import git, redaction, runner as trusted
+from feature_flow.commands import drive_result, drive_session, drive_spawn, drive_unattended, launch, model_metrics, model_policy
+from feature_flow.infra import proc as processes, state
+from feature_flow.infra.paths import scripts_folder
 from feature_flow.conductor import paired
 from feature_flow.conductor.policy import engineering
 
@@ -198,7 +198,7 @@ class Driver:
     def call(self, *args, after=None):
         """One conductor call. Returns the lines after TRUST; a first line that is not TRUST is a stop."""
         before = ["--after-build", after[0], after[1]] if after else []
-        argv = [sys.executable, "-I", "-c", blocks._RUNNER_LOADER, str(self.runner), blocks._RUNNER_PIN]
+        argv = [sys.executable, "-I", "-c", trusted.LOADER, str(self.runner), trusted.PIN]
         env = dict(self.environ, FLOW_TRUST=self.digest)
         env["FLOW_ROLE_DISPATCH"] = "external" if getattr(self.launcher, "name", "") == "subagent" else "local"
         try:
@@ -216,7 +216,7 @@ class Driver:
         except (OSError, ValueError) as err:
             raise Wake("stop", "cannot run flow-trust.py: %s" % err, "")
         lines = stdout.splitlines()
-        found = blocks._TRUST_LINE.match(lines[0] + "\n") if lines else None
+        found = trusted.TRUST_LINE.match(lines[0] + "\n") if lines else None
         if not found:
             self.trusted = False
             text = stdout.strip() or stderr.strip() or "flow-trust.py printed no TRUST line"
@@ -280,7 +280,7 @@ class Driver:
         files = [self.reply_file() for _ in jobs]
         procs, streams = [], []
         completed = False
-        env = launch._environment()
+        env = trusted.environment()
         try:
             for (agent, prompt), reply in zip(jobs, files):
                 if reply.is_file():
@@ -290,7 +290,7 @@ class Driver:
                 streams.append((stdin, stdout, stderr))
                 stdin.write(prompt.encode("utf-8"))
                 stdin.seek(0)
-                procs.append(subprocess.Popen(launch.resolved(argv), stdin=stdin, stdout=stdout, stderr=stderr,
+                procs.append(subprocess.Popen(trusted.resolved(argv), stdin=stdin, stdout=stdout, stderr=stderr,
                                               cwd=str(self.top), env=env, start_new_session=sys.platform != "win32"))
                 self.driver_agent_calls += 1
             deadline = time.monotonic() + AGENT_TIMEOUT
@@ -307,7 +307,7 @@ class Driver:
                                                    stderr.read().decode("utf-8", errors="replace"))
                 model_metrics.finish(call, self.launcher, agent, done, self.top, self.feature, "drive")
                 self.limited(agent, done)
-                if launch.failed(self.launcher, done):
+                if trusted.failed(self.launcher, done):
                     raise Wake("launcher", "%s through %s failed (exit %s)" %
                                (agent, self.launcher.name, done.returncode), "")
                 replies.append(self.launcher.reply(done, reply) or "")
@@ -556,12 +556,12 @@ class Driver:
         self.write_atomic(text)
 
     def stands(self):
-        script = doctor.scripts_folder(self.top, require_package=True) / "flow-status.py"
+        script = scripts_folder(self.top, require_package=True) / "flow-status.py"
         argv = [sys.executable, "-I", str(script), self.feature]
         if not script.is_file():  # a personal install has no scripts/flow-status.py: the package prints the same table
             code = "import sys; sys.path.insert(0, %r); from feature_flow.command import main; sys.exit(main(sys.argv[1:]))"
             argv = [sys.executable, "-I", "-c", code % str(Path(__file__).resolve().parents[2]), "status", self.feature]
-        env = {k: v for k, v in self.environ.items() if k not in launch.SESSION_VARIABLES}
+        env = {k: v for k, v in self.environ.items() if k not in trusted.SESSION_VARIABLES}
         done = subprocess.run(argv, capture_output=True, encoding="utf-8",
                               errors="replace", cwd=str(self.top), env=env)
         return done.stdout.strip() or done.stderr.strip() or "no status"
@@ -653,7 +653,7 @@ def main(argv):
         if show:
             print("CALL-TIMEOUT %d" % timeout)
             return 0
-        top = block_api.project_root()
+        top = git.project_root()
         if top is None or Path.cwd().resolve() != top:
             raise Usage("run drive from the top of the feature's Git worktree")
         if os.environ.get("FLOW_TRUSTED") == "1":
@@ -688,7 +688,7 @@ def main(argv):
             drive_unattended.check_binding(top, feature, name, launcher.router, environ)
         except (ValueError, OSError) as err:
             raise Usage(str(err))
-        runner = doctor.scripts_folder(top, require_package=True) / "flow-trust.py"
+        runner = scripts_folder(top, require_package=True) / "flow-trust.py"
         if not runner.is_file():
             raise Usage("flow-trust.py is not installed: %s" % runner)
     except Usage as err:

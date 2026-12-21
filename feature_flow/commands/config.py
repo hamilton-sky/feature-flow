@@ -11,8 +11,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from feature_flow.commands import install
 from feature_flow.infra import git, state
+from feature_flow.infra.paths import source_root
 from feature_flow.plan import commands as plan_commands, modes
 from feature_flow.conductor import interpreter
 from feature_flow.conductor.errors import Stop
@@ -206,7 +206,7 @@ def main(argv, out=None, err=None):
             scratch = Path(tempfile.mkdtemp(prefix="flow-config-"))
             (scratch / feature).mkdir()
             if not plan_commands.project().is_file():
-                shutil.copyfile(str(Path(install.source_root()) / "guides" / "templates" / "commands.md"), str(scratch / feature / "commands.md"))
+                shutil.copyfile(str(Path(source_root()) / "guides" / "templates" / "commands.md"), str(scratch / feature / "commands.md"))
             env["FLOW_DIR"] = str(scratch)
             source = ".feature-flow/commands.md" if plan_commands.project().is_file() else "the commands.md template"
             out.write("A new plan (from %s)\n" % source)

@@ -7,16 +7,17 @@ comes from the resolved model policy. It runs nothing of the conductor.
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from feature_flow.commands import doctor, model_policy, structured
+from feature_flow.commands import model_policy, structured
 from feature_flow.conductor import prompts
+from feature_flow.infra import paths
+from feature_flow.infra.runner import SESSION_VARIABLES, failed, resolved  # noqa: F401
+from feature_flow.infra.runner import environment as _environment
 from feature_flow.infra.usage import counts as usage_counts
 
-SESSION_VARIABLES = ("FLOW_SESSION", "FLOW_TRUST")
 WRITE_TOOLS = ("Edit", "Write")
 # A launched agent that stopped on a usage or rate limit, as Claude Code and Codex word it (code.claude.com/docs/en/
 # errors). Read only from a run that failed, so a builder whose reply talks about rate limits is never taken for one.
@@ -57,10 +58,6 @@ def role_file(scripts, agent, top="."):
     return role
 
 
-def _environment():
-    return {k: v for k, v in os.environ.items() if k not in SESSION_VARIABLES and k != "FLOW_PRIVATE_DIAGNOSTICS"}
-
-
 def limit_text(text):
     """(the limit message, its reset time or None) when text says a usage or rate limit stopped the agent, else None."""
     if not text or not LIMIT.search(text):
@@ -77,29 +74,11 @@ def limit_text(text):
     return " ".join(line.split())[:300], reset
 
 
-def resolved(argv):
-    """argv with its program found on PATH: Windows starts claude.cmd or codex.cmd only by its full path."""
-    found = shutil.which(argv[0])
-    return [found or argv[0]] + list(argv[1:])
-
-
-def failed(launcher, done):
-    if done.returncode:
-        return True
-    if launcher.name == "claude":
-        try:
-            data = json.loads(done.stdout)
-        except ValueError:
-            return False
-        return isinstance(data, dict) and data.get("is_error") is True
-    return False
-
-
 class Launcher:
     name = ""
 
     def role(self, agent, repo):
-        return role_file(doctor.scripts_folder(Path(repo)), agent, repo)
+        return role_file(paths.scripts_folder(Path(repo)), agent, repo)
 
     router = None
 

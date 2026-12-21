@@ -37,6 +37,15 @@ def toplevel(cwd=None):
     return Path(result.stdout.strip())
 
 
+def project_root(directory=None):
+    """Resolve a trusted working directory to its Git root, if available."""
+    try:
+        top = toplevel(cwd=directory)
+        return top.resolve() if top else None
+    except (OSError, RuntimeError):
+        return None
+
+
 def head(cwd=None):
     return _git("rev-parse", "HEAD", cwd=cwd).stdout.strip()
 

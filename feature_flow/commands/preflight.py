@@ -8,7 +8,7 @@ import shutil
 from feature_flow.commands import launch
 from feature_flow.commands.decisions import Stop
 from feature_flow.conductor import lanes, settings
-from feature_flow.infra import git
+from feature_flow.infra import git, runner
 from feature_flow.plan import commands, modes, tickets
 from feature_flow.verify import checks, direct, proof
 
@@ -139,7 +139,7 @@ def check(top, config, launcher, result, *, approved=None):
         raise Stop("blocked", "preflight needs a clean project and a regular commands file")
     if not approved and git.show_text(baseline + ":" + config.relative_to(top).as_posix(), top) != doc.text:
         raise Stop("blocked", "preflight needs clean, committed project commands")
-    outcome = checks.smoke(probe, timeout=1, cwd=top, max_output=8192, env=launch._environment())
+    outcome = checks.smoke(probe, timeout=1, cwd=top, max_output=8192, env=runner.environment())
     if git.head(top) != baseline or not direct.clean(top):
         raise Stop("blocked", "preflight changed the checkout; inspect and restore it before retrying")
     if not outcome.ok:

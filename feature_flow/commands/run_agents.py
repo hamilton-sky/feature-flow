@@ -13,7 +13,7 @@ from feature_flow.commands import drive_result, launch, model_metrics, model_pol
 from feature_flow.commands.decisions import Stop, clarify
 from feature_flow.conductor import contract
 from feature_flow.conductor.policy import engineering
-from feature_flow.infra import git, proc, state
+from feature_flow.infra import git, proc, runner, state
 from feature_flow.verify import direct
 
 ASK = """If a decision is needed, stop before editing and return STATUS: ask,
@@ -80,7 +80,7 @@ class Agents:
             argv = agent.command(role, prompt, self.top, reply, role_prompt=role_prompt)
             call = model_metrics.start(self.result.setdefault("model_usage", []), agent, role)
             try:
-                child = subprocess.Popen(launch.resolved(argv), cwd=self.top, env=launch._environment(),
+                child = subprocess.Popen(runner.resolved(argv), cwd=self.top, env=runner.environment(),
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          encoding="utf-8", errors="replace", start_new_session=sys.platform != "win32")
             except OSError:
@@ -96,7 +96,7 @@ class Agents:
                 raise
             done = subprocess.CompletedProcess(argv, child.returncode, stdout, stderr)
             model_metrics.finish(call, agent, role, done, self.top, self.result["feature"], "run")
-            if launch.failed(agent, done):
+            if runner.failed(agent, done):
                 raise Stop("blocked", "agent launcher failed", 16)
             text = agent.reply(done, reply)
         if readonly and (git.head(self.top) != before or not direct.clean(self.top)):
