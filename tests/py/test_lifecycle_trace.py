@@ -455,6 +455,7 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(engine.get("next_pause")["stdout"], "HANDOFF /feature-flow f")
         self.assertEqual(engine.get("resume_next_0")["stdout"].split()[:2], ["BUILD", "plans/f/tasks/03-t3.md"])
         # the time limit (exit 14, WAKE time) is covered at the Driver seam
+        before = helpers.checkout_state()
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
             driver = drive.Driver("f", top, None, None, {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s",
@@ -464,7 +465,7 @@ class Checkpoints(unittest.TestCase):
                 driver.out_of_time()
             self.assertEqual(caught.exception.reason, "time")
             self.assertEqual(drive_result.exit_code("time"), 14)
-            self.assertFalse((helpers.ROOT / ".feature-flow").exists())
+            self.assertEqual(helpers.checkout_state(), before)
 
     # 14 ------------------------------------------------------------------------------------------------------
     def test_14_decision_reads_exit_status_outcome_and_revision_together(self):

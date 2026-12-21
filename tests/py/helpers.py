@@ -9,6 +9,15 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# A unit test never asks the codeintel installed on this machine; test_codeintel.py puts its own fake on PATH.
+os.environ["FLOW_CODEINTEL"] = "off"
+
+
+def checkout_state():
+    """The files under the source checkout's .feature-flow, as a set. Compare before and after, never to empty:
+    an old run may have left the folder behind, and only what a test adds is a leak."""
+    folder = ROOT / ".feature-flow"
+    return {p.relative_to(ROOT).as_posix() for p in folder.rglob("*") if p.is_file()} if folder.is_dir() else set()
 
 
 def insert_after_line(data, marker, line):

@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -17,6 +18,12 @@ from feature_flow.conductor.errors import Stop
 from feature_flow.conductor import completion, gatenote
 
 class AcceptanceAudit(unittest.TestCase):
+    def setUp(self):
+        # an inconclusive acceptance keeps a private log under the working directory: make that a temp folder
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(folder.name)
 
     def suite(self, case, named=False):
         code = """import unittest
