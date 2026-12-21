@@ -1,6 +1,6 @@
 """Drive a four-ticket plan through the conductor the way the skill does and see which gate ran.
 
-The bar of plans/quick-gate: tickets 01 to 03 run Quick, the last ticket runs Test, and
+The bar: tickets 01 to 03 run Quick, the last ticket runs Test, and
 gate_full=1 makes every ticket run Test.
 """
 

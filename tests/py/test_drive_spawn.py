@@ -1,4 +1,4 @@
-"""Ticket 06 of thin-orchestrator: with SKYWRIGHTS_LAUNCHER=subagent, drive hands each agent step back as `WAKE spawn`, and
+"""With SKYWRIGHTS_LAUNCHER=subagent, drive hands each agent step back as `WAKE spawn`, and
 the next drive picks the saved replies up from .skywrights/state/spawn-<feature>.json and carries the step on."""
 
 import hashlib

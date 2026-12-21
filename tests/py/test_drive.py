@@ -1,4 +1,4 @@
-"""Ticket 02 of thin-orchestrator: `skywrights drive` runs the routine loop itself and wakes the
+"""`skywrights drive` runs the routine loop itself and wakes the
 orchestrator with one WAKE line. A fixture repo as test_trust_drive.py builds one, a run started through
 the pinned loader, then drive with a fake launcher script that acts per agent name."""
 

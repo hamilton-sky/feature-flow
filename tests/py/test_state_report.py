@@ -1,4 +1,4 @@
-"""Ticket 02 of trusted-checks: the conductor reports the state it left, hashes the owner token,
+"""The conductor reports the state it left, hashes the owner token,
 and refuses `next`, `prompt` and `verdict` unless the runner called it (trusted=1)."""
 
 import hashlib

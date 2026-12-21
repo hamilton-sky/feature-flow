@@ -66,7 +66,7 @@ KILLED = "STOP the conductor was killed by signal %d"
 DURING = "STOP flow code changed during %s: %s"
 STATE_CHANGED = "STOP the run state was changed by something other than the conductor during %s"
 NO_REPORT = "STOP the conductor did not report its state (it crashed?) during %s"
-SCRIPTS = ("flow.py", "flow-status.py", "gate.py", "floor-guard.py", "flow-view.py", "flow-trust.py")
+SCRIPTS = ("flow.py", "flow-status.py", "gate.py", "floor-guard.py", "flow-trust.py")
 GUIDES = ("build.md", "review.md", "review-quality.md", "review-single.md", "review-feature.md", "plan.md", "plan-review.md", "replan.md", "test.md", "debug.md")  # prompts.GUIDES + debug.md
 SKILL_GUIDES = ("brainstorm.md", "brief.md", "fix.md", "show.md")  # read by the skills themselves
 LENSES = ("positive.md", "researcher.md", "open-minded.md", "artistic.md", "ux.md", "security.md")  # guides/lenses/
@@ -182,7 +182,6 @@ def code_files(here, top):
     found += [parent / "guides" / "templates" / name for name in TEMPLATES]
     found += [parent / "guides" / "lenses" / name for name in LENSES]
     found += [parent / "guides" / "builders" / name for name in BUILDERS]
-    found += tree(parent / "packages" / "forkboard" / "forkboard")  # the review page in a checkout or the plugin
     for rel in OWNED:
         found += tree(top / rel)
     found += [top / ".claude" / "agents" / name for name in ROLES]

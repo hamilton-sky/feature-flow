@@ -1,4 +1,4 @@
-"""Ticket 03 of thin-orchestrator: drive prints a PROGRESS line every FLOW_PROGRESS seconds and logs it, with the WAKE
+"""drive prints a PROGRESS line every `progress` seconds and logs it, with the WAKE
 line last in both."""
 
 import unittest

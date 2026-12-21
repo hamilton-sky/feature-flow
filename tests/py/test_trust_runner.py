@@ -1,4 +1,4 @@
-"""Ticket 03 of trusted-checks: scripts/flow-trust.py hashes the flow's files, refuses to call the
+"""scripts/flow-trust.py hashes the flow's files, refuses to call the
 conductor when they changed since the digest the session passed in, and prints the new digest."""
 
 import base64

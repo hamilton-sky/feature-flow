@@ -1,5 +1,5 @@
 """flow-status.py <feature> --clean (skywrights/commands/clean.py): the brainstorm's spent files go once the plan exists;
-the final page and the brainstorm stay, and without --yes it only lists."""
+the brainstorm stays, and without --yes it only lists."""
 
 import io
 import os

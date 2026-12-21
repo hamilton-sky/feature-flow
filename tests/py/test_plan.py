@@ -1,4 +1,4 @@
-"""Planning: plan-prompt, plan-review-prompt and plan-accept (plans/feature-planner tickets 03 and 04)."""
+"""Planning: plan-prompt, plan-review-prompt and plan-accept."""
 
 import shutil
 import subprocess

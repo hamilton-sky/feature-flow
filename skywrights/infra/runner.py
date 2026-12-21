@@ -8,7 +8,7 @@ import shutil
 from skywrights.infra import envvars
 
 # This is the same loader and runner pin used by the Skywrights skill.
-PIN = "680bee23bce499fb1104823325271e0679dc6b592607351cb36f4e8b2cd759d4"
+PIN = "9de2bb74e1e136ab964802ae00cd405fad9841d182b4a6da3941551390ea7742"
 LOADER = (
     "import hashlib,sys;"
     "b=open(sys.argv[1],'rb').read().replace(b'\\r\\n',b'\\n');"

@@ -6,7 +6,6 @@ The facade's methods of the same names forward here, with the run's paths and se
 import json
 import os
 import shutil
-import tempfile
 from pathlib import Path
 
 from skywrights.conductor import contract, modefit, plan_steps, prompts, role_events, scouts, step_context
@@ -229,8 +228,6 @@ class Planner:
             if self.draft.resolve().parent != self.draft_root.resolve():
                 raise Stop("the draft folder %s is outside %s" % (self.draft_text(), self.draft_root.as_posix()))
             shutil.rmtree(str(self.draft))
-        if not findings:
-            plan_approval.receipt(self.draft).unlink(missing_ok=True)
         tickets.ticket_folder(self.draft).mkdir(parents=True, exist_ok=True)
         brainstorm = self.brainstorm_for(text)
         if brainstorm:
@@ -356,17 +353,7 @@ class Planner:
                 self.no_plan_yet()
                 self.check_review()
                 self.plan.parent.mkdir(parents=True, exist_ok=True)
-                if plan_approval.receipt(self.draft).exists():
-                    plan_approval.check(self.draft)
-                    # Check the bytes that will actually be published, including edits during the copy.
-                    with tempfile.TemporaryDirectory(dir=self.plan.parent) as staging:
-                        candidate = Path(staging) / self.feature
-                        shutil.copytree(str(self.draft), str(candidate))
-                        plan_approval.check(self.draft, candidate)
-                        self.no_plan_yet()
-                        candidate.rename(self.plan)
-                else:
-                    shutil.copytree(str(self.draft), str(self.plan))
+                shutil.copytree(str(self.draft), str(self.plan))
                 check = checks.flow_status(self.scripts, self.feature, "--check")
                 if not check.ok:
                     raise Stop("the accepted plan in %s fails the plan check: %s"

@@ -1,4 +1,4 @@
-"""Ticket 08 of trusted-checks (the acceptance bar): drive a two-ticket plan only through the loader
+"""The acceptance bar of the trusted checks: drive a two-ticket plan only through the loader
 line pinned in skills/skywrights/SKILL.md, the way the skill says (TRUST digest passed on to the
 next call, `--after-build <ticket> <sha>` on the `next` after each BUILD), and show that an
 untampered drive reaches DONE while every tamper ends in a STOP naming what changed."""

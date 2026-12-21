@@ -1,4 +1,4 @@
-"""Ticket 06 of trusted-checks: both skills pin the sha256 of scripts/flow-trust.py in one loader
+"""Both skills pin the sha256 of scripts/flow-trust.py in one loader
 line and call the conductor only through it."""
 
 import hashlib

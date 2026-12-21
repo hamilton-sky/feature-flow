@@ -1,10 +1,9 @@
 """flow-status.py <feature> --clean [--yes]: the brainstorm's leftovers in the state folder, listed, then deleted.
 
 Once the plan exists, the brainstorm's working files are spent: each helper's saved reply, the question files, the
-helper counts, and the plain page when there is a live one. The final page is kept (the live folder, else the plain
-page), and so is the brainstorm itself, which the plan carries. Without --yes it only lists; nothing outside
-.skywrights/state/ is touched, and a published page (an artifact) is never deleted here: the session deletes one
-only when the user confirms it.
+helper counts, and a `brainstorm-<feature>.html` an older run left beside its `-live` folder. The `-live` folder is
+kept, and so is the brainstorm itself, which the plan carries. Without --yes it only lists; nothing outside
+.skywrights/state/ is touched.
 """
 
 import re
@@ -49,5 +48,5 @@ def main(argv, out, err):
         if rest:
             path.unlink()
     if not rest:
-        out.write("run again with --yes to delete them. the final page and the brainstorm stay\n")
+        out.write("run again with --yes to delete them. the brainstorm stays\n")
     return 0

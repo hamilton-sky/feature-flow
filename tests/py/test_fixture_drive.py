@@ -1,6 +1,6 @@
 """Drive a two-ticket plan through the conductor, the same way on Linux, macOS and Windows.
 
-The bar of plans/interactive-flow-python: `python scripts/flow.py f start`, then `next` with the
+The bar: `python scripts/flow.py f start`, then `next` with the
 token, hands out BUILD; once the ticket is resolved and committed, `next` hands out REVIEW.
 The plan's commands use the interpreter running this test, so they work wherever the suite runs.
 """
@@ -91,7 +91,7 @@ class FixtureDrive(unittest.TestCase):
 
 
 class PlanDrive(unittest.TestCase):
-    """The bar of plans/feature-planner: a brief becomes a committed plan through the conductor, and
+    """The bar: a brief becomes a committed plan through the conductor, and
     the session then starts building it. The test writes the draft where the planner would."""
 
     def setUp(self):

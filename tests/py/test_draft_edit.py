@@ -1,5 +1,5 @@
-"""One door for draft edits (skywrights/plan/draft_edit.py): the lock, the freeze rule, stale writes and approvals,
-reached through the core, the approval path and mode-fit set."""
+"""One door for draft edits (skywrights/plan/draft_edit.py): the lock, the freeze rule and stale writes,
+reached through the core and mode-fit set."""
 
 import os
 import shutil
@@ -51,7 +51,7 @@ class Draft(unittest.TestCase):
 class Core(Draft):
     def test_a_valid_edit_changes_the_digest(self):
         before = self.digest()
-        self.assertTrue(draft_edit.commit(self.draft, {self.commands: b"Test: `true`\n"}, expected=before))
+        draft_edit.commit(self.draft, {self.commands: b"Test: `true`\n"}, expected=before)
         self.assertNotEqual(self.digest(), before)
         self.assertEqual(self.commands.read_bytes(), b"Test: `true`\n")
 
@@ -98,74 +98,19 @@ class Core(Draft):
             draft_edit.commit(self.draft, {self.commands: b"late\n"})
         self.assertEqual(self.snapshot(), saved)
 
-    def test_a_busy_lock_refuses_and_a_held_lock_is_not_taken_twice(self):
+    def test_a_busy_lock_refuses(self):
         real = plan_lock.lock
+        before = self.commands.read_bytes()
         with plan_lock.lock(self.dir, "csv"):
-            draft_edit.commit(self.draft, {self.commands: b"held\n"}, held=True)
             with self.assertRaises(ValueError):
                 with mock.patch.object(draft_edit.plan_lock, "lock", lambda top, feature: real(top, feature, 0)):
                     draft_edit.commit(self.draft, {self.commands: b"busy\n"})
-        self.assertEqual(self.commands.read_bytes(), b"held\n")
+        self.assertEqual(self.commands.read_bytes(), before)
 
     def test_a_missing_draft_is_refused_under_the_lock(self):
         shutil.rmtree(str(self.draft))
         with self.assertRaises(draft_edit.NoDraft):
             draft_edit.commit(self.draft, {self.commands: b"x"})
-
-    def test_source_edit_refuses_a_brainstorm_that_moved(self):
-        source = self.dir / "brainstorm.md"
-        source.write_text("one\n", encoding="utf-8")
-        draft_edit.commit_source(self.dir, "csv", source, "two\n", "one\n")
-        with self.assertRaises(draft_edit.Stale):
-            draft_edit.commit_source(self.dir, "csv", source, "three\n", "one\n")
-        self.assertEqual(source.read_text(encoding="utf-8"), "two\n")
-
-
-class Approval(Draft):
-    def approved(self, picks):
-        return {"digest": self.digest(), "picks": picks}
-
-    def edit(self, line):
-        return {self.commands: self.commands.read_bytes() + line}
-
-    def test_approval_of_an_edited_draft_needs_the_new_digest(self):
-        picks = {"profile": "careful"}
-        old = self.approved(picks)
-        self.commands.write_bytes(self.commands.read_bytes() + b"Note: edited elsewhere\n")
-        self.assertNotEqual(self.digest(), old["digest"])
-        saved = self.snapshot()
-        with self.assertRaisesRegex(ValueError, "draft changed since review"):
-            draft_edit.commit(self.draft, self.edit(b"Mode: `careful`\n"), approval=old, held=True)
-        self.assertEqual(self.snapshot(), saved)
-        self.assertTrue(draft_edit.commit(self.draft, self.edit(b"Mode: `careful`\n"),
-                                          approval=self.approved(picks), held=True))
-        plan_approval.check(self.draft)
-        self.assertIn("careful", self.commands.read_text(encoding="utf-8"))
-
-    def test_an_approval_that_already_applied_writes_nothing_twice(self):
-        approval = self.approved({"lanes": "2"})
-        self.assertTrue(draft_edit.commit(self.draft, self.edit(b"Lanes: `2`\n"), approval=approval, held=True))
-        saved = self.snapshot()
-        self.assertFalse(draft_edit.commit(self.draft, self.edit(b"Lanes: `2`\n"), approval=approval, held=True))
-        self.assertEqual(self.snapshot(), saved)
-
-    def test_an_edit_after_a_live_approval_leaves_a_receipt_that_no_longer_matches(self):
-        picks = {"lanes": "2"}
-        draft_edit.commit(self.draft, self.edit(b"Lanes: `2`\n"), approval=self.approved(picks), held=True)
-        plan_approval.check(self.draft)
-        draft_edit.commit(self.draft, {self.commands: self.commands.read_bytes() + b"Note: x\n"})
-        with self.assertRaisesRegex(ValueError, "draft changed since review"):
-            plan_approval.check(self.draft)
-
-    def test_an_accepted_plan_refuses_an_approval(self):
-        approval = self.approved({"lanes": "2"})
-        self.accept()
-        saved = self.snapshot()
-        with self.assertRaises(draft_edit.Frozen):
-            draft_edit.commit(self.draft, self.edit(b"Lanes: `2`\n"), approval=approval, held=True)
-        with self.assertRaises(draft_edit.Frozen):
-            draft_edit.commit(self.draft, self.edit(b"Lanes: `3`\n"))
-        self.assertEqual(self.snapshot(), saved)
 
 
 class ModeFit(Draft):

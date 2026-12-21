@@ -1,4 +1,4 @@
-"""Serialize managed plan acceptance with live-page changes for one feature."""
+"""Serialize managed plan acceptance with draft edits for one feature."""
 from contextlib import contextmanager
 import hashlib
 from pathlib import Path

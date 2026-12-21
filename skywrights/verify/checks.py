@@ -1,7 +1,7 @@
 """The checks the conductor runs, in process.
 
-Each call lives in one function so plans/interactive-flow-python can swap it for an
-in-process call without touching the conductor.
+Each call lives in one function, so a call can be swapped for an in-process one without touching the
+conductor.
 """
 
 import sys

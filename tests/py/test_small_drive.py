@@ -1,6 +1,6 @@
 """Drive a five-ticket plan through the conductor the way the skill does, and count the reviews.
 
-The bar of plans/small-tickets: a small ticket with a passing check block gets one REVIEW, and
+The bar: a small ticket with a passing check block gets one REVIEW, and
 Review: full, no check block, an over-limit diff and small_lines=0 each get two. Type: convert makes a
 ticket level 3, which since 0.23.0 gets one review that also probes it as a hostile caller.
 """

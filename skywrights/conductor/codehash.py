@@ -10,7 +10,7 @@ from skywrights.conductor import prompts
 from skywrights.infra import git
 
 # skywrights's own scripts; any other .py file in the same folder is the repo's own code
-SCRIPTS = ("flow.py", "flow-status.py", "gate.py", "floor-guard.py", "flow-view.py", "flow-trust.py")
+SCRIPTS = ("flow.py", "flow-status.py", "gate.py", "floor-guard.py", "flow-trust.py")
 
 
 def _files(scripts):
