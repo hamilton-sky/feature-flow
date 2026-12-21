@@ -52,7 +52,7 @@ class HomeConductor(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertTrue(out.startswith("OK "), out)
         self.token = out.split()[1]
-        rc, out = self.repo.flow("next", FLOW_SESSION=self.token)
+        rc, out = self.repo.flow("next", session=self.token)
         self.assertEqual(rc, 0, out)
         self.assertTrue(out.startswith("BUILD "), out)
 
@@ -62,7 +62,7 @@ class HomeConductor(unittest.TestCase):
 
     def finish(self):
         self.repo.resolve(T1)
-        return self.repo.flow("next", FLOW_SESSION=self.token)
+        return self.repo.flow("next", session=self.token)
 
     def stops_after_editing(self, rel):
         self.begin()

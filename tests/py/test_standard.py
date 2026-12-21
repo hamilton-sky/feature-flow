@@ -33,7 +33,7 @@ class StandardDrive(unittest.TestCase):
     def setup(self, test="pass", two=False, **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(
@@ -45,7 +45,7 @@ class StandardDrive(unittest.TestCase):
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         self.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(self.reply.unlink, missing_ok=True)
         self.repo, self.env = repo, env
@@ -63,7 +63,7 @@ class StandardDrive(unittest.TestCase):
         return self.flow("verdict", str(self.reply))
 
     def test_a_red_base_stops_before_the_first_ticket(self):
-        repo = self.setup(test="import sys; sys.exit(1)", FLOW_BASE_GATE="on")
+        repo = self.setup(test="import sys; sys.exit(1)", base_gate="on")
         rc, out = self.flow("next")
         self.assertEqual(rc, 1)
         self.assertIn("the base is already red", out)
@@ -71,7 +71,7 @@ class StandardDrive(unittest.TestCase):
         self.assertIn("BASE-GATE-FAIL", repo.log())
 
     def test_a_green_base_is_checked_once(self):
-        repo = self.setup(FLOW_BASE_GATE="on", two=True)
+        repo = self.setup(base_gate="on", two=True)
         self.assertTrue(self.flow("next")[1].startswith("BUILD %s" % T1))
         repo.resolve(T1)
         self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
@@ -85,7 +85,7 @@ class StandardDrive(unittest.TestCase):
         self.assertNotIn("BASE-GATE", repo.log())
 
     def pair(self, **env):
-        repo = self.setup(FLOW_PROFILE="standard", **env)
+        repo = self.setup(SKYWRIGHTS_MODE="feature", **env)
         self.flow("next")
         repo.resolve(T1)
         rc, line = self.flow("next")
@@ -94,7 +94,7 @@ class StandardDrive(unittest.TestCase):
         return repo
 
     def test_pair_rejects_one_file_duplicates_stale_and_malformed_jobs(self):
-        repo = self.pair(FLOW_MAX_RETRIES="6")
+        repo = self.pair(max_retries="6")
         passed = "STATUS: done\nREVIEW: PASS\n"
         bad = "REVIEW: PASS\nSTATUS: done\nREVIEW: PASS\n"
         self.assertEqual(self.verdict(passed), (1, "STOP submit the first assigned paired review reply file"))

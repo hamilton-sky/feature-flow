@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sys
 
-from skywrights.infra import state
+from skywrights.infra import envvars, state
 from skywrights.plan import commands
 
 ROLES = {"ticket-builder": "builder", "ticket-reviewer": "reviewer", "flow-tester": "tester",
@@ -43,9 +43,9 @@ class Choice:
     source: str
 
 
-def _pairs(env, key, valid):
+def _pairs(value, key, valid):
     pairs = {}
-    for part in (env.get(key) or "").split(","):
+    for part in (value or "").split(","):
         if not part.strip():
             continue
         name, _, value = part.partition("=")
@@ -59,11 +59,11 @@ def _pairs(env, key, valid):
 
 def _catalog(provider, env, discover):
     """An explicit inventory is authoritative. Local discovery never starts an agent or makes a network call."""
-    value = env.get("FLOW_AVAILABLE_MODELS", "").strip()
+    value = envvars.get("available_models", "", environ=env).strip()
     if value:
         names = [item.strip() for item in value.split(",")]
         if not all(MODEL.fullmatch(name) for name in names):
-            raise ValueError("FLOW_AVAILABLE_MODELS needs comma-separated model IDs")
+            raise ValueError("the available_models setting needs comma-separated model IDs")
         return "operator", dict.fromkeys(names)
     if discover and provider == "codex":
         home = Path(env.get("CODEX_HOME") or Path.home() / ".codex")
@@ -82,7 +82,7 @@ def _catalog(provider, env, discover):
                     raise ValueError
                 return "local catalog", known
             except (OSError, ValueError, AttributeError, KeyError, TypeError) as err:
-                raise ValueError("Cannot read Codex model catalog. Refresh it or set FLOW_AVAILABLE_MODELS") from err
+                raise ValueError("Cannot read Codex model catalog. Refresh it or set available_models in SKYWRIGHTS_INTERNAL") from err
     return "unverified", {}
 
 
@@ -95,29 +95,29 @@ def _family(name, available, effort):
         if match and match[2] == name and (not levels or effort in levels):
             candidates.append((tuple(map(int, match[1].split("."))), slug))
     if not candidates:
-        raise ValueError("No available Codex %s model for %s effort. Set FLOW_MODEL_TIERS explicitly" % (name, effort))
+        raise ValueError("No available Codex %s model for %s effort. Set model_tiers in SKYWRIGHTS_INTERNAL explicitly" % (name, effort))
     return max(candidates)[1]
 
 
 class Router:
     def __init__(self, launcher, env, document=None, *, discover=False):
         requested = document.value("Model policy").strip() if document else ""
-        self.policy = (env.get("FLOW_MODEL_POLICY") or requested or "balanced").strip().lower()
+        self.policy = (envvars.get("model_policy", environ=env) or requested or "balanced").strip().lower()
         if self.policy not in EFFORT:
             raise ValueError("Model policy must be economy, balanced or quality")
-        self.escalation = env.get("FLOW_MODEL_ESCALATION") or "off"
+        self.escalation = envvars.get("model_escalation", environ=env) or "off"
         if self.escalation not in ("off", "advisor"):
-            raise ValueError("FLOW_MODEL_ESCALATION must be off or advisor")
+            raise ValueError("the model_escalation setting must be off or advisor")
         self.launcher = launcher
-        self.provider = (env.get("FLOW_MODEL_PROVIDER") or "claude") if launcher == "subagent" else launcher
+        self.provider = (envvars.get("model_provider", environ=env) or "claude") if launcher == "subagent" else launcher
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", self.provider):
             raise ValueError("Invalid model provider")
         self.inventory, available = _catalog(self.provider, env, discover)
-        tiers = _pairs(env, "FLOW_MODEL_TIERS", TIERS)
-        overrides = _pairs(env, "FLOW_MODELS", TIER)
+        tiers = _pairs(envvars.get("model_tiers", environ=env), "model_tiers", TIERS)
+        overrides = _pairs(env.get("SKYWRIGHTS_MODELS"), "SKYWRIGHTS_MODELS", TIER)
         adapter = "claude" if launcher == "fake" else self.provider
         if adapter not in PROVIDERS and set(tiers) != set(TIERS):
-            raise ValueError("Set FLOW_MODEL_TIERS for lightweight, standard and smart with a custom provider")
+            raise ValueError("Set model_tiers in SKYWRIGHTS_INTERNAL for lightweight, standard and smart with a custom provider")
         self.choices = {}
         for role, tier in TIER.items():
             index = list(TIERS).index(tier)
@@ -160,7 +160,7 @@ class Router:
 
 def for_feature(launcher, top, feature, env, document=None):
     if document is None:
-        config = commands.resolve(Path(top) / (env.get("FLOW_DIR") or "plans") / feature, top) if feature else commands.project(top)
+        config = commands.resolve(Path(top) / (envvars.get("dir", environ=env) or "plans") / feature, top) if feature else commands.project(top)
         if config.is_symlink():
             raise ValueError("Model settings require a regular commands.md")
         document = commands.optional(config)
@@ -188,7 +188,7 @@ def check_binding(router, top, feature, resume=False):
 def main(argv):
     parser = argparse.ArgumentParser(prog="skywrights models", description="Preview role assignments without launching agents")
     parser.add_argument("feature", nargs="?")
-    parser.add_argument("--launcher", default=os.getenv("FLOW_LAUNCHER") or "claude", choices=("claude", "codex", "subagent"))
+    parser.add_argument("--launcher", default=os.getenv("SKYWRIGHTS_LAUNCHER") or "claude", choices=("claude", "codex", "subagent"))
     parser.add_argument("--role")
     args = parser.parse_args(argv)
     if args.feature and not state.plain_feature(args.feature):

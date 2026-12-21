@@ -2,7 +2,7 @@
 on every WAKE beside the handoff file, and one exit code per WAKE reason.
 
 The file contains private handoff text. Export the sanitized retrospective for CI. The exit codes are on only
-with FLOW_UNATTENDED=1 or `drive --exit-codes`, since an orchestrating session reads exit 0 and the WAKE line today.
+with SKYWRIGHTS_UNATTENDED=1 or `drive --exit-codes`, since an orchestrating session reads exit 0 and the WAKE line today.
 """
 
 import json
@@ -13,8 +13,7 @@ import tempfile
 from pathlib import Path
 
 import skywrights
-from skywrights.infra import redaction
-from skywrights.infra.runner import ALL_SESSION_VARIABLES as SESSION_VARIABLES
+from skywrights.infra import envvars, redaction
 from skywrights.plan import tickets as plan_tickets
 from skywrights.conductor.policy import engineering
 from skywrights.infra import state
@@ -29,7 +28,7 @@ STATUS = {"done": "completed", "ask-user": "clarification_required", "replan": "
 
 
 def unattended(environ):
-    return environ.get("FLOW_UNATTENDED", "") == "1"
+    return environ.get("SKYWRIGHTS_UNATTENDED", "") == "1"
 
 
 def exit_code(reason):
@@ -45,7 +44,7 @@ def path(state_dir, feature):
 
 
 def plan_folder(top, feature, environ):
-    return Path(top) / (environ.get("FLOW_DIR") or "plans") / feature
+    return Path(top) / (envvars.get("dir", environ=environ) or "plans") / feature
 
 
 def ticket_list(top, feature, environ):
@@ -73,7 +72,7 @@ def run_eval(top, feature, environ):
     if (not state.plain_feature(feature) or out.resolve() != out
             or found.is_symlink() or (out / "eval-verdict.md").is_symlink()):
         return None, "eval output path is redirected"
-    env = {k: v for k, v in environ.items() if k not in SESSION_VARIABLES}
+    env = envvars.without(environ, envvars.SESSION_KEYS)
     code = "import sys; sys.path.insert(0, %r); from skywrights.command import main; sys.exit(main(sys.argv[1:]))"
     argv = [sys.executable, "-I", "-c", code % str(Path(skywrights.__file__).resolve().parents[1]),
             "eval", feature, "--out", str(out)]
@@ -115,7 +114,7 @@ def record(top, feature, environ, wake, code, when, evaluate=False):
 
     result["assumptions"], result["repairs"] = drive_unattended.listed(top / ".skywrights" / "state", feature)
     engineering.merge(result, engineering.saved(state.load(state.state_path(top / state.STATE_DIR, feature))))
-    return redaction.public(result, environ.get("FLOW_SESSION"))
+    return redaction.public(result, envvars.get("session", environ=environ))
 
 
 def _inside(found, top):

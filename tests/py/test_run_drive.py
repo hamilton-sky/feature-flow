@@ -19,7 +19,7 @@ class RunDrive(unittest.TestCase):
         folder = fx.repo.path(".skywrights/state")
         if drive_session.path(folder, "f").is_file():
             secrets = drive_session.read(folder, "f")
-            for key in ("FLOW_TRUST", "FLOW_SESSION"):
+            for key in ("trust", "session"):
                 leaked = secrets[key] in done.stderr or secrets[key] in done.stdout
                 self.addCleanup(self.assertFalse, leaked, key + " leaked into CI output")
         self.assertEqual(done.returncode, expected, done.stdout)
@@ -85,7 +85,7 @@ class RunDrive(unittest.TestCase):
                     self.assertIn("Status: open", fx.read(T2))
 
     def test_preview_approval_handoff_and_resume(self):
-        fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
+        fx = Fixture(self, tickets_per_session="1")
         with fx.repo.path("plans/f/commands.md").open("a") as handle:
             handle.write(f'\nLanes: 2\nPreflight: "{sys.executable}" -c "import os; assert not os.getenv(\'BAD_RUNNER\')"\n')
         fx.repo.commit("interactive lanes, serial driver")
@@ -105,8 +105,8 @@ class RunDrive(unittest.TestCase):
         self.assertIn("Status: open", fx.read(T2))
         receipt = folder / "result-f.json"
         handoff = receipt.read_bytes()
-        bare = fx.drive("--from-state", "--launcher", fx.fake(), FLOW_UNATTENDED="1",
-                        remove=("FLOW_TRUST", "FLOW_SESSION"))
+        bare = fx.drive("--from-state", "--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1",
+                        remove=("trust", "session"))
         self.assertEqual(bare.returncode, 2)
         self.assertIn("run --resume", bare.stderr)
         self.assertEqual(receipt.read_bytes(), handoff)
@@ -115,9 +115,9 @@ class RunDrive(unittest.TestCase):
         self.assertEqual(wrong.returncode, 12, wrong.stdout)
         self.assertIn("original execution mode", json.loads(wrong.stdout)["reason"])
         calls = fx.calls()
-        fx.extra["FLOW_TICKETS"] = "changed"
+        fx.extra["tickets"] = "changed"
         self.assertEqual(self.invoke(fx, 12, "--resume", "f")["status"], "blocked")
-        del fx.extra["FLOW_TICKETS"]
+        del fx.extra["tickets"]
         fx.extra["BAD_RUNNER"] = "yes"
         refused = self.invoke(fx, 12, "--resume", "f")
         self.assertEqual(refused["preflight"], "failed")
@@ -209,10 +209,10 @@ class RunDrive(unittest.TestCase):
         shutil.copytree(fx.repo.path("plans/f/tasks"), fx.repo.path("plans/f/issues"))
         fx.repo.commit("two ticket layouts")
         original = self.invoke(fx, 0, *plan)
-        fx.extra["FLOW_TICKETS"] = "issues"
+        fx.extra["tickets"] = "issues"
         self.assertNotEqual(original["approval_digest"], self.invoke(fx, 0, *plan)["approval_digest"])
         for path in ("../g/tasks", str(fx.repo.path("plans/f/tasks"))):
-            fx.extra["FLOW_TICKETS"] = path
+            fx.extra["tickets"] = path
             self.assertEqual(self.invoke(fx, 12, *plan)["status"], "blocked")
         fx.extra.clear()
         with fx.repo.path("plans/f/commands.md").open("a") as handle:

@@ -176,7 +176,7 @@ The five modes work without a `flow.json` file. To customize a plan, start with 
 | [A guided run](https://github.com/hamilton-sky/skywrights/blob/main/docs/guided-flow.md) · [Brainstorm](https://github.com/hamilton-sky/skywrights/blob/main/docs/brainstorm.md) | you want to see each stop |
 | [How it works](https://github.com/hamilton-sky/skywrights/blob/main/docs/how-it-works.md) · [Plans and tickets](https://github.com/hamilton-sky/skywrights/blob/main/docs/plans-and-tickets.md) | you want the checks, the roles and the files in detail |
 | [Speed and long runs](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md) · [Scouts and helper agents](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md) | you want to tune a run |
-| [Commands and settings](https://github.com/hamilton-sky/skywrights/blob/main/docs/commands-and-settings.md) | you need a script command or a `FLOW_` setting |
+| [Commands and settings](https://github.com/hamilton-sky/skywrights/blob/main/docs/commands-and-settings.md) | you need a script command or a setting |
 | [Trying it on your repo](https://github.com/hamilton-sky/skywrights/blob/main/docs/field-run.md) · [Releases](https://github.com/hamilton-sky/skywrights/blob/main/docs/releases.md) | you are running a trial, or want to know what changed |
 
 The full list is in [docs/README.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/README.md).

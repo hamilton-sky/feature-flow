@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import NamedTuple, Optional
 
-from skywrights.infra import proc, redaction
+from skywrights.infra import envvars, proc, redaction
 from skywrights.plan import commands
 from skywrights.verify import execution
 
@@ -137,19 +137,20 @@ def _open_log(feature, cwd, archive_cwd):
     return None, None, tempfile.TemporaryFile()
 
 
-def timeout_minutes():
-    """FLOW_GATE_TIMEOUT in minutes (default 30, 0 for none). Raises ValueError naming the variable."""
-    value = os.environ.get("FLOW_GATE_TIMEOUT", "")
+def timeout_minutes(document=None):
+    """The gate's limit in minutes (default 30, 0 for none): commands.md's `Gate timeout:` line, which the
+    private channel's gate_timeout overrides. Raises ValueError naming the setting."""
+    value = envvars.get("gate_timeout", "") or (document.value("Gate timeout") if document is not None else "")
     try:
         return int(value) if value.strip() else DEFAULT_TIMEOUT
     except ValueError:
-        raise ValueError("FLOW_GATE_TIMEOUT must be a whole number, not %s" % value)
+        raise ValueError("commands.md's Gate timeout: line must be a whole number of minutes, not %s" % value)
 
 
 def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, progress=None, timings=None,
         every=EVERY, announce=False, *, archive_cwd=None, outcomes=None, document=None, base=None, require_evidence=False):
     """Run the gate for feature. out and err take text. timeout is minutes (a float is fine), 0 for none;
-    None reads FLOW_GATE_TIMEOUT. With quick, a usable Quick: value runs in the place of Test (its {changed} placeholders are filled from changed;
+    None reads commands.md's Gate timeout: line. With quick, a usable Quick: value runs in the place of Test (its {changed} placeholders are filled from changed;
     when one matches nothing, legacy plans skip Quick and project gates fall back to Test). cwd is the folder
     commands.md is read under and the commands run in, None for the working folder. changed is the paths the build
     changed, which pick the `Check <path>:` commands to run; None runs them all. progress, when given, takes a
@@ -162,16 +163,10 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
     if not feature:
         err("usage: python3 scripts/gate.py <feature>\n")
         return 2
-    if timeout is None:
-        try:
-            timeout = timeout_minutes()
-        except ValueError as problem:
-            err("gate: %s\n" % problem)
-            return 2
     strict = document is not None
     if document is None:
         root = Path(cwd or ".")
-        folder = Path(os.environ.get("FLOW_DIR") or "plans") / feature
+        folder = Path(envvars.get("dir") or "plans") / feature
         path = root / commands.resolve(folder, root)
         strict = path.absolute() == commands.project(root).absolute()
         if strict or not path.is_file():
@@ -194,6 +189,12 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
         for problem in document.errors:
             err("gate: %s\n" % problem)
         return 2
+    if timeout is None:
+        try:
+            timeout = timeout_minutes(document)
+        except ValueError as problem:
+            err("gate: %s\n" % problem)
+            return 2
     require_evidence = require_evidence or document.value("Test evidence").strip() == "required"
     from skywrights.plan import tickets
     from skywrights.verify import quick as quickfill
@@ -217,7 +218,10 @@ def run(feature, out, err, timeout=None, quick=False, cwd=None, changed=None, pr
     if not todo:
         out("gate: no commands defined, nothing to run\n")
         return 0
-    environment = dict(os.environ, FLOW_CHECK_BASE=base) if strict and base else None
+    environment = None
+    if strict and base:
+        environment = dict(os.environ)
+        envvars.put("check_base", base, environment)
     took = []
     started = time.monotonic()
     latest, where, log = _open_log(feature, cwd, archive_cwd)
@@ -278,6 +282,8 @@ def _writer(stream):
 
 
 def main(argv=None):
+    if envvars.refuse_legacy():
+        return 2
     argv = sys.argv[1:] if argv is None else argv
     sys.stdout.flush()
     sys.stderr.flush()

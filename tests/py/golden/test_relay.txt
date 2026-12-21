@@ -1,5 +1,5 @@
 # scenario test_relay
-# env FLOW_RELAY=1 FLOW_TICKETS_PER_SESSION=99
+# env relay=1 tickets_per_session=99
 $ start
 exit 0
 OK <token>

@@ -2,10 +2,10 @@
 
 `.skywrights/state/session-<feature>` (mode 0600) holds the latest TRUST digest and the session token as two
 `NAME=value` lines, plus HANDOFF=1 when the next run must take ownership. drive writes it after every conductor call when it was started with --start or --from-state, or
-with FLOW_UNATTENDED=1, so the next drive, maybe on a fresh runner with the state folder restored, reads it with
+with SKYWRIGHTS_UNATTENDED=1, so the next drive, maybe on a fresh runner with the state folder restored, reads it with
 --from-state. It is the same secret the handoff file's Resume line already holds; keep it out of logs and artifacts.
 
-FLOW_DRIVE_MINUTES=<n> makes drive hand back with WAKE time once n minutes have passed, between steps, so a job's
+SKYWRIGHTS_DRIVE_MINUTES=<n> makes drive hand back with WAKE time once n minutes have passed, between steps, so a job's
 own time limit never cuts a conductor call in half (that leaves a step only a person can recover).
 """
 
@@ -13,9 +13,10 @@ import os
 import tempfile
 from pathlib import Path
 
-from skywrights.infra.runner import SESSION_VARIABLES
+from skywrights.infra import envvars
+from skywrights.plan import commands as plan_commands, tickets
 
-NAMES = tuple(reversed(SESSION_VARIABLES))
+NAMES = ("trust", "session")
 
 
 class Refused(Exception):
@@ -32,7 +33,7 @@ def write(state_dir, feature, digest, token, handoff=False):
     handle, name = tempfile.mkstemp(dir=str(state_dir), prefix=".session-", suffix=".tmp")  # mode 0600
     try:
         with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
-            out.write("FLOW_TRUST=%s\nFLOW_SESSION=%s\n" % (digest, token))
+            out.write("trust=%s\nsession=%s\n" % (digest, token))
             if handoff:
                 out.write("HANDOFF=1\n")
         os.replace(name, str(path(state_dir, feature)))
@@ -43,7 +44,7 @@ def write(state_dir, feature, digest, token, handoff=False):
 
 
 def read(state_dir, feature):
-    """{FLOW_TRUST, FLOW_SESSION} from the session file; Refused when it is missing, a link, not the user's own,
+    """{trust, session} from the session file; Refused when it is missing, a link, not the user's own,
     readable by others, or incomplete."""
     found = path(state_dir, feature)
     if found.is_symlink():
@@ -69,10 +70,26 @@ def read(state_dir, feature):
 
 
 def minutes(environ):
-    """FLOW_DRIVE_MINUTES as seconds, or None when unset or 0; ValueError names a bad value."""
-    value = (environ.get("FLOW_DRIVE_MINUTES") or "").strip()
+    """SKYWRIGHTS_DRIVE_MINUTES as seconds, or None when unset or 0; ValueError names a bad value."""
+    value = (environ.get("SKYWRIGHTS_DRIVE_MINUTES") or "").strip()
     if not value:
         return None
     if not value.isascii() or not value.isdigit():
-        raise ValueError("FLOW_DRIVE_MINUTES must be a whole number of minutes (0 for no limit), not %r" % value)
+        raise ValueError("SKYWRIGHTS_DRIVE_MINUTES must be a whole number of minutes (0 for no limit), not %r" % value)
     return int(value) * 60 or None
+
+
+def call_timeout(environ, top=None, feature=None):
+    """Seconds one conductor call may run before drive gives up with WAKE stop: three gate timeouts and five minutes
+    (the gate and the Done when checks may each run the whole timeout). The timeout is read as settings.py reads it:
+    the private gate_timeout, else commands.md's Gate timeout: line of feature's plan under top, a whole number of
+    minutes, 30 when unset; 0 (no limit) counts as 30. ValueError names a bad value."""
+    value = envvars.get("gate_timeout", "", environ=environ)
+    if not value.strip() and top is not None:
+        plan = Path(envvars.get("dir", environ=environ) or "plans") / feature
+        value = tickets.commands_value(Path(top) / plan_commands.resolve(plan, top), "Gate timeout")
+    try:
+        minutes = int(value) if value.strip() else 30
+    except ValueError:
+        raise ValueError("the gate timeout must be a whole number of minutes, not %s" % value)
+    return (3 * (minutes if minutes > 0 else 30) + 5) * 60

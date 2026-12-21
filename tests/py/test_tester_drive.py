@@ -58,7 +58,7 @@ class TesterDrive(unittest.TestCase):
     def setup(self, acceptance=True, test=None, floor="", criteria="", **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         commands = "# Commands: f\n\nSmoke: `%s -c \"pass\"`\nTest: `%s`\n" % (PYTHON, test or "%s -c \"pass\"" % PYTHON)
@@ -72,7 +72,7 @@ class TesterDrive(unittest.TestCase):
                                  "## Done when\n\n- x\n\n" + CHECK + "## Answer\n", encoding="utf-8")
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         self.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(self.reply.unlink, missing_ok=True)
         self.repo, self.env = repo, env
@@ -229,7 +229,7 @@ raise SystemExit(0 if built else 1)
         self.assertIn("git reset --hard", out)
 
     def test_a_builder_may_not_change_the_acceptance_tests(self):
-        repo = self.setup(FLOW_MAX_RETRIES="3")
+        repo = self.setup(max_retries="3")
         self.flow("next")
         self.write_tests()
         self.flow("next")
@@ -339,7 +339,7 @@ raise SystemExit(0 if built else 1)
         self.assertEqual(repo.state().get("accept_rulings", ""), "")
 
     def test_the_acceptance_run_stops_after_the_rounds(self):
-        self.setup(FLOW_MAX_REVIEW_ROUNDS="1")
+        self.setup(max_review_rounds="1")
         self.flow("next")
         self.write_tests()
         self.flow("next")
@@ -352,7 +352,7 @@ raise SystemExit(0 if built else 1)
         self.assertIn("STOP the acceptance tests of f still fail after 1 round(s) of fixes", out)
 
     def test_the_tester_has_no_lane(self):
-        self.setup(FLOW_LANES="2")
+        self.setup(lanes="2")
         rc, line = self.flow("next")
         self.assertTrue(line.startswith("TEST plans/f "), line)
         self.assertEqual(self.flow("prompt", "1")[0], 1)

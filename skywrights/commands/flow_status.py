@@ -5,10 +5,13 @@ usage: see skywrights/plan/status.py
 
 import sys
 
+from skywrights.infra import envvars
 from skywrights.plan.status import _Bytes, run
 
 
 def main(argv=None):
+    if envvars.refuse_legacy():
+        return 2
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) > 1 and argv[1] == "--eval":  # the run's record, written by skywrights/commands/evaluate.py
         from skywrights.commands import evaluate

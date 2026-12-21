@@ -6,7 +6,7 @@ The repository's own development history (20 plans, 364 tracked files, written a
 
 One file stays: `plans/interactive-flow/tasks/02-probe-codex-sessions.md`. `tests/run.sh` reads its `Codex mode:` line to check the Codex skill.
 
-`plans/<feature>/` in a user's repository is a different thing: the runtime folder the engine reads and writes (`FLOW_DIR`, default `plans`). Nothing about it changed.
+`plans/<feature>/` in a user's repository is a different thing: the runtime folder the engine reads and writes (`plans` by default). Nothing about it changed.
 
 The 11 standalone `acceptance/` suites were not run by `tests/run.sh` or CI and all failed against the code when last run, so they were deleted with their plans.
 

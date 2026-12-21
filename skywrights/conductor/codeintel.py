@@ -4,18 +4,17 @@ skywrights never imports or installs it (`pip install skywrights[codeintel]` doe
 command is on PATH and its `doctor` says an engine is ready for this repository, the scout's and the reviewer's
 prompts get a short section on when to ask it, and each agent ends its reply with one line per question it asked.
 `skywrights eval` counts the questions and those lines, so a run says whether codeintel helped. The doctor's
-answer is kept for an hour in the state folder. FLOW_CODEINTEL=off leaves codeintel out.
+answer is kept for an hour in the state folder. the codeintel setting `off` leaves codeintel out.
 """
 
 import json
-import os
 import re
 import shutil
 import subprocess
 import time
 from pathlib import Path
 
-from skywrights.infra import state
+from skywrights.infra import envvars, state
 
 CACHE = "codeintel.json"
 FRESH = 3600  # seconds the doctor's answer is kept
@@ -28,7 +27,7 @@ QUERY = re.compile(r"\bcodeintel\s+query\b.*?--op[=\s]+([\w-]+)")
 
 def ready(repo="."):
     """The engines codeintel has ready for repo, such as ["graph", "semantic"]; [] when it is off or missing."""
-    if os.environ.get("FLOW_CODEINTEL", "auto") == "off":
+    if envvars.get("codeintel", "auto") == "off":
         return []
     exe = shutil.which("codeintel")
     if exe is None:

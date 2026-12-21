@@ -17,13 +17,12 @@ items inside a ticket rather than becoming dozens of tickets:
 It never overwrites: an existing plans/<feature>/ is refused. Nothing is committed.
 """
 
-import os
 import re
 import sys
 from contextlib import nullcontext
 from pathlib import Path
 
-from skywrights.infra import git, plan_lock
+from skywrights.infra import envvars, git, plan_lock
 from skywrights.infra.paths import guides_home
 from skywrights.plan import commands
 from skywrights.plan.templates import slug, template
@@ -183,7 +182,7 @@ def main(argv, out=None, err=None, guides_root=None):
     if top is None:
         err.write("not inside a git repo\n")
         return 2
-    plan = Path(top) / os.environ.get("FLOW_DIR", "plans") / feature
+    plan = Path(top) / envvars.get("dir", "plans") / feature
     if plan.exists():
         err.write("%s already exists: import only starts a new plan\n" % plan)
         return 1

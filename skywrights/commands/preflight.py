@@ -8,7 +8,7 @@ import shutil
 from skywrights.commands import launch
 from skywrights.commands.decisions import Stop
 from skywrights.conductor import lanes, settings
-from skywrights.infra import git, runner
+from skywrights.infra import envvars, git, runner
 from skywrights.plan import commands, modes, tickets
 from skywrights.verify import checks, direct, proof
 
@@ -27,7 +27,7 @@ def plan_obligations(top, folder, doc, mode, result):
     paths = tickets.ticket_files(tickets.ticket_folder(folder))
     project = commands.optional(commands.project(top))
     protected = [".git/", ".skywrights/", ".github/", ".agents/", ".claude/",
-                 (top / (os.getenv("FLOW_DIR") or "plans")).relative_to(top).as_posix() + "/"]
+                 (top / (envvars.get("dir") or "plans")).relative_to(top).as_posix() + "/"]
     for rules in (project, doc):
         protected += tickets.sensitive_patterns(rules.text) + tickets.rules_paths(rules.text)
     for path in paths:

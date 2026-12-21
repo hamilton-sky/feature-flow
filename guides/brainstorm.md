@@ -6,7 +6,7 @@ The file is `.skywrights/state/brainstorm-<feature>.md`, in the git-ignored stat
 
 ## When
 
-- **`careful`** (the word, `FLOW_MODE=careful`, or `Mode: careful` in the conversation; the old `FLOW_PROFILE` and `Profile:` too): always.
+- **`careful`** (the word, `SKYWRIGHTS_MODE=careful`, or `Mode: careful` in the conversation; the old `Profile:` line too): always.
 - **`brainstorm`** in the arguments: always.
 - **Otherwise**, offer it in one line when the idea is fuzzy: there is no bar yet, there are two real ways to build it, or the brief would carry more than two Unsure lines. On a no, go to the brief.
 - **Never** with `fast` (unless the user typed `brainstorm`), for a Spec Kit or OpenSpec import, or when a plan exists.
@@ -24,13 +24,13 @@ A brainstorm has a **type**, which says who it is for. The user names it after `
 | `quick` | knows both and wants it short | light | light | one look, one or two options, no lens and no skeptic |
 | `explore` | is not sure it is worth building | light | normal | it ends in a Go or No-go Verdict, and only a Go goes on to the brief |
 
-A scout level is `off`, `light` (one helper, a quick pass, no codeintel), `normal` (the profile's count) or `deep` (as many as `careful` allows, each asking a different question, with codeintel when it is ready). The user's `code=<level>` and `web=<level>` words win over the type's, and `FLOW_SCOUTS=off` set by the user wins over both.
+A scout level is `off`, `light` (one helper, a quick pass, no codeintel), `normal` (the profile's count) or `deep` (as many as `careful` allows, each asking a different question, with codeintel when it is ready). The user's `code=<level>` and `web=<level>` words win over the type's.
 
 ### The start card (stop 1 of 3)
 
 The guided flow stops three times, and each stop can be skipped: here, at the pick (Step 4), and at the plan's yes (brief guide). This is the first. When the user named no type, ask one question: "Do you know the domain, the codebase, both, or are you just exploring?" Their answer gives the type (new to the domain: `learn`; new to the code: `map`; both known: `standard`, or `quick` when they want it short; exploring: `explore`). Then show the setup in one line, where "ok" takes it: the mode the plan will be built in, the type, the scout levels and the helpers you would ask, for example "build as `feature`; `learn`: web scouts deep, code light, with the product owner, the skeptic and the `ux` lens. ok, or change it?" The mode is the one you guessed at the start (`feature`, or `careful` for auth, tokens, payments, data loss, a migration or a `Sensitive:` path); `explore` is built as `feature`. Before you ask, run `asked setup` (a conductor command, through `flow-trust.py`): eval counts the stops. Never ask more than once. With `auto`, `agent`, `fast`, or when they skip it, take your pick, or `standard` when nothing points elsewhere, and ask nothing.
 
-The setup goes into the brainstorm's header before you ask any helper: `Mode:` (`feature` or `careful`; a careful one also raises the helper limits to the careful row below, unless `FLOW_MODE` names another mode), `Type:`, `Scouts:` when a level is not the type's, and `Helpers:` with the consultants, the skeptic and the lenses you will ask (`Helpers: po skeptic lens=ux`, or `none`). The script reads them from there: it counts the helpers, refuses one the `Helpers:` line leaves out, and refuses a line that picks more than the limits allow. Once the plan is accepted, the plan's scouts and the build's scouts follow the same levels. Only when the user requests an artifact, publish the live page now (The live page, below), with the Style tab open, so the user can pick there instead of typing. The page asks in two tabs, Style (the mode, the type and the scout levels) and then Team (the helpers), each with an Approve button: one stop, so run `asked setup` once.
+The setup goes into the brainstorm's header before you ask any helper: `Mode:` (`feature` or `careful`; a careful one also raises the helper limits to the careful row below, unless `SKYWRIGHTS_MODE` names another mode), `Type:`, `Scouts:` when a level is not the type's, and `Helpers:` with the consultants, the skeptic and the lenses you will ask (`Helpers: po skeptic lens=ux`, or `none`). The script reads them from there: it counts the helpers, refuses one the `Helpers:` line leaves out, and refuses a line that picks more than the limits allow. Once the plan is accepted, the plan's scouts and the build's scouts follow the same levels. Only when the user requests an artifact, publish the live page now (The live page, below), with the Style tab open, so the user can pick there instead of typing. The page asks in two tabs, Style (the mode, the type and the scout levels) and then Team (the helpers), each with an Approve button: one stop, so run `asked setup` once.
 
 ## Step 1: Understand the idea
 

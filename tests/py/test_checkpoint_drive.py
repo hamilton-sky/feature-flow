@@ -36,7 +36,7 @@ class CheckpointDrive(unittest.TestCase):
         """plan: [(slug, header lines, file a Done when check waits for or None)]."""
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(
@@ -54,7 +54,7 @@ class CheckpointDrive(unittest.TestCase):
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(reply.unlink, missing_ok=True)
         self.repo, self.env, self.reply = repo, env, reply
@@ -201,10 +201,10 @@ class CheckpointDrive(unittest.TestCase):
         self.assertEqual(self.events("CHECKPOINT-PASS"), [])
 
     def test_the_fast_profile_gates_at_the_end_and_standard_every_3(self):
-        self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], gate=None, FLOW_PROFILE="fast")
+        self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], gate=None, SKYWRIGHTS_MODE="small")
         self.assertIn(",GATE-END", self.repo.log())
         self.assertEqual(self.drive(), [("BUILD", "01"), ("BUILD", "02"), ("REVIEW", "all")])
-        self.setup([("01-a", ["Level: 2"], None)], gate=None, FLOW_PROFILE="standard")
+        self.setup([("01-a", ["Level: 2"], None)], gate=None, SKYWRIGHTS_MODE="feature")
         self.assertIn(",GATE-BATCH-3", self.repo.log())
 
     def test_the_gate_off_keeps_every_review(self):

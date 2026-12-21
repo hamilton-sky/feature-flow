@@ -45,11 +45,11 @@ The [ai-teammate pilot](https://github.com/hamilton-sky/ai-teammate/tree/main/pi
 
 | Setting | Use |
 |---|---|
-| `FLOW_UNATTENDED=1` | exit codes on, the session file kept after every call, optional evaluation after a successful decision |
-| `FLOW_DRIVE_MINUTES=<n>` | hand back with `WAKE time` between steps after n minutes. Set it below the job's `timeout-minutes`, leaving room for one gate run (often 15 to 20 minutes), so the job never kills a conductor call halfway |
-| `FLOW_ON_ASK_USER=po` | the product owner answers a ticket's question; the answer is logged as an assumption |
-| `FLOW_ON_REPAIR=allow` | a plan gap gets a plan repair that may not relax any check (`FLOW_REPAIR_MAX`, default 3) |
-| `FLOW_ON_REPLAN` | always `stop`: a re-plan waits for a person |
+| `SKYWRIGHTS_UNATTENDED=1` | exit codes on, the session file kept after every call, optional evaluation after a successful decision |
+| `SKYWRIGHTS_DRIVE_MINUTES=<n>` | hand back with `WAKE time` between steps after n minutes. Set it below the job's `timeout-minutes`, leaving room for one gate run (often 15 to 20 minutes), so the job never kills a conductor call halfway |
+| `SKYWRIGHTS_ON_ASK_USER=po` | the product owner answers a ticket's question; the answer is logged as an assumption |
+| `SKYWRIGHTS_ON_REPAIR=allow` | a plan gap gets a plan repair that may not relax any check (at most 3 repairs a run) |
+| a re-plan | always stops: it waits for a person |
 
 Leave the last three at `stop` until you have read a few runs' assumptions and repairs.
 
@@ -82,7 +82,7 @@ The private driver result file holds `reason`, `text`, `tickets` (number, title,
 - Restore the private state directory for the exact prior job and the exact commit that job saved. The directory contains the session token, assigned prompts and agent replies. Keep it in access-controlled runner storage. Keep credentials out of shared caches, exported artifacts and Git.
 - Check out full history and install the same Skywrights version and launcher used by the prior job.
 - Run `skywrights doctor "$FEATURE" --portable` for planned work. It checks the saved session, required commits and any pending dispatch. Then use `skywrights run --ci --resume "$FEATURE" --launcher "$LAUNCHER"`.
-- When a runner dies mid-operation, inspect the recorded step, Git history and saved replies before resuming. Use `FLOW_DRIVE_MINUTES` to end a job between steps.
+- When a runner dies mid-operation, inspect the recorded step, Git history and saved replies before resuming. Use `SKYWRIGHTS_DRIVE_MINUTES` to end a job between steps.
 
 ## Recover from inconclusive acceptance
 
@@ -145,17 +145,17 @@ The conductor preserves the negative findings while the verdict is incomplete. I
 
 ### Claude response validation and draft revision
 
-Starting in 0.75.0, set `FLOW_CLAUDE_STRUCTURED=1` for Claude Code JSON schemas on automatic routing, feature planning, plan review, ticket building and ticket review. Keep the setting unchanged across approval and resume. Named agents may return one complete JSON document in a successful result, optionally inside one JSON fence. From 0.75.1 a successful named role can also return the complete Skywrights text contract when the structured field is absent. The original footer and the converted fields must both validate. Automatic routing still requires JSON. Duplicate keys, conflicting verdicts and invalid engineering decisions stop execution. Existing role checks still apply.
+Starting in 0.75.0, set `--claude-structured` for Claude Code JSON schemas on automatic routing, feature planning, plan review, ticket building and ticket review. Keep the setting unchanged across approval and resume. Named agents may return one complete JSON document in a successful result, optionally inside one JSON fence. From 0.75.1 a successful named role can also return the complete Skywrights text contract when the structured field is absent. The original footer and the converted fields must both validate. Automatic routing still requires JSON. Duplicate keys, conflicting verdicts and invalid engineering decisions stop execution. Existing role checks still apply.
 
 From 0.75.2, structured Claude decoding makes at most one deterministic correction per response. It drops an empty routing question when no consultation is requested, or removes one last line in the JSON body exactly matching the separate valid verdict. Conflicts, further duplicates, missing evidence and unanswered consultation requests still stop execution. No additional agent or tool runs. Private diagnostic reasons are `corrected_empty_question` and `corrected_duplicate_verdict`. The plan revision budget is independent.
 
 From 0.75.3, the same one-correction budget may instead handle an `inform` reason between 401 and 4096 printable characters. The short reason must fit at a sentence boundary. Skywrights retains the full explanation in the role reply and records `corrected_inform_reason` in private diagnostics. Requests, blockers and deferrals remain subject to the original limits.
 
-Set `FLOW_PRIVATE_DIAGNOSTICS` to an existing absolute private directory outside the repository to retain automatic routing responses and corrected or rejected structured responses with a reason code. Keep it encrypted and out of public logs. Treat provider output as sensitive untrusted data. Without this directory the structured transport emits only an error code. Planning stops from the text engineering parser also save the rejected text privately under the feature state.
+Set `--private-diagnostics DIR` to an existing absolute private directory outside the repository to retain automatic routing responses and corrected or rejected structured responses with a reason code. Keep it encrypted and out of public logs. Treat provider output as sensitive untrusted data. Without this directory the structured transport emits only an error code. Planning stops from the text engineering parser also save the rejected text privately under the feature state.
 
-Use [the supervised planning contract](planning-contract.md) for the optional browser checks and `FLOW_PLAN_CHECKLIST=1` for an evidence record covering every planning check.
+Use [the supervised planning contract](planning-contract.md) for the optional browser checks and `--plan-checklist` for an evidence record covering every planning check.
 
-Set `FLOW_PLAN_REVISIONS=1` to let a new draft receive one correction for grouping, story structure, hidden Answer proof or a valid negative plan review in the same run. The engine saves the prior files and findings under private state, checks the Git baseline, requires a changed draft and repeats validation and independent review. A second failure stops. Malformed decisions and authorization requests do not trigger revision. An accepted review still needs explicit approval of the new digest. Existing failed GitHub jobs cannot be resumed by enabling these options.
+Set `--plan-revisions` to let a new draft receive one correction for grouping, story structure, hidden Answer proof or a valid negative plan review in the same run. The engine saves the prior files and findings under private state, checks the Git baseline, requires a changed draft and repeats validation and independent review. A second failure stops. Malformed decisions and authorization requests do not trigger revision. An accepted review still needs explicit approval of the new digest. Existing failed GitHub jobs cannot be resumed by enabling these options.
 
 ## Standalone status handoff
 
@@ -167,4 +167,4 @@ A repeated submission stops with `ticket_status_repeated`. Dirty inputs, changed
 
 When a successful named agent returns the text contract, Skywrights 0.75.5 accepts complete, flush-left `ENGINEERING:` JSON records among the findings before `STATUS:`. The original and rendered responses must both meet the role and engineering contracts. Private diagnostics label this layout `interleaved_engineering`. Fenced records, conflicting controls, records after status and invalid JSON remain errors. A structured output field, when present, remains authoritative.
 
-A valid `PLAN-REVIEW: FAIL` can trigger the existing single revision with `FLOW_PLAN_REVISIONS=1`. A second rejection stops the run. Approval still applies to the exact independently reviewed plan. During review check the full file list on the test-only commit and reproduce the intended failing assertion there. Mutation checks must match once in their declared scope, fail safely on drift and leave the original checkout intact.
+A valid `PLAN-REVIEW: FAIL` can trigger the existing single revision with `--plan-revisions`. A second rejection stops the run. Approval still applies to the exact independently reviewed plan. During review check the full file list on the test-only commit and reproduce the intended failing assertion there. Mutation checks must match once in their declared scope, fail safely on drift and leave the original checkout intact.

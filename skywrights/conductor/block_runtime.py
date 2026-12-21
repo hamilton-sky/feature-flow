@@ -5,7 +5,7 @@ from pathlib import Path
 
 from skywrights.conductor import block_admission as admission
 from skywrights.conductor.errors import Stop
-from skywrights.infra import git, redaction, state
+from skywrights.infra import envvars, git, redaction, state
 from skywrights.conductor import gateskip
 from skywrights.infra.block_evidence import KEY, digest, encode, read_progress
 from skywrights.plan import tickets
@@ -24,7 +24,7 @@ def active(c):
 
 
 def _trusted(c):
-    if os.environ.get("FLOW_TRUSTED") != "1":
+    if envvars.get("trusted") != "1":
         raise Stop("run Block Flow through scripts/flow-trust.py")
     if Path.cwd().resolve() != c.top:
         raise Stop("run Block Flow from the top of the project worktree")
@@ -116,7 +116,7 @@ def _restore_checkout(c):
 
 
 def _unattended(c):
-    return os.environ.get("FLOW_AUTO") == "1" or c.driver() == "agent"
+    return envvars.get("auto") == "1" or c.driver() == "agent"
 
 
 def start(c):
@@ -344,10 +344,7 @@ def _run_check(c, data, row, command, folder):
     before = c.state_file.read_bytes()
     before_findings = state.read_bytes(c.findings_file)
     own_code = c.flow_code()[0]
-    env = {key: value for key, value in os.environ.items() if key not in (
-        "FLOW_SESSION", "FLOW_TRUST", "FLOW_TRUST_ACCEPT", "FLOW_TRUSTED", "FLOW_TAKEOVER",
-        "FLOW_TRUST_STEP", "FLOW_TRUST_STEP_STATE",
-    )}
+    env = envvars.without(os.environ, envvars.SESSION_KEYS)
     try:
         result = checks.smoke(command, c.gate_timeout or 30, cwd=folder, env=env, max_output=_OUTPUT_LIMIT)
         exit_code, timed_out, output, truncated = result.code, result.timed_out, result.out, result.output_truncated

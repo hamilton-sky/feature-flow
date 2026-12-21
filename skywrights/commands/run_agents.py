@@ -14,7 +14,7 @@ from skywrights.plan import routing as plan_routing
 from skywrights.commands.decisions import Stop, clarify
 from skywrights.conductor import contract
 from skywrights.conductor.policy import engineering
-from skywrights.infra import git, proc, runner, state
+from skywrights.infra import envvars, git, proc, runner, state
 from skywrights.verify import direct
 
 ASK = """If a decision is needed, stop before editing and return STATUS: ask,
@@ -58,9 +58,9 @@ class Agents:
                     raise ValueError("invalid consultation checkpoint")
                 self.answers = answers
         self.seen = set()
-        self.timeout = int(os.getenv("FLOW_AGENT_TIMEOUT") or 900)
+        self.timeout = int(envvars.get("agent_timeout") or 900)
         if self.timeout <= 0:
-            raise ValueError("FLOW_AGENT_TIMEOUT must be positive")
+            raise ValueError("the agent_timeout setting must be positive")
 
     def call(self, role, prompt, readonly=False):
         agent = self.launcher

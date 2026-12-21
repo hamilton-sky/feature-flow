@@ -78,7 +78,7 @@ class RouteTargets(unittest.TestCase):
         self.token = out.split()[1]
 
     def flow(self, *args, want=0):
-        code, out = self.repo.flow(*args, FLOW_SESSION=self.token, FLOW_SCOUTS="off", **self.homes)
+        code, out = self.repo.flow(*args, session=self.token, scouts="off", **self.homes)
         self.assertEqual(code, want, out)
         return out
 

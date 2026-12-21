@@ -1,6 +1,6 @@
 # scenario test_fast_lanes
-# env FLOW_LANES=2 FLOW_TICKETS_PER_SESSION=99
-$ FLOW_FAST=1 start
+# env lanes=2 tickets_per_session=99
+$ fast=1 start
 exit 0
 OK <token>
 $ next

@@ -122,8 +122,8 @@ class PlanFlowLint(unittest.TestCase):
                            ("commands.md", "# Commands: g\n\nTest: `true`\n"),
                            ("flow.json", json.dumps(floor_skipping_flow()))):
             (draft / name).write_text(text, encoding="utf-8")
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        run = subprocess.run([sys.executable, "scripts/flow.py", "g", "plan-accept"], cwd=str(repo.dir), env=env,
+        env = helpers.clean_environ()
+        run = subprocess.run([sys.executable, "scripts/flow.py", "g", "plan-accept"], cwd=str(repo.dir), env=helpers.pack(env),
                              capture_output=True, text=True, timeout=120)
         self.assertEqual(run.returncode, 1, run.stdout)
         self.assertTrue(run.stdout.startswith("STOP the draft fails the plan check"), run.stdout)

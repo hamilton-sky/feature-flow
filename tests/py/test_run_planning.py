@@ -44,7 +44,7 @@ class HeadlessPlanning(unittest.TestCase):
 
     def request(self, expected, *extra, route="feature"):
         env = self.fx.env()
-        env.pop("FLOW_INVOKE", None)
+        env.pop("invoke", None)
         done = subprocess.run([sys.executable, "-B", "-m", "skywrights", "run", "--task", "Build a widget",
                                "--feature", "f", "--launcher", self.fx.fake(), "--route", route,
                                "--non-interactive", *extra], env=env, cwd=self.fx.repo.dir,
@@ -261,7 +261,7 @@ if sys.argv[1] == "feature-planner":
         self.assertEqual(result["direct_agent_calls"], 4)
 
     def test_careful_consults_architect_and_honors_disabled_scouts(self):
-        self.fx.extra["FLOW_SCOUTS"] = "off"
+        self.fx.extra["scouts"] = "off"
         with self.fx.repo.path(".skywrights/commands.md").open("a") as out:
             out.write(f'Acceptance: "{sys.executable}" t.py\nAcceptance criteria: widget\n')
         self.fx.repo.commit("declare required checks")
@@ -317,7 +317,7 @@ class RevisionTests(unittest.TestCase):
     request = HeadlessPlanning.request
 
     def draft_error(self, *, second="Grouping: tickets, not stories, because of dependencies", review="PASS"):
-        self.fx.extra["FLOW_PLAN_REVISIONS"] = "1"
+        self.fx.extra["plan_revisions"] = "1"
         script = PREPARE.replace('    print("PLAN: READY")', r'''
     ticket = root / "tasks/01-a.md"
     (root / "tasks/02-b.md").write_text(ticket.read_text().replace("# A", "# B"))
@@ -356,12 +356,12 @@ class RevisionTests(unittest.TestCase):
 
     def test_draft_retry_requires_opt_in(self):
         self.draft_error()
-        self.fx.extra["FLOW_PLAN_REVISIONS"] = "0"
+        self.fx.extra["plan_revisions"] = "0"
         result = self.request(12)
         self.assertNotIn("plan_revision", result)
 
     def revision(self, second):
-        self.fx.extra["FLOW_PLAN_REVISIONS"] = "1"
+        self.fx.extra["plan_revisions"] = "1"
         script = PREPARE.replace('    print("PLAN: READY")', r'''
     if "Missing PRIVATE" in sys.stdin.read():
         (root / "spec.md").write_text("# Revised spec\nMode: feature\n")
@@ -409,7 +409,7 @@ class RevisionTests(unittest.TestCase):
         self.assertFalse(result.get("approval_digest"))
 
     def test_malformed_engineering_is_private_and_never_retried(self):
-        self.fx.extra["FLOW_PLAN_REVISIONS"] = "1"
+        self.fx.extra["plan_revisions"] = "1"
         self.fx.script.write_text(PREPARE.replace("PLAN-REVIEW: PASS", r"ENGINEERING: PRIVATE\nPLAN-REVIEW: PASS") + FAKE)
         result = self.request(12)
         self.assertNotIn("plan_revision", result)

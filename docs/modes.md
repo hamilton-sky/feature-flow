@@ -29,7 +29,7 @@ Three rules hold in every mode:
 
 You can name a mode in the command, for example `/skywrights csv-export small`. Otherwise the agent suggests one with the plan. For a clear, low-risk change with an existing test command and up to three likely tickets, it suggests `small` and explains why. A request for independent acceptance tests keeps the fuller workflow. You can change the mode before approving the plan.
 
-The mode is written into the plan's `commands.md` as a `Mode:` line, approved and frozen with the plan. `FLOW_MODE=<mode>` on `start` overrides the line for one run.
+The mode is written into the plan's `commands.md` as a `Mode:` line, approved and frozen with the plan. `SKYWRIGHTS_MODE=<mode>` on `start` overrides the line for one run.
 
 ## Checking the mode against the plan
 
@@ -57,21 +57,16 @@ Each mode stands on one of the old profiles, so a plan made before modes runs ex
 
 | Old | Now |
 |---|---|
-| `fast`, `Profile: fast`, `FLOW_PROFILE=fast` | `small` |
+| `fast`, `Profile: fast` | `small` |
 | `standard` | `feature` (and `explore`, once built) |
 | `careful` | `careful` |
 | `normal` | `fix` (and a plan with no `Mode:` or `Profile:` line) |
-| `FLOW_PROFILE` | `FLOW_MODE` |
 
-## Settings the mode now sets alone
+## Settings the mode sets alone
 
-Since 0.44.0 only the mode sets these, and a run ignores them when they are set by hand (0.43.0 warned):
+Only the mode sets `fast`, `reviewers`, `round_review`, `base_gate`, `gate_full`, `small_lines`, `tickets_per_session` and `scouts` (the table in [commands and settings](commands-and-settings.md#settings-a-mode-sets)); no variable changes them. Only `Gate: off unsafe` in the approved `commands.md` turns the gate off, so it always shows in the plan.
 
-`FLOW_FAST`, `FLOW_REVIEWERS`, `FLOW_ROUND_REVIEW`, `FLOW_BASE_GATE`, `FLOW_GATE_FULL`, `FLOW_BATCH`, `FLOW_MAX_RETRIES`, `FLOW_MAX_REVIEW_ROUNDS`.
-
-`FLOW_GATE=off` is ignored too: only `Gate: off unsafe` in the approved `commands.md` turns the gate off, so it always shows in the plan. `start` prints one line for each setting it ignored, and `skywrights config` lists them on its `Ignored:` line.
-
-The settings that stay yours to override: `FLOW_MODE`, `FLOW_LANES`, `FLOW_SCOUTS`, `FLOW_BUDGET`, `FLOW_CODEINTEL`, `FLOW_GATE_TIMEOUT`, `FLOW_TICKETS_PER_SESSION`, `FLOW_DIR` and `FLOW_TICKETS` ([all settings](commands-and-settings.md)).
+What stays yours to set: `SKYWRIGHTS_MODE`, and in `commands.md` `Lanes:`, `Gate timeout:`, `Smoke:` and `Health:` ([all settings](commands-and-settings.md)).
 
 ## See what a run will use
 

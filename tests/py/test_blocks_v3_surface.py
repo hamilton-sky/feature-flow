@@ -23,7 +23,7 @@ CLASSES = ("none", "stricter", "scope", "looser", "forbidden")
 def cli(*args, stdin=b""):
     return subprocess.run(
         [sys.executable, "-m", "skywrights", "blocks", *args], cwd=ROOT, capture_output=True, input=stdin,
-        env=dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", FLOW_DIR="plans"), timeout=90,
+        env=dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", dir="plans"), timeout=90,
     )
 
 

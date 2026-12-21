@@ -1,10 +1,12 @@
 """0.20.0: runs an agent drives, the follow-ups a run leaves, and argument mistakes that say what to do."""
 
+import json
 import shutil
 import subprocess
 import sys
 import unittest
 
+import helpers
 from helpers import ROOT, Repo
 
 T1 = "plans/f/tasks/01-a.md"
@@ -29,27 +31,29 @@ class AgentDriven(unittest.TestCase):
         return self.repo.flow("verdict", str(path))
 
     def per_session(self, **env):
-        code = ("import os, sys; sys.path.insert(0, %r); os.environ.update(%r)\n"
+        real = {k: v for k, v in env.items() if k.isupper()}
+        env = {k: v for k, v in env.items() if not k.isupper()}
+        code = ("import os, sys; sys.path.insert(0, %r); os.environ.update(SKYWRIGHTS_INTERNAL=%r)\n"
                 "from skywrights.conductor import Conductor\nprint(Conductor('f', 'scripts').per_session)"
-                % (str(ROOT), env))
+                % (str(ROOT), json.dumps(env)))
         out = subprocess.run([sys.executable, "-c", code], cwd=str(self.repo.dir), stdout=subprocess.PIPE,
-                             universal_newlines=True, check=True).stdout
+                             universal_newlines=True, check=True, env=dict(helpers.clean_environ(), **real)).stdout
         return int(out.strip())
 
     def test_an_agent_driver_never_hands_off_unless_told_to(self):
         self.assertEqual(self.per_session(), 4)
-        self.assertEqual(self.per_session(FLOW_DRIVER="agent"), 0)
-        self.assertEqual(self.per_session(FLOW_DRIVER="agent", FLOW_PROFILE="fast"), 0)  # a profile's 6 does not count
-        self.assertEqual(self.per_session(FLOW_DRIVER="agent", FLOW_TICKETS_PER_SESSION="2"), 2)
+        self.assertEqual(self.per_session(driver="agent"), 0)
+        self.assertEqual(self.per_session(driver="agent", SKYWRIGHTS_MODE="small"), 0)  # a profile's 6 does not count
+        self.assertEqual(self.per_session(driver="agent", tickets_per_session="2"), 2)
 
     def test_start_records_the_driver(self):
-        rc, out = self.repo.flow("start", FLOW_DRIVER="agent")
+        rc, out = self.repo.flow("start", driver="agent")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.repo.state()["driver"], "agent")
         self.assertIn("DRIVER-AGENT", self.repo.log())
         self.assertEqual(self.per_session(), 0)  # read back from the run state on later calls
-        self.assertEqual(self.repo.flow("start", FLOW_DRIVER="robot", FLOW_TAKEOVER="1"),
-                         (1, "STOP FLOW_DRIVER must be person or agent, not robot"))
+        self.assertEqual(self.repo.flow("start", driver="robot", takeover="1"),
+                         (1, "STOP driver must be person or agent, not robot"))
 
     def test_next_without_a_verdict_changes_nothing_and_says_so(self):
         self.repo.flow("next")
@@ -59,7 +63,7 @@ class AgentDriven(unittest.TestCase):
         before = self.repo.state()
         result = subprocess.run([sys.executable, self.repo.script, "f", "next"], cwd=str(self.repo.dir),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
-                                env=dict(__import__("os").environ, FLOW_TRUSTED="1"))
+                                env=helpers.pack(trusted="1"))
         self.assertEqual(result.returncode, 2)
         self.assertIn("no verdict recorded for the review of 01-a: save the reviewer's whole reply", result.stderr)
         self.assertEqual(self.repo.state()["review_attempt"], before["review_attempt"])

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from skywrights.commands.drive_result import plan_folder, write_json
-from skywrights.infra import git, plan_approval, state
+from skywrights.infra import envvars, git, plan_approval, state
 
 from skywrights.plan.routing import ROUTES, checkpoint_path, implementation_route, read_checkpoint
 
@@ -89,17 +89,17 @@ def identity(args, top, task):
     plan = plan_folder(top, feature, os.environ)
     if (not plan.resolve().is_relative_to(top) or plan.resolve() != plan or
             (args.plan and Path(args.plan).resolve() != plan)):
-        raise ValueError("plan must be under the configured FLOW_DIR in this repository")
+        raise ValueError("plan must be under the configured plans folder in this repository")
     layout(plan)
     layout(top / state.STATE_DIR / "draft" / feature)
     return feature, plan
 
 
 def layout(folder):
-    subdir = Path(os.environ.get("FLOW_TICKETS") or "tasks")
+    subdir = Path(envvars.get("tickets") or "tasks")
     if (not subdir.parts or subdir.anchor or ".." in subdir.parts
             or (folder / subdir).resolve() != folder / subdir):
-        raise ValueError("FLOW_TICKETS must be a relative folder inside the plan without links")
+        raise ValueError("the tickets folder must be a relative folder inside the plan without links")
     return {"plan": (plan_folder(Path.cwd(), folder.name, os.environ).relative_to(Path.cwd())).as_posix(),
             "tickets": subdir.as_posix()}
 

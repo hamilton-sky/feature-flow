@@ -18,7 +18,7 @@ class Modes(unittest.TestCase):
             self.assertFalse(run.options(["--task", "test"]).ci)
             for flag in ("--ci", "--non-interactive"):
                 self.assertTrue(run.options(["--task", "test", flag]).ci)
-            os.environ["FLOW_UNATTENDED"] = "1"
+            os.environ["SKYWRIGHTS_UNATTENDED"] = "1"
             self.assertTrue(run.options(["--task", "test"]).ci)
 
     def test_ci_never_reads_input_or_approves_mismatched_digest(self):

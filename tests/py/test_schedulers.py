@@ -42,14 +42,14 @@ class Run:
         for slug, header in tickets.items():
             repo.path(T % slug).write_text(ticket(slug, header), encoding="utf-8")
         repo.commit("plan")
-        self.env = dict({k: v for k, v in os.environ.items() if not k.startswith("FLOW_")},
-                        FLOW_TRUSTED="1", FLOW_INTERNAL="1", **env)
+        self.env = dict(helpers.clean_environ(),
+                        trusted="1", internal="1", **env)
         stack = contextlib.ExitStack()
         test.addCleanup(stack.close)
         here = os.getcwd()
         os.chdir(str(repo.dir))
         stack.callback(os.chdir, here)
-        stack.enter_context(mock.patch.dict(os.environ, self.env, clear=True))
+        stack.enter_context(mock.patch.dict(os.environ, helpers.pack(self.env), clear=True))
         stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
         self.c = Conductor("f", str(repo.path("scripts")))
 
@@ -89,7 +89,7 @@ class BatchFor(unittest.TestCase):
     SMALL = ["Level: 1"]
 
     def choose(self, tickets, commands="", fast="1", no_batch="", session_done=0, **env):
-        run = Run(self, tickets, commands, FLOW_TICKETS_PER_SESSION="4", **env)
+        run = Run(self, tickets, commands, tickets_per_session="4", **env)
         run.c.all["fast"] = fast
         run.c.all["no_batch"] = no_batch
         run.c.st["session_done"] = session_done
@@ -134,14 +134,15 @@ class BatchFor(unittest.TestCase):
              ["02-b"]),
             ("one ticket of room left is no batch",
              dict(tickets={"01-a": small + ["Touches: a/"], "02-b": small + ["Touches: b/"]}, session_done=3), []),
-            ("FLOW_BATCH caps the batch",
+            ("the batch setting caps the batch",
              dict(tickets={"01-a": small + ["Touches: a/"], "02-b": small + ["Touches: b/"],
-                           "03-c": small + ["Touches: c/"]}, FLOW_BATCH="2"),
+                           "03-c": small + ["Touches: c/"]}, batch="2"),
              ["02-b"]),
             ("no batch outside fast mode",
              dict(tickets={"01-a": small + ["Touches: a/"], "02-b": small + ["Touches: b/"]}, fast=""), []),
             ("no batch with the gate off",
-             dict(tickets={"01-a": small + ["Touches: a/"], "02-b": small + ["Touches: b/"]}, FLOW_GATE="off"), []),
+             dict(tickets={"01-a": small + ["Touches: a/"], "02-b": small + ["Touches: b/"]},
+                  commands="Gate: off unsafe\n"), []),
         ]
         for name, kw, want in rows:
             with self.subTest(name):
@@ -212,7 +213,7 @@ class LaneDispatch(unittest.TestCase):
 
     def lanes(self, tickets, busy, commands="", per_session="4", session_done=0, count=3):
         """A lane run of count lanes; busy maps a lane to (ticket slug, phase)."""
-        run = Run(self, tickets, commands, FLOW_TICKETS_PER_SESSION=per_session)
+        run = Run(self, tickets, commands, tickets_per_session=per_session)
         run.c.all.update({"lanes": count, "session_done": session_done})
         for k, (slug, phase) in busy.items():
             run.c.all.update({"L%d.ticket" % k: T % slug, "L%d.num" % k: slug[:2], "L%d.phase" % k: phase})

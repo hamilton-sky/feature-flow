@@ -129,7 +129,7 @@ jobs:
 
       - name: Run the tests (the unit tests run in their own shards)
         env:
-          FLOW_UNIT_IN_SHARDS: "1"
+          UNIT_IN_SHARDS: "1"
         run: bash tests/run.sh
 
   lint:

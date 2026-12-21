@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import helpers
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
@@ -44,7 +45,7 @@ class DraftChecks(unittest.TestCase):
         self.spec.write_text("Use the real server with the Open Now filter.\nExpect one filtered result.")
         self.sources = self.draft / "map.md"
         self.sources.write_text("Unrelated API https://example.org/other")
-        env = mock.patch.dict(os.environ, FLOW_TICKETS="tasks")
+        env = mock.patch.dict(os.environ, helpers.pack(tickets="tasks"))
         env.start()
         self.addCleanup(env.stop)
 
@@ -125,7 +126,7 @@ class DraftChecks(unittest.TestCase):
         shared.mkdir()
         self.config.rename(shared / "commands.md")
         self.tasks.rename(self.draft / "tickets")
-        with mock.patch.dict(os.environ, FLOW_TICKETS="tickets"):
+        with mock.patch.dict(os.environ, helpers.pack(tickets="tickets")):
             self.check()
             (shared / "commands.md").write_text("Test: tool full")
             self.check("final_gate_coverage")

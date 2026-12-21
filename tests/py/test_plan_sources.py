@@ -116,7 +116,7 @@ class Correction(unittest.TestCase):
     request = planning.HeadlessPlanning.request
 
     def scenario(self, final=(), edit="pass", enabled="1"):
-        self.fx.extra.update(FLOW_PLAN_CHECKLIST="1", FLOW_PLAN_REVISIONS="1", FLOW_PLAN_DOCS_FIX=enabled)
+        self.fx.extra.update(plan_checklist="1", plan_revisions="1", plan_docs_fix=enabled)
         script = PREPARE.replace('    (root / "spec.md").write_text', r'''
     prompt = sys.stdin.read()
     if "Read-only citation correction" in prompt:
@@ -143,7 +143,7 @@ class Correction(unittest.TestCase):
         self.scenario()
         result = self.request(10)
         self.assertEqual(result["status"], "approval_required")
-        self.assertEqual(result["execution_policy"]["FLOW_PLAN_DOCS_FIX"], "1")
+        self.assertEqual(result["execution_policy"]["plan_docs_fix"], "1")
         self.assertNotIn("PRIVATE", json.dumps(result))
         saved = result["plan_revision"]["docs_fix"]
         archive = json.loads(self.fx.repo.path(saved["evidence"]).read_text())

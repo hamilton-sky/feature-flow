@@ -19,7 +19,7 @@ class AskDrive(unittest.TestCase):
     def setup(self, **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(
@@ -28,7 +28,7 @@ class AskDrive(unittest.TestCase):
                                  "## Done when\n\n- x\n\n" + CHECK + "## Answer\n", encoding="utf-8")
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         self.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(self.reply.unlink, missing_ok=True)
         self.repo, self.env = repo, env
@@ -47,7 +47,7 @@ class AskDrive(unittest.TestCase):
         return self.flow("verdict", str(self.reply))
 
     def test_a_builder_question_goes_to_its_consultant_and_the_answer_into_the_ticket(self):
-        repo, env = self.setup(FLOW_MAX_RETRIES="1")
+        repo, env = self.setup(max_retries="1")
         self.assertTrue(self.flow("next")[1].startswith("BUILD"))
         self.ask_in_ticket("architect", "Should the cache live in store.py or a new module?")
         rc, line = self.flow("next")
@@ -115,7 +115,7 @@ class AskDrive(unittest.TestCase):
         self.assertEqual([(r["role"], r["status"]) for r in records],
                          [("po", "user_required"), ("user", "user_answered")])
         self.assertEqual(records[-1]["answer"], "CSV.")
-        rc, out = repo.flow("reset", **dict(env, FLOW_TAKEOVER="1"))
+        rc, out = repo.flow("reset", **dict(env, takeover="1"))
         self.assertEqual(rc, 0, out)
         self.assertEqual(history(), records)
 
@@ -138,7 +138,7 @@ class AskDrive(unittest.TestCase):
         self.assertEqual(repo.porcelain(), "")
 
     def test_conflicting_answer_lines_are_retried_not_accepted(self):
-        self.setup(FLOW_MAX_RETRIES="3")
+        self.setup(max_retries="3")
         self.flow("next")
         self.ask_in_ticket("po", "Should deleted rows be exported?")
         self.flow("next")
@@ -235,7 +235,7 @@ class AskDrive(unittest.TestCase):
 
     def test_the_consultant_gets_a_scout_with_its_own_lens(self):
         repo, env = self.setup()
-        self.env["FLOW_SCOUTS"] = "on"
+        self.env["scouts"] = "on"
         self.flow("next")
         self.ask_in_ticket("designer", "Which empty state?")
         self.flow("next")

@@ -4,14 +4,13 @@ The log's time and event rows, per ticket counts, the run summary and the wall-c
 readers of a run's log need neither the `report` nor the `eval` command. report.py and evaluate.py import what they use.
 """
 
-import os
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 from skywrights.commands import eval_counts, stop_kinds
-from skywrights.infra import git, state, suggest
+from skywrights.infra import envvars, git, state, suggest
 from skywrights.plan import tickets
 
 USAGE = "usage: skywrights report <feature>"
@@ -120,7 +119,7 @@ def main(argv, out=None, err=None):
         err.write(suggest.hint(feature, [p.name[5:-4] for p in path.parent.glob("flow-*.log")]))
         return 2
     out.write(render(feature, state.parse_log(text)))
-    plan = Path(top) / (os.environ.get("FLOW_DIR") or "plans") / feature
+    plan = Path(top) / (envvars.get("dir") or "plans") / feature
     if tickets.ticket_folder(plan).is_dir():
         from skywrights.plan import reality  # plan vs reality, from the same log
         out.write("\n" + reality.text(*reality.collect(plan, state.parse_log(text))))

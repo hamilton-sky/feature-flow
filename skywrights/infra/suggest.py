@@ -11,7 +11,7 @@ def closest(word, choices):
 
 
 def features(root):
-    """The plan folders under root (plans/ or FLOW_DIR)."""
+    """The plan folders under root (plans/)."""
     try:
         return sorted(name for name in os.listdir(str(root)) if os.path.isdir(os.path.join(str(root), name)))
     except OSError:

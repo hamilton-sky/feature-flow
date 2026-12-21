@@ -84,14 +84,14 @@ class QuickGateTests(unittest.TestCase):
 
     def test_handoff_ticket_runs_test(self):
         self.commands()
-        self.assertEqual(self.gate_of(0, FLOW_TICKETS_PER_SESSION="2"), ["quick"])
-        self.finish(FLOW_TICKETS_PER_SESSION="2")
-        self.assertEqual(self.gate_of(1, FLOW_TICKETS_PER_SESSION="2"), ["test"])
+        self.assertEqual(self.gate_of(0, tickets_per_session="2"), ["quick"])
+        self.finish(tickets_per_session="2")
+        self.assertEqual(self.gate_of(1, tickets_per_session="2"), ["test"])
         self.assertIn("GATE-FULL", self.repo.log())
 
     def test_full_gate_env_runs_test_for_every_ticket(self):
         self.commands()
-        self.assertEqual(self.drive(FLOW_GATE_FULL="1"), [["test"], ["test"], ["test"]])
+        self.assertEqual(self.drive(gate_full="1"), [["test"], ["test"], ["test"]])
         self.assertNotIn("GATE-QUICK", self.repo.log())
 
     def test_no_quick_line_runs_test_every_time(self):
@@ -101,7 +101,10 @@ class QuickGateTests(unittest.TestCase):
 
     def test_gate_off_runs_neither(self):
         self.commands()
-        self.assertEqual(self.gate_of(0, FLOW_GATE="off"), [])
+        path = self.repo.path("plans/f/commands.md")
+        path.write_text(path.read_text(encoding="utf-8") + "Gate: off unsafe\n", encoding="utf-8")
+        self.repo.commit("gate off")
+        self.assertEqual(self.gate_of(0), [])
         self.assertNotIn("GATE-", self.repo.log())
 
     def test_failing_quick_sends_the_ticket_back(self):

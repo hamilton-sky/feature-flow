@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 
+import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
@@ -92,10 +93,10 @@ class AdmitVersionThree(unittest.TestCase):
         self.repo.commit("approve commands")
 
     def run_flow(self, *args, want=0):
-        env = {key: value for key, value in os.environ.items() if not key.startswith("FLOW_")}
-        env.update(self.homes, FLOW_TRUST=self.trust)
+        env = helpers.clean_environ()
+        env.update(self.homes, trust=self.trust)
         result = subprocess.run(
-            [sys.executable, "-I", "scripts/flow-trust.py", "f", *args], cwd=self.repo.dir, env=env,
+            [sys.executable, "-I", "scripts/flow-trust.py", "f", *args], cwd=self.repo.dir, env=helpers.pack(env),
             text=True, capture_output=True, timeout=90,
         )
         self.assertEqual(result.returncode, want, (result.stdout, result.stderr))

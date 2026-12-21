@@ -1,14 +1,13 @@
 """`reset`: put the feature back to a clean start. The tickets stay the truth; only the conductor's note and
 counters go."""
 
-import os
 import re
 import shutil
 import time
 from pathlib import Path
 
 from skywrights.plan import tickets
-from skywrights.infra import consultations, git, state, suggest
+from skywrights.infra import consultations, envvars, git, state, suggest
 from skywrights.infra.block_evidence import KEY
 from skywrights.conductor import block_runtime, repair, resume as run_resume
 from skywrights.conductor.errors import Stop
@@ -26,8 +25,8 @@ def reset(c, num=None):
     if c.all.get("review_conflict") or c.all.get("review_correction") or c.all.get("review_repairs"):
         raise Stop("address the pending negative review before resetting")
     owner = c.get("owner")
-    if owner and os.environ.get("FLOW_TAKEOVER", "0") != "1":
-        raise Stop("%s is owned by session %s. if that session is closed or dead, run reset with FLOW_TAKEOVER=1"
+    if owner and envvars.get("takeover", "0") != "1":
+        raise Stop("%s is owned by session %s. if that session is closed or dead, run reset with takeover 1 in SKYWRIGHTS_INTERNAL"
                    % (c.feature, owner[:8]))
     block_runtime.verify_before_reset_or_resume(c)
     repair.check_recovery(c)

@@ -47,7 +47,7 @@ class SkillTextTests(unittest.TestCase):
         for rel in SKILLS:
             with self.subTest(skill=rel):
                 text = (helpers.ROOT / rel).read_text(encoding="utf-8")
-                for needle in ("skywrights drive", ".skywrights/state/handoff-<feature>.md", "WAKE", "FLOW_LAUNCHER=subagent"):
+                for needle in ("skywrights drive", ".skywrights/state/handoff-<feature>.md", "WAKE", "SKYWRIGHTS_LAUNCHER=subagent"):
                     self.assertIn(needle, text)
 
     def test_the_codex_role_check_honors_the_home_override(self):

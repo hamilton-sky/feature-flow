@@ -5,6 +5,7 @@ import re
 import sys
 import unittest
 
+import helpers
 from helpers import ROOT
 from test_golden import PASS, PYTHON, Session
 
@@ -69,7 +70,7 @@ class ModeEquivalence(unittest.TestCase):
                 header.append("Review: full")
             plan.append(("%02d-ticket" % i, "Ticket %d" % i, "—" if i == 1 else "%02d" % (i - 1), header))
         return Session(self, plan, commands=f"Mode: {mode}\nSensitive: work/sensitive/\n{commands}",
-                       FLOW_INTERNAL="0")
+                       internal="0")
 
     def drive(self, session, cases):
         """Observe CLI handoffs and the conductor's selected reviewer prompts."""
@@ -188,7 +189,7 @@ class ModeEquivalence(unittest.TestCase):
         self.assertEqual(tickets["lanes"], "auto")
         plan = [(f"{num:02d}-ticket", f"Ticket {num}", "—", ["Level: 2", f"Touches: work{num}/"])
                 for num in range(1, 4)]
-        session = Session(self, plan, commands="Mode: careful\nLanes: auto\n", FLOW_INTERNAL="0")
+        session = Session(self, plan, commands="Mode: careful\nLanes: auto\n", internal="0")
         session.start()
         for _ in range(tickets["max_lanes"]):
             rc, line = session.call("next")
@@ -246,7 +247,7 @@ class ModeEquivalence(unittest.TestCase):
                 session = self.scenario("fix", [(2, False, False)])
                 path = session.repo.path("plans/f/commands.md")
                 path.write_text(path.read_text(encoding="utf-8").replace("Mode: fix", header), encoding="utf-8")
-                settings = Settings.load("f", {"FLOW_DIR": str(path.parents[1])})
+                settings = Settings.load("f", helpers.pack({"dir": str(path.parents[1])}))
                 flow = index(mode)
                 inputs = flow.get("checkpoint", flow.get("ticket-gate"))["inputs"]
                 cadence = {"each": 1, "end": 0, "batch": inputs.get("batch_size")}

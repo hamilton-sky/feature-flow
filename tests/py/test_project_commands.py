@@ -62,13 +62,13 @@ class ProjectCommands(unittest.TestCase):
         self.assertEqual(settings.Settings.load("f", {}).mode, "fix")
 
     def test_changed_settings_or_plan_override_stop_the_next_call(self):
-        code, out = self.repo.flow("start", FLOW_HEALTH="off")
+        code, out = self.repo.flow("start")
         self.assertEqual(code, 0, out)
         token = out.split()[1]
         self.shared.write_text("Test: echo changed\n", encoding="utf-8")
-        self.assertIn("changed since approval", self.repo.flow("next", FLOW_SESSION=token)[1])
+        self.assertIn("changed since approval", self.repo.flow("next", session=token)[1])
         self.local.write_text("Test: echo override\n", encoding="utf-8")
-        self.assertIn("restore the approved", self.repo.flow("next", FLOW_SESSION=token)[1])
+        self.assertIn("restore the approved", self.repo.flow("next", session=token)[1])
 
     def test_nested_gate_and_conductor_cannot_miss_shared_verification(self):
         folder = Path("web")
@@ -82,10 +82,10 @@ class ProjectCommands(unittest.TestCase):
             Conductor("f", "scripts")
 
     def test_override_cannot_change_the_effective_mode_at_start_or_after_approval(self):
-        self.assertIn("effective mode", self.repo.flow("start", FLOW_MODE="feature")[1])
-        code, out = self.repo.flow("start", FLOW_HEALTH="off")
+        self.assertIn("effective mode", self.repo.flow("start", SKYWRIGHTS_MODE="feature")[1])
+        code, out = self.repo.flow("start")
         self.assertEqual(code, 0, out)
-        code, out = self.repo.flow("next", FLOW_SESSION=out.split()[1], FLOW_PROFILE="standard")
+        code, out = self.repo.flow("next", session=out.split()[1], SKYWRIGHTS_MODE="feature")
         self.assertIn("effective mode", out)
 
     def test_lane_uses_its_own_spec_for_the_mode_check(self):

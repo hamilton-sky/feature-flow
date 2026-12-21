@@ -1,6 +1,6 @@
 # scenario test_agent
-# env FLOW_SCOUTS=off
-$ FLOW_DRIVER=agent start
+# env scouts=off
+$ driver=agent start
 exit 0
 OK <token>
 $ next

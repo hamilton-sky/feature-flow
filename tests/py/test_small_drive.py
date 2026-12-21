@@ -1,7 +1,7 @@
 """Drive a five-ticket plan through the conductor the way the skill does, and count the reviews.
 
 The bar of plans/small-tickets: a small ticket with a passing check block gets one REVIEW, and
-Review: full, no check block, an over-limit diff and FLOW_SMALL_LINES=0 each get two. Type: convert makes a
+Review: full, no check block, an over-limit diff and small_lines=0 each get two. Type: convert makes a
 ticket level 3, which since 0.23.0 gets one review that also probes it as a hostile caller.
 """
 
@@ -39,7 +39,7 @@ def ticket(slug, header, check, index):
 class SmallDrive(unittest.TestCase):
     def drive(self, **env):
         repo = Repo(tickets=())
-        env["FLOW_TICKETS_PER_SESSION"] = "99"  # one session drives all five tickets
+        env["tickets_per_session"] = "99"  # one session drives all five tickets
         self.addCleanup(repo.close)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
@@ -49,7 +49,7 @@ class SmallDrive(unittest.TestCase):
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
         self.assertEqual((rc, out.split()[0]), (0, "OK"), out)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(reply.unlink, missing_ok=True)
         reply.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")
@@ -84,7 +84,7 @@ class SmallDrive(unittest.TestCase):
         self.assertEqual(repo.log().count("REVIEW-SMALL"), 1)
 
     def test_small_lines_zero_gives_two_reviews_for_every_ticket(self):
-        repo, seen = self.drive(FLOW_SMALL_LINES="0")
+        repo, seen = self.drive(small_lines="0")
         self.assertEqual(len(seen), len(TICKETS))
         for one, t in zip(seen, TICKETS):
             self.assertEqual(one, ["single pass"] if t[0].endswith("convert") else ["spec pass", "quality pass"])

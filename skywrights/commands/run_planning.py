@@ -7,7 +7,7 @@ from skywrights.commands import drive, drive_result, fixer, plan_checklist, plan
 from skywrights.commands.run_agents import Stop
 from skywrights.conductor import contract, modefit, plan_steps, scouts
 from skywrights.conductor.policy import engineering
-from skywrights.infra import git, plan_approval, plan_lock
+from skywrights.infra import envvars, git, plan_approval, plan_lock
 from skywrights.infra.paths import guides_home, scripts_folder
 from skywrights.plan import commands, draft_edit, proof, stories, tickets
 from skywrights.verify import direct, draft_checks
@@ -33,7 +33,7 @@ Observed failure and supporting details
     diagnosis = fixer.parse(text)
     if isinstance(diagnosis, str) or not diagnosis["evidence"] or "ANSWER: USER" in text:
         raise Stop("clarification_required", "provide a reproducible failure and evidence of one cause", 10)
-    built = fixer.build(text, feature, top, os.getenv("FLOW_DIR") or "plans", guides_home(top))
+    built = fixer.build(text, feature, top, envvars.get("dir") or "plans", guides_home(top))
     if isinstance(built, str):
         raise Stop("clarification_required", built, 10)
     files, _ = built
@@ -54,9 +54,9 @@ def conductor(top, feature, agents, *, mode=None):
     runner = scripts_folder(top, require_package=True) / "flow-trust.py"
     if not runner.is_file():
         raise Stop("planning_required", "install Skywrights in the project or for the user to prepare a plan")
-    env = {k: v for k, v in os.environ.items() if k not in drive_result.SESSION_VARIABLES}
+    env = envvars.without(os.environ, envvars.SESSION_KEYS)
     if mode:
-        env["FLOW_MODE"] = mode
+        env["SKYWRIGHTS_MODE"] = mode
     driver = drive.Driver(feature, top, runner.resolve(), agents.launcher if agents else None, env, start=True)
     return lambda *args: "\n".join(driver.checked(driver.call(*args)))
 
@@ -122,7 +122,7 @@ def prepare(top, feature, draft, agents, result):
     try:
         review_draft(top, feature, draft, agents, route)
     except Stop as error:
-        if route == "fix" or os.getenv("FLOW_PLAN_REVISIONS") != "1":
+        if route == "fix" or envvars.get("plan_revisions") != "1":
             raise
         digest = routing.digest(draft, feature)
         if git.head(top) != base or not direct.clean(top):
@@ -146,7 +146,7 @@ def prepare(top, feature, draft, agents, result):
             review_draft(top, feature, draft, agents, route, previous=rejected)
         except ReviewFailure as failure:
             review = failure.review
-            if (os.getenv("FLOW_PLAN_DOCS_FIX") != "1" or not plan_checklist.enabled()
+            if (envvars.get("plan_docs_fix") != "1" or not plan_checklist.enabled()
                     or not plan_sources.eligible(review) or not (draft / "map.md").is_file()):
                 raise
             correct_sources(top, feature, draft, agents, route, review, base)

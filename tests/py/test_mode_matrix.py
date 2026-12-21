@@ -64,10 +64,10 @@ class ModeMatrix(unittest.TestCase):
             repo.path("plans/f/tasks/%s.md" % slug).write_text(ticket(index, review), encoding="utf-8")
         repo.commit("plan")
 
-        env = {"FLOW_TICKETS_PER_SESSION": "99"}
+        env = {"tickets_per_session": "99"}
         rc, out = repo.flow("start", **env)
         self.assertEqual((rc, out.split()[0]), (0, "OK"), out)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         reviews = []
         built = 0
         while True:

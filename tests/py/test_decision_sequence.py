@@ -39,7 +39,7 @@ class DecisionSequence(unittest.TestCase):
     invoke = test_run_completion.RunCompletion.invoke
 
     def fixture(self):
-        fx = Fixture(self, FLOW_SCOUTS="off")
+        fx = Fixture(self, scouts="off")
         fx.repo.path(T2).unlink()
         fx.repo.commit("one ticket")
         return fx

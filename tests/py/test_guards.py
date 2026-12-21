@@ -117,7 +117,7 @@ class LaneVariants(Recorded):
 
     def dispatch(self, tickets, busy):
         """dispatch in a run of 2 lanes, busy mapping a lane to a ticket slug in build, with lease recorded."""
-        run = Run(self, tickets, FLOW_TICKETS_PER_SESSION="4")
+        run = Run(self, tickets, tickets_per_session="4")
         run.c.all["lanes"] = 2
         for k, slug in busy.items():
             run.c.all.update({"L%d.ticket" % k: T % slug, "L%d.num" % k: slug[:2], "L%d.phase" % k: "build"})
@@ -154,7 +154,7 @@ class Serial(Recorded):
         self.assertTrue(seen[0])
 
     def test_pick_ticket_hands_off_at_the_session_limit_before_the_other_guards(self):
-        run = Run(self, {"01-a": ()}, FLOW_TICKETS_PER_SESSION="1")
+        run = Run(self, {"01-a": ()}, tickets_per_session="1")
         run.c.st["session_done"] = 1
         line = SerialScheduler(run.c).next(None)
         self.assertTrue(line.startswith("HANDOFF "), line)
@@ -183,18 +183,18 @@ class Relay(unittest.TestCase):
         return run, line, judge
 
     def test_next_hands_off_before_it_judges_a_ticket_phase(self):
-        run, line, judge = self.judged("build", FLOW_RELAY="1")
+        run, line, judge = self.judged("build", relay="1")
         self.assertTrue(line.startswith("HANDOFF "), line)
         self.assertEqual(judge.call_count, 0)
         self.assertEqual(run.c.get("relay_handoff"), "")
 
     def test_next_hands_off_before_it_judges_a_run_wide_phase(self):
-        run, line, judge = self.judged("test", FLOW_RELAY="1")
+        run, line, judge = self.judged("test", relay="1")
         self.assertTrue(line.startswith("HANDOFF "), line)
         self.assertEqual(judge.call_count, 0)
 
     def test_a_build_handed_out_under_relay_hands_off_on_the_next_call(self):
-        run = Run(self, {"01-a": ()}, FLOW_RELAY="1")
+        run = Run(self, {"01-a": ()}, relay="1")
         with mock.patch.object(guards, "run_smoke"):
             line = run.c.next()
         self.assertTrue(line.startswith("BUILD "), line)

@@ -2,6 +2,7 @@
 
 from skywrights.plan import block_catalog
 from skywrights.plan.block_modes import mode_flow
+from skywrights.infra import envvars
 
 
 class BlockCommandError(Exception):
@@ -84,7 +85,6 @@ def diff(flow):
 
 def profiles(top, feature=None):
     """Discover built-in or feature-local profile definitions for plan authoring."""
-    import os
     from pathlib import Path
     from skywrights.infra import state
     from skywrights.plan import specialties
@@ -96,7 +96,7 @@ def profiles(top, feature=None):
         if top is None:
             raise BlockCommandError("not_git_repo", "Choose a Git project to inspect its feature profiles.")
         root = Path(top).resolve()
-        folder = root / (os.environ.get("FLOW_DIR") or "plans") / feature
+        folder = root / (envvars.get("dir") or "plans") / feature
         if (folder.resolve() != folder or not folder.is_relative_to(root)
                 or not folder.is_dir()):
             raise BlockCommandError("invalid_feature", "Choose an existing feature plan inside the project.")
@@ -165,7 +165,7 @@ def drive_status(top, feature):
             text = note.read_text(encoding="utf-8", errors="replace")
         except OSError:
             text = ""
-    token = re.search(r"(?m)^## Resume\n+.*?\bFLOW_SESSION=(\S+)", text)
+    token = re.search(r'(?m)^## Resume\n+.*?"session": "([^"]+)"', text)
     sections = {}
     name = None
     for line in text.splitlines():
@@ -186,7 +186,7 @@ def drive_status(top, feature):
     def clean(value):
         if token:
             value = value.replace(token.group(1), "<session>")
-        return re.sub(r"FLOW_SESSION=\S*", "<session>", value)
+        return re.sub(r'"session": "[^"]*"', '"session": "<session>"', value)
 
     return {"feature": feature, "progress": [clean(line) for line in progress],
             "wake": clean(wakes[-1]) if wakes else None,

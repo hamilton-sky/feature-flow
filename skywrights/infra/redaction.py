@@ -3,8 +3,8 @@
 import re
 
 _ASSIGNMENT = re.compile(
-    r"""(?ix)(?P<key>["']?\b(?:[\w-]*(?:secret|password|passwd|token|api[_-]?key)|FLOW_TRUST|FLOW_SESSION)"""
-    r"""["']?[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\\r\n])*(?:"|$)|'(?:\\.|[^'\\\r\n])*(?:'|$)|[^\s,;]+)""",
+    r"""(?ix)(?P<key>(?:["']?\b(?:[\w-]*(?:secret|password|passwd|token|api[_-]?key)|SKYWRIGHTS_INTERNAL)["']?|"""
+    r"""["'](?:session|trust)["'])[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\\r\n])*(?:"|$)|'(?:\\.|[^'\\\r\n])*(?:'|$)|[^\s,;]+)""",
     re.M,
 )
 _SECRET = re.compile(r"(?i)\b(?:bearer[ \t]+[^\s,;]+|github_pat_[\w-]+|gh[pousr]_[\w-]+|sk-[\w-]+|"

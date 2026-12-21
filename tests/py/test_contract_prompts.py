@@ -1,13 +1,13 @@
 """Every prompt the conductor builds carries `## Do and don't` and the ending the contract writes."""
 
 import importlib
-import os
 import re
 import shutil
 import subprocess
 import sys
 import unittest
 
+import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
@@ -205,10 +205,10 @@ class Planning(Case):
         self.repo.commit("guides and a brief")
 
     def flow(self, *args):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env["FLOW_CODEINTEL"] = "off"
+        env = helpers.clean_environ()
+        env["codeintel"] = "off"
         done = subprocess.run([sys.executable, "scripts/flow.py", "g"] + list(args), cwd=str(self.repo.dir),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, encoding="utf-8")
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=helpers.pack(env), encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return done.stdout.strip()
 

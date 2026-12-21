@@ -2,7 +2,7 @@
 
 Each scenario is played twice in fresh repos through the CLI (the harness is test_golden's Session): once with no
 flow.json, once with flow.json = mode_flow_v3(<mode>) committed with the plan. Both set the same `Mode:` line and
-FLOW_TRUSTED=1. The two recordings must match in the calls (command, exit code, stdout) and in the log events once
+trusted=1. The two recordings must match in the calls (command, exit code, stdout) and in the log events once
 the BLOCK-STEP lines, which only an approved flow writes, are removed.
 """
 
@@ -27,7 +27,7 @@ def one(s):
 
 
 def small(s):
-    s.start(FLOW_FAST="1")
+    s.start(fast="1")
     s.call("next")
     s.build(T1)
     s.call("next")
@@ -62,7 +62,7 @@ def feature(s):
 
 
 def careful(s):
-    s.start(FLOW_LANES="2")
+    s.start(lanes="2")
     s.call("next")
     s.call("next")
     s.call("next")
@@ -86,12 +86,12 @@ LANES = (("01-a", "A", "—", ["Level: 2", "Touches: a/"]), ("02-b", "B", "—",
 ACCEPTANCE = "Acceptance: `%s %s`\n" % (PYTHON, ACCEPT)
 # mode: (scenario, plan, extra commands.md lines, spec, env)
 SCENARIOS = {
-    "fix": (one, ONE, "", None, {"FLOW_SCOUTS": "off"}),
-    "explore": (one, ONE, "", None, {"FLOW_SCOUTS": "off"}),
+    "fix": (one, ONE, "", None, {"scouts": "off"}),
+    "explore": (one, ONE, "", None, {"scouts": "off"}),
     "small": (small, (("01-a", "A", "—", ["Level: 1"]), ("02-b", "B", "01", ["Level: 2"])), "", None,
-              {"FLOW_TICKETS_PER_SESSION": "99"}),
-    "feature": (feature, TWO, ACCEPTANCE, SPEC, {"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}),
-    "careful": (careful, LANES, "", None, {"FLOW_TICKETS_PER_SESSION": "99"}),
+              {"tickets_per_session": "99"}),
+    "feature": (feature, TWO, ACCEPTANCE, SPEC, {"tickets_per_session": "99", "scouts": "off"}),
+    "careful": (careful, LANES, "", None, {"tickets_per_session": "99"}),
 }
 
 

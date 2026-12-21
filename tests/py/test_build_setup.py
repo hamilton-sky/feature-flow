@@ -156,14 +156,14 @@ class Lanes(unittest.TestCase):
 
     def test_auto_takes_the_width_capped_by_the_profile(self):
         self.assertEqual(self.started(self.repo("Lanes: `auto`")), "3")
-        self.assertEqual(self.started(self.repo("Lanes: auto"), FLOW_PROFILE="careful"), "2")
-        self.assertEqual(self.started(self.repo("Lanes: auto"), FLOW_PROFILE="fast"), "")  # fast batches
+        self.assertEqual(self.started(self.repo("Lanes: auto"), SKYWRIGHTS_MODE="careful"), "2")
+        self.assertEqual(self.started(self.repo("Lanes: auto"), SKYWRIGHTS_MODE="small"), "")  # fast batches
         repo = self.repo("Lanes: auto")
         self.started(repo)
         self.assertIn("LANES-AUTO-3", repo.log())
 
     def test_flow_lanes_wins_a_number_is_kept_and_no_line_is_one(self):
-        self.assertEqual(self.started(self.repo("Lanes: auto"), FLOW_LANES="2"), "2")
+        self.assertEqual(self.started(self.repo("Lanes: auto"), lanes="2"), "2")
         self.assertEqual(self.started(self.repo("Lanes: 2")), "2")
         self.assertEqual(self.started(self.repo("")), "")
         repo = self.repo("Lanes: many")

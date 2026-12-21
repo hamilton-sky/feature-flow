@@ -31,12 +31,12 @@ Model policy: balanced
 - **balanced** uses the table above.
 - **quality** uses Opus or Astra for smart work. It may increase cost.
 
-Use FLOW_MODEL_POLICY to override the policy in CI. FLOW_MODEL_TIERS assigns a model ID to a tier. FLOW_MODELS has highest precedence for individual roles. Explicit IDs leave effort to the provider. The legacy role value default removes the explicit model flag and delegates selection to the role or provider. Avoid this option when exact selection matters. Explicit inventories disallow default.
+Set `Model policy:` in `commands.md` to change the policy; the `model_tiers` key of `SKYWRIGHTS_INTERNAL` assigns a model ID to a tier. SKYWRIGHTS_MODELS has highest precedence for individual roles. Explicit IDs leave effort to the provider. The legacy role value default removes the explicit model flag and delegates selection to the role or provider. Avoid this option when exact selection matters. Explicit inventories disallow default.
 
 ~~~sh
-export FLOW_LAUNCHER=codex
-export FLOW_MODEL_POLICY=balanced
-export FLOW_AVAILABLE_MODELS=gpt-6-luna,gpt-6.2-sol
+export SKYWRIGHTS_LAUNCHER=codex
+# Model policy: balanced   (in commands.md)
+export SKYWRIGHTS_INTERNAL='{"available_models":"gpt-6-luna,gpt-6.2-sol"}'
 skywrights models export
 ~~~
 
@@ -44,20 +44,19 @@ Role keys are builder, tester, reviewer, scout, web, planner, plan-reviewer, arc
 
 ## Discovery and recovery
 
-An explicit FLOW_AVAILABLE_MODELS inventory is authoritative. Otherwise Codex reads its local models_cache.json under CODEX_HOME or ~/.codex when present. It selects the highest numeric version within each requested family that supports the effort. Refresh stale catalogs through the provider. With no catalog it requests the shipped IDs. Claude uses provider aliases. An unverified inventory means account availability is unknown. No model is called just to check access. Unsupported assignments stop execution without switching to a more expensive family.
+An explicit `available_models` inventory is authoritative. Otherwise Codex reads its local models_cache.json under CODEX_HOME or ~/.codex when present. It selects the highest numeric version within each requested family that supports the effort. Refresh stale catalogs through the provider. With no catalog it requests the shipped IDs. Claude uses provider aliases. An unverified inventory means account availability is unknown. No model is called just to check access. Unsupported assignments stop execution without switching to a more expensive family.
 
-For manual delegation the installed skills use the same preview. With the subagent launcher set FLOW_MODEL_PROVIDER to codex or claude. For another host supply all three tier mappings and launch the requested agents through that host.
+For manual delegation the installed skills use the same preview. With the subagent launcher set `model_provider` in `SKYWRIGHTS_INTERNAL` to codex or claude. For another host supply all three tier mappings and launch the requested agents through that host.
 
 ~~~sh
-export FLOW_LAUNCHER=subagent
-export FLOW_MODEL_PROVIDER=other
-export FLOW_MODEL_TIERS=lightweight=small,standard=medium,smart=large
+export SKYWRIGHTS_LAUNCHER=subagent
+export SKYWRIGHTS_INTERNAL='{"model_provider":"other","model_tiers":"lightweight=small,standard=medium,smart=large"}'
 skywrights models export
 ~~~
 
 Preserve the same launcher, policy and model assignments when resuming a new approved run. If a catalog changes, restore the original inventory or review a new run. Pending native handoffs include provider, tier, model and effort. The host must honor those instructions. Skywrights cannot enforce the actual execution of an external agent.
 
-Optional FLOW_MODEL_ESCALATION=advisor requests read-only advice after a second failed verification round when the consultation budget permits. The builder retains responsibility. Existing retry limits and approval stops still apply. The default is off.
+Optional `model_escalation` set to `advisor` requests read-only advice after a second failed verification round when the consultation budget permits. The builder retains responsibility. Existing retry limits and approval stops still apply. The default is off.
 
 ## Inspect the results
 

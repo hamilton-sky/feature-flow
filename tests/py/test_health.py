@@ -14,6 +14,7 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
+from skywrights.infra import envvars
 from skywrights.commands import config, eval_blocks  # the package under test, from this checkout
 from skywrights.conductor import health
 from skywrights.conductor.errors import Stop
@@ -77,8 +78,9 @@ class HealthTests(unittest.TestCase):
             exe = self.fake / "pyrepnix"
             exe.write_text('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, script), encoding="utf-8")
             exe.chmod(0o755)
-        saved = {k: os.environ.get(k) for k in ("PATH", "FLOW_HEALTH")}
-        os.environ.update({"PATH": str(self.fake) + os.pathsep + (saved["PATH"] or ""), "FLOW_HEALTH": "auto"})
+        saved = {k: os.environ.get(k) for k in ("PATH", envvars.CHANNEL)}
+        os.environ.update({"PATH": str(self.fake) + os.pathsep + (saved["PATH"] or "")})
+        envvars.put("health", "auto")
         self.addCleanup(self.restore, saved)
         self.answer(audit(tests="covered", lint="covered", types="missing"), {})
 
@@ -180,10 +182,10 @@ class HealthTests(unittest.TestCase):
 
     def test_off_missing_or_broken_never_stops(self):
         run = Run(self.top)
-        os.environ["FLOW_HEALTH"] = "off"
+        envvars.put("health", "off")
         health.start(run)
         self.assertEqual(self.calls(), [])
-        os.environ["FLOW_HEALTH"] = "auto"
+        envvars.put("health", "auto")
         run.commands.write_text("Health: off\n", encoding="utf-8")
         health.start(run)
         self.assertEqual(self.calls(), [])

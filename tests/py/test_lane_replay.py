@@ -4,6 +4,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
+import helpers
 from helpers import ROOT, Repo
 from test_lanes_drive import Drive
 
@@ -13,7 +14,7 @@ from benchmarks.lane_replay import TASKS, replay
 
 class Replay(unittest.TestCase):
     def test_four_schedules_keep_the_original_source_collision(self):
-        with patch.dict(os.environ, FLOW_LANES="1", FLOW_PROFILE="fast"):
+        with patch.dict(os.environ, helpers.pack(lanes="1", fast="1")):
             rows = replay()
         self.assertEqual([r["starts"] for r in rows], [["01"], ["01"], ["01", "02"], ["01", "02"]])
         self.assertIn("Story", rows[1]["reason"])

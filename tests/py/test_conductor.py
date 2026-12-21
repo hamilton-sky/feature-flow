@@ -152,7 +152,7 @@ class BuildAndChecks(unittest.TestCase):
         self.assertEqual((rc, out), (1, "STOP working tree is dirty after 01-a, it should have been committed"))
 
     def test_failing_smoke_stops_before_the_first_build(self):
-        rc, out = self.repo.flow("next", FLOW_SMOKE="false")
+        rc, out = self.repo.flow("next", smoke="false")
         self.assertEqual(rc, 1)
         self.assertTrue(out.startswith("STOP smoke test failed before 01-a"), out)
 
@@ -236,25 +236,25 @@ class StateOutsideGit(unittest.TestCase):
     def review_pass(self, token, **env):
         reply = self.repo.path(".skywrights/state/flow-review-f.txt")
         reply.write_text("looks right\nREVIEW: PASS\n", encoding="utf-8")
-        self.assertEqual(self.flow("verdict", str(reply), FLOW_SESSION=token, **env), (0, "OK"))
+        self.assertEqual(self.flow("verdict", str(reply), session=token, **env), (0, "OK"))
 
     def test_a_run_hands_off_and_resumes_without_writing_git(self):
-        env = {"FLOW_TICKETS_PER_SESSION": "1", "FLOW_INVOKE": "$skywrights"}
+        env = {"tickets_per_session": "1", "invoke": "$skywrights"}
         rc, out = self.flow("start", **env)
         self.assertEqual(rc, 0, out)
         token = out.split()[1]
         self.assertEqual(self.flow("next", **env)[0], 1, "a call without the owner's token stops")
-        self.assertTrue(self.flow("next", FLOW_SESSION=token, **env)[1].startswith("BUILD %s 01 " % T1))
+        self.assertTrue(self.flow("next", session=token, **env)[1].startswith("BUILD %s 01 " % T1))
         self.repo.resolve(T1)
-        self.assertTrue(self.flow("next", FLOW_SESSION=token, **env)[1].startswith("REVIEW %s 01 " % T1))
+        self.assertTrue(self.flow("next", session=token, **env)[1].startswith("REVIEW %s 01 " % T1))
         self.review_pass(token, **env)
-        self.assertTrue(self.flow("next", FLOW_SESSION=token, **env)[1].startswith("REVIEW %s 01 " % T1))
+        self.assertTrue(self.flow("next", session=token, **env)[1].startswith("REVIEW %s 01 " % T1))
         self.review_pass(token, **env)
-        self.assertEqual(self.flow("next", FLOW_SESSION=token, **env), (0, "HANDOFF $skywrights f"))
+        self.assertEqual(self.flow("next", session=token, **env), (0, "HANDOFF $skywrights f"))
         rc, out = self.flow("start", **env)
         self.assertEqual(rc, 0, "the next session starts without a takeover: %s" % out)
         token = out.split()[1]
-        self.assertTrue(self.flow("next", FLOW_SESSION=token, **env)[1].startswith("BUILD %s 02 " % T2))
+        self.assertTrue(self.flow("next", session=token, **env)[1].startswith("BUILD %s 02 " % T2))
         self.assertEqual(self.repo.porcelain(), "")
         self.assertEqual(sorted(p.name for p in self.gitdir.glob("flow-*")), [])
         self.assertEqual(self.repo.path(".skywrights/state/.gitignore").read_text(encoding="utf-8"), "*\n")
@@ -274,7 +274,7 @@ class StateOutsideGit(unittest.TestCase):
         rc, out = self.flow("start")
         self.assertEqual(rc, 1, "the old owner still holds the feature")
         self.assertIn("owned by session abc12301.", out)
-        self.assertTrue(self.flow("next", FLOW_SESSION=old)[1].startswith("BUILD %s 01 " % T1))
+        self.assertTrue(self.flow("next", session=old)[1].startswith("BUILD %s 01 " % T1))
         self.assertIn("10:00:00,-,START", self.repo.log())
         self.assertEqual(self.repo.state()["owner"], hashlib.sha256(old.encode()).hexdigest())
 

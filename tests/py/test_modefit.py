@@ -236,14 +236,14 @@ class StartKeepsTheEscalation(unittest.TestCase):
     def test_a_new_sessions_start_does_not_switch_fast_back_on(self):
         repo = Repo()
         self.addCleanup(repo.close)
-        rc, out = repo.flow("start", FLOW_FAST="1")
+        rc, out = repo.flow("start", fast="1")
         self.assertEqual((rc, out.split()[0]), (0, "OK"), out)
         self.assertEqual(repo.state().get("fast"), "1")
         path = repo.path(".skywrights/state/flow-f.state")
         text = "".join(line for line in path.read_text(encoding="utf-8").splitlines(True)
                        if not line.startswith("fast="))
         path.write_text(text + "fast=\nescalated=1\n", encoding="utf-8")
-        rc, out = repo.flow("start", FLOW_FAST="1", FLOW_TAKEOVER="1")
+        rc, out = repo.flow("start", fast="1", takeover="1")
         self.assertEqual(rc, 0, out)
         self.assertEqual(repo.state().get("fast", ""), "")
 

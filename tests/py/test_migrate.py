@@ -111,7 +111,7 @@ class MigrateTests(unittest.TestCase):
         self.assertEqual((state / "result-f.json").read_text(encoding="utf-8"), '{"handoff": ".skywrights/state/handoff-f.md"}\n')
         for name in ("flow-f.state", "flow-f.trust"):
             self.assertEqual((state / name).read_text(encoding="utf-8"), self.files[name], name + " carries digests of the old code")
-        self.assertEqual((state / "session-f").read_text(encoding="utf-8"), "FLOW_TRUST=new\nFLOW_SESSION=tok\nHANDOFF=1\n")
+        self.assertEqual((state / "session-f").read_text(encoding="utf-8"), "trust=new\nsession=tok\nHANDOFF=1\n")
         self.assertEqual(oct(os.stat(str(state / "session-f")).st_mode & 0o777), "0o600")
         archives = self.backups(self.repo / ".git", "feature-flow-migrated-")
         self.assertEqual(len(archives), 1)

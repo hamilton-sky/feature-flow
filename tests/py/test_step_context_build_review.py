@@ -44,7 +44,7 @@ def flow_of(mode="careful", extra=(), **contexts):
 
 def session(test, flow, plan=ONE, mode="careful", accept=False, **env):
     commands = "Mode: %s\n" % mode + ("Acceptance: `%s %s`\n" % (PYTHON, ACCEPT) if accept else "")
-    s = Session(test, plan, commands=commands, spec=SPEC, **dict({"FLOW_SCOUTS": "off", "FLOW_TICKETS_PER_SESSION": "99"}, **env))
+    s = Session(test, plan, commands=commands, spec=SPEC, **dict({"scouts": "off", "tickets_per_session": "99"}, **env))
     if flow is not None:
         s.write("plans/f/flow.json", json.dumps(flow, indent=2) + "\n")
         s.repo.commit("plan(f): approve flow")
@@ -86,7 +86,7 @@ class BuildPrompt(unittest.TestCase):
         order(self, text, BUILD)
 
     def test_a_lane_build_prompt_carries_the_context(self):
-        s = session(self, flow_of(build=BUILD), plan=LANES, FLOW_LANES="2")
+        s = session(self, flow_of(build=BUILD), plan=LANES, lanes="2")
         s.call("next")
         s.call("next")
         s.call("next")
@@ -96,7 +96,7 @@ class BuildPrompt(unittest.TestCase):
     def test_a_batch_prompt_holds_it_once(self):
         s = session(self, flow_of("small", build=BUILD), plan=(("01-a", "A", "—", ["Level: 1"]),
                                                                ("02-b", "B", "01", ["Level: 2"])),
-                    mode="small", FLOW_FAST="1")
+                    mode="small", fast="1")
         line, text = prompt_of(s, "BUILD")
         self.assertTrue(line.startswith("BUILD"), line)
         self.assertEqual(text.count(HEADING), 1, text[:800])

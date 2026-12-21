@@ -2,13 +2,13 @@
 
 import importlib.util
 import json
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
+import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
@@ -97,14 +97,14 @@ class AdmitVersionTwo(unittest.TestCase):
         self.repo.commit("approve commands")
 
     def env(self):
-        env = {key: value for key, value in os.environ.items() if not key.startswith("FLOW_")}
-        env.update(self.homes, FLOW_TRUST=self.trust)
+        env = helpers.clean_environ()
+        env.update(self.homes, trust=self.trust)
         env.update(self.environment)
         return env
 
     def run_flow(self, *args, want=0):
         result = subprocess.run(
-            [sys.executable, "-I", "scripts/flow-trust.py", "f", *args], cwd=self.repo.dir, env=self.env(),
+            [sys.executable, "-I", "scripts/flow-trust.py", "f", *args], cwd=self.repo.dir, env=helpers.pack(self.env()),
             text=True, capture_output=True, timeout=90,
         )
         self.assertEqual(result.returncode, want, (result.stdout, result.stderr))
@@ -135,10 +135,10 @@ class AdmitVersionTwo(unittest.TestCase):
 
     def test_auto_is_recorded_once(self):
         self.write(flow_of("careful", *EXAMPLE))
-        self.environment["FLOW_AUTO"] = "1"
+        self.environment["auto"] = "1"
         self.run_flow("start")
         self.assertIs(self.progress()["auto"], True)
-        self.environment["FLOW_TAKEOVER"] = "1"
+        self.environment["takeover"] = "1"
         self.run_flow("start")
         self.assertEqual(self.repo.log().count("BLOCK-AUTO"), 1)
 
@@ -146,26 +146,26 @@ class AdmitVersionTwo(unittest.TestCase):
         self.write(flow_of("careful", *EXAMPLE))
         self.run_flow("start")
         self.assertIs(self.progress()["auto"], False)
-        self.environment.update(FLOW_TAKEOVER="1", FLOW_AUTO="1")
+        self.environment.update(takeover="1", auto="1")
         self.run_flow("start")
         self.assertIs(self.progress()["auto"], True)
         self.assertEqual(self.repo.log().count("BLOCK-AUTO"), 1)
 
     def test_agent_driver_is_recorded_as_auto(self):
         self.write(flow_of("careful", *EXAMPLE))
-        self.environment["FLOW_DRIVER"] = "agent"
+        self.environment["driver"] = "agent"
         self.run_flow("start")
         self.assertIs(self.progress()["auto"], True)
         self.assertEqual(self.repo.log().count("BLOCK-AUTO"), 1)
 
     def test_no_flow_writes_nothing_new(self):
-        self.environment["FLOW_AUTO"] = "1"
+        self.environment["auto"] = "1"
         self.run_flow("start")
         self.assertNotIn(KEY, self.repo.state())
         self.assertNotIn("BLOCK-AUTO", self.repo.log())
 
     def test_version_one_flow_keeps_version_one_evidence(self):
-        self.environment["FLOW_AUTO"] = "1"
+        self.environment["auto"] = "1"
         self.write(mode_flow("careful"))
         self.run_flow("start")
         data = self.progress()

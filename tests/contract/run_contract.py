@@ -591,15 +591,15 @@ def planned_publish(h, run, plan_feature, digest, base, tickets, revision=None, 
 
 @scenario("planned-two-story-handoff-resume", slow=True)
 def planned_handoff(ctx):
-    limit = {"FLOW_TICKETS_PER_SESSION": "2"}
-    h = ctx.harness(**limit)
+    limit = ["--tickets-per-session", "2"]
+    h = ctx.harness()
     install_profile(h)
     plan = h.planned_repo("two-story")
     base = h.head()
-    pre = h.one_json(h.run("--plan", plan, "--dry-run"), 0)
+    pre = h.one_json(h.run("--plan", plan, "--dry-run", *limit), 0)
     digest = pre["approval_digest"]
     check(pre["approved_scope"] == ["01", "02", "03", "04"] and pre["obligations"]["tickets_per_session"] == 2, "the preview shows the session limit")
-    first = h.one_json(h.run("--plan", plan, "--approve", digest), 15)
+    first = h.one_json(h.run("--plan", plan, "--approve", digest, *limit), 15)
     check(first["status"] == "paused" and first["feature_accepted"] is False and first["outcome"]["delivery_accepted"] is False, "a handoff accepts nothing: %r" % first["status"])
     check(first["attempt"] == 1 and first["delivery_base"] == base and first["agent_calls"] > 0, "first attempt")
     check(first["next_action"]["action"], "a handoff names its next action")
@@ -609,7 +609,7 @@ def planned_handoff(ctx):
     expect_refused(planned_publish(h, first, "two-story", digest, base, ["01", "02", "03", "04"], run_exit="15"))
     doctor = h.cli_run("doctor", "two-story", "--portable")
     check(doctor.code == 0 and "delivery" in doctor.out, "doctor --portable must pass before a resume\n" + doctor.brief())
-    final = h.one_json(h.run("--resume", "two-story"), 0)
+    final = h.one_json(h.run("--resume", "two-story", *limit), 0)
     check(final["status"] == "completed" and final["feature_accepted"] is True and final["outcome"]["delivery_accepted"] is True, "resume must complete")
     check(final["delivery_id"] == first["delivery_id"] and final["attempt"] == 2, "same delivery, attempt advances")
     check(final["outcome"]["revision"] == h.head() and final["agent_calls"] > 0, "outcome revision is the checkout")
@@ -640,7 +640,7 @@ def planned_handoff(ctx):
 
 @scenario("planned-blocked-not-retried", slow=True)
 def planned_blocked(ctx):
-    env = {"CONTRACT_WORKER_MODE": "noop", "FLOW_MAX_RETRIES": "0"}
+    env = {"CONTRACT_WORKER_MODE": "noop"}
     h = ctx.harness(**env)
     install_profile(h)
     plan = h.planned_repo("one-ticket")
@@ -684,7 +684,7 @@ def task_draft(ctx):
 @scenario("exit-codes-11-13-17", slow=True)
 def other_exit_codes(ctx):
     """Exits the other scenarios cannot reach cheaply: 11 escalation, 13 usage limit, 17 external assignment.
-    14 (time handoff, needs FLOW_DRIVE_MINUTES of wall clock) and 18 (an active worker) are not exercised."""
+    14 (time handoff, needs SKYWRIGHTS_DRIVE_MINUTES of wall clock) and 18 (an active worker) are not exercised."""
     q = ctx.harness()
     q.quick_repo()
     (q.repo / ".skywrights" / "commands.md").write_text("Test: %s check.py\nSensitive: billing/\n" % q.python(), encoding="utf-8")

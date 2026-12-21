@@ -73,7 +73,8 @@ def _warn(line):
 
 
 def _fresh_session(path):
-    """FLOW_TRUST=new in a session file that is at a handoff; a live session is named and left alone."""
+    """A 0.75 session file (FLOW_TRUST=, FLOW_SESSION=) that is at a handoff, rewritten with this release's keys and
+    trust=new; a live session is named and left alone."""
     try:
         with open(path, encoding="utf-8") as f:
             text = f.read()
@@ -82,7 +83,12 @@ def _fresh_session(path):
     if "HANDOFF=1" not in text.splitlines():
         _warn("repo: %s is not at a handoff (a session may still be running): finish that run with the old version" % path)
         return
-    lines = ["FLOW_TRUST=new" if line.startswith("FLOW_TRUST=") else line for line in text.splitlines()]
+    renamed = {"FLOW_TRUST": "trust", "FLOW_SESSION": "session"}
+    lines = []
+    for line in text.splitlines():
+        key, equals, value = line.partition("=")
+        key = renamed.get(key, key)
+        lines.append("trust=new" if equals and key == "trust" else key + equals + value)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
     os.chmod(path, 0o600)

@@ -1,10 +1,10 @@
 """Resolve execution routes and preserve planning and review obligations across entry points."""
 
 import json
-import os
 from pathlib import PurePosixPath
 
 from skywrights.plan import commands, modes, tickets
+from skywrights.infra import envvars
 
 ROUTES = ("auto", "quick") + tuple(modes.ORDER)
 
@@ -98,7 +98,7 @@ def choose(requested, assessment, allowed, top):
     if doc.errors:
         raise ValueError(doc.errors[0])
     sensitive = tickets.sensitive_patterns(doc.text) + tickets.rules_paths(doc.text)
-    plans = (top / (os.getenv("FLOW_DIR") or "plans")).resolve().relative_to(top)
+    plans = (top / (envvars.get("dir") or "plans")).resolve().relative_to(top)
     protected = [plans.as_posix() + "/", ".git/", ".skywrights/", ".github/", ".agents/", ".claude/"]
     if "explore" in (suggested, route):
         return "explore", paths, "requirements need clarification"

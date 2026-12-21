@@ -8,8 +8,8 @@ Exit codes for --next: 0 a ready ticket path is printed, 10 all done, 11 unfinis
 import os
 
 from skywrights.plan import commands as plan_commands, tickets
-from skywrights.plan.lint import _check, _env, _under, lint, specialty_problems
-from skywrights.infra import suggest
+from skywrights.plan.lint import _check, _under, lint, specialty_problems
+from skywrights.infra import envvars, suggest
 
 USAGE = "usage: python3 scripts/flow-status.py <feature> [--next | --ready | --counts | --check | --lint [--baseline <commit>] | --doctor [--trust <digest>] | --mermaid [plain] | --json | --width | --clean [--yes] | --eval [--later] | --import <tasks.md or folder> [--dry-run] | --fix <diagnosis.md> [--dry-run]]"
 
@@ -42,7 +42,7 @@ def run(argv, out, err, cwd=None):
     if feature == "":
         err.write(USAGE + "\n")
         return 2
-    root = _env("FLOW_DIR", "plans")
+    root = envvars.get("dir") or "plans"
     folder = tickets.ticket_folder("%s/%s" % (root, feature)).as_posix()
     if not os.path.isdir(_under(cwd, folder)):
         err.write("no ticket folder: %s\n" % folder)

@@ -1,7 +1,7 @@
 """Drive a four-ticket plan through the conductor the way the skill does and see which gate ran.
 
 The bar of plans/quick-gate: tickets 01 to 03 run Quick, the last ticket runs Test, and
-FLOW_GATE_FULL=1 makes every ticket run Test.
+gate_full=1 makes every ticket run Test.
 """
 
 import shutil
@@ -33,7 +33,7 @@ class QuickGateDrive(unittest.TestCase):
         reply.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env["FLOW_TICKETS_PER_SESSION"] = "99"  # one session, so no handoff forces the full gate
+        env["tickets_per_session"] = "99"  # one session, so no handoff forces the full gate
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(
@@ -44,7 +44,7 @@ class QuickGateDrive(unittest.TestCase):
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
         self.assertEqual((rc, out.split()[0]), (0, "OK"), out)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
 
         built = 0
         while True:
@@ -69,7 +69,7 @@ class QuickGateDrive(unittest.TestCase):
         self.assertEqual(self.drive(), ["quick", "quick", "quick", "test"])
 
     def test_gate_full_runs_test_for_every_ticket(self):
-        self.assertEqual(self.drive(FLOW_GATE_FULL="1"), ["test", "test", "test", "test"])
+        self.assertEqual(self.drive(gate_full="1"), ["test", "test", "test", "test"])
 
 
 class QuickPlaceholderTestFirst(unittest.TestCase):
@@ -95,9 +95,9 @@ class QuickPlaceholderTestFirst(unittest.TestCase):
             ticket(1).replace("Test first: no", "Test first: yes"), encoding="utf-8")
         repo.path("plans/f/tasks/02-b.md").write_text(ticket(2), encoding="utf-8")
         repo.commit("plan")
-        env = {"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off", "FLOW_CODEINTEL": "off"}
+        env = {"tickets_per_session": "99", "scouts": "off", "codeintel": "off"}
         rc, out = repo.flow("start", **env)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         self.assertTrue(repo.flow("next", **env)[1].startswith("BUILD"))
         for step, paths in enumerate(files):
             for rel in paths:

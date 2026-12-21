@@ -10,12 +10,11 @@ of truth of its own. `skywrights report` prints it, and the guided flow's Build 
 """
 
 import json
-import os
 import re
 from pathlib import Path
 
 from skywrights.plan import tickets
-from skywrights.infra import git, state
+from skywrights.infra import envvars, git, state
 
 
 def log_rows(top, feature):
@@ -166,5 +165,5 @@ def for_plan(plan_folder, feature, top=None, environ=None):
 
 def _top_of(plan_folder):
     folder = Path(plan_folder).resolve()
-    depth = len(Path(os.environ.get("FLOW_DIR", "plans")).parts) + 1
+    depth = len(Path(envvars.get("dir", "plans")).parts) + 1
     return folder.parents[depth - 1] if len(folder.parents) >= depth else None

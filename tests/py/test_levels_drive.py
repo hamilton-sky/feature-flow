@@ -40,7 +40,7 @@ class LevelsDrive(unittest.TestCase):
     def test_each_level_gets_its_reviews(self):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = {"FLOW_TICKETS_PER_SESSION": "99"}
+        env = {"tickets_per_session": "99"}
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(COMMANDS, encoding="utf-8")
@@ -48,7 +48,7 @@ class LevelsDrive(unittest.TestCase):
             repo.path("plans/f/tasks/%s.md" % slug).write_text(ticket(index, header), encoding="utf-8")
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(reply.unlink, missing_ok=True)
         reply.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")

@@ -82,7 +82,7 @@ class RouteByFacts(unittest.TestCase):
         self.token = out.split()[1]
 
     def flow(self, *args, want=0):
-        code, out = self.repo.flow(*args, FLOW_SESSION=self.token)
+        code, out = self.repo.flow(*args, session=self.token)
         self.assertEqual(code, want, out)
         return out
 

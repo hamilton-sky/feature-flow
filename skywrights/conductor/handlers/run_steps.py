@@ -26,7 +26,7 @@ def _log(c, step, ctx):
 
 
 def lacks_gate(c, cadence):
-    """True when the program has no run gate of this cadence. The plan's `Gate:` line and FLOW_BASE_GATE still ask for
+    """True when the program has no run gate of this cadence. The plan's `Gate:` line and the base gate still ask for
     the checkpoint and the base gate in a mode whose template has none, so the scheduler runs them itself then."""
     from skywrights.conductor import interpreter
 

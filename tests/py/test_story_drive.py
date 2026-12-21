@@ -52,12 +52,12 @@ class StoryDrive(unittest.TestCase):
             repo.path(self.paths[num]).write_text(text, encoding="utf-8")
         repo.commit("plan")
         self.repo = repo
-        self.env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        self.env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
         self.built = {}
         rc, out = repo.flow("start", **self.env)
         self.start = (rc, out)
         if rc == 0:
-            self.env["FLOW_SESSION"] = out.split()[1]
+            self.env["session"] = out.split()[1]
         return repo
 
     def flow(self, *args):
@@ -324,15 +324,15 @@ class StoryDrive(unittest.TestCase):
 
     def test_lanes_and_relay_stop_a_plan_with_stories(self):
         spec = [("s1", []), ("s1", []), ("s1", [])]
-        self.setup(spec, depths=(("s1", "light"),), FLOW_LANES="2")
+        self.setup(spec, depths=(("s1", "light"),), lanes="2")
         self.assertNotEqual(self.start[0], 0)
-        self.assertIn("FLOW_LANES", self.start[1])
+        self.assertIn("lanes", self.start[1])
         self.setup(spec, depths=(("s1", "light"),), extra="Lanes: 2\n")
         self.assertNotEqual(self.start[0], 0)
         self.assertIn("Lanes:", self.start[1])
-        self.setup(spec, depths=(("s1", "light"),), FLOW_RELAY="1")
+        self.setup(spec, depths=(("s1", "light"),), relay="1")
         self.assertNotEqual(self.start[0], 0)
-        self.assertIn("FLOW_RELAY", self.start[1])
+        self.assertIn("relay", self.start[1])
 
     def test_lanes_auto_takes_one_lane_with_stories(self):
         self.setup([("s1", []), ("s1", []), ("s1", [])], depths=(("s1", "light"),), chained=False,

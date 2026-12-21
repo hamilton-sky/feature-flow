@@ -125,7 +125,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -381,7 +381,7 @@ Example:
           "auth-touch"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -679,7 +679,7 @@ Example:
           "big-change"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -962,7 +962,7 @@ Example:
           "risky-ticket"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -1317,7 +1317,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -1687,7 +1687,7 @@ Example:
           "lint-again"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -1963,7 +1963,7 @@ Example:
           "code-overview"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -2241,7 +2241,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -2519,7 +2519,7 @@ Example:
           "compat-check"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -2794,7 +2794,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -3119,7 +3119,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -3493,7 +3493,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -3848,7 +3848,7 @@ Example:
           "both-looks"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -4146,7 +4146,7 @@ Example:
           "saved-plan"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -4426,7 +4426,7 @@ Example:
           "auth-touch"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -4720,7 +4720,7 @@ Example:
           "twice-failed"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -5031,7 +5031,7 @@ Example:
           "risky-ticket"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -5330,7 +5330,7 @@ Example:
           "auth-touch"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -5614,7 +5614,7 @@ Example:
           "auth-touch"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -5898,7 +5898,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -6155,7 +6155,7 @@ Example:
           "auth-touch"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -6443,7 +6443,7 @@ Example:
           "auth-touch"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -6727,7 +6727,7 @@ Example:
           "twice-failed"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -7028,7 +7028,7 @@ Example:
           "risky-ticket"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -7323,7 +7323,7 @@ Example:
           "compat-check"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate"
       ]
@@ -7604,7 +7604,7 @@ Example:
           "boundary"
         ]
       },
-      "reason": "Build ready tickets and hand off after 6 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review. Batch independent eligible tickets in serial fast scheduling with the gate on.",
+      "reason": "Build ready tickets and hand off after 6 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review. Batch independent eligible tickets in serial fast scheduling with the gate on.",
       "needs": [
         "tester"
       ]
@@ -8104,7 +8104,7 @@ Example:
           "consult-scout"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -8530,7 +8530,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -8941,7 +8941,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -9353,7 +9353,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -9768,7 +9768,7 @@ Example:
           "design-consult"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -10357,7 +10357,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -10774,7 +10774,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -11186,7 +11186,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -11592,7 +11592,7 @@ Example:
           "design-consult"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"
@@ -12011,7 +12011,7 @@ Example:
           "ticket-review"
         ]
       },
-      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting or FLOW_LANES can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
+      "reason": "Build ready tickets and hand off after 3 tickets by default for a person. Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. An approved lane setting can override the default. Dispatch a tester before the build when the plan names an Acceptance command and tests are due. Run the approved final Acceptance command when present. The approved Gate line can change cadence. Gate: off unsafe keeps the floor guard and footprint and calls for immediate review.",
       "needs": [
         "base-gate",
         "tester"

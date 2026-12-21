@@ -9,10 +9,9 @@ what it does not hold itself (the settings, the paths, the scheduler, the whole 
 """
 
 import contextlib
-import os
 from pathlib import Path
 
-from skywrights.infra import redaction
+from skywrights.infra import envvars, redaction
 from skywrights.conductor import codehash, codeintel, levelcalc, role_events, scouts, stories
 from skywrights.verify import checks, proof
 from skywrights.plan import tickets
@@ -125,7 +124,7 @@ class Workspace:
 
     def gate_quick(self):
         """True when this ticket's gate may run Quick in place of Test."""
-        if os.environ.get("FLOW_GATE_FULL") == "1":
+        if envvars.get("gate_full") == "1":
             return False
         if not tickets.commands_value(self.at(self.commands), "Quick"):
             return False
@@ -194,7 +193,7 @@ class Workspace:
     # ---- the ticket's outcome ------------------------------------------
 
     def round_cap(self):
-        """The send-back rounds this ticket may have: 1 at level 1, else FLOW_MAX_REVIEW_ROUNDS."""
+        """The send-back rounds this ticket may have: 1 at level 1, else the max_review_rounds setting."""
         return limits.round_cap(self.num("level"), self.max_rounds)
 
     def send_back(self, source, findings, kind="review"):

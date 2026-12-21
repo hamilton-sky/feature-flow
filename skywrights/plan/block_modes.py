@@ -87,7 +87,7 @@ def _build_steps(mode):
     reason = (
         f"Build ready tickets and hand off after {per_session} tickets by default for a person. "
         "Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. "
-        "An approved lane setting or FLOW_LANES can override the default. "
+        "An approved lane setting can override the default. "
         "Dispatch a tester before the build when the plan names an Acceptance command and tests are due. "
         "Run the approved final Acceptance command when present. The approved Gate line can change cadence. "
         "Gate: off unsafe keeps the floor guard and footprint and calls for immediate review."

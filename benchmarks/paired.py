@@ -300,10 +300,10 @@ def launch(root, cell, tools, env):
                HOME=str(home), BENCH_HOME=env.get("HOME", str(home)), BENCH_EXECUTABLE=tools[engine],
                BENCH_RECEIPTS=str(receipts))
     if cell["condition"] == "flow":
-        env.update(FLOW_MODE="small", FLOW_LANES="1", FLOW_SCOUTS="off", FLOW_GATE_TIMEOUT="1",
+        env.update(SKYWRIGHTS_MODE="small", SKYWRIGHTS_INTERNAL=json.dumps({"lanes": "1", "scouts": "off", "gate_timeout": "1"}),
                    BENCH_STATUS=str(home / ".skywrights/scripts/flow-status.py"))
         if engine == "claude":
-            env["FLOW_MODELS"] = ",".join(name + "=sonnet" for name in provider.ROLES[:-1] + ("decider",))
+            env["SKYWRIGHTS_MODELS"] = ",".join(name + "=sonnet" for name in provider.ROLES[:-1] + ("decider",))
         return [tools["skywrights"], "drive", "sample", "--launcher", engine, "--start", "--exit-codes"], None
     env["BENCH_DIRECT"] = "1"
     prompt = public(cell["task"])["TASK.md"]

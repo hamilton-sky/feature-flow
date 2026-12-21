@@ -1,15 +1,15 @@
-"""What drive does by itself when nobody can answer (FLOW_UNATTENDED=1): one policy per WAKE reason.
+"""What drive does by itself when nobody can answer (SKYWRIGHTS_UNATTENDED=1): one policy per WAKE reason.
 
-    FLOW_ON_ASK_USER=stop|po    po: the product owner's answer is final. drive asks flow-po for the final call, writes
+    SKYWRIGHTS_ON_ASK_USER=stop|po    po: the product owner's answer is final. drive asks flow-po for the final call, writes
                                 it under `## Consulted (user)` marked as an unattended assumption, commits it, logs
                                 `ASSUMPTION <ticket> <answer>` and carries on. A PO that still says USER stops the run.
-    FLOW_ON_REPAIR=stop|allow   allow: a ticket stopped by a plan gap (it stayed unresolved after its attempts, or the
+    SKYWRIGHTS_ON_REPAIR=stop|allow   allow: a ticket stopped by a plan gap (it stayed unresolved after its attempts, or the
                                 conductor says to fix the plan) gets a plan repair with no person: the feature-planner
                                 repairs the plan, `repair-check` must say OK (one more round on BLOCKED), and the
                                 repair must not relax a check. It is committed as `plan(<feature>): repair the plan`,
                                 logged `REPAIR-UNATTENDED <ticket> <why>`, and the gate, floor guard and reviews run on
-                                the rebuild as always. At most FLOW_REPAIR_MAX (3) per run and one per ticket.
-    FLOW_ON_REPLAN=stop         a re-plan always needs a person.
+                                the rebuild as always. At most 3 (REPAIR_MAX) per run and one per ticket.
+    a re-plan always needs a person: there is no setting for it.
 
 Every default is `stop`, so a run does no more on its own than it was allowed. What was done is kept in
 .skywrights/state/unattended-<feature>.json and listed in the result file (`assumptions`, `repairs`).
@@ -21,11 +21,11 @@ import re
 import subprocess
 from pathlib import Path
 
-from skywrights.infra import redaction
+from skywrights.infra import envvars, redaction
 from skywrights.infra import state as run_state
 from skywrights.conductor.policy import engineering
 
-POLICIES = {"FLOW_ON_ASK_USER": ("stop", "po"), "FLOW_ON_REPAIR": ("stop", "allow"), "FLOW_ON_REPLAN": ("stop",)}
+POLICIES = {"SKYWRIGHTS_ON_ASK_USER": ("stop", "po"), "SKYWRIGHTS_ON_REPAIR": ("stop", "allow")}
 REPAIR_MAX = 3
 ASKED = re.compile(r"^(\S+) asks you: (.*)\. answer it at the end of (\S+) under `## Consulted \(user\)`", re.S)
 GAP = re.compile(r"is still unresolved after \d+ attempt|fix the plan \(replan-prompt repair\)")
@@ -34,17 +34,17 @@ CHECK_KEYS = ("Build", "Test", "Lint", "Smoke", "Quick", "Typecheck", "Security"
 
 
 def settings(environ):
-    """{name: value} of the policies, each checked; ValueError names a bad one. Off without FLOW_UNATTENDED=1."""
+    """{name: value} of the policies, each checked; ValueError names a bad one. Off without SKYWRIGHTS_UNATTENDED=1."""
     found = {}
     for name, allowed in POLICIES.items():
         value = (environ.get(name) or "stop").strip()
         if value not in allowed:
             raise ValueError("%s must be %s, not %r" % (name, " or ".join(allowed), value))
         found[name] = value
-    limit = (environ.get("FLOW_REPAIR_MAX") or str(REPAIR_MAX)).strip()
+    limit = (envvars.get("repair_max", environ=environ) or str(REPAIR_MAX)).strip()
     if not limit.isdigit():
-        raise ValueError("FLOW_REPAIR_MAX must be a whole number, not %r" % limit)
-    found["FLOW_REPAIR_MAX"] = int(limit)
+        raise ValueError("the repair_max setting must be a whole number, not %r" % limit)
+    found["repair_max"] = int(limit)
     return found
 
 
@@ -54,27 +54,27 @@ def execution_policy(mode, launcher, router, environ):
         "execution_mode": mode,
         "launcher": launcher,
         "models": router.fingerprint(),
-        **{key: "1" for key in ("FLOW_CLAUDE_STRUCTURED", "FLOW_PLAN_REVISIONS", "FLOW_PLAN_CHECKLIST", "FLOW_PLAN_DOCS_FIX") if environ.get(key) == "1"},
-        "limits": {key: environ.get(key, "") for key in (
-            "FLOW_GATE_TIMEOUT", "FLOW_DRIVE_MINUTES", "FLOW_TICKETS_PER_SESSION", "FLOW_BUDGET",
-            "FLOW_AGENT_TIMEOUT", "FLOW_SCOUTS", "FLOW_INTERNAL", "FLOW_MAX_REVIEW_ROUNDS",
-            "FLOW_MAX_RETRIES", "FLOW_REVIEWERS", "FLOW_ROUND_REVIEW", "FLOW_BASE_GATE", "FLOW_GATE_FULL",
-            "FLOW_GATE", "FLOW_FAST", "FLOW_BATCH", "FLOW_HEALTH", "FLOW_RELAY", "FLOW_DEPTH_LOCK",
-            "FLOW_SMALL_FILES", "FLOW_SMALL_LINES")},
-        "smoke_digest": hashlib.sha256(environ.get("FLOW_SMOKE", "").encode()).hexdigest(),
-        "gate_inputs": environ.get("FLOW_GATE_INPUTS"),
+        **{key: "1" for key in ("claude_structured", "plan_revisions", "plan_checklist", "plan_docs_fix")
+           if envvars.get(key, environ=environ) == "1"},
+        "limits": {**{key: envvars.get(key, environ=environ) for key in (
+            "gate_timeout", "tickets_per_session", "budget", "agent_timeout", "scouts", "max_review_rounds",
+            "max_retries", "reviewers", "round_review", "base_gate", "gate_full", "fast", "batch", "health",
+            "relay", "depth_lock", "small_files", "small_lines")},
+            "drive_minutes": environ.get("SKYWRIGHTS_DRIVE_MINUTES", "")},
+        "smoke_digest": hashlib.sha256(envvars.get("smoke", "", environ=environ).encode()).hexdigest(),
+        "gate_inputs": envvars.get("gate_inputs", environ=environ) or None,
         "unattended": settings(environ) if mode == "ci" else {},
     }
 
 
 def check_binding(top, feature, launcher, router, environ):
     from skywrights.commands import delivery, retro
-    layout = delivery.checkpoint(Path(top), feature, starting=not environ.get("FLOW_SESSION"))
+    layout = delivery.checkpoint(Path(top), feature, starting=not envvars.get("session", environ=environ))
     if layout is None:
         return
     delivery.restore_handoff(top, feature)
     approved = layout.get("execution_policy")
-    mode = "ci" if environ.get("FLOW_UNATTENDED", "") == "1" else "interactive"
+    mode = "ci" if environ.get("SKYWRIGHTS_UNATTENDED", "") == "1" else "interactive"
     if approved is not None and approved != execution_policy(mode, launcher, router, environ):
         raise ValueError("restore the approved execution policy before driving this session")
     if not retro.wrapped():
@@ -141,9 +141,9 @@ class Unattended:
     def handle(self, wake):
         if wake.text.startswith((engineering.APPROVAL, engineering.BLOCKED, engineering.INVALID)):
             return False
-        if wake.reason == "ask-user" and self.policy["FLOW_ON_ASK_USER"] == "po":
+        if wake.reason == "ask-user" and self.policy["SKYWRIGHTS_ON_ASK_USER"] == "po":
             return self.assume(wake)
-        if wake.reason in ("stop", "replan") and self.policy["FLOW_ON_REPAIR"] == "allow" and GAP.search(wake.text):
+        if wake.reason in ("stop", "replan") and self.policy["SKYWRIGHTS_ON_REPAIR"] == "allow" and GAP.search(wake.text):
             return self.repair(wake)
         return False
 
@@ -196,10 +196,10 @@ class Unattended:
         run = run_state.load(self.d.state / ("flow-%s.state" % self.d.feature))
         ticket = Path(run["ticket"]).stem if run.get("ticket") else (run.get("num") or "-")
         done = [item for item in self.record["repairs"]]
-        limit = self.policy["FLOW_REPAIR_MAX"]
+        limit = self.policy["repair_max"]
         if len(done) >= limit or any(item["ticket"] == ticket for item in done):
             self.note("REPAIR-SKIPPED %s %s" % (ticket, "this ticket had its unattended repair already" if
-                                                 len(done) < limit else "FLOW_REPAIR_MAX=%d repairs reached" % limit))
+                                                 len(done) < limit else "%d repairs reached" % limit))
             return False
         why = " ".join(wake.text.split())[:300]
         text = "\n".join(self.d.checked(self.d.call("replan-prompt", "repair"))) + "\n"
@@ -249,7 +249,7 @@ class Unattended:
         return path
 
     def plan_rel(self):
-        return "%s/%s" % ((self.d.environ.get("FLOW_DIR") or "plans").strip("/"), self.d.feature)
+        return "%s/%s" % ((envvars.get("dir", environ=self.d.environ) or "plans").strip("/"), self.d.feature)
 
     def undo(self, result):
         """Leave the plan as it was: the person who picks the run up sees the stop, not a half repair."""
@@ -260,8 +260,8 @@ class Unattended:
 
 
 def from_driver(driver):
-    """The policies when FLOW_UNATTENDED=1, else None; ValueError names a bad setting."""
-    if (driver.environ.get("FLOW_UNATTENDED") or "") != "1":
+    """The policies when SKYWRIGHTS_UNATTENDED=1, else None; ValueError names a bad setting."""
+    if (driver.environ.get("SKYWRIGHTS_UNATTENDED") or "") != "1":
         return None
     return Unattended(driver, settings(driver.environ))
 

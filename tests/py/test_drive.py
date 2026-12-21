@@ -19,7 +19,7 @@ import helpers
 from helpers import Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.infra import runner
+from skywrights.infra import envvars, runner
 
 T1 = "plans/f/tasks/01-a.md"
 T2 = "plans/f/tasks/02-b.md"
@@ -48,8 +48,8 @@ def bump(key):
     return counts[key]
 bump(agent)
 with open(str(BASE / "calls.jsonl"), "a") as handle:
-    handle.write(json.dumps({"agent": agent, "prompt": prompt, "has_session": "FLOW_SESSION" in os.environ,
-                             "has_trust": "FLOW_TRUST" in os.environ}) + "\n")
+    handle.write(json.dumps({"agent": agent, "prompt": prompt, "has_session": "session" in os.environ,
+                             "has_trust": "trust" in os.environ}) + "\n")
 def git(*a):
     subprocess.run(["git"] + list(a), check=True, stdout=subprocess.DEVNULL)
 def open_ticket():
@@ -94,7 +94,7 @@ class Failures(unittest.TestCase):
     def driver(self, top, **kw):
         from skywrights.commands import drive
 
-        return drive.Driver("f", top, kw.get("runner"), kw.get("launcher"), {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"})
+        return drive.Driver("f", top, kw.get("runner"), kw.get("launcher"), helpers.pack({"trust": "a.b", "session": "s"}))
 
     def run_quiet(self, driver):
         out = io.StringIO()
@@ -214,18 +214,18 @@ class Failures(unittest.TestCase):
     def test_call_timeout_is_three_gate_timeouts_and_five_minutes(self):
         from skywrights.commands import drive
 
-        self.assertEqual(drive.call_timeout({}), 5700)
-        self.assertEqual(drive.call_timeout({"FLOW_GATE_TIMEOUT": "10"}), 2100)
-        self.assertEqual(drive.call_timeout({"FLOW_GATE_TIMEOUT": "0"}), 5700)
+        self.assertEqual(drive.call_timeout(helpers.pack({})), 5700)
+        self.assertEqual(drive.call_timeout(helpers.pack({"gate_timeout": "10"})), 2100)
+        self.assertEqual(drive.call_timeout(helpers.pack({"gate_timeout": "0"})), 5700)
         for bad in ("abc", "1.5"):
             with self.assertRaises(ValueError, msg=bad):
-                drive.call_timeout({"FLOW_GATE_TIMEOUT": bad})
+                drive.call_timeout(helpers.pack({"gate_timeout": bad}))
 
     def run_main(self, argv, **env):
         from skywrights.commands import drive
 
         out, err = io.StringIO(), io.StringIO()
-        with unittest.mock.patch.dict(os.environ, env, clear=False), contextlib.redirect_stdout(out), \
+        with unittest.mock.patch.dict(os.environ, helpers.pack(env), clear=False), contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(err):
             for key in [k for k in os.environ if k.startswith("FLOW_") and k not in env]:
                 del os.environ[key]
@@ -234,11 +234,11 @@ class Failures(unittest.TestCase):
 
     def test_print_timeout_prints_the_number_and_exits_0_without_a_call(self):
         self.assertEqual(self.run_main(["f", "--print-timeout"]), (0, "CALL-TIMEOUT 5700\n", ""))
-        self.assertEqual(self.run_main(["f", "--print-timeout"], FLOW_GATE_TIMEOUT="10")[:2],
+        self.assertEqual(self.run_main(["f", "--print-timeout"], gate_timeout="10")[:2],
                          (0, "CALL-TIMEOUT 2100\n"))
-        code, out, err = self.run_main(["f", "--print-timeout"], FLOW_GATE_TIMEOUT="soon")
+        code, out, err = self.run_main(["f", "--print-timeout"], gate_timeout="soon")
         self.assertEqual((code, out), (2, ""))
-        self.assertIn("FLOW_GATE_TIMEOUT", err)
+        self.assertIn("gate timeout", err)
 
     def test_depth_option_is_repeatable_and_needs_a_value(self):
         from skywrights.commands import drive
@@ -253,7 +253,7 @@ class Failures(unittest.TestCase):
         from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
-            driver = drive.Driver("f", Path(outer).resolve(), None, None, {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"},
+            driver = drive.Driver("f", Path(outer).resolve(), None, None, helpers.pack({"trust": "a.b", "session": "s"}),
                                   depths=["s1 lighten one reason", "s2 remove second-reviewer two"])
             driver.stands = lambda: "table"
             calls = []
@@ -271,7 +271,7 @@ class Failures(unittest.TestCase):
         from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
-            driver = drive.Driver("f", Path(outer).resolve(), None, None, {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"},
+            driver = drive.Driver("f", Path(outer).resolve(), None, None, helpers.pack({"trust": "a.b", "session": "s"}),
                                   depths=["nosuch lighten why"])
             driver.stands = lambda: "table"
             driver.call = lambda *args, **kw: ["STOP usage: depth ..."]
@@ -292,7 +292,7 @@ class Failures(unittest.TestCase):
                 return done.stdout
 
         with tempfile.TemporaryDirectory() as outer:
-            driver = drive.Driver("f", Path(outer).resolve(), None, Slow(), {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"})
+            driver = drive.Driver("f", Path(outer).resolve(), None, Slow(), helpers.pack({"trust": "a.b", "session": "s"}))
             old, drive.AGENT_TIMEOUT = getattr(drive, "AGENT_TIMEOUT", None), 3
             try:
                 self.assertEqual(len(driver.start_all([("a", "x")] * 2)), 2)
@@ -358,17 +358,17 @@ class Fixture:
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
     def env(self, **extra):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env = helpers.clean_environ()
         env.update(self.homes)
-        env["FLOW_INVOKE"] = "/skywrights"
+        env["invoke"] = "/skywrights"
         env.update(self.extra)
         env.update(extra)
-        return env
+        return helpers.pack(env)
 
     def start(self):
-        env = self.env(FLOW_TRUST="new")
+        env = self.env(trust="new")
         done = subprocess.run([sys.executable, "-I", "-c", runner.LOADER, str(self.runner.resolve()),
-                               runner.PIN, "f", "start"], cwd=str(self.repo.dir), env=env,
+                               runner.PIN, "f", "start"], cwd=str(self.repo.dir), env=helpers.pack(env),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         lines = done.stdout.splitlines()
         self.test.assertTrue(lines and TRUST.match(lines[0]), (lines, done.stderr))
@@ -377,9 +377,9 @@ class Fixture:
         self.token = lines[1].split()[1]
 
     def drive(self, *args, remove=(), **env):
-        full = self.env(FLOW_TRUST=self.digest, FLOW_SESSION=self.token, **env)
+        full = self.env(trust=self.digest, session=self.token, **env)
         for key in remove:
-            full.pop(key, None)
+            envvars.drop(key, environ=full)
         return subprocess.run([sys.executable, "-m", "skywrights", "drive", "f"] + list(args),
                               cwd=str(self.repo.dir), env=full, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, timeout=300)
@@ -417,7 +417,7 @@ class Runs(unittest.TestCase):
         self.assertIsNotNone(match, lines[-3:])
         text = fx.read(HANDOFF)
         self.assertIn(found[0], text)
-        self.assertIn("FLOW_TRUST=%s FLOW_SESSION=%s skywrights drive f" % (match.group(1), fx.token), text)
+        self.assertIn("SKYWRIGHTS_INTERNAL='{\"trust\": \"%s\", \"session\": \"%s\"}' skywrights drive f" % (match.group(1), fx.token), text)
         return found[0]
 
     def test_done_gives_one_wake_and_resolves_both_tickets(self):
@@ -449,7 +449,7 @@ class Runs(unittest.TestCase):
         self.one_wake(fx, done, "ask-user")
 
     def test_a_builder_that_never_resolves_gives_one_stop_wake_with_the_reason(self):
-        fx, done = self.run_drive({"builder_noop": True}, FLOW_MAX_RETRIES="1")
+        fx, done = self.run_drive({"builder_noop": True}, max_retries="1")
         wake = self.one_wake(fx, done, "stop")
         self.assertIn("01-a is still unresolved", wake)
         self.assertIn("STOP 01-a is still unresolved", fx.read(HANDOFF))
@@ -484,8 +484,8 @@ class Hardening(unittest.TestCase):
         done = fx.drive("--launcher", fx.fake())
         self.assertEqual(done.returncode, 0, brief(done))
         found = json.loads(seen.read_text(encoding="utf-8"))
-        self.assertNotIn("FLOW_SESSION", found["env"])
-        self.assertNotIn("FLOW_TRUST", found["env"])
+        self.assertNotIn("session", found["env"])
+        self.assertNotIn("trust", found["env"])
         self.assertEqual(found["isolated"], 1)
 
     def test_followups_outside_the_repo_are_not_read(self):
@@ -498,8 +498,8 @@ class Hardening(unittest.TestCase):
             (Path(outer) / "plans" / "f" / "followups.md").write_text("SECRET", encoding="utf-8")
             (Path(outer) / "real.md").write_text("SECRET", encoding="utf-8")
             (top / "plans" / "f" / "followups.md").symlink_to(Path(outer) / "real.md")
-            for environ in ({"FLOW_DIR": "../plans"}, {"FLOW_DIR": str(Path(outer) / "plans")}, {}):
-                env = dict(environ, FLOW_TRUST="a.b", FLOW_SESSION="s")
+            for environ in ({"dir": "../plans"}, {"dir": str(Path(outer) / "plans")}, {}):
+                env = helpers.pack(dict(environ, trust="a.b", session="s"))
                 self.assertEqual(drive.Driver("f", top.resolve(), None, None, env).followups(), "none", environ)
 
     def test_a_damaged_resume_section_is_rebuilt(self):
@@ -507,13 +507,13 @@ class Hardening(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
-            driver = drive.Driver("f", top, None, None, {"FLOW_TRUST": "old", "FLOW_SESSION": "s"})
+            driver = drive.Driver("f", top, None, None, helpers.pack({"trust": "old", "session": "s"}))
             driver.stands = lambda: "table"
             driver.write_resume()
             driver.handoff.write_text("# Handoff: f\n\nedited by hand\n", encoding="utf-8")
             driver.digest = "new"
             driver.write_resume()
-            self.assertIn("FLOW_TRUST=new FLOW_SESSION=s skywrights drive f", driver.handoff.read_text(encoding="utf-8"))
+            self.assertIn("SKYWRIGHTS_INTERNAL='{\"trust\": \"new\", \"session\": \"s\"}' skywrights drive f", driver.handoff.read_text(encoding="utf-8"))
 
     def test_a_hung_agent_ends_in_a_launcher_wake_and_is_killed(self):
         from skywrights.commands import drive
@@ -529,7 +529,7 @@ class Hardening(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
-            driver = drive.Driver("f", top, None, Hung(), {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"})
+            driver = drive.Driver("f", top, None, Hung(), helpers.pack({"trust": "a.b", "session": "s"}))
             old, drive.AGENT_TIMEOUT = getattr(drive, "AGENT_TIMEOUT", None), 1
             try:
                 with self.assertRaises(drive.Wake) as caught:
@@ -553,13 +553,13 @@ class UsageErrors(unittest.TestCase):
         self.assertEqual(self.fx.read(LOG), self.before, "a conductor call was made")
 
     def test_a_missing_session_exits_2(self):
-        self.refused(self.fx.drive("--launcher", self.fx.fake(), remove=("FLOW_SESSION",)), ["FLOW_SESSION"])
+        self.refused(self.fx.drive("--launcher", self.fx.fake(), remove=("session",)), ["session"])
 
     def test_a_missing_trust_exits_2(self):
-        self.refused(self.fx.drive("--launcher", self.fx.fake(), remove=("FLOW_TRUST",)), ["FLOW_TRUST"])
+        self.refused(self.fx.drive("--launcher", self.fx.fake(), remove=("trust",)), ["trust"])
 
     def test_flow_trusted_exits_2(self):
-        self.refused(self.fx.drive("--launcher", self.fx.fake(), FLOW_TRUSTED="1"), ["flow-trust.py"])
+        self.refused(self.fx.drive("--launcher", self.fx.fake(), trusted="1"), ["flow-trust.py"])
 
     def test_a_bad_launcher_exits_2_naming_it(self):
         self.refused(self.fx.drive("--launcher", "bogus-launcher"), ["bogus-launcher"])
@@ -587,18 +587,18 @@ class UsageErrors(unittest.TestCase):
         self.assertEqual(log.read_text(encoding="utf-8"), before, "a conductor call ran")
 
     def test_a_bad_flow_models_exits_2_naming_the_part(self):
-        self.refused(self.fx.drive("--launcher", self.fx.fake(), FLOW_MODELS="bogusrole=opus"), ["bogusrole"])
+        self.refused(self.fx.drive("--launcher", self.fx.fake(), SKYWRIGHTS_MODELS="bogusrole=opus"), ["bogusrole"])
 
     def test_a_feature_that_is_not_plain_exits_2(self):
-        env = self.fx.env(FLOW_TRUST=self.fx.digest, FLOW_SESSION=self.fx.token)
+        env = self.fx.env(trust=self.fx.digest, session=self.fx.token)
         done = subprocess.run([sys.executable, "-m", "skywrights", "drive", "../x", "--launcher", self.fx.fake()],
-                              cwd=str(self.fx.repo.dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              cwd=str(self.fx.repo.dir), env=helpers.pack(env), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, timeout=60)
         self.refused(done, ["../x"])
 
     def test_help_lists_the_command(self):
         done = subprocess.run([sys.executable, "-m", "skywrights", "--help"], cwd=str(self.fx.repo.dir),
-                              env=self.fx.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              env=helpers.pack(self.fx.env()), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, timeout=60)
         self.assertIn("skywrights drive <feature>", done.stdout)
 

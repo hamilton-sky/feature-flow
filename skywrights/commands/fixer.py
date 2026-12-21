@@ -23,7 +23,6 @@ debugging guide from its first attempt. It never overwrites: an existing plans/<
 nothing is committed.
 """
 
-import os
 import re
 import sys
 from contextlib import nullcontext
@@ -31,7 +30,7 @@ from pathlib import Path
 
 from skywrights.plan import commands as plan_commands
 from skywrights.plan.templates import slug, template
-from skywrights.infra import git, plan_lock, redaction
+from skywrights.infra import envvars, git, plan_lock, redaction
 from skywrights.infra.paths import guides_home
 
 USAGE = "usage: python3 scripts/flow-status.py <feature> --fix <diagnosis.md> [--dry-run]"
@@ -172,7 +171,7 @@ def main(argv, out=None, err=None, guides_root=None):
     if top is None:
         err.write("not inside a git repo\n")
         return 2
-    plans = os.environ.get("FLOW_DIR", "plans")
+    plans = envvars.get("dir", "plans")
     plan = Path(top) / plans / feature
     if plan.exists():
         err.write("%s already exists: --fix only starts a new plan\n" % plan)

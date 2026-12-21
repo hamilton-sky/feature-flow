@@ -70,7 +70,7 @@ class RootCheck(unittest.TestCase):
         return out
 
     def flow(self, *args):
-        code, out = self.repo.flow(*args, FLOW_SESSION=self.token)
+        code, out = self.repo.flow(*args, session=self.token)
         self.assertEqual(code, 0, out)
         return out
 

@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from skywrights.conductor.errors import Stop
-from skywrights.infra import git, state
+from skywrights.infra import envvars, git, state
 from skywrights.infra.block_evidence import KEY
 
 _TRUST = re.compile(r"[0-9a-f]{16}\.([0-9a-f]{16})\Z")
@@ -53,14 +53,14 @@ def serialized(feature, command, trusted):
         yield
         return
     top = top.resolve()
-    path = Path(os.environ.get("FLOW_DIR") or "plans") / feature / "flow.json"
+    path = Path(envvars.get("dir") or "plans") / feature / "flow.json"
     folder = top / state.STATE_DIR
     saved = state.read_bytes(state.state_path(folder, feature))
     has_pin = any(line.startswith((KEY + "=").encode()) for line in (saved or b"").splitlines())
     # Legacy-mode sessions can also write a specialty handoff when reading a prompt.
     # Serialize newly pinned runs (and their initial start) against peer state updates.
     specialty_run = any(line.startswith(b"specialty_sha=") for line in (saved or b"").splitlines())
-    step = os.environ.get("FLOW_TRUST_STEP")
+    step = envvars.get("trust_step")
     if not (step or command == "start" or specialty_run or path.exists() or path.is_symlink() or has_pin):
         yield
         return
@@ -83,7 +83,7 @@ def serialized(feature, command, trusted):
             _acquire(handle)
         except OSError as err:
             raise CheckpointChanged("another conductor command is handling this feature") from err
-        trust = os.environ.get("FLOW_TRUST", "")
+        trust = envvars.get("trust", "")
         match = _TRUST.fullmatch(trust)
         actual = _state_half(top, folder, feature)
         expected = match[1] if match else None
@@ -97,7 +97,7 @@ def serialized(feature, command, trusted):
                 active = None
             if not isinstance(active, dict) or active.get("id") != step or "after" in active:
                 raise CheckpointChanged("the supervisor no longer owns this conductor command")
-            expected = os.environ.get("FLOW_TRUST_STEP_STATE")
+            expected = envvars.get("trust_step_state")
         if expected is not None and actual != expected:
             raise CheckpointChanged(
                 "the trusted state changed while acquiring the feature lock; use the latest TRUST digest"

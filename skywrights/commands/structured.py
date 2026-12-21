@@ -1,6 +1,5 @@
 """Claude JSON transport. The existing role and engineering contracts remain authoritative."""
 import json
-import os
 from pathlib import Path
 import re
 import tempfile
@@ -9,6 +8,7 @@ from skywrights.commands import routing
 from skywrights.plan import routing as plan_routing
 from skywrights.conductor import contract
 from skywrights.conductor.policy import engineering
+from skywrights.infra import envvars
 
 ROLES = {"feature-planner": "planner", "plan-reviewer": "plan-reviewer",
          "ticket-reviewer": "reviewer", "ticket-builder": "builder"}
@@ -84,7 +84,7 @@ def assessment(facts):
 
 
 def configure(agent, definition, argv):
-    if os.getenv("FLOW_CLAUDE_STRUCTURED") != "1":
+    if envvars.get("claude_structured") != "1":
         return
     if agent == "flow-scout" and definition["prompt"] == routing.ASSESS:
         schema = json.dumps(ROUTE_SCHEMA)
@@ -97,7 +97,7 @@ def configure(agent, definition, argv):
         return
     schema = json.dumps(SCHEMA)
     definition["prompt"] += GUIDE + schema
-    if agent == "plan-reviewer" and os.getenv("FLOW_PLAN_CHECKLIST") == "1":
+    if agent == "plan-reviewer" and envvars.get("plan_checklist") == "1":
         definition["prompt"] += "\nPut all 18 required CHECK lines in body. Keep the verdict only in verdict."
     if agent == "feature-planner":
         definition["prompt"] += ("\nFor multiple tickets put exactly one unbulleted line at column one in spec.md: "
@@ -246,7 +246,7 @@ def render(data, role):
 
 def capture(agent, raw, reason):
     """Write only to an operator-provided private directory. Never print the provider payload."""
-    location = os.getenv("FLOW_PRIVATE_DIAGNOSTICS")
+    location = envvars.get("private_diagnostics")
     if not location:
         return
     directory = Path(location)

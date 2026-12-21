@@ -7,7 +7,7 @@ import re
 import subprocess
 
 from skywrights.commands import delivery, delivery_verify
-from skywrights.infra import git
+from skywrights.infra import envvars, git
 
 
 def gh(*args):
@@ -28,7 +28,7 @@ def check_base(args):
     if common.returncode or len(bases) != 1:
         raise ValueError("fetch full history for both branches before creating a draft")
     top = Path.cwd()
-    plan = None if args.quick_file else ((top / (os.getenv("FLOW_DIR") or "plans") / args.feature)
+    plan = None if args.quick_file else ((top / (envvars.get("dir") or "plans") / args.feature)
                                         .relative_to(top).as_posix())
     if git.changed_paths(bases[0], args.baseline, exclude=plan):
         raise ValueError("the proposed draft includes work outside the reviewed baseline")

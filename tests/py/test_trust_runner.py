@@ -72,10 +72,10 @@ class Base(unittest.TestCase):
             handle.write(text)
 
     def env(self, **extra):
-        full = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        full = helpers.clean_environ()
         full.update({k: str(v) for k, v in self.homes.items()})
         full.update(extra)
-        return full
+        return helpers.pack(full)
 
     def trust(self, *args, **env):
         """Run the runner directly with -I; returns (exit code, stdout, stderr)."""
@@ -86,9 +86,9 @@ class Base(unittest.TestCase):
 
     def call(self, command, *args, **extra):
         """A call that passes the last digest (new on the first call) and the session token."""
-        env = {"FLOW_TRUST": self.digest or "new"}
+        env = {"trust": self.digest or "new"}
         if self.token:
-            env["FLOW_SESSION"] = self.token
+            env["session"] = self.token
         env.update(extra)
         return self.trust("f", command, *args, **env)
 
@@ -151,7 +151,7 @@ class FirstCalls(Base):
         self.assertTrue(stdout.getvalue().startswith("TRUST-DIAGNOSIS running "))
 
     def test_a_first_call_prints_trust_then_the_conductor_line(self):
-        rc, out, err = self.trust("f", "start", FLOW_TRUST="new")
+        rc, out, err = self.trust("f", "start", trust="new")
         self.assertEqual(rc, 0, (out, err))
         lines = out.splitlines()
         self.assertRegex(lines[0], TRUST)
@@ -165,20 +165,20 @@ class FirstCalls(Base):
         self.assertTrue(lines[0].startswith("BUILD "), lines)
 
     def test_a_missing_or_empty_flow_trust_stops(self):
-        for env in ({}, {"FLOW_TRUST": ""}):
+        for env in ({}, {"trust": ""}):
             rc, out, err = self.trust("f", "start", **env)
             self.assertEqual(rc, 1, (out, err))
-            self.assertEqual(out.strip(), "STOP pass FLOW_TRUST: the last TRUST digest, or new on this session's first call")
+            self.assertEqual(out.strip(), "STOP pass trust in SKYWRIGHTS_INTERNAL: the last TRUST digest, or new on this session's first call")
             self.assertFalse(self.repo.path(STATE).exists())
 
     def test_a_wrong_digest_stops_before_the_conductor_runs(self):
-        rc, out, err = self.trust("f", "start", FLOW_TRUST="0" * 16 + "." + "0" * 16)
+        rc, out, err = self.trust("f", "start", trust="0" * 16 + "." + "0" * 16)
         self.assertEqual(rc, 1, (out, err))
         self.assertTrue(out.startswith("STOP no earlier conductor call for f"), out)  # nothing ran for f yet
         self.assertFalse(self.repo.path(STATE).exists())
 
     def test_after_build_is_accepted_and_ignored(self):
-        rc, out, err = self.trust("--after-build", "01", "abc", "f", "start", FLOW_TRUST="new")
+        rc, out, err = self.trust("--after-build", "01", "abc", "f", "start", trust="new")
         self.assertEqual(rc, 0, (out, err))
         self.assertRegex(out.splitlines()[1], r"^OK ")
 
@@ -209,7 +209,7 @@ class FirstCalls(Base):
         self.assertEqual(sorted(p.name for p in path.parent.iterdir() if p.name.startswith(".flow-trust-")), [])
 
     def test_the_conductor_exit_code_and_stderr_pass_through(self):
-        rc, out, err = self.trust("f", "bogus", FLOW_TRUST="new")
+        rc, out, err = self.trust("f", "bogus", trust="new")
         self.assertEqual(rc, 2, (out, err))
         self.assertRegex(out.splitlines()[0], TRUST)
         self.assertIn("usage:", err)
@@ -217,10 +217,10 @@ class FirstCalls(Base):
 
     def test_a_usage_error_of_its_own_is_a_stop_on_stdout_with_exit_1(self):
         for args in (("f",), ("--after-build", "01"), ("../x", "next")):
-            rc, out, err = self.trust(*args, FLOW_TRUST="new")
+            rc, out, err = self.trust(*args, trust="new")
             self.assertEqual(rc, 1, (args, out, err))
-            self.assertTrue(out.startswith("STOP usage: FLOW_TRUST="), (args, out))
-            self.assertIn("FLOW_SESSION=<token>", out)
+            self.assertTrue(out.startswith("STOP usage: SKYWRIGHTS_INTERNAL="), (args, out))
+            self.assertIn('"session": "<token>"', out)
             self.assertEqual(err, "", args)
             self.assertFalse(self.repo.path(STATE).exists())
 
@@ -234,7 +234,7 @@ class Started(Base):
         pinned = hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
         result = subprocess.run([sys.executable, "-I", "-c", loader, str(path), pinned, "f", "start"],
                                 cwd=str(self.repo.dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                universal_newlines=True, env=self.env(FLOW_TRUST="new"))
+                                universal_newlines=True, env=self.env(trust="new"))
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
         lines = result.stdout.splitlines()
         self.assertRegex(lines[0], TRUST)
@@ -410,10 +410,10 @@ class Arguments(Base):
 
     def test_another_features_digest_says_to_pass_new(self):
         self.begin()
-        rc, out, err = self.trust("g", "start", FLOW_TRUST=self.digest)
+        rc, out, err = self.trust("g", "start", trust=self.digest)
         self.assertEqual(rc, 1, (out, err))
         self.assertIn("STOP no earlier conductor call for g in this repo", out)
-        self.assertIn("pass FLOW_TRUST=new", out)
+        self.assertIn("pass trust new in SKYWRIGHTS_INTERNAL", out)
 
 
 class NoTrips(Base):
@@ -457,7 +457,7 @@ class PlantedBytecode(Base):
         self.plant()
         result = subprocess.run([sys.executable, "scripts/flow.py", "f", "start"], cwd=str(self.repo.dir),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
-                                env=self.env())
+                                env=helpers.pack(self.env()))
         self.assertTrue(result.stdout.startswith("PW "), (result.stdout, result.stderr))
 
     def test_the_runner_runs_the_source(self):
@@ -470,7 +470,7 @@ class PlantedBytecode(Base):
         rc, lines, err = self.passed("start")
         self.assertTrue(lines[0].startswith("OK "), lines)
         self.plant()
-        rc, lines, err = self.passed("start", FLOW_TAKEOVER="1")
+        rc, lines, err = self.passed("start", takeover="1")
         self.assertEqual(rc, 0, (lines, err))
         self.assertTrue(lines[0].startswith("OK "), lines)
 
@@ -530,7 +530,7 @@ class Homes(Base):
         rc, lines, err = self.passed("start", HOME=home.name)
         self.assertEqual(rc, 0, (lines, err))
         self.append(skill)
-        rc, out, err = self.call("start", HOME=home.name, FLOW_TAKEOVER="1")
+        rc, out, err = self.call("start", HOME=home.name, takeover="1")
         self.assertEqual(rc, 1, (out, err))
         self.assertTrue(out.startswith(CHANGED), out)
         self.assertIn("<agents-home>/skills/skywrights/SKILL.md", out)
@@ -542,7 +542,7 @@ class KilledInProcess(Base):
     def run_main(self, result):
         runner = load_runner()
         top = self.repo.dir.resolve()
-        with mock.patch.dict(os.environ, self.env(FLOW_TRUST="new"), clear=True), \
+        with mock.patch.dict(os.environ, helpers.pack(self.env(trust="new")), clear=True), \
                 mock.patch.object(runner, "run_conductor", return_value=result) as conductor:
             reply, _ = runner.supervise(top / "scripts", top, "f", "start", [], None, "new")
         self.assertEqual(conductor.call_count, 1)
@@ -574,7 +574,7 @@ class InterruptedCalls(Base):
     READY = ".skywrights/state/test-ready"
     RELEASE = ".skywrights/state/test-release"
     PAUSE = """
-    if os.environ.get("FLOW_TEST_PAUSE") == PLACE:
+    if os.environ.get("test_pause") == PLACE:
         import time
         Path(READY).write_text("%s %s" % (os.getpid(), os.getppid()), encoding="ascii")
         while not Path(RELEASE).exists():
@@ -607,9 +607,9 @@ class InterruptedCalls(Base):
 
     def paused_call(self, boundary, *command):
         options = {"start_new_session": True} if os.name != "nt" else {}
-        env = self.env(FLOW_TRUST=self.digest, FLOW_SESSION=self.token, FLOW_TEST_PAUSE=boundary)
+        env = self.env(trust=self.digest, session=self.token, test_pause=boundary)
         process = subprocess.Popen([sys.executable, "-I", "scripts/flow-trust.py", *command],
-                                   cwd=self.repo.dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   cwd=self.repo.dir, env=helpers.pack(env), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    **options)
         self.addCleanup(self.stop_outer, process)
         self.addCleanup(self.repo.path(self.RELEASE).touch)
@@ -637,13 +637,13 @@ class InterruptedCalls(Base):
         process.communicate(timeout=60)
 
     def diagnose_step(self, kind):
-        rc, out, err = self.trust("f", "--diagnose", FLOW_TRUST=self.digest)
+        rc, out, err = self.trust("f", "--diagnose", trust=self.digest)
         self.assertEqual(rc, 0, (out, err))
         return out.startswith("TRUST-DIAGNOSIS %s " % kind)
 
     def recover(self, boundary, *args, **env):
-        env.setdefault("FLOW_TEST_PAUSE", boundary)
-        env["FLOW_TRUST_ACCEPT"] = "completed-step"
+        env.setdefault("test_pause", boundary)
+        env["trust_accept"] = "completed-step"
         return self.call("budget", *args, **env)
 
     def assert_recovers_once(self, boundary):
@@ -681,8 +681,8 @@ class InterruptedCalls(Base):
         self.repo.path(self.RELEASE).touch()
         self.wait_for(lambda: self.diagnose_step("completed-step"))
         first_log = self.repo.path(".skywrights/state/flow-f.log").read_bytes()
-        rc, out, err = self.trust(*command, FLOW_TRUST=self.digest, FLOW_SESSION=self.token,
-                                 FLOW_TEST_PAUSE="gate", FLOW_TRUST_ACCEPT="completed-step")
+        rc, out, err = self.trust(*command, trust=self.digest, session=self.token,
+                                 test_pause="gate", trust_accept="completed-step")
         self.assertEqual(rc, 0, (out, err))
         self.assertIn("\nREVIEW ", out)
         self.assertEqual(self.repo.path(".skywrights/state/flow-f.log").read_bytes(), first_log)
@@ -699,12 +699,12 @@ class InterruptedCalls(Base):
         self.repo.path(self.RELEASE).touch()
         self.wait_for(lambda: self.diagnose_step("completed-step"))
 
-        for args, env in ((("+8",), {}), (("+7",), {"FLOW_SESSION": "other"}),
-                          (("+7",), {"FLOW_TEST_PAUSE": "other"})):
+        for args, env in ((("+8",), {}), (("+7",), {"session": "other"}),
+                          (("+7",), {"test_pause": "other"})):
             rc, out, err = self.recover("save", *args, **env)
             self.assertEqual(rc, 1, (out, err))
             self.assertIn("requires the original command", out)
-        rc, out, err = self.call("budget", "+7", FLOW_TEST_PAUSE="save")
+        rc, out, err = self.call("budget", "+7", test_pause="save")
         self.assertEqual(rc, 1, (out, err))
         self.assertIn("on their approval", out)
         self.assert_recovers_once("save")
@@ -727,7 +727,7 @@ class InterruptedCalls(Base):
         self.repo.path(self.RELEASE).touch()
         self.wait_for(lambda: self.diagnose_step("interrupted"))
         for trust in (self.digest, "new"):
-            rc, out, err = self.recover("save", "+7", FLOW_TRUST=trust)
+            rc, out, err = self.recover("save", "+7", trust=trust)
             self.assertEqual(rc, 1, (out, err))
             self.assertIn("no verifiable reply", out)
         self.assertEqual(self.repo.path(STATE).read_bytes(), checkpoint)
@@ -935,11 +935,11 @@ class StateAsSaved(unittest.TestCase):
             self.homes[name] = folder.name
 
     def run_mode(self, mode):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env.update(self.homes, FLOW_TRUST="new", STAND_IN=mode)
+        env = helpers.clean_environ()
+        env.update(self.homes, trust="new", STAND_IN=mode)
         result = subprocess.run([sys.executable, "-I", str(self.folder / "flow-trust.py"), "f", "next"],
                                 cwd=str(self.repo.dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                universal_newlines=True, env=env)
+                                universal_newlines=True, env=helpers.pack(env))
         self.assertTrue(self.repo.path(STATE).is_file(), result.stderr)
         return result.returncode, result.stdout.splitlines(), result.stderr
 
@@ -1002,7 +1002,7 @@ class FlowEditBase(Base):
 
     def after_build(self, base):
         rc, out, err = self.trust("--after-build", T1, base, "f", "next",
-                                  FLOW_TRUST=self.digest, FLOW_SESSION=self.token)
+                                  trust=self.digest, session=self.token)
         return rc, out.splitlines(), err
 
     def assertStopped(self, rc, lines, err):
@@ -1082,9 +1082,9 @@ class FlowEditNoLine(FlowEditBase):
 
 class Handoff(Base):
     """Ticket 05: at HANDOFF the runner adds its TRUST digest, and a new session passes it as
-    FLOW_TRUST on its first call (start), so the gap between sessions is checked too."""
+    trust on its first call (start), so the gap between sessions is checked too."""
 
-    ONE = {"FLOW_TICKETS_PER_SESSION": "1"}
+    ONE = {"tickets_per_session": "1"}
 
     def reply(self, text):
         path = self.repo.dir.parent / (self.repo.dir.name + "-reply.txt")
@@ -1114,7 +1114,7 @@ class Handoff(Base):
         return lines[0].split()[3]
 
     def new_session_start(self, trust):
-        rc, out, err = self.trust("f", "start", FLOW_TRUST=trust, **self.ONE)
+        rc, out, err = self.trust("f", "start", trust=trust, **self.ONE)
         return rc, out.splitlines(), err
 
     def test_the_runner_adds_its_trust_digest_to_handoff(self):
@@ -1147,9 +1147,9 @@ class Handoff(Base):
 
     def test_the_conductor_run_directly_prints_handoff_unchanged(self):
         self.to_handoff()
-        env = self.env(FLOW_TRUSTED="1", FLOW_SESSION=self.token, **self.ONE)
+        env = self.env(trusted="1", session=self.token, **self.ONE)
         result = subprocess.run([sys.executable, "scripts/flow.py", "f", "next"], cwd=str(self.repo.dir),
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=helpers.pack(env))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.decode("utf-8").splitlines(), ["HANDOFF /skywrights f"])
 
@@ -1173,9 +1173,9 @@ class Handoff(Base):
         result = types.SimpleNamespace(returncode=-9, stdout=b"HANDOFF /skywrights f\n", stderr=b"")
         trust_file = top / ".skywrights/state/flow-f.trust"
         verified = trust_file.read_bytes()
-        env = self.env(FLOW_TRUST=self.digest, FLOW_SESSION=self.token, **self.ONE)
+        env = self.env(trust=self.digest, session=self.token, **self.ONE)
         with mock.patch.object(runner, "run_conductor", return_value=result) as conductor, \
-                mock.patch.dict(os.environ, env, clear=True):
+                mock.patch.dict(os.environ, helpers.pack(env), clear=True):
             reply, complete = runner.supervise(here, top, "f", "next", [], None, self.digest)
         conductor.assert_called_once()
         rc, out, err = runner.unpack(reply)

@@ -12,6 +12,7 @@ import time
 import unittest
 from pathlib import Path
 
+import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
@@ -61,7 +62,7 @@ class BlockExecution(unittest.TestCase):
             "import sys\n"
             "from pathlib import Path\n"
             "import time\n"
-            "assert 'FLOW_TRUST' not in os.environ and 'FLOW_SESSION' not in os.environ\n"
+            "assert 'trust' not in os.environ and 'session' not in os.environ\n"
             "state = Path('.skywrights/state')\n"
             "if state.is_dir():\n"
             "    with (state / 'ran').open('a') as history:\n"
@@ -80,17 +81,17 @@ class BlockExecution(unittest.TestCase):
         self.repo.commit("approve named verification bindings")
 
     def env(self):
-        env = {key: value for key, value in os.environ.items() if not key.startswith("FLOW_")}
-        env.update(self.homes, FLOW_TRUST=self.trust)
+        env = helpers.clean_environ()
+        env.update(self.homes, trust=self.trust)
         env.update(self.environment)
         if self.token:
-            env["FLOW_SESSION"] = self.token
+            env["session"] = self.token
         return env
 
     def run_flow(self, *args, want=0, trusted=True):
         file = "scripts/flow-trust.py" if trusted else "scripts/flow.py"
         result = subprocess.run(
-            [sys.executable, "-I", file, "f", *args], cwd=self.repo.dir, env=self.env(),
+            [sys.executable, "-I", file, "f", *args], cwd=self.repo.dir, env=helpers.pack(self.env()),
             text=True, capture_output=True, timeout=90,
         )
         self.assertEqual(result.returncode, want, (result.stdout, result.stderr))
@@ -241,11 +242,11 @@ class BlockExecution(unittest.TestCase):
         env = self.env()
         env.update(PYTHONPATH=os.pathsep.join(map(str, pythonpath)), PYTHONDONTWRITEBYTECODE="1")
         if not session:
-            env.pop("FLOW_SESSION", None)
-            env.pop("FLOW_TRUST", None)
+            env.pop("session", None)
+            env.pop("trust", None)
         result = subprocess.run(
             [sys.executable, "-m", "skywrights", "blocks", *args],
-            cwd=self.repo.dir, env=env, text=True, input=input_text, capture_output=True, timeout=90,
+            cwd=self.repo.dir, env=helpers.pack(env), text=True, input=input_text, capture_output=True, timeout=90,
         )
         if session:
             for line in result.stdout.splitlines():
@@ -373,7 +374,7 @@ class BlockExecution(unittest.TestCase):
         self.assertIn("DONE f", self.run_flow("next"))
 
     def test_commit_hook_fallback_still_requires_approval_and_preserves_handoff(self):
-        self.environment["FLOW_RELAY"] = "1"
+        self.environment["relay"] = "1"
         self.repo.set_status(TICKET, "open")
         self.write_flow()
         self.start()
@@ -624,7 +625,7 @@ class BlockExecution(unittest.TestCase):
         self.assertEqual(check["attempts"][0]["head"], self.repo.head())
 
     def test_ticket_check_runs_in_its_lane_checkout(self):
-        self.environment["FLOW_LANES"] = "2"
+        self.environment["lanes"] = "2"
         self.repo.set_status(TICKET, "open")
         self.write_flow(extra("lane-compat", "compat", ticket="01"))
         self.start()
@@ -649,14 +650,14 @@ class BlockExecution(unittest.TestCase):
         self.start()
         folder = self.repo.path(".skywrights/state")
         (folder / "interrupt").touch()
-        env = dict(self.env(), FLOW_TRUSTED="1")
+        env = dict(self.env(), trusted="1")
         with subprocess.Popen([sys.executable, "-I", "scripts/flow.py", "f", "next"], cwd=self.repo.dir,
-                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as conductor:
+                              env=helpers.pack(env), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as conductor:
             try:
                 self.wait_for(folder / "running")
                 self.assertEqual(self.progress()["checks"][0]["status"], "running")
                 self.trust = "new"
-                self.environment["FLOW_TAKEOVER"] = "1"
+                self.environment["takeover"] = "1"
                 result = self.run_flow("start", want=1)
                 self.assertEqual(result, "STOP another trusted conductor step is still running for f; "
                                          "wait and run --diagnose")
@@ -687,7 +688,7 @@ class BlockExecution(unittest.TestCase):
             handle.write("restore=%s\n" % home)
         self.repo.git("checkout", "-q", "--detach", earlier)
         self.trust = "new"
-        self.environment["FLOW_TAKEOVER"] = "1"
+        self.environment["takeover"] = "1"
         self.start()
         self.assertEqual(self.repo.head(), approved)
         self.assertFalse(self.repo.state().get("restore"))

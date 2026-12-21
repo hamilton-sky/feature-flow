@@ -22,9 +22,9 @@ class LaneSafety(unittest.TestCase):
         for phase in ("build", "review"):
             before = self.repo.state()
             self.assertEqual(before["phase"], phase)
-            rc, out = self.repo.flow("start", FLOW_TAKEOVER="1", FLOW_LANES="2")
+            rc, out = self.repo.flow("start", takeover="1", lanes="2")
             self.assertEqual(rc, 1, out)
-            self.assertIn("FLOW_LANES=1", out)
+            self.assertIn("Lanes: to 1", out)
             self.assertEqual(self.repo.state(), before)
             if phase == "build":
                 self.assertTrue(d.call("next")[1].startswith("REVIEW "))
@@ -47,9 +47,9 @@ class LaneSafety(unittest.TestCase):
 
     def failed_smoke(self):
         d = Drive(self, self.repo, (("01-a", "A", "—", ["Level: 2", "Touches: a/"]),))
-        d.env["FLOW_SMOKE"] = PYTHON + ' -c "raise SystemExit(1)"'
+        d.env["smoke"] = PYTHON + ' -c "raise SystemExit(1)"'
         self.assertIn("smoke test failed", d.call("next")[1])
-        del d.env["FLOW_SMOKE"]
+        del d.env["smoke"]
         return d
 
     def test_retry_reuses_unchanged_branch_after_smoke_failure(self):
@@ -61,7 +61,7 @@ class LaneSafety(unittest.TestCase):
 
     def test_reset_removes_incomplete_lease(self):
         self.failed_smoke()
-        self.assertEqual(self.repo.flow("reset", FLOW_TAKEOVER="1")[0], 0)
+        self.assertEqual(self.repo.flow("reset", takeover="1")[0], 0)
         self.assertEqual(self.repo.git("branch", "--list", "ff/f/01"), "")
 
     def test_retry_and_reset_preserve_a_moved_incomplete_lease(self):
@@ -70,7 +70,7 @@ class LaneSafety(unittest.TestCase):
         git(lane, "commit", "--allow-empty", "-qm", "work after the failed smoke")
         tip = git(lane, "rev-parse", "HEAD")
         self.assertIn("incomplete lease", d.call("next")[1])
-        self.assertEqual(self.repo.flow("reset", FLOW_TAKEOVER="1")[0], 0)
+        self.assertEqual(self.repo.flow("reset", takeover="1")[0], 0)
         self.assertEqual(self.repo.git("rev-parse", "ff/f/01"), tip)
 
     def test_merge_preserves_unsaved_files_and_rejects_a_late_commit(self):

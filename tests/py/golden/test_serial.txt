@@ -1,5 +1,5 @@
 # scenario test_serial
-# env FLOW_TICKETS_PER_SESSION=1
+# env tickets_per_session=1
 $ start
 exit 0
 OK <token>

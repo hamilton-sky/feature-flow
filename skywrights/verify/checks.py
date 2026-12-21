@@ -4,11 +4,10 @@ Each call lives in one function so plans/interactive-flow-python can swap it for
 in-process call without touching the conductor.
 """
 
-import os
 import sys
 import tempfile
 
-from skywrights.infra import proc
+from skywrights.infra import envvars, proc
 from skywrights.plan import status
 from skywrights.verify import gate as gate_module
 from skywrights.verify import floorguard
@@ -51,20 +50,17 @@ class _Collect:
 
 def flow_status(scripts, feature, mode, root=None, cwd=None):
     """The ticket graph reader with --next, --counts or --check, in process. stderr is folded into the output.
-    root, when given, stands in for FLOW_DIR for this one call (the planner's draft folder). cwd is the folder
+    root, when given, stands in for the plans folder for this one call (the planner's draft folder). cwd is the folder
     the plan is read under, None for the working folder."""
     out = _Collect()
-    saved = os.environ.get("FLOW_DIR")
+    saved = envvars.get("dir")
     if root is not None:
-        os.environ["FLOW_DIR"] = str(root)
+        envvars.put("dir", str(root))
     try:
         code = status.run([feature, mode], out, out, cwd=cwd)
     finally:
         if root is not None:
-            if saved is None:
-                del os.environ["FLOW_DIR"]
-            else:
-                os.environ["FLOW_DIR"] = saved
+            envvars.put("dir", saved)
     return Result(code, out.text())
 
 
@@ -78,7 +74,7 @@ def _stderr(text):
 
 def gate(scripts, feature, timeout=None, quick=False, cwd=None, changed=None, log=None, *, archive_cwd=None, base=None, require_evidence=False):
     """The gate, run in process. stderr is folded into the output as the subprocess call did.
-    timeout is minutes, None for FLOW_GATE_TIMEOUT. quick runs Quick in the place of Test. cwd, changed and
+    timeout is minutes, None for commands.md's Gate timeout. quick runs Quick in the place of Test. cwd, changed and
     archive_cwd: see gate.run.
     While it runs, a line naming its log and a "still running" line every minute go to this process's stderr, so a
     person (or an agent that reads it as it comes) is not left waiting in silence. log, when given, is the run log's

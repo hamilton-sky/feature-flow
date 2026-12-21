@@ -1,7 +1,7 @@
 """The run steps that end a session or repair the plan: the handoff and the plan repair.
 
 `handoff` hands the session off once `after_tickets` tickets are done: "by-mode" is the mode's limit
-(`c.per_session`), a number is the document's own limit, and `FLOW_TICKETS_PER_SESSION` still wins when set.
+(`c.per_session`), a number is the document's own limit, and the tickets_per_session setting still wins when set.
 `plan_repair` runs under the stage its caller names in `ctx["stage"]`: "repair" marks that the document has the
 step (a flow without it has no repair), "after_repair" accepts the committed repair and returns the line that
 builds the ticket again. A step the stage does not name does nothing.

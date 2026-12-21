@@ -1,11 +1,11 @@
 """Planning: plan-prompt, plan-review-prompt and plan-accept (plans/feature-planner tickets 03 and 04)."""
 
-import os
 import shutil
 import subprocess
 import sys
 import unittest
 
+import helpers
 from helpers import ROOT, Repo, ticket_text
 
 DRAFT = ".skywrights/state/draft/g"
@@ -23,10 +23,10 @@ class Planning(unittest.TestCase):
         self.repo.close()
 
     def flow(self, *args, **env):
-        full = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        full = helpers.clean_environ()
         full.update(env)
         result = subprocess.run([sys.executable, "scripts/flow.py", "g"] + list(args), cwd=str(self.repo.dir),
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=full,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=helpers.pack(full),
                                 encoding="utf-8")
         return result.returncode, result.stdout.strip(), result.stderr
 
@@ -158,7 +158,7 @@ class Planning(unittest.TestCase):
         rc, out, _ = self.flow("brainstorm-prompt", "scout", q)
         self.assertEqual(rc, 1)
         self.assertTrue(out.startswith("STOP the brainstorm of g has used its 2 scout helper(s) (normal;"), out)
-        self.assertEqual(self.flow("brainstorm-prompt", "scout", q, FLOW_PROFILE="careful")[0], 0)  # careful allows 3
+        self.assertEqual(self.flow("brainstorm-prompt", "scout", q, SKYWRIGHTS_MODE="careful")[0], 0)  # careful allows 3
         self.assertEqual(self.flow("brainstorm-prompt", "skeptic", q)[0], 0)
         self.assertEqual(self.flow("brainstorm-prompt", "skeptic", q)[0], 1)
         for helper in ("architect", "po"):
@@ -186,16 +186,16 @@ class Planning(unittest.TestCase):
         rc, out, _ = self.flow("brainstorm-prompt", "open-minded", q)
         self.assertEqual(rc, 1)
         self.assertIn("has used its 2 lens helper(s) (normal;", out)
-        self.assertEqual(self.flow("brainstorm-prompt", "open-minded", q, FLOW_PROFILE="careful")[0], 0)
-        self.assertEqual(self.flow("brainstorm-prompt", "positive", q, FLOW_PROFILE="careful")[0], 1)
+        self.assertEqual(self.flow("brainstorm-prompt", "open-minded", q, SKYWRIGHTS_MODE="careful")[0], 0)
+        self.assertEqual(self.flow("brainstorm-prompt", "positive", q, SKYWRIGHTS_MODE="careful")[0], 1)
 
     def test_without_scouts_the_brainstorm_gets_no_scout_or_web_helper(self):
         q = self.ask()
         for helper in ("scout", "web"):
-            rc, out, _ = self.flow("brainstorm-prompt", helper, q, FLOW_SCOUTS="off")
+            rc, out, _ = self.flow("brainstorm-prompt", helper, q, scouts="off")
             self.assertEqual(rc, 1, out)
             self.assertIn("has used its 0 %s helper(s) (normal; type standard, scouts code=off web=off)" % helper, out)
-        self.assertEqual(self.flow("brainstorm-prompt", "skeptic", q, FLOW_SCOUTS="off")[0], 0)
+        self.assertEqual(self.flow("brainstorm-prompt", "skeptic", q, scouts="off")[0], 0)
 
     def test_brainstorm_prompt_refuses_an_unknown_helper_an_empty_question_and_an_existing_plan(self):
         self.assertEqual(self.flow("brainstorm-prompt", "boss", self.ask())[:2],
@@ -272,7 +272,7 @@ class Planning(unittest.TestCase):
     def test_plan_accept_follows_flow_dir(self):
         self.flow("plan-prompt", "brief.md")
         self.write_draft()
-        rc, out, _ = self.flow("plan-accept", FLOW_DIR="docs/plans")
+        rc, out, _ = self.flow("plan-accept", dir="docs/plans")
         self.assertEqual((rc, out), (0, "OK docs/plans/g"))
         self.assertTrue(self.repo.path("docs/plans/g/tasks/01-a.md").is_file())
 
@@ -299,10 +299,10 @@ class Planning(unittest.TestCase):
         victim.mkdir()
         (victim / "keep.txt").write_text("keep\n", encoding="utf-8")
         for name in ("../../../victim", "..", "a/b", "a\\b", "C:foo", "C:"):
-            full = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+            full = helpers.clean_environ()
             result = subprocess.run([sys.executable, "scripts/flow.py", name, "plan-prompt", "brief.md"],
                                     cwd=str(self.repo.dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    universal_newlines=True, env=full, encoding="utf-8")
+                                    universal_newlines=True, env=helpers.pack(full), encoding="utf-8")
             self.assertEqual(result.returncode, 2, name)
             self.assertIn("plain folder name", result.stderr)
         self.assertTrue((victim / "keep.txt").is_file())

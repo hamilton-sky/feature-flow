@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
-Every script command and every `FLOW_` setting. The skill runs these for you; you need them only to run a step by hand or change a default. Most runs need none of the settings: the [mode](modes.md) sets them.
+Every script command and every setting. The skill runs these for you; you need them only to run a step by hand or change a default. Most runs need none of the settings: the [mode](modes.md) sets them.
 
 The `skywrights` command comes in two profiles ([install.md](install.md#profiles)). The lean engine answers `run`, `drive`, `status`, `resume`, `reset`, `doctor`, `config`, `models`, `retro`, `publish` (verify only) and `--version`; `install`, `uninstall`, `import`, `eval`, `report`, `blocks` and `publish --draft` need the full install, and the engine says so and exits 2.
 
@@ -10,7 +10,7 @@ The `skywrights` command comes in two profiles ([install.md](install.md#profiles
 
 Run `python3 scripts/flow-status.py FEATURE --width` from the repository root. The first line estimates peak concurrency across the plan. The next line shows unleased ready tickets, how many can safely coexist with current work (up to four), and the assignments that fit the available lanes. The preview assumes startup checks pass. It does not reserve work. A ticket can be ready while another holds the same file or protected folder.
 
-Use `Lanes: auto` for independent work. Feature mode can use four lanes and careful mode can use two automatically. Each story holds one lane. Two or more independent stories can use separate lanes in the interactive conductor. Explicit counts and `FLOW_LANES` remain authoritative. Older plans without a setting keep one lane. Run `python3 benchmarks/lane_replay.py` in a source checkout to compare four schedules without starting agents.
+Use `Lanes: auto` for independent work. Feature mode can use four lanes and careful mode can use two automatically. Each story holds one lane. Two or more independent stories can use separate lanes in the interactive conductor. Explicit counts remain authoritative. Older plans without a setting keep one lane. Run `python3 benchmarks/lane_replay.py` in a source checkout to compare four schedules without starting agents.
 
 ## Check the runner and map requirements
 
@@ -65,14 +65,14 @@ See the [large repository benchmark](performance.md) for the cost of checking ga
 | `skywrights blocks progress FEATURE` | Read active conductor work, specialist handoffs, verification attempts and the next action. |
 | `skywrights blocks consultations FEATURE` | Read saved consultation questions, advice and human decisions. |
 | `skywrights blocks replay FEATURE` | Read check attempts and accepted repairs in order. |
-| `skywrights blocks propose FEATURE FILE`, `--approve DIGEST` or `--discard DIGEST` | Propose a [single step edit or full flow change](block-flow.md#change-a-running-flow), or answer a waiting proposal by its digest. Needs `FLOW_SESSION` and `FLOW_TRUST`. [Change a running flow](block-flow.md#change-a-running-flow). |
+| `skywrights blocks propose FEATURE FILE`, `--approve DIGEST` or `--discard DIGEST` | Propose a [single step edit or full flow change](block-flow.md#change-a-running-flow), or answer a waiting proposal by its digest. Needs the `session` key of `SKYWRIGHTS_INTERNAL` and the `trust` key of `SKYWRIGHTS_INTERNAL`. [Change a running flow](block-flow.md#change-a-running-flow). |
 | `skywrights blocks diff FILE\|-` | Classify a flow against its mode's template: `none`, `stricter`, `scope`, `looser` or `forbidden`. |
 | `skywrights blocks pending FEATURE` | List the decisions and the change waiting for an answer. |
 | `skywrights blocks book [ID] [--markdown]` | Read the book of blocks: its chapters, one page, or all of it as the text of `guides/flow-book.md`. |
 
 For a version 2 flow the conductor also takes two commands through the runner: `decide <step> prompt|<file> [lane]` prints a decision's prompt or records its pick (the reply's last line is `DECIDE: <option id> <reason>`), and `propose <file>|approval=<digest>|discard=<digest>` is what `blocks propose` runs. `next` prints `DECIDE <role> <ticket> <step>` when a fresh role must pick, and `ASK-HUMAN <ticket> <step>` when the user must. `FLOW_AUTO=1` on `start` marks the run unattended (as does `FLOW_DRIVER=agent`): an `ask_human` takes its default and a looser change is refused. [Route a run](block-flow.md#route-a-run)
 
-`plan-steps [<brief>]` is a conductor command, run through the trusted runner: it prints the mode's pre-plan steps from its version 3 template, one `STEP <id> <type>` line each (the brainstorm, plan scouts, plan, plan review and approvals), for the mode in `FLOW_MODE`, the brief's `Mode:` line, the plan's `commands.md`, else `feature`. The skills follow those lines. `blocks list`, `blocks get` and `blocks mode` take `--version 1|2|3` (`blocks book` takes it too, and `--version 3` adds the program chapters). [Version 3](block-flow.md#version-3-the-flow-is-the-program)
+`plan-steps [<brief>]` is a conductor command, run through the trusted runner: it prints the mode's pre-plan steps from its version 3 template, one `STEP <id> <type>` line each (the brainstorm, plan scouts, plan, plan review and approvals), for the mode in `SKYWRIGHTS_MODE`, the brief's `Mode:` line, the plan's `commands.md`, else `feature`. The skills follow those lines. `blocks list`, `blocks get` and `blocks mode` take `--version 1|2|3` (`blocks book` takes it too, and `--version 3` adds the program chapters). [Version 3](block-flow.md#version-3-the-flow-is-the-program)
 
 The trusted conductor runs the approved build. The block CLI also inspects definitions and evidence. [Block CLI](block-flow.md) · [Consultations and replay](block-integrations.md)
 
@@ -95,15 +95,15 @@ The first three commands show alternative starting points. Keep the same launche
 ```bash
 python3 scripts/flow.py <feature> start|reset [NN]          the conductor (the skill runs it; also plan-prompt, plan-review-prompt, plan-accept)
 skywrights resume <feature> [NN] [--from <commit>] [--accept-code] [--dry-run]   carry on after an upgrade or a reset: keep where the ticket started; --accept-code accepts changed flow code, --dry-run only says what it would do (also flow.py <feature> resume)
-FLOW_TRUST=<digest> FLOW_SESSION=<token> skywrights drive <feature> [--launcher claude|codex|subagent] [--depth "<story> <action> ... <reason>"]... [--exit-codes] [--start | --from-state] [--print-timeout]   run the routine build loop by itself (`--depth` makes a `depth` call first, `--print-timeout` prints `CALL-TIMEOUT <seconds>` and exits), and print one `WAKE <reason>: <what to do>` line when the run needs the orchestrator ([the drive script](how-it-works.md#the-drive-script)). Every WAKE also writes `.skywrights/state/result-<feature>.json` (reason, text, tickets with their status, `eval`, `limit_reset`; no token or digest). `--exit-codes` gives each reason its own exit code: 0 `done`, 10 `ask-user`, 11 `replan`, 12 `stop`, 13 `limit`, 14 `time`, 15 `handoff`, 16 `launcher`, 17 any other. `--start` runs `start` itself (`FLOW_TRUST=new`, `FLOW_DRIVER=agent`) and `--from-state` reads the digest and token from `.skywrights/state/session-<feature>` (mode 0600), which drive keeps current with either flag or `FLOW_UNATTENDED=1`, so a script can run drive with no session around it
+SKYWRIGHTS_INTERNAL='{"trust":"<digest>","session":"<token>"}' skywrights drive <feature> [--launcher claude|codex|subagent] [--depth "<story> <action> ... <reason>"]... [--exit-codes] [--start | --from-state] [--print-timeout]   run the routine build loop by itself (`--depth` makes a `depth` call first, `--print-timeout` prints `CALL-TIMEOUT <seconds>` and exits), and print one `WAKE <reason>: <what to do>` line when the run needs the orchestrator ([the drive script](how-it-works.md#the-drive-script)). Every WAKE also writes `.skywrights/state/result-<feature>.json` (reason, text, tickets with their status, `eval`, `limit_reset`; no token or digest). `--exit-codes` gives each reason its own exit code: 0 `done`, 10 `ask-user`, 11 `replan`, 12 `stop`, 13 `limit`, 14 `time`, 15 `handoff`, 16 `launcher`, 17 any other. `--start` runs `start` itself (`"trust":"new"` in `SKYWRIGHTS_INTERNAL`, `FLOW_DRIVER=agent`) and `--from-state` reads the digest and token from `.skywrights/state/session-<feature>` (mode 0600), which drive keeps current with either flag or `SKYWRIGHTS_UNATTENDED=1`, so a script can run drive with no session around it
 python3 scripts/flow.py <feature> depth <story> lighten <reason...> | add|remove second-reviewer|reviewer-commands <reason...>   change a story's review depth inside the safety floor, with a reason; prints `DEPTH <story> <from>-><to> <reason>` (the skill runs it through flow-trust.py; [orchestrator depth](speed.md#orchestrator-depth))
 skywrights doctor <feature> [--trust <digest>]          where a run stands and the safe next command, read-only (also flow-status.py <feature> --doctor, the repo's own copy)
 skywrights doctor <feature> --portable                  can this machine carry on the run (a fresh CI runner with .skywrights/state/ restored): state files, full history, the run's commits, no cut-off step, the session file, the digest; read-only, exits 1 when a row says FIX
 skywrights config [<feature>] [--all]                   the mode and every setting a run will use, its value and where it came from, read-only (docs/modes.md)
 python3 scripts/flow-status.py <feature> --lint --baseline <commit>   a plan repair against the plan at <commit>: inherited problems (shown, not blocking), new ones (exit 1), footprint moves
-FLOW_TRUST=<digest> python3 -I scripts/flow-trust.py <feature> --diagnose   why a digest does not match: ok, stale, changed or unknown; runs nothing
-FLOW_TRUST=<digest|new> FLOW_SESSION=<token> python3 -I scripts/flow-trust.py <feature> next|prompt|verdict <file>|fast on|off|mode <mode>   loop commands by hand, through the runner: prints TRUST <digest> first (no hash check, see below)
-FLOW_TRUST=<digest> FLOW_SESSION=<token> python3 -I scripts/flow-trust.py <feature> replan-prompt repair [answers]|repair-check   a plan repair through the runner: the planner's prompt (with the consultants' answers), then the inherited and new problems against the repair's baseline
+SKYWRIGHTS_INTERNAL='{"trust":"<digest>"}' python3 -I scripts/flow-trust.py <feature> --diagnose   why a digest does not match: ok, stale, changed or unknown; runs nothing
+SKYWRIGHTS_INTERNAL='{"trust":"<digest|new>","session":"<token>"}' python3 -I scripts/flow-trust.py <feature> next|prompt|verdict <file>|fast on|off|mode <mode>   loop commands by hand, through the runner: prints TRUST <digest> first (no hash check, see below)
+SKYWRIGHTS_INTERNAL='{"trust":"<digest>","session":"<token>"}' python3 -I scripts/flow-trust.py <feature> replan-prompt repair [answers]|repair-check   a plan repair through the runner: the planner's prompt (with the consultants' answers), then the inherited and new problems against the repair's baseline
 python3 scripts/flow-status.py <feature>                  table of tickets and which are READY
 python3 scripts/flow-status.py <feature> --next           path of the next ready ticket (exit 10 = done, 11 = stuck)
 python3 scripts/flow-status.py <feature> --ready          every ready ticket, one per line (the same exit codes)
@@ -126,55 +126,120 @@ python3 scripts/gate.py <feature>                         run Build, Test and Li
 python3 scripts/floor-guard.py <feature> <NN> [base] [plan]   check a ticket's diff, run from the repo root (plan: the commit the plan is read at, after a repair)
 ```
 
-`next`, `prompt` and `verdict` run directly stop with `STOP run the conductor through scripts/flow-trust.py, as the skill says`. Pass `FLOW_TRUST=new` on a first call, then the digest from the last `TRUST` line. Run by hand like this, nothing checks `flow-trust.py` itself, so it is for trying things out, not a protected run. The skills never run it this way: they start it through a loader line that first checks the file against the sha256 the skill pins, and stops with `flow-trust.py does not match this skill` if it differs (see `## Calling the conductor` in the skill). For a `--user` install the scripts are in `~/.skywrights/scripts/` (or `$SKYWRIGHTS_HOME/scripts/`).
+`next`, `prompt` and `verdict` run directly stop with `STOP run the conductor through scripts/flow-trust.py, as the skill says`. Pass `"trust":"new"` in `SKYWRIGHTS_INTERNAL` on a first call, then the digest from the last `TRUST` line. Run by hand like this, nothing checks `flow-trust.py` itself, so it is for trying things out, not a protected run. The skills never run it this way: they start it through a loader line that first checks the file against the sha256 the skill pins, and stops with `flow-trust.py does not match this skill` if it differs (see `## Calling the conductor` in the skill). For a `--user` install the scripts are in `~/.skywrights/scripts/` (or `$SKYWRIGHTS_HOME/scripts/`).
 
 The gate runs commands through `bash -o pipefail -c` on Linux and macOS. Any failing stage of a pipeline fails the pipeline. On Windows the gate uses `cmd.exe`. Choose a command that returns a nonzero exit code when any required check fails.
 
-For the `.scratch/<feature>/issues/` layout set `FLOW_DIR=.scratch` and `FLOW_TICKETS=issues` for every invocation, including the plan page and CI. `flow-status.py` also understands the statuses `done`, `ready-for-agent`, `ready-for-human` and `closed`.
+`flow-status.py` also understands the statuses `done`, `ready-for-agent`, `ready-for-human` and `closed`.
+
+## Settings
+
+Skywrights reads eight environment variables. Everything else is a plan line in `commands.md`, a [mode](modes.md) default or a flag of the command that needs it.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `FLOW_MODE` | unset | `fix`, `small`, `feature`, `careful` or `explore` ([modes](modes.md)): fills the settings in this table that are not set, over the plan's `Mode:` line. `FLOW_PROFILE` is its old name (`fast`, `standard`, `careful`, `normal`), still read |
-| `FLOW_TICKETS_PER_SESSION` | `4` | tickets per session before `HANDOFF`; `0` never hands off |
-| `FLOW_RELAY` | `0` | `1` hands off after every build and every review |
-| `FLOW_AUTO` | unset | read by `start`: `1` marks a version 2 Block Flow run as unattended, recorded as `BLOCK-AUTO`: an `ask_human` takes its default and a looser change is refused. `FLOW_DRIVER=agent` has the same effect |
-| `FLOW_DRIVER` | `person` | read by `start`: `agent` when another agent drives the run: no handoffs (unless `FLOW_TICKETS_PER_SESSION` is set), and the eval says so |
-| `FLOW_LAUNCHER` | `claude` | read by `drive`: how it starts each agent: `claude` (headless Claude Code), `codex` (`codex exec`) or `subagent` (it starts nothing and wakes the orchestrator with `WAKE spawn`, for a host without an agent CLI). `--launcher NAME` on the command line wins |
-| `FLOW_MODEL_POLICY` | `balanced` | Select `economy`, `balanced` or `quality` for this invocation. Overrides `Model policy` in commands.md. |
-| `FLOW_MODELS` | role policy | Override an individual role, for example `builder=sonnet,reviewer=sonnet`. |
-| `FLOW_MODEL_TIERS` | provider mapping | Set model IDs for one or more tiers. |
-| `FLOW_MODEL_PROVIDER` | `claude` | Provider of the orchestrator’s native agents with `--launcher subagent`. |
-| `FLOW_AVAILABLE_MODELS` | auto | Comma-separated inventory of allowed model IDs. Unavailable assignments stop the run. |
-| `FLOW_MODEL_ESCALATION` | `off` | Use `advisor` for bounded, read-only consultation after a second failed check. See [model routing](model-routing.md). |
-| `FLOW_UNATTENDED` | off | read by `drive`: `1` for a run nobody watches ([CI](ci.md)): exit codes on as with `--exit-codes`, and a `done` run is evaluated so `result-<feature>.json` names its `eval.json` |
-| `FLOW_DRIVE_MINUTES` | no limit | read by `drive`: after this many minutes it hands back with `WAKE time` between steps, stopping an agent still running (its step is repeated). Set it below a CI job's time limit, leaving room for one gate run, so the job never cuts a conductor call in half |
-| `FLOW_ON_ASK_USER` | `stop` | read by `drive` with `FLOW_UNATTENDED=1`: `po` lets the product owner give the final answer when a ticket asks you. drive writes it under `## Consulted (user)` marked as an assumption, commits it, logs `ASSUMPTION <ticket> <answer>` and carries on; a PO that still says USER stops the run |
-| `FLOW_ON_REPAIR` | `stop` | read by `drive` with `FLOW_UNATTENDED=1`: `allow` repairs the plan with no person when a ticket stops on a plan gap. The feature-planner repairs, `repair-check` must say OK, and a repair that relaxes a check (a commands.md check line, a Floor or story depth line, `Check: none`, a ```check or `## Done when` line removed) is refused and undone. Committed as `plan(<feature>): repair the plan` and logged `REPAIR-UNATTENDED <ticket> <why>`; the gate, floor guard and reviews run on the rebuild as always |
-| `FLOW_REPAIR_MAX` | `3` | read by `drive` with `FLOW_ON_REPAIR=allow`: most unattended repairs in one run (never more than one per ticket) |
-| `FLOW_ON_REPLAN` | `stop` | read by `drive` with `FLOW_UNATTENDED=1`: a re-plan always needs a person, so `stop` is the only value |
-| `FLOW_PROGRESS` | `180` | read by `drive`: seconds between `PROGRESS` lines while it waits; `0` turns them off. Every line is also written to `.skywrights/state/progress-<feature>.log` |
-| `FLOW_LANES` | the plan's `Lanes:` line, else `1` | read by `start`: `2` to `4` builds tickets with disjoint `Touches:` side by side in worktrees (not with `FLOW_RELAY`); overrides `Lanes:` |
-| `FLOW_FAST` | unset | read by `start`: `1` defers the reviews of tickets below level 3 to one feature review at the end, `0` turns it off; unset keeps the run's setting **Ignored since 0.44.0:** the mode sets it; `start` and `skywrights config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
-| `FLOW_BUDGET` | unset | read by `start`: minutes of active work before fast mode turns on, then a re-plan offer; `off` drops it |
-| `FLOW_BATCH` | `5` | fast mode: most small tickets one builder takes at once; `1` turns batches off **Ignored since 0.44.0:** the mode sets it; `start` and `skywrights config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
-| `FLOW_SCOUTS` | `on` | `off` lists no scouts before any phase, whatever the brainstorm's `Scouts:` line says |
-| `FLOW_CODEINTEL` | `auto` | `off` keeps codeintel out of the scout's and reviewer's prompts; `auto` adds it when `codeintel doctor` reports an engine ready |
-| `FLOW_HEALTH` | `auto` | `off` skips the [code health](#code-health) report whatever `commands.md` says; the test suites set it so no fixture runs a real pyrepnix |
-| `FLOW_TRUST_ACCEPT` | unset | `saved-state`, only on the user's yes, carries on past a stale TRUST digest whose code half still matches, and prints the run state it accepted ([why](speed.md#when-a-run-stops)) |
-| `FLOW_TAKEOVER` | unset | `1` lets `start` take a feature over from a session that is gone |
-| `FLOW_MAX_RETRIES` | `2` | builds or reviews per step before the run stops **Ignored since 0.44.0:** the mode sets it; `start` and `skywrights config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
-| `FLOW_MAX_REVIEW_ROUNDS` | `3` | times a ticket may be sent back before the run stops (a level 1 ticket: once) **Ignored since 0.44.0:** the mode sets it; `start` and `skywrights config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
-| `FLOW_GATE` | `on` | `off` skips Build, Test and Lint after each ticket, and also the Done when and test-first checks; from the plan, only `Gate: off unsafe` in `commands.md` does the same **Ignored since 0.44.0:** only `Gate: off unsafe` turns the gate off; `start` warns. |
-| `FLOW_REVIEWERS` | `1` | `2` runs a quality and a ticket reviewer side by side where one review would run (not in lanes) **Ignored since 0.44.0:** the mode sets it; `start` and `skywrights config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
-| `FLOW_ROUND_REVIEW` | `off` | `on` reviews the whole round once at the end, after every ticket's own review **Ignored since 0.44.0:** the mode sets it; `start` and `skywrights config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
-| `FLOW_BASE_GATE` | `off` | `on` runs the whole gate once at the base, before the first ticket, and stops if it is red (`<feature>.base-gate.log`) **Ignored since 0.44.0:** the mode sets it; `start` and `skywrights config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
-| `FLOW_GATE_FULL` | unset | `1` runs the full Build, Test and Lint after every ticket, even when `commands.md` has a `Quick:` line **Ignored since 0.44.0:** the mode sets it; `start` and `skywrights config` name it when it is set by hand (`FLOW_INTERNAL=1`, for the test suite, still reads it). |
-| `FLOW_SMALL_FILES` | `3` | most files a ticket may change and still get the single review (no level), or stay level 1 |
-| `FLOW_SMALL_LINES` | `60` | most changed lines for the single review; `0` turns the single review off |
-| `FLOW_DEPTH_LOCK` | unset | read by `depth`: `1` refuses every lightening (`lighten`, `remove`); `add` still works ([orchestrator depth](speed.md#orchestrator-depth)) |
-| `FLOW_GATE_TIMEOUT` | `30` | minutes each gate command and the smoke test may run; `0` means no limit. `drive` also derives its per-call timeout from it: (3 x minutes + 5) x 60 seconds, 5700 by default, with 30 used when it is `0` (`drive <feature> --print-timeout` shows it). A failed smoke test writes `.skywrights/state/<feature>.smoke.log` |
-| `FLOW_SMOKE` | the `Smoke:` line of `commands.md` | command run before every ticket; the run stops if it fails |
-| `FLOW_DIR`, `FLOW_TICKETS` | `plans`, `tasks` | where the plans and the ticket folder live |
+| `SKYWRIGHTS_HOME` | `~/.skywrights` | The personal install folder (`install --user`). |
+| `SKYWRIGHTS_MODE` | unset | `fix`, `small`, `feature`, `careful` or `explore` ([modes](modes.md)): the run's mode, over the plan's `Mode:` line. |
+| `SKYWRIGHTS_LAUNCHER` | `claude` | How the driver starts each agent: `claude` (headless Claude Code), `codex` (`codex exec`) or `subagent` (it starts nothing and wakes the orchestrator with `WAKE spawn`). `--launcher NAME` on the command line wins. |
+| `SKYWRIGHTS_UNATTENDED` | off | `1` for a run nobody watches ([CI](ci.md)); `run --ci` sets it. Exit codes name the reason, and a `done` run is evaluated so `result-<feature>.json` names its `eval.json`. |
+| `SKYWRIGHTS_DRIVE_MINUTES` | no limit | After this many minutes the driver hands back with `WAKE time` between steps, stopping an agent still running (its step is repeated). Set it below a CI job's time limit, leaving room for one gate run, so the job never cuts a conductor call in half. |
+| `SKYWRIGHTS_ON_ASK_USER` | `stop` | With `SKYWRIGHTS_UNATTENDED=1`: `po` lets the product owner give the final answer when a ticket asks you. It is written under `## Consulted (user)` marked as an assumption, committed, logged `ASSUMPTION <ticket> <answer>`, and the run carries on; a PO that still says USER stops it. |
+| `SKYWRIGHTS_ON_REPAIR` | `stop` | With `SKYWRIGHTS_UNATTENDED=1`: `allow` repairs the plan with no person when a ticket stops on a plan gap. The feature-planner repairs, `repair-check` must say OK, and a repair that relaxes a check is refused and undone. At most three repairs a run, one per ticket. |
+| `SKYWRIGHTS_MODELS` | role policy | Override an individual role, for example `builder=sonnet,reviewer=sonnet`. |
+
+Any `FLOW_*` variable stops every command with exit 2. It names the variables it found and points to [From 0.75 settings](#from-075-settings).
+
+### Flags of `run` for a CI driver
+
+A driver such as AI Teammate sets these with flags, not environment variables.
+
+| Flag | Meaning |
+|---|---|
+| `--private-diagnostics DIR` | Write unredacted diagnostics for the operator to `DIR`, outside the repository. Agents and gate commands never see it. |
+| `--tickets-per-session N` | Hand off after `N` tickets in one session. An agent driver otherwise never hands off. |
+| `--plan-revisions` | Allow the planner's bounded revisions ([planning contract](planning-contract.md)). |
+| `--plan-checklist` | Require the numbered plan review checklist. |
+| `--plan-docs-fix` | With `--plan-checklist`, allow one read-only citation proposal when only check 10 fails. |
+| `--claude-structured` | Ask Claude for structured replies. |
+
+`run` always builds with one lane (`Lanes:` is ignored), and an unattended run always stops on a re-plan, because a re-plan needs a person. Neither has a setting.
+
+### Plan lines that tune a run
+
+| Line | Meaning |
+|---|---|
+| `Lanes:` | `auto` or `1` to `4`: tickets with disjoint `Touches:` build side by side in worktrees (not with relay). |
+| `Gate:` | `each`, `batch N`, `end` or `off unsafe`: when the full gate and the review run. The mode picks without it. |
+| `Gate timeout:` | Minutes each gate command and the smoke test may run (default `30`, `0` for no limit). The driver derives its per-call timeout from it: (3 x minutes + 5) x 60 seconds, 5700 by default, with 30 used when it is `0`. |
+| `Smoke:` | Command run before every ticket; the run stops if it fails. |
+| `Health:` | `off` skips the [code health](#code-health) report. |
+| `Model policy:` | `economy`, `balanced` or `quality` ([model routing](model-routing.md)). |
+
+### Settings a mode sets
+
+A [mode](modes.md) fills these; there is no variable for them. `skywrights config <feature> --all` shows the value of each and where it came from.
+
+| Setting | Meaning | Careful | Feature, explore | Small | Fix |
+|---|---|---|---|---|---|
+| `reviewers` | `2` runs a quality and a ticket reviewer side by side where one review would run (not in lanes) | 2 | 2 | 1 | 1 |
+| `round_review` | `on` reviews the whole round once at the end, after every ticket's own review | on | on | off | off |
+| `base_gate` | `on` runs the whole gate once at the base, before the first ticket, and stops if it is red | on | on | off | off |
+| `gate_full` | `1` runs the full Build, Test and Lint after every ticket, even with a `Quick:` line | 1 | unset | unset | unset |
+| `fast` | `1` defers the reviews of tickets below level 3 to one feature review at the end | 0 | unset | 1 | unset |
+| `small_lines` | most changed lines for the single review; `0` turns the single review off (built-in `60`) | 0 | 60 | 60 | 60 |
+| `tickets_per_session` | tickets per session before `HANDOFF`; `0` never hands off (built-in `4`) | 3 | 4 | 6 | 4 |
+| `scouts` | `off` lists no scouts before any phase | on | on | off | on |
+
+The built-in values that no mode changes are two builds or reviews per step, three send-backs per ticket (a level 1 ticket: once), a single review for at most three files, and batches of five small tickets in `small`.
+
+### The private channel
+
+`SKYWRIGHTS_INTERNAL` is one environment variable holding a JSON object of text values. The engine fills it for its own child processes: the trusted runner, the conductor and the driver. It carries the session token and the trust digest because a child cannot be handed Python arguments and the token must not appear in a command line. The tests set it to steer one run (`lanes`, `dir`, `relay` and the other tuning keys). It is not a user setting: nothing in it is documented as one, and a key that is not read is ignored.
+
+Keys the engine and its runner pass: `trust`, `session`, `takeover`, `trust_accept`, `invoke`, `auto`, `driver`, `trusted`, `trust_step`, `trust_step_state`, `role_dispatch`, `check_base`, `private_diagnostics`.
+
+## From 0.75 settings
+
+Every `FLOW_*` name of 0.75 and what replaced it. None is read: setting one stops the command with exit 2. "Removed" means it is no longer a user setting; the engine may still keep the value as a key of the private channel, which the tests use to steer one run.
+
+| 0.75 | Now |
+|---|---|
+| `FLOW_MODE` | `SKYWRIGHTS_MODE` |
+| `FLOW_PROFILE` | removed: `SKYWRIGHTS_MODE`, or `Mode:` in `commands.md` |
+| `FLOW_LAUNCHER` | `SKYWRIGHTS_LAUNCHER` |
+| `FLOW_UNATTENDED` | `SKYWRIGHTS_UNATTENDED` (`run --ci` sets it) |
+| `FLOW_DRIVE_MINUTES` | `SKYWRIGHTS_DRIVE_MINUTES` |
+| `FLOW_ON_ASK_USER` | `SKYWRIGHTS_ON_ASK_USER` |
+| `FLOW_ON_REPAIR` | `SKYWRIGHTS_ON_REPAIR` |
+| `FLOW_MODELS` | `SKYWRIGHTS_MODELS` |
+| `FLOW_HOME`, `FEATURE_FLOW_HOME` | `SKYWRIGHTS_HOME` |
+| `FLOW_ON_REPLAN` | removed: an unattended run always stops on a re-plan |
+| `FLOW_REPAIR_MAX` | removed: three repairs a run |
+| `FLOW_LANES` | `Lanes:` in `commands.md`; `run` always uses one lane |
+| `FLOW_TICKETS_PER_SESSION` | the mode's default; `run --tickets-per-session N` |
+| `FLOW_PRIVATE_DIAGNOSTICS` | `run --private-diagnostics DIR` |
+| `FLOW_PLAN_REVISIONS` | `run --plan-revisions` |
+| `FLOW_PLAN_CHECKLIST` | `run --plan-checklist` |
+| `FLOW_PLAN_DOCS_FIX` | `run --plan-docs-fix` |
+| `FLOW_CLAUDE_STRUCTURED` | `run --claude-structured` |
+| `FLOW_GATE_TIMEOUT` | `Gate timeout:` in `commands.md` |
+| `FLOW_GATE` | removed: only `Gate: off unsafe` in the approved `commands.md` turns the gate off |
+| `FLOW_GATE_FULL`, `FLOW_REVIEWERS`, `FLOW_ROUND_REVIEW`, `FLOW_BASE_GATE`, `FLOW_FAST`, `FLOW_SCOUTS`, `FLOW_SMALL_LINES` | the mode sets them ([settings a mode sets](#settings-a-mode-sets)) |
+| `FLOW_BATCH`, `FLOW_MAX_RETRIES`, `FLOW_MAX_REVIEW_ROUNDS`, `FLOW_SMALL_FILES` | removed: the built-in values |
+| `FLOW_RELAY`, `FLOW_DEPTH_LOCK` | removed |
+| `FLOW_BUDGET` | removed: the conductor's `budget <minutes>` command |
+| `FLOW_SMOKE` | `Smoke:` in `commands.md` |
+| `FLOW_HEALTH` | `Health: off` in `commands.md` |
+| `FLOW_CODEINTEL` | removed: codeintel is used when the `codeintel` command is installed (`pip install 'skywrights[codeintel]'`) |
+| `FLOW_PROGRESS` | removed: a progress line every 180 seconds |
+| `FLOW_AGENT_TIMEOUT` | removed: 900 seconds |
+| `FLOW_GATE_INPUTS` | removed |
+| `FLOW_MODEL_POLICY` | `Model policy:` in `commands.md` |
+| `FLOW_MODEL_PROVIDER`, `FLOW_MODEL_TIERS`, `FLOW_AVAILABLE_MODELS`, `FLOW_MODEL_ESCALATION` | the keys `model_provider`, `model_tiers`, `available_models`, `model_escalation` of the [private channel](#the-private-channel), for a host that is not Claude Code or Codex ([model routing](model-routing.md)) |
+| `FLOW_DIR`, `FLOW_TICKETS` | removed: `plans/` and `tasks/` |
+| `FLOW_ROUTE` | `run --route` |
+| `FLOW_AUTO`, `FLOW_DRIVER`, `FLOW_TAKEOVER`, `FLOW_INVOKE`, `FLOW_TRUST`, `FLOW_SESSION`, `FLOW_TRUST_ACCEPT` | the [private channel](#the-private-channel) keys `auto`, `driver`, `takeover`, `invoke`, `trust`, `session`, `trust_accept` |
+| `FLOW_TRUSTED`, `FLOW_TRUST_STEP`, `FLOW_TRUST_STEP_STATE`, `FLOW_ROLE_DISPATCH`, `FLOW_CHECK_BASE`, `FLOW_INTERNAL` | engine plumbing in the private channel (`FLOW_INTERNAL` is gone) |
 
 ## Project lines in commands.md
 

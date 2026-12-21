@@ -114,8 +114,8 @@ class RealChecks(unittest.TestCase):
         self.repo = helpers.Repo(local=False)
         self.here = os.getcwd()
         os.chdir(str(self.repo.dir))
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        self.env = mock.patch.dict(os.environ, env, clear=True)
+        env = helpers.clean_environ()
+        self.env = mock.patch.dict(os.environ, helpers.pack(env), clear=True)
         self.env.start()
 
     def tearDown(self):
@@ -414,7 +414,7 @@ class RealChecks(unittest.TestCase):
         with self.assertRaisesRegex(Stop, "base gate changed"):
             guards.BaseGate().run(c, [])
         self.assertNotIn("base_gate", c.all)
-        with mock.patch.dict(os.environ, FLOW_SMOKE=commit), self.assertRaisesRegex(Stop, "smoke test changed"):
+        with mock.patch.dict(os.environ, helpers.pack(smoke=commit)), self.assertRaisesRegex(Stop, "smoke test changed"):
             guards.run_smoke(c)
         with self.assertRaisesRegex(Stop, "gate changed"):
             buildchecks.Gate().run(c)

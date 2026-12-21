@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import helpers
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
@@ -37,9 +38,9 @@ class Cli(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env["FLOW_DIR"] = str(self.root / "plans")
-        patch = mock.patch.dict(os.environ, env, clear=True)
+        env = helpers.clean_environ()
+        env["dir"] = str(self.root / "plans")
+        patch = mock.patch.dict(os.environ, helpers.pack(env), clear=True)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -60,7 +61,7 @@ class PlanSteps(Cli):
         for mode, lines in EXPECTED.items():
             with self.subTest(mode=mode):
                 self.assertEqual(plan_steps(mode), lines)
-                with mock.patch.dict(os.environ, {"FLOW_MODE": mode}):
+                with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODE": mode}):
                     self.assertEqual(self.run_cli(), (0, lines, ""))
 
     def test_careful_starts_with_a_required_brainstorm_and_small_has_none(self):
@@ -81,7 +82,7 @@ class PlanSteps(Cli):
         brief = self.root / "brief.md"
         brief.write_text("# Brief\n\nMode: careful\n", encoding="utf-8")
         self.assertEqual(self.run_cli(str(brief))[1], EXPECTED["careful"])
-        with mock.patch.dict(os.environ, {"FLOW_MODE": "fix"}):
+        with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODE": "fix"}):
             self.assertEqual(self.run_cli(str(brief))[1], EXPECTED["fix"])
 
     def test_a_brief_without_a_mode_line_falls_back(self):
@@ -99,7 +100,7 @@ class PlanSteps(Cli):
         self.assertEqual(before[1], EXPECTED["careful"])
 
     def test_an_unknown_mode_is_a_usage_error(self):
-        with mock.patch.dict(os.environ, {"FLOW_MODE": "bogus"}):
+        with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODE": "bogus"}):
             code, out, err = self.run_cli()
         self.assertEqual((code, out), (2, []))
         self.assertIn("bogus", err)

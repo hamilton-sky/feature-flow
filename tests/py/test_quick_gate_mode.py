@@ -7,6 +7,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
+from skywrights.infra import envvars
 from skywrights.verify import checks, gate  # the package under test, from this checkout
 
 
@@ -16,7 +17,8 @@ class QuickGateModeTests(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         (self.dir / "plans" / "f").mkdir(parents=True)
         self.cwd = os.getcwd()
-        self.flow_dir = os.environ.pop("FLOW_DIR", None)
+        self.flow_dir = envvars.get("dir") or None
+        envvars.drop("dir")
         os.chdir(str(self.dir))
         (self.dir / "logger.py").write_text(
             "import sys\n"
@@ -28,7 +30,7 @@ class QuickGateModeTests(unittest.TestCase):
     def tearDown(self):
         os.chdir(self.cwd)
         if self.flow_dir is not None:
-            os.environ["FLOW_DIR"] = self.flow_dir
+            envvars.put("dir", self.flow_dir)
         self.tmp.cleanup()
 
     def log_cmd(self, name, fail=False):

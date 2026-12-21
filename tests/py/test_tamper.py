@@ -39,7 +39,7 @@ class Tamper:
         rc, out = self.repo.flow("start")
         self.assertEqual(rc, 0, out)
         self.token = out.split()[1]
-        rc, out = self.repo.flow("next", FLOW_SESSION=self.token)
+        rc, out = self.repo.flow("next", session=self.token)
         self.assertEqual(rc, 0, out)
         self.assertTrue(out.startswith("BUILD "), out)
 
@@ -50,7 +50,7 @@ class Tamper:
 
     def finish(self):
         self.repo.resolve(T1)
-        return self.repo.flow("next", FLOW_SESSION=self.token)
+        return self.repo.flow("next", session=self.token)
 
     def test_an_edit_during_the_build_stops_the_run(self):
         self.begin()

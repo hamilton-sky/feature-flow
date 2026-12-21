@@ -49,8 +49,8 @@ class GateSkip(unittest.TestCase):
         self.repo = helpers.Repo(local=False)
         self.here = os.getcwd()
         os.chdir(str(self.repo.dir))
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        self.env = mock.patch.dict(os.environ, env, clear=True)
+        env = helpers.clean_environ()
+        self.env = mock.patch.dict(os.environ, helpers.pack(env), clear=True)
         self.env.start()
         self.counter = Path(tempfile.mkdtemp()) / "runs.txt"  # outside the tree
         self.addCleanup(shutil.rmtree, str(self.counter.parent), True)

@@ -5,8 +5,10 @@ import os
 import re
 import shutil
 
+from skywrights.infra import envvars
+
 # This is the same loader and runner pin used by the Skywrights skill.
-PIN = "c7321c6760a3c1bfdf02e88c0e43e89cd188fec10febdb7e0c254c45370b7306"
+PIN = "680bee23bce499fb1104823325271e0679dc6b592607351cb36f4e8b2cd759d4"
 LOADER = (
     "import hashlib,sys;"
     "b=open(sys.argv[1],'rb').read().replace(b'\\r\\n',b'\\n');"
@@ -15,12 +17,11 @@ LOADER = (
 )
 TRUST_LINE = re.compile(r"TRUST ([0-9a-f]{16}\.[0-9a-f]{16})\n")
 
-SESSION_VARIABLES = ("FLOW_SESSION", "FLOW_TRUST")
-ALL_SESSION_VARIABLES = SESSION_VARIABLES + ("FLOW_TRUST_ACCEPT", "FLOW_TAKEOVER")
 
 
 def environment():
-    return {k: v for k, v in os.environ.items() if k not in SESSION_VARIABLES and k != "FLOW_PRIVATE_DIAGNOSTICS"}
+    """The environment for an agent or a probe: no session, trust or private diagnostics settings."""
+    return envvars.without(os.environ)
 
 
 def resolved(argv):

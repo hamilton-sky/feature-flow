@@ -30,11 +30,11 @@ class BatchDrive(unittest.TestCase):
             repo.path(path).write_text(ticket(index, header), encoding="utf-8")
             self.paths.append(path)
         repo.commit("plan")
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_FAST": "1"}, **env)
+        env = dict({"tickets_per_session": "99", "fast": "1"}, **env)
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
-        env.pop("FLOW_FAST")
+        env["session"] = out.split()[1]
+        env.pop("fast")
         self.repo, self.env = repo, env
         return repo
 
@@ -122,7 +122,7 @@ class BatchDrive(unittest.TestCase):
         self.assertIn("then `%s`." % self.paths[5], self.flow("prompt")[1])  # and 05 shares a/ with 01
 
     def test_no_batch_outside_fast_mode_or_with_flow_batch_1(self):
-        self.setup([["Level: 1", "Touches: a/"], ["Level: 1", "Touches: b/"]], FLOW_BATCH="1")
+        self.setup([["Level: 1", "Touches: a/"], ["Level: 1", "Touches: b/"]], batch="1")
         self.flow("next")
         self.assertNotIn("BATCH", self.repo.log())
 

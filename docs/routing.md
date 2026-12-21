@@ -22,7 +22,7 @@ Answers from the assessment and planning steps are private. A retry restores the
 
 The result includes `execution_mode` and, once routed, `strategy`. Direct edits use `quick`. Discovery uses `explore`. Planned work keeps the `fix`, `small`, `feature` and `careful` profiles so existing plans retain their checks. Normally let the router choose. An assessment must be a single JSON object with unique keys. A consultation cannot lower the assessed risk or change a known file list.
 
-Existing `--non-interactive` and `FLOW_UNATTENDED=1` callers select CI. The run command sets the driver and automatic block behavior from this choice. The standalone driver still accepts its existing settings. In CI, delegating a ticket question to the product owner and allowing bounded plan repairs remain separate opt-ins. Neither grants plan approval or permits a full replan.
+Existing `--non-interactive` and `SKYWRIGHTS_UNATTENDED=1` callers select CI. The run command sets the driver and automatic block behavior from this choice. The standalone driver still accepts its existing settings. In CI, delegating a ticket question to the product owner and allowing bounded plan repairs remain separate opt-ins. Neither grants plan approval or permits a full replan.
 
 ## Engineering decisions
 
@@ -71,14 +71,14 @@ For automatic routing, a read-only assessment recommends a route and scope. The 
 {"route":"quick","risk":"low","scope":["ui/button.css"],"reason":"Adjust existing spacing"}
 ```
 
-Use `--route` or `FLOW_ROUTE` to request a strategy. The argument takes precedence. A trusted caller can provide exact scope directly and avoid the assessment call. Repeat `--scope` once per file. Only declare quick when you have assessed risk yourself.
+Use `--route` to request a strategy. The argument takes precedence. A trusted caller can provide exact scope directly and avoid the assessment call. Repeat `--scope` once per file. Only declare quick when you have assessed risk yourself.
 
 ```sh
 skywrights run --task "Align the Save button" --route quick --scope ui/button.css --dry-run
 skywrights run --task "Align the Save button" --route quick --scope ui/button.css --launcher codex
 ```
 
-A preview never launches agents, takes ownership or runs project commands. Without sufficient facts it reports the missing input. A shell with no configured launcher can preview an explicit decision, supply an assessment, or hand off a plan to the existing driver. Set `FLOW_LAUNCHER` to select a default launcher.
+A preview never launches agents, takes ownership or runs project commands. Without sufficient facts it reports the missing input. A shell with no configured launcher can preview an explicit decision, supply an assessment, or hand off a plan to the existing driver. Set `SKYWRIGHTS_LAUNCHER` to select a default launcher.
 
 | Strategy | What happens |
 |---|---|
@@ -91,7 +91,7 @@ A preview never launches agents, takes ownership or runs project commands. Witho
 
 ## Direct verification
 
-Commit [one project commands file](commands-and-settings.md#project-lines-in-commandsmd) at `.skywrights/commands.md`. Replace the examples with the project's own non-interactive commands. Use `Lint` or path checks for complexity limits, unused code and other project quality requirements. On a direct edit or shared plan gate with a known change range, the engine passes the baseline revision as `FLOW_CHECK_BASE`. An analyzer can compare findings by rule and location against this revision. When the variable is absent, run the full configured check. The engine does not judge whether individual comments are useful.
+Commit [one project commands file](commands-and-settings.md#project-lines-in-commandsmd) at `.skywrights/commands.md`. Replace the examples with the project's own non-interactive commands. Use `Lint` or path checks for complexity limits, unused code and other project quality requirements. On a direct edit or shared plan gate with a known change range, the engine passes the baseline revision as the `check_base` key of `SKYWRIGHTS_INTERNAL`. An analyzer can compare findings by rule and location against this revision. When the variable is absent, run the full configured check. The engine does not judge whether individual comments are useful.
 
 ```markdown
 Test: make test
@@ -119,7 +119,7 @@ A configured launcher prepares a draft. Planning uses the configured scout steps
 
 If new assessment facts require a stronger route, revise the draft and request a fresh review before supplying approval. For example, a small draft can move to feature for level 3 work. The conductor also checks the saved routing decision and review when publishing a CLI draft.
 
-For an existing committed plan, use the configured plan directory (`plans` by default). Existing plans retain their own commands. Explore must resolve to an implementation mode. Supplied Fix plans require a single test-first fix ticket with a reproduction check. Protected paths require Careful. Careful requires a base gate, full checks on each ticket, two reviewers and named acceptance criteria. The driver uses one lane even if the interactive plan allows parallel work. Leave `FLOW_LANES` unset or set it to 1. Keep `FLOW_DIR` and `FLOW_TICKETS` consistent between approval and resume. The ticket directory must be inside the plan and free of symbolic links. A plan and an active session cannot be overridden by a new task.
+For an existing committed plan, use the configured plan directory (`plans` by default). Existing plans retain their own commands. Explore must resolve to an implementation mode. Supplied Fix plans require a single test-first fix ticket with a reproduction check. Protected paths require Careful. Careful requires a base gate, full checks on each ticket, two reviewers and named acceptance criteria. The driver uses one lane even if the interactive plan allows parallel work. `run` always builds with one lane. The ticket directory must be inside the plan and free of symbolic links. A plan and an active session cannot be overridden by a new task.
 
 ```sh
 skywrights run --plan plans/export --launcher codex --ci --dry-run
@@ -139,4 +139,4 @@ skywrights run --task "$TASK" --feature export --launcher codex --ci
 
 Read the JSON object on stdout. Successful execution and a successful preview both return 0. Check the [saved delivery decision and verified revision](ci.md#verify-and-optionally-open-a-draft) before publishing work. An approval or question returns 10, escalation 11, a missing planner, block or failed check 12. Driver limits, timeouts, handoff and launcher failures retain [the existing codes](ci.md#exit-codes). Invalid CLI syntax returns 2. A planned run points to the private driver result for details. Only publish the [sanitized retrospective](retro.md).
 
-Preserve the branch, full Git history, and private `.skywrights/state/` between CI jobs. It can contain tokens, prompts and review data. Never upload the entire state directory as a public artifact. The default timeout per assessment, planner, direct builder or consultant is 900 seconds, adjustable with `FLOW_AGENT_TIMEOUT`. The existing driver and gate keep their own limits. A lock left by a killed process needs manual inspection before cleanup.
+Preserve the branch, full Git history, and private `.skywrights/state/` between CI jobs. It can contain tokens, prompts and review data. Never upload the entire state directory as a public artifact. The default timeout per assessment, planner, direct builder or consultant is 900 seconds. The existing driver and gate keep their own limits. A lock left by a killed process needs manual inspection before cleanup.

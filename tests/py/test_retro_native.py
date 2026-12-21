@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
@@ -84,15 +85,15 @@ class NativeRetrospective(unittest.TestCase):
             shutil.copytree(ROOT / name, self.repo.dir / name)
         self.repo.commit("local prompt material")
         self.assertTrue(self.repo.flow("next")[1].startswith("BUILD "))
-        code, listing = self.repo.flow("scouts", FLOW_SCOUTS="normal")
+        code, listing = self.repo.flow("scouts", scouts="normal")
         self.assertEqual(code, 0, listing)
         self.assertEqual(len(listing.splitlines()), 1)
         _, number, _, path = listing.split(" ", 3)
         for _ in range(2):
-            self.assertEqual(self.repo.flow("scout-prompt", number, FLOW_SCOUTS="normal")[0], 0)
+            self.assertEqual(self.repo.flow("scout-prompt", number, scouts="normal")[0], 0)
         Path(path).write_text("## Findings\n- private-scout-content\n")
         for _ in range(2):
-            code, prompt = self.repo.flow("prompt", FLOW_SCOUTS="normal")
+            code, prompt = self.repo.flow("prompt", scouts="normal")
             self.assertEqual(code, 0, prompt)
             self.assertIn("private-scout-content", prompt)
         output = self.retro().stdout
@@ -104,10 +105,10 @@ class NativeRetrospective(unittest.TestCase):
         self.assertNotIn("private-scout-content", output)
 
     def test_live_wait_is_distinct_from_owner_policy_stop(self):
-        flags = {"FLOW_LANES": "2", "FLOW_MODE": "feature"}
+        flags = {"lanes": "2", "SKYWRIGHTS_MODE": "feature"}
         code, line = self.repo.flow("start", **flags)
         self.assertEqual(code, 0)
-        flags["FLOW_SESSION"] = line.split()[-1]
+        flags["session"] = line.split()[-1]
         self.assertTrue(self.repo.flow("next", **flags)[1].startswith("BUILD "))
         code, line = self.repo.flow("next", **flags)
         self.assertEqual(code, 0)
@@ -117,7 +118,7 @@ class NativeRetrospective(unittest.TestCase):
         report = json.loads(self.retro("--strict").stdout)
         self.assertEqual(report["status"], "waiting")
         self.assertEqual(report["stops"], 0)
-        flags.pop("FLOW_SESSION")
+        flags.pop("session")
         code, line = self.repo.flow("next", **flags)
         self.assertEqual(code, 1)
         self.assertTrue(line.startswith("STOP "))
@@ -131,7 +132,7 @@ class NativeRetrospective(unittest.TestCase):
         workspace = SimpleNamespace(all=values, get=lambda name: values.get(name, ""), num=lambda name: 1, lane=0,
                                     phase_key=lambda: "final:same-base:0:1",
                                     log=lambda event: log.append((None, "all", *event.split(" ", 1))))
-        with patch.dict(os.environ, {"FLOW_ROLE_DISPATCH": "external"}):
+        with patch.dict(os.environ, helpers.pack(role_dispatch="external")):
             for round_number in range(4):
                 values["story_round.example-story"] = str(round_number)
                 values["review_sha"] = str(round_number).zfill(40)
@@ -151,7 +152,7 @@ class NativeRetrospective(unittest.TestCase):
                                     num=lambda name: int(values.get(name, 0)), lane=0,
                                     phase_key=lambda: "review:%s" % values["review_attempt"],
                                     log=lambda event: log.append((None, "01", *event.split(" ", 1))))
-        with patch.dict(os.environ, {"FLOW_ROLE_DISPATCH": "external"}):
+        with patch.dict(os.environ, helpers.pack(role_dispatch="external")):
             role_events.assigned(workspace, 1)
             values["review_attempt"] = 2
             role_events.assigned(workspace, 1)

@@ -1,7 +1,7 @@
 """`plan-steps`: the pre-plan steps of a mode's version 3 template, one `STEP <id> <type>` line each.
 
 The brainstorm, the plan scouts, the plan, the plan review and the approvals run before a feature's `flow.json`
-exists, so the mode's template is their only source. The mode is FLOW_MODE (or FLOW_PROFILE), else the brief's
+exists, so the mode's template is their only source. The mode is SKYWRIGHTS_MODE, else the brief's
 `Mode:` line, else the plan's commands.md `Mode:` line, else `feature`.
 """
 
@@ -14,6 +14,7 @@ from skywrights.plan import commands as plan_commands, modes
 from skywrights.plan.block_modes_v3 import mode_flow_v3
 from skywrights.plan.block_program import compile_program
 from skywrights.plan.tickets import commands_text_value, commands_value
+from skywrights.infra import envvars
 
 DEFAULT = "feature"
 
@@ -57,7 +58,7 @@ def resolve_mode(feature, brief=None, environ=None):
             raise ValueError("cannot read the brief %s: %s" % (brief, err.strerror or err)) from err
     else:
         written = ""
-    folder = Path(environ.get("FLOW_DIR") or "plans") / feature
+    folder = Path(envvars.get("dir", environ=environ) or "plans") / feature
     commands = plan_commands.resolve(folder)
     try:
         mode, _ = modes.resolve(environ, written or plan_commands.mode(folder),

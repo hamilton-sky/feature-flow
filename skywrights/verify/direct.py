@@ -1,9 +1,8 @@
 """Check a committed, scoped change against the project's configuration at its approved base."""
 
-import os
 from pathlib import Path
 
-from skywrights.infra import git
+from skywrights.infra import envvars, git
 from skywrights.plan import commands, tickets
 from skywrights.verify import checks, floorguard, gate
 
@@ -48,7 +47,7 @@ def verify(feature, base, scope, *, cwd=None, require_evidence=False):
         if document.value("Acceptance"):
             return stop("Independent acceptance requires a planned run.", 3)
         protected = (tickets.sensitive_patterns(text) + tickets.rules_paths(text)
-                     + commands.paths(document.value("Shared")) + [(os.environ.get("FLOW_DIR") or "plans").rstrip("/") + "/"])
+                     + commands.paths(document.value("Shared")) + [(envvars.get("dir") or "plans").rstrip("/") + "/"])
         if any(tickets.matches_sensitive(path, protected) for path in paths):
             return stop("Sensitive, shared or protected paths require review.", 3)
         findings = floorguard.direct_findings(base, document, root)

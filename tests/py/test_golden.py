@@ -19,6 +19,7 @@ import time
 import unittest
 from pathlib import Path
 
+import helpers
 from helpers import Repo
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
@@ -104,7 +105,7 @@ class Session:
         self.reply = Path(str(self.dir) + "-reply.txt")
         test.addCleanup(lambda: self.reply.unlink() if self.reply.exists() else None)
         # The recordings use the prompts without optional host codeintel.
-        self.env = dict(env, FLOW_CODEINTEL="off")
+        self.env = dict(env, codeintel="off")
         self.tokens = []
         self.lines = ["# scenario %s" % test._testMethodName,
                       " ".join(["# env"] + ["%s=%s" % kv for kv in sorted(env.items())])]
@@ -149,24 +150,24 @@ class Session:
         rc, out = self.repo.flow(*args, **dict(self.env, **extra))
         if args[0] == "start" and rc == 0 and out.startswith("OK "):
             self.tokens.append(out.split()[1])
-            self.env["FLOW_SESSION"] = out.split()[1]
+            self.env["session"] = out.split()[1]
         self.record(args, extra, rc, out)
         return rc, out
 
     def call_in(self, folder, *args, **extra):
         """A call run from folder (not the repo top), with the repo's own scripts/flow.py."""
-        full = dict((k, v) for k, v in os.environ.items() if not k.startswith("FLOW_"))
-        full.update(dict(self.env, FLOW_TRUSTED="1", **extra))
+        full = helpers.clean_environ()
+        full.update(dict(self.env, trusted="1", **extra))
         result = subprocess.run([sys.executable, str(self.dir / "scripts" / "flow.py"), "f"] + list(args),
                                 cwd=str(folder), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                universal_newlines=True, env=full)
+                                universal_newlines=True, env=helpers.pack(full))
         rc, out = result.returncode, result.stdout.strip()
         self.note("from the folder %s" % self.clean(str(folder)))
         self.record(args, extra, rc, out)
         return rc, out
 
     def start(self, **extra):
-        self.env.pop("FLOW_SESSION", None)
+        self.env.pop("session", None)
         rc, out = self.call("start", **extra)
         self.test.assertEqual(rc, 0, out)
         return out
@@ -270,7 +271,7 @@ SPEC = "# Spec\n\n## Stories\n\n- [ ] feature.txt says done\n"
 class Golden(unittest.TestCase):
     def test_serial(self):
         s = Session(self, (("01-a", "A", "—", ["Level: 2"]), ("02-b", "B", "01", ["Level: 3", "Review: full"])),
-                    FLOW_TICKETS_PER_SESSION="1")
+                    tickets_per_session="1")
         s.start()
         s.call("next")
         s.scouts()
@@ -303,7 +304,7 @@ class Golden(unittest.TestCase):
         s.check()
 
     def test_relay(self):
-        s = Session(self, (("01-a", "A", "—", ["Level: 2"]),), FLOW_RELAY="1", FLOW_TICKETS_PER_SESSION="99")
+        s = Session(self, (("01-a", "A", "—", ["Level: 2"]),), relay="1", tickets_per_session="99")
         s.start()
         s.call("next")
         s.build(T1)
@@ -318,8 +319,8 @@ class Golden(unittest.TestCase):
 
     def test_fast(self):
         s = Session(self, (("01-a", "A", "—", ["Level: 1"]), ("02-b", "B", "01", ["Level: 2"])),
-                    FLOW_TICKETS_PER_SESSION="99")
-        s.start(FLOW_FAST="1")
+                    tickets_per_session="99")
+        s.start(fast="1")
         s.call("next")
         s.build(T1)
         s.call("next")
@@ -333,8 +334,8 @@ class Golden(unittest.TestCase):
 
     def test_fast_batch(self):
         s = Session(self, (("01-a", "A", "—", ["Level: 1", "Touches: a/"]), ("02-b", "B", "—", ["Level: 1", "Touches: b/"])),
-                    FLOW_TICKETS_PER_SESSION="99")
-        s.start(FLOW_FAST="1")
+                    tickets_per_session="99")
+        s.start(fast="1")
         s.call("next")
         s.call("prompt")
         s.build(T1, {"a/x.txt": "x\n"})
@@ -349,7 +350,7 @@ class Golden(unittest.TestCase):
                 ("03-c", "C", "01", ["Level: 2", "Touches: a/"]))
 
     def test_lanes(self):
-        s = Session(self, self.lanes_plan(), FLOW_TICKETS_PER_SESSION="99", FLOW_LANES="2")
+        s = Session(self, self.lanes_plan(), tickets_per_session="99", lanes="2")
         s.start()
         s.call("next")
         s.call("next")
@@ -374,8 +375,8 @@ class Golden(unittest.TestCase):
         s.check()
 
     def test_fast_lanes(self):
-        s = Session(self, self.lanes_plan()[:2], FLOW_TICKETS_PER_SESSION="99", FLOW_LANES="2")
-        s.start(FLOW_FAST="1")
+        s = Session(self, self.lanes_plan()[:2], tickets_per_session="99", lanes="2")
+        s.start(fast="1")
         s.call("next")
         s.call("next")
         s.call("next")
@@ -396,7 +397,7 @@ class Golden(unittest.TestCase):
 
     def test_acceptance(self):
         s = Session(self, (("01-a", "A", "—", ["Level: 2"]),), commands="Acceptance: `%s %s`\n" % (PYTHON, ACCEPT),
-                    spec=SPEC, FLOW_TICKETS_PER_SESSION="99", FLOW_SCOUTS="off")
+                    spec=SPEC, tickets_per_session="99", scouts="off")
         s.start()
         s.call("next")
         s.call("prompt")
@@ -411,7 +412,7 @@ class Golden(unittest.TestCase):
     def test_lanes_acceptance(self):
         plan = (("01-a", "A", "—", ["Level: 2", "Touches: a/"]), ("02-b", "B", "—", ["Level: 2", "Touches: b/, feature.txt"]))
         s = Session(self, plan, commands="Acceptance: `%s %s`\n" % (PYTHON, ACCEPT), spec=SPEC,
-                    FLOW_TICKETS_PER_SESSION="99", FLOW_SCOUTS="off", FLOW_LANES="2")
+                    tickets_per_session="99", scouts="off", lanes="2")
         s.start()
         s.call("next")
         s.call("prompt", "1")  # the tester has no lane
@@ -431,8 +432,8 @@ class Golden(unittest.TestCase):
         s.check()
 
     def test_agent(self):
-        s = Session(self, (("01-a", "A", "—", ["Level: 2"]), ("02-b", "B", "01", ["Level: 2"])), FLOW_SCOUTS="off")
-        s.start(FLOW_DRIVER="agent")
+        s = Session(self, (("01-a", "A", "—", ["Level: 2"]), ("02-b", "B", "01", ["Level: 2"])), scouts="off")
+        s.start(driver="agent")
         for rel in (T1, T2):
             s.call("next")
             s.build(rel)
@@ -443,8 +444,8 @@ class Golden(unittest.TestCase):
 
     def test_agent_budget(self):
         s = Session(self, tuple(("0%d-t" % i, "T%d" % i, "—" if i == 1 else "0%d" % (i - 1), ["Level: 2"])
-                                for i in (1, 2, 3)), FLOW_SCOUTS="off")
-        s.start(FLOW_DRIVER="agent", FLOW_BUDGET="30")
+                                for i in (1, 2, 3)), scouts="off")
+        s.start(driver="agent", budget="30")
         s.call("next")
         s.build("plans/f/tasks/01-t.md")
         s.call("next")
@@ -462,7 +463,7 @@ class Golden(unittest.TestCase):
         s.check()
 
     def test_ask_in_a_lane(self):
-        s = Session(self, self.lanes_plan()[:2], FLOW_TICKETS_PER_SESSION="99", FLOW_LANES="2")
+        s = Session(self, self.lanes_plan()[:2], tickets_per_session="99", lanes="2")
         s.start()
         s.call("next")
         s.call("next")
@@ -486,8 +487,8 @@ class Golden(unittest.TestCase):
 
     def test_failing_feature_review(self):
         s = Session(self, (("01-a", "A", "—", ["Level: 1"]), ("02-b", "B", "01", ["Level: 2"])),
-                    FLOW_TICKETS_PER_SESSION="99", FLOW_SCOUTS="off")
-        s.start(FLOW_FAST="1")
+                    tickets_per_session="99", scouts="off")
+        s.start(fast="1")
         s.call("next")
         s.build(T1)
         s.call("next")
@@ -506,13 +507,13 @@ class Golden(unittest.TestCase):
 
     def test_mode_errors(self):
         s = Session(self, (("01-a", "A", "—", ["Level: 2"]),))
-        s.call("start", FLOW_LANES="2", FLOW_RELAY="1")
-        s.call("start", FLOW_LANES="9")
-        s.call("start", FLOW_LANES="x")
-        s.call("start", FLOW_DRIVER="robot")
-        s.call("start", FLOW_FAST="2")
+        s.call("start", lanes="2", relay="1")
+        s.call("start", lanes="9")
+        s.call("start", lanes="x")
+        s.call("start", driver="robot")
+        s.call("start", fast="2")
         s.repo.path("sub").mkdir()
-        s.call_in(s.repo.path("sub"), "start", FLOW_LANES="2", FLOW_DIR=str(s.dir / "plans"))
+        s.call_in(s.repo.path("sub"), "start", lanes="2", dir=str(s.dir / "plans"))
         s.start()  # nothing was kept from the refused starts
         s.check()
 

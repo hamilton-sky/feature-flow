@@ -104,10 +104,10 @@ class Session:
         self.seen = {slot: "" for slot in SLOTS}
         self.moves = []  # (slot, before, after) each time a saved phase changed
         self.handed = []  # (word, phase before, phase after) for each hand-out
-        self.env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        self.env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
         rc, out = self.call("start")
         test.assertEqual(rc, 0, out)
-        self.env["FLOW_SESSION"] = out.split()[1]
+        self.env["session"] = out.split()[1]
 
     def saved(self, real):
         def save(run):
@@ -128,13 +128,13 @@ class Session:
         return classmethod(hand_out)
 
     def call(self, *args):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env.update(self.env, FLOW_TRUSTED="1", FLOW_INTERNAL="1")
+        env = helpers.clean_environ()
+        env.update(self.env, trusted="1", internal="1")
         out = io.StringIO()
         here = os.getcwd()
         os.chdir(str(self.repo.dir))
         try:
-            with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out), \
+            with mock.patch.dict(os.environ, helpers.pack(env), clear=True), contextlib.redirect_stdout(out), \
                     contextlib.redirect_stderr(io.StringIO()), contextlib.ExitStack() as stack:
                 stack.enter_context(mock.patch.object(RunState, "save", self.saved(RunState.save)))
                 for word, cls in REGISTRY.items():
@@ -203,7 +203,7 @@ class Walks(unittest.TestCase):
     def test_a_fast_run_with_a_tester_and_the_feature_review(self):
         s = Session(self, [(T1, ticket("A", "—", ["Level: 2"]))],
                     "Smoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\nAcceptance: `%s %s`\n"
-                    % (PYTHON, PYTHON, PYTHON, ACCEPT), FLOW_FAST="1")
+                    % (PYTHON, PYTHON, PYTHON, ACCEPT), fast="1")
         repo = s.repo
         self.assertTrue(s.next().startswith("TEST plans/f "))
         repo.path(ACCEPT).parent.mkdir(parents=True)
@@ -219,7 +219,7 @@ class Walks(unittest.TestCase):
 
     def test_a_lane_ticket_waits_for_its_merge(self):
         s = Session(self, [(T1, ticket("A", "—", ["Level: 2", "Touches: a/"]))],
-                    "Smoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\n" % (PYTHON, PYTHON), FLOW_LANES="2")
+                    "Smoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\n" % (PYTHON, PYTHON), lanes="2")
         self.assertTrue(s.next().startswith("BUILD %s 01 " % T1))
         lane = s.repo.path(".skywrights/lanes/f/lane-1")
         (lane / "a").mkdir()

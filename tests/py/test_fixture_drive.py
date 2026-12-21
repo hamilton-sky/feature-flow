@@ -5,13 +5,14 @@ token, hands out BUILD; once the ticket is resolved and committed, `next` hands 
 The plan's commands use the interpreter running this test, so they work wherever the suite runs.
 """
 
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import helpers
 
 ROOT = Path(__file__).resolve().parents[2]
 TICKET = "plans/f/tasks/01-a.md"
@@ -58,12 +59,12 @@ class FixtureDrive(unittest.TestCase):
                               stderr=subprocess.PIPE, universal_newlines=True, check=True).stdout.strip()
 
     def flow(self, *args, **env):
-        full = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        full["FLOW_TRUSTED"] = "1"
+        full = helpers.clean_environ()
+        full["trusted"] = "1"
         full.update(env)
         result = subprocess.run([sys.executable, "scripts/flow.py", "f"] + list(args), cwd=str(self.dir),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
-                                env=full)
+                                env=helpers.pack(full))
         return result.returncode, result.stdout.strip()
 
     def test_start_then_next_reaches_review(self):
@@ -74,7 +75,7 @@ class FixtureDrive(unittest.TestCase):
         token = words[1]
 
         sha = self.git("rev-parse", "HEAD")
-        rc, out = self.flow("next", FLOW_SESSION=token)
+        rc, out = self.flow("next", session=token)
         self.assertEqual((rc, out), (0, "BUILD %s 01 %s" % (TICKET, sha)))
 
         path = self.dir / TICKET
@@ -84,7 +85,7 @@ class FixtureDrive(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-qm", "feat: 01")
 
-        rc, out = self.flow("next", FLOW_SESSION=token)
+        rc, out = self.flow("next", session=token)
         self.assertEqual((rc, out), (0, "REVIEW %s 01 %s" % (TICKET, sha)))
         self.assertEqual(self.git("status", "--porcelain"), "")
 
@@ -111,11 +112,11 @@ class PlanDrive(unittest.TestCase):
                               stderr=subprocess.PIPE, universal_newlines=True, check=True).stdout.strip()
 
     def flow(self, *args, **env):
-        full = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        full["FLOW_TRUSTED"] = "1"
+        full = helpers.clean_environ()
+        full["trusted"] = "1"
         full.update(env)
         result = subprocess.run([sys.executable, "scripts/flow.py", "csv"] + list(args), cwd=str(self.dir),
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=full,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=helpers.pack(full),
                                 encoding="utf-8")
         return result.returncode, result.stdout.strip()
 
@@ -148,7 +149,7 @@ class PlanDrive(unittest.TestCase):
         rc, out = self.flow("start")
         self.assertEqual(rc, 0, out)
         self.assertEqual(out.split()[0], "OK", out)
-        rc, out = self.flow("next", FLOW_SESSION=out.split()[1])
+        rc, out = self.flow("next", session=out.split()[1])
         self.assertTrue(out.startswith("BUILD plans/csv/tasks/01-a.md 01 "), out)
 
 

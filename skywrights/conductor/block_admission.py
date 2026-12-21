@@ -7,7 +7,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from skywrights.infra import git
+from skywrights.infra import envvars, git
 from skywrights.infra.block_evidence import digest, encode, reject_constant, unique_object
 from skywrights.conductor.errors import Stop
 from skywrights.plan import commands as plan_commands
@@ -388,7 +388,7 @@ def _check(ident, scope, inputs, reason, bindings):
 
 
 def _ticket_numbers(c, revision):
-    if (os.environ.get("FLOW_TICKETS") or "tasks") != "tasks":
+    if (envvars.get("tickets") or "tasks") != "tasks":
         raise Stop("ticket-scoped Block Flow checks require the approved tasks directory")
     result = _git(c, "ls-tree", "-r", "--name-only", "-z", revision, "--", plan_path(c) + "/tasks/")
     if result.returncode:

@@ -153,7 +153,7 @@ class ReviewPasses(unittest.TestCase):
         self.assertIn("STOP no review verdict for 01-a after 2 attempt(s)", out)
 
     def test_review_pass_attempts_are_counted_per_pass(self):
-        env = {"FLOW_MAX_RETRIES": "2"}
+        env = {"max_retries": "2"}
         self.assertEqual(self.repo.flow("next", **env), (0, self.review))
         self.assertEqual(self.reply("none\n", **env), (0, "RETRY no review verdict"))
         self.assertEqual(self.repo.flow("next", **env), (0, self.review))

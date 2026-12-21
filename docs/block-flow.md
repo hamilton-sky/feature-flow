@@ -69,12 +69,12 @@ For a check tied to ticket `03`, set its inputs to `{"check_id": "compat", "tick
 
 ### Add a check during a run
 
-Use `blocks add-check` to schedule a feature-wide check after the tickets finish. Run it from the root of the feature's Git worktree with the trusted runner installed, an active approved Block Flow run, its `FLOW_SESSION` token and the latest `FLOW_TRUST` digest. Start with a clean worktree and finish any busy lanes or conflicting repair before requesting the change.
+Use `blocks add-check` to schedule a feature-wide check after the tickets finish. Run it from the root of the feature's Git worktree with the trusted runner installed, an active approved Block Flow run, its the `session` key of `SKYWRIGHTS_INTERNAL` token and the latest the `trust` key of `SKYWRIGHTS_INTERNAL` digest. Start with a clean worktree and finish any busy lanes or conflicting repair before requesting the change.
 
 The check must already have a named `Block check` binding in the approved `commands.md`. In this example, the `export` plan approved the `compat` command above and left it unscheduled in `flow.json`. The interactive command asks why the check belongs in the feature and shows the proposed change.
 
 ```sh
-export FLOW_TRUST="$digest" FLOW_SESSION="$token"
+export SKYWRIGHTS_INTERNAL="{\"trust\":\"$digest\",\"session\":\"$token\"}"
 skywrights blocks add-check export compat --after tickets
 ```
 
@@ -86,7 +86,7 @@ From chat or another noninteractive client, supply the reason when preparing a n
 
 ```sh
 skywrights blocks add-check export compat --after tickets --reason "Verify that existing readers can open the new exports."
-# Set FLOW_TRUST to the latest TRUST line's value and approval to the APPROVAL line's value.
+# Set the trust key to the latest TRUST line's value and approval to the APPROVAL line's value.
 skywrights blocks add-check export compat --after tickets --approve "$approval"
 ```
 
@@ -108,7 +108,7 @@ A version 2 flow (`"version": 2`) can route a run at the conductor's five bounda
 
 A `when` step routes by facts the script measured: the ticket's `level`, a `touches` match against paths the ticket changed, `failures` and `attempt` counts, a `check` result, `diff_lines`, `budget_spent`, a `consult` outcome, and the version 1 conditions. Its `then` and `otherwise` lists name the targets to run in order: a `run_check` step, a ticket `review` (optionally with a `specialty`), a read-only consult `agent`, another `when`, `decide` or `ask_human`, or the route words `build` (send the ticket back with the step's reason) and `stop` (stop for the user).
 
-A `decide` step asks a fresh read-only role to pick one of its options. `next` prints `DECIDE <role> <ticket> <step>`; the session gives the role the prompt from `decide <step> prompt` and records the reply, whose last line is `DECIDE: <option id> <reason>`, with `decide <step> <file>`. An `ask_human` step asks the user in the same way (`ASK-HUMAN <ticket> <step>`). Both need a `default` option. An `ask_human` in an unattended run (`FLOW_AUTO=1` or `FLOW_DRIVER=agent`) takes its default, and so does either step once it has asked its `max` times for a ticket. A pick outside the options stops the run. Every pick is recorded as a route with who chose it (`script`, the role, `user`, `default` or `limit`).
+A `decide` step asks a fresh read-only role to pick one of its options. `next` prints `DECIDE <role> <ticket> <step>`; the session gives the role the prompt from `decide <step> prompt` and records the reply, whose last line is `DECIDE: <option id> <reason>`, with `decide <step> <file>`. An `ask_human` step asks the user in the same way (`ASK-HUMAN <ticket> <step>`). Both need a `default` option. An `ask_human` in an unattended run (`"auto":"1"` or `"driver":"agent"` in `SKYWRIGHTS_INTERNAL`) takes its default, and so does either step once it has asked its `max` times for a ticket. A pick outside the options stops the run. Every pick is recorded as a route with who chose it (`script`, the role, `user`, `default` or `limit`).
 
 A validator for a version 2 flow refuses any path to done that skips the floor: a build with the floor guard, footprint and test-first checks, a review of every ticket, a gate that runs `Test` and each ticket's acceptance. A flow looser than its template needs an `unsafe` mark and may still not drop a floor item.
 
@@ -151,7 +151,7 @@ Run `skywrights blocks propose export .skywrights/state/review-focus.json` with 
 
 **Choose a safe moment.** Propose between dispatches, with a clean checkout and no occupied lane. The runner accepts the idle, build and consult phases. Finish any pending review, decision or repair first. Use `blocks pending` to inspect a waiting proposal. The orchestrator must carry forward the latest `TRUST` value after each command.
 
-**Change the structure.** An agent can propose a change to the flow it runs, or a new ticket, with `blocks propose`. The proposal file is `{"reason": "<one line>", "flow": {<the whole new flow>}, "tickets": {"NN-slug.md": "<text>"}}`; `tickets` is optional. Like `blocks add-check`, it needs the run's `FLOW_SESSION` and the latest `FLOW_TRUST`.
+**Change the structure.** An agent can propose a change to the flow it runs, or a new ticket, with `blocks propose`. The proposal file is `{"reason": "<one line>", "flow": {<the whole new flow>}, "tickets": {"NN-slug.md": "<text>"}}`; `tickets` is optional. Like `blocks add-check`, it needs the run's the `session` key of `SKYWRIGHTS_INTERNAL` and the latest the `trust` key of `SKYWRIGHTS_INTERNAL`.
 
 ```sh
 skywrights blocks propose export proposal.json

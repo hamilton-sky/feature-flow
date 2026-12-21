@@ -6,14 +6,13 @@ next before it judges anything. Also the owner check every command makes, the ha
 import hashlib
 import os
 import re
-import sys
 import time
 from pathlib import Path
 
 from skywrights.conductor import lane_policy, prompts
 from skywrights.verify import checks, floorguard, gate
-from skywrights.plan import modes, proof, repaircheck, status, tickets
-from skywrights.infra import git
+from skywrights.plan import proof, repaircheck, status, tickets
+from skywrights.infra import envvars, git
 from skywrights.conductor import block_repair, block_runtime, budget, health, planning, repair, specialty_plan, stories
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.policy import engineering
@@ -30,30 +29,28 @@ def owner_hash(token):
 def check_owner(c):
     """While a session owns the feature, every call must carry its token. Checked before any change."""
     owner = c.get("owner")
-    token = os.environ.get("FLOW_SESSION", "")
+    token = envvars.get("session", "")
     if not owner or owner_hash(token) == owner:
         return
     if OLD_OWNER.match(owner) and token == owner:
         c.all["owner"] = owner_hash(token)  # stored as the hash on the next save
         return
-    raise Stop("%s is owned by another session (%s). pass its token as FLOW_SESSION, or start this session "
-               "with FLOW_TAKEOVER=1 once you are sure the other one is closed" % (c.feature, owner[:8]))
+    raise Stop("%s is owned by another session (%s). pass its token as session in SKYWRIGHTS_INTERNAL, or "
+               "start this session with takeover 1 there once you are sure the other one is closed" % (c.feature, owner[:8]))
 
 
 def before_start(c):
-    """start's checks before it takes the feature: the owner (FLOW_TAKEOVER), the lanes, the driver. Returns
-    (takeover, the FLOW_LANES wanted, FLOW_DRIVER)."""
+    """start's checks before it takes the feature: the owner (takeover), the lanes, the driver. Returns
+    (takeover, the lanes wanted, the driver)."""
     engineering.check_plan(c, start=True)
     problems = proof.plan_issues(c.at(c.plan))
     if problems:
         raise Stop(proof.describe(problems[0]))
     owner = c.get("owner")
     takeover = bool(owner)
-    if owner and os.environ.get("FLOW_TAKEOVER", "0") != "1":
-        raise Stop("%s is owned by session %s. if that session is closed or dead, run start with FLOW_TAKEOVER=1"
+    if owner and envvars.get("takeover", "0") != "1":
+        raise Stop("%s is owned by session %s. if that session is closed or dead, run start with takeover 1 in SKYWRIGHTS_INTERNAL"
                    % (c.feature, owner[:8]))
-    for line in modes.warnings(os.environ, c.settings.ignored):  # retired settings set by hand
-        print(line, file=sys.stderr)
     if c.settings.mode:
         c.log("MODE-%s" % c.settings.mode.upper())
     busy = c.lane_sched().busy_lanes()
@@ -63,14 +60,14 @@ def before_start(c):
     mode_ok("lanes_top", lanes=wanted, cwd=Path.cwd().resolve(), top=c.top)
     stories.stops(c, wanted)
     if busy and wanted != c.num("lanes") and not auto:
-        raise Stop("lane(s) %s still hold tickets from the last session, which ran with FLOW_LANES=%d. start with "
-                   "that, or reset to drop them" % (",".join(map(str, busy)), c.num("lanes")))
+        raise Stop("lane(s) %s still hold tickets from the last session, which ran with %d lanes. start with "
+                   "that (commands.md Lanes:), or reset to drop them" % (",".join(map(str, busy)), c.num("lanes")))
     if wanted > 1 and c.all.get("phase") in ("build", "review", "ask"):
-        raise Stop("finish the pending serial %s before switching to lanes. start with FLOW_LANES=1"
+        raise Stop("finish the pending serial %s before switching to lanes. set commands.md's Lanes: to 1"
                    % c.all["phase"])
     if wanted > 1 and (repair.suspended(c) or c.all.get("repair_num")):
-        raise Stop("finish the in-progress serial repair before switching to lanes. start with FLOW_LANES=1")
-    driver = os.environ.get("FLOW_DRIVER", "")
+        raise Stop("finish the in-progress serial repair before switching to lanes. set commands.md's Lanes: to 1")
+    driver = envvars.get("driver", "")
     mode_ok("driver", driver=driver)
     block_runtime.start(c)
     health.start(c)  # pyrepnix's audit at the run's first start, when it is installed
@@ -82,11 +79,11 @@ def before_start(c):
 
 def session_settings(c):
     """Apply startup overrides and reset the work-time clock for the new session."""
-    fast = os.environ.get("FLOW_FAST", "")
+    fast = envvars.get("fast", "")
     mode_ok("fast", fast=fast)
     if fast and not c.all.get("escalated"):
         c.all["fast"] = "1" if fast == "1" else ""
-    value = os.environ.get("FLOW_BUDGET", "")
+    value = envvars.get("budget", "")
     if value and not (c.all.get("delivery_id") and c.all.get("budget")):
         budget.set_budget(c, value)
     c.all["seen"] = int(time.time())  # time between sessions does not count as feature work
@@ -122,7 +119,7 @@ def relaxed(c):
 
 def lanes_wanted(c, busy):
     """Resolve the plan and environment once. Read the graph only when auto needs a fresh width."""
-    value = "" if os.environ.get("FLOW_LANES") else tickets.commands_text_value(c.show_head(c.commands), "Lanes")
+    value = "" if envvars.get("lanes") else tickets.commands_text_value(c.show_head(c.commands), "Lanes")
     fresh = value.strip().lower() == "auto" and not busy
     folder = tickets.ticket_folder(c.plan)
     graph = tickets.Graph(tickets.ticket_files(folder)) if fresh else None
@@ -241,7 +238,7 @@ def require_plan_repair(c):
 
 
 def smoke_command(c):
-    cmd = os.environ.get("FLOW_SMOKE", "")
+    cmd = envvars.get("smoke", "")
     if not cmd:
         cmd = tickets.commands_value(c.at(c.commands), "Smoke")
     return "" if cmd.startswith("<") else cmd
@@ -280,7 +277,7 @@ class Guard:
 
 
 class SessionHandoff(Guard):
-    """FLOW_TICKETS_PER_SESSION reached (busy lanes count): hand off, or with lanes still busy, wait for them."""
+    """The tickets per session reached (busy lanes count): hand off, or with lanes still busy, wait for them."""
 
     name = "session"
 
@@ -314,7 +311,7 @@ class Budget(Guard):
 
 class BaseGate(Guard):
     """The whole gate once per run, at the base, before the first ticket: a red Lint or Test there would fail
-    the first ticket's gate for something no builder may touch. Only with FLOW_BASE_GATE on (the standard and
+    the first ticket's gate for something no builder may touch. Only with the base gate on (the standard and
     careful profiles), the gate on and no lane busy."""
 
     name = "base"
@@ -371,12 +368,12 @@ def before_ticket(c, busy=(), stage="pick", only=None):
 
 
 def mark_relay(c, view):
-    """A phase is handed out: with FLOW_RELAY=1, the next call hands off before it judges it."""
+    """A phase is handed out: with relay on, the next call hands off before it judges it."""
     view["relay_handoff"] = "1" if c.relay else ""
 
 
 class Relay:
-    """FLOW_RELAY=1: a handoff after each phase handed out."""
+    """Relay on: a handoff after each phase handed out."""
 
     name = "relay"
 

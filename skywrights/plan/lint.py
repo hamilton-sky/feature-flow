@@ -10,10 +10,6 @@ import shutil
 from skywrights.plan import commands as plan_commands, floor_patterns, proof, specialties, stories, tickets
 
 
-def _env(name, default):
-    return os.environ.get(name) or default
-
-
 def _under(cwd, path):
     """path read from cwd: the path itself when cwd is None or the path is absolute."""
     return path if cwd is None else os.path.join(cwd, path)

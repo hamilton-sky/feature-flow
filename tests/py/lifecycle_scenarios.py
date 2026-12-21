@@ -25,7 +25,7 @@ sys.path.insert(0, str(helpers.ROOT))
 
 STATE = ".skywrights/state"
 # Settings that would make a run depend on this machine: no health probe, no code-intelligence lookup.
-PINNED = {"FLOW_HEALTH": "off", "FLOW_CODEINTEL": "off"}
+PINNED = helpers.HERMETIC
 
 
 class Scope:
@@ -82,12 +82,11 @@ class Record:
 
 
 def clean_env(**extra):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-    env.update(PINNED)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("FLOW_", "SKYWRIGHTS_"))}
     env["PYTHONPATH"] = str(helpers.ROOT)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.update(extra)
-    return env
+    return helpers.pack(env)
 
 
 def events(log_text):
@@ -134,7 +133,7 @@ def direct_repo(scope, commands=None):
 
 
 def run_direct(rec, name, repo, *args, mode="--non-interactive", launcher="", env=None):
-    env = clean_env(FLOW_LAUNCHER=launcher, FLOW_MODELS="", **(env or {}))
+    env = clean_env(SKYWRIGHTS_LAUNCHER=launcher, SKYWRIGHTS_MODELS="", **(env or {}))
     return skywrights(rec, name, repo.dir, env, "run", *args, mode)
 
 
@@ -252,7 +251,7 @@ def planned_fixture(scope, scenario=None, one_ticket=False, commands="", **env):
     """test_drive.Fixture with the machine-dependent settings pinned and scouts off (fewer fake launches)."""
     from test_drive import Fixture
 
-    settings = dict(PINNED, FLOW_SCOUTS="off")
+    settings = dict(PINNED, scouts="off")
     settings.update(env)
     fx = Fixture(scope, scenario, **settings)
     if one_ticket:
@@ -407,8 +406,8 @@ def planned_pause_resume(scope):
     """Two dependent tickets (B blocked by A), one review rejection and bounded repair, a
     ticket-limit pause (exit 15), a resume that completes (exit 0) and a second resume that does no new work."""
     rec = Record("planned_pause_resume")
-    fx = planned_fixture(scope, scenario={"review_fails": [1]}, FLOW_TICKETS_PER_SESSION="1",
-                         FLOW_GATE_INPUTS="[]")
+    fx = planned_fixture(scope, scenario={"review_fails": [1]}, tickets_per_session="1",
+                         gate_inputs="[]")
     top = fx.repo.dir
     env = clean_env()
     digest = run_planned(rec, "preview", fx, "--plan", "plans/f", "--dry-run")["json"]["approval_digest"]
@@ -482,7 +481,7 @@ def stories_engine(scope):
     review rejects, bounded repair rebuilds the reopened ticket, the ticket limit pauses (HANDOFF) and a new session
     resumes; only the engine resolves tickets and DONE is logged once."""
     rec = Record("stories_engine")
-    case = story_session(scope, [("s1", []), ("s1", []), ("s2", []), ("s2", [])], FLOW_TICKETS_PER_SESSION="3")
+    case = story_session(scope, [("s1", []), ("s1", []), ("s2", []), ("s2", [])], tickets_per_session="3")
     rec.facts["start"] = list(case.start)
     flow_call(rec, case, "next_claim_s1", "next")
     rec.facts["story_lane_while_s1_claimed"] = {k: v for k, v in sorted(case.repo.state().items())
@@ -509,7 +508,7 @@ def stories_engine(scope):
     code, out = case.repo.flow("start", **case.env)
     rec.step("start_new_session", ["scripts/flow.py", "f", "start"], _Proc(code, out.split()[0] if out else out))
     if code == 0:
-        case.env["FLOW_SESSION"] = out.split()[1]
+        case.env["session"] = out.split()[1]
     for index in range(20):
         code, out = flow_call(rec, case, "resume_next_%d" % index, "next")
         word = out.split()[0] if out else ""
@@ -578,7 +577,7 @@ def stories_cli(scope):
     from test_drive import FAKE
 
     rec = Record("stories_cli")
-    fx = planned_fixture(scope, scenario={"review_fails": [1]}, FLOW_TICKETS_PER_SESSION="3", FLOW_GATE_INPUTS="[]",
+    fx = planned_fixture(scope, scenario={"review_fails": [1]}, tickets_per_session="3", gate_inputs="[]",
                          commands="\nStory s1: light\nStory s2: light\nQuick: `\"%s\" t.py`\n" % sys.executable)
     old, new = STORY_FAKE_PATCH
     assert old in FAKE
@@ -636,7 +635,7 @@ def headless_planning(scope):
     fx.script.write_text(PREPARE + FAKE, encoding="utf-8")
     fx.repo.commit("project without feature plans")
     env = fx.env()
-    env.pop("FLOW_INVOKE", None)
+    env.pop("invoke", None)
 
     def request(name, *extra):
         return skywrights(rec, name, fx.repo.dir, env, "run", "--task", "Build a widget", "--feature", "f",

@@ -43,7 +43,7 @@ class RunCompletion(unittest.TestCase):
         return fx.read(".skywrights/state/check-runs.txt").count("\n")
 
     def test_strict_evidence_runs_a_review_of_the_whole_delivery(self):
-        fx = Fixture(self, FLOW_SCOUTS="off")
+        fx = Fixture(self, scouts="off")
         config = fx.repo.path("plans/f/commands.md")
         with config.open("a", encoding="utf-8") as out:
             out.write("\nTest evidence: required\n")
@@ -68,11 +68,11 @@ class RunCompletion(unittest.TestCase):
                 fx.repo.path("regression.txt").write_text("break the test", encoding="utf-8")
                 fx.repo.commit("introduce a regression after completion")
                 if ci:
-                    fx.extra["FLOW_GATE"] = "off"
+                    fx.extra["gate"] = "off"
                     bypass = self.invoke(fx, "--resume", "f", ci=ci)
                     self.assertNotEqual(bypass["exit_code"], 0, bypass)
                     self.assertFalse(bypass.get("feature_accepted"), bypass)
-                    del fx.extra["FLOW_GATE"]
+                    del fx.extra["gate"]
                 resumed = self.invoke(fx, "--resume", "f", ci=ci)
                 self.assertNotEqual(resumed["exit_code"], 0, resumed)
                 self.assertFalse(resumed.get("feature_accepted"), resumed)
@@ -95,7 +95,7 @@ class RunCompletion(unittest.TestCase):
         self.assertGreater(self.checks(fx), before)
 
     def test_unchanged_ci_run_reuses_current_verification(self):
-        fx = Fixture(self, FLOW_GATE_INPUTS="[]")
+        fx = Fixture(self, gate_inputs="[]")
         fx.repo.path(T2).unlink()
         first = self.start(fx, "each")
         self.assertEqual(first["status"], "completed", first)
@@ -143,7 +143,7 @@ class RunCompletion(unittest.TestCase):
     def test_a_manual_resolution_during_handoff_cannot_skip_a_ticket(self):
         for cadence in ("each", "end"):
             with self.subTest(cadence=cadence):
-                fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
+                fx = Fixture(self, tickets_per_session="1")
                 first = self.start(fx, cadence)
                 self.assertEqual((first["status"], first["exit_code"]), ("paused", 15), first)
                 fx.repo.set_status(T2, "resolved")
@@ -175,7 +175,7 @@ class RunCompletion(unittest.TestCase):
             tool = Path(folder) / "verify-ticket"
             tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             tool.chmod(0o755)
-            fx = Fixture(self, FLOW_GATE_INPUTS="[]")
+            fx = Fixture(self, gate_inputs="[]")
             fx.repo.path(T2).unlink()
             ticket = fx.repo.path(T1)
             ticket.write_text(ticket.read_text(encoding="utf-8").replace(

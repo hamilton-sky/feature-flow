@@ -25,7 +25,7 @@ def progress(text):
 
 class ProgressLines(unittest.TestCase):
     def test_a_slow_builder_gives_progress_lines_on_stdout_and_in_the_log_with_the_wake_last(self):
-        fx, done = sleepy(self, FLOW_PROGRESS="1")
+        fx, done = sleepy(self, progress="1")
         self.assertEqual(done.returncode, 0, brief(done))
         printed = progress(done.stdout)
         self.assertGreaterEqual(len([l for l in printed if " ticket 01 build " in l]), 2, brief(done))
@@ -39,16 +39,16 @@ class ProgressLines(unittest.TestCase):
         self.assertRegex(log[-1], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ WAKE done: ")
 
     def test_the_log_is_appended_across_runs(self):
-        fx, done = sleepy(self, FLOW_PROGRESS="0")
+        fx, done = sleepy(self, progress="0")
         first = fx.read(LOG)
         self.assertIn(" WAKE done: ", first)
-        again = fx.drive("--launcher", fx.fake(), FLOW_PROGRESS="0")
+        again = fx.drive("--launcher", fx.fake(), progress="0")
         self.assertEqual(again.returncode, 0, brief(again))
         self.assertTrue(fx.read(LOG).startswith(first))
         self.assertGreater(len(fx.read(LOG)), len(first))
 
     def test_flow_progress_zero_prints_no_progress_line(self):
-        fx, done = sleepy(self, FLOW_PROGRESS="0")
+        fx, done = sleepy(self, progress="0")
         self.assertEqual(done.returncode, 0, brief(done))
         self.assertEqual(progress(done.stdout), [])
         self.assertNotIn(" PROGRESS ", fx.read(LOG))
@@ -56,7 +56,7 @@ class ProgressLines(unittest.TestCase):
     def test_a_bad_flow_progress_exits_2_naming_it(self):
         fx = Fixture(self)
         fx.start()
-        done = fx.drive("--launcher", fx.fake(), FLOW_PROGRESS="abc")
+        done = fx.drive("--launcher", fx.fake(), progress="abc")
         self.assertEqual(done.returncode, 2, brief(done))
         self.assertIn("abc", done.stderr)
         self.assertEqual(wakes(done), [])
@@ -89,12 +89,12 @@ class Interval(unittest.TestCase):
     def test_the_interval_comes_from_flow_progress(self):
         from skywrights.commands import drive
 
-        self.assertEqual(drive.progress_interval({}), 180)
-        self.assertEqual(drive.progress_interval({"FLOW_PROGRESS": "0"}), 0)
-        self.assertEqual(drive.progress_interval({"FLOW_PROGRESS": "45"}), 45)
+        self.assertEqual(drive.progress_interval(helpers.pack({})), 180)
+        self.assertEqual(drive.progress_interval(helpers.pack({"progress": "0"})), 0)
+        self.assertEqual(drive.progress_interval(helpers.pack({"progress": "45"})), 45)
         for bad in ("abc", "1.5", "-3"):
             with self.assertRaises(ValueError) as caught:
-                drive.progress_interval({"FLOW_PROGRESS": bad})
+                drive.progress_interval(helpers.pack({"progress": bad}))
             self.assertIn(bad, str(caught.exception))
 
 

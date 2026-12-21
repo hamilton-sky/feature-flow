@@ -56,14 +56,14 @@ class LaneRun(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(str(repo.dir))  # once, before the conductor runs; it must never change it again
         self.home = os.getcwd()
-        self.env = dict({k: v for k, v in os.environ.items() if not k.startswith("FLOW_")},
-                        FLOW_TRUSTED="1", FLOW_LANES="2", FLOW_TICKETS_PER_SESSION="99", FLOW_SCOUTS="off")
+        self.env = dict(helpers.clean_environ(),
+                        trusted="1", lanes="2", tickets_per_session="99", scouts="off")
         self.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(self.reply.unlink, missing_ok=True)
 
     def call(self, *args, rc=0):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(os, "chdir", no_chdir), \
+        with mock.patch.dict(os.environ, helpers.pack(self.env), clear=True), mock.patch.object(os, "chdir", no_chdir), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             got = cli.main(["f"] + list(args), scripts=self.repo.path("scripts"))
         self.assertEqual(os.getcwd(), self.home, "the working folder changed in %s" % (args,))
@@ -84,7 +84,7 @@ class LaneRun(unittest.TestCase):
         git(where, "commit", "-qm", "feat: %s" % path)
 
     def test_two_lanes_build_review_and_merge_to_done(self):
-        self.env["FLOW_SESSION"] = self.call("start").split()[1]
+        self.env["session"] = self.call("start").split()[1]
         pending, seen = [], []
         line = self.call("next")
         for _ in range(40):
@@ -112,7 +112,7 @@ class LaneRun(unittest.TestCase):
         self.assertFalse(self.repo.path(".skywrights/lanes/f").exists())
 
     def test_a_lane_folder_that_is_gone_stops_before_any_helper_runs_there(self):
-        self.env["FLOW_SESSION"] = self.call("start").split()[1]
+        self.env["session"] = self.call("start").split()[1]
         self.assertTrue(self.call("next").startswith("BUILD plans/f/tasks/01-a.md 01 "))
         git(self.repo.dir, "worktree", "remove", "--force", str(self.lane_dir(1)))
         out = self.call("next", "1", rc=1)

@@ -199,7 +199,7 @@ class StoryReview(unittest.TestCase):
     def test_story_repair_scouts_when_orientation_is_missing_or_scope_changes(self):
         for returned, repaired_file in ((True, "x.txt"), (True, "added.txt"), (False, "x.txt")):
             with self.subTest(returned=returned, repaired_file=repaired_file):
-                self.d.setup([("s1", [])], depths=[("s1", "strict")], FLOW_SCOUTS="on")
+                self.d.setup([("s1", [])], depths=[("s1", "strict")], scouts="on")
                 self.assertTrue(self.drive(until=lambda line: line.startswith("REVIEW"))[-1].endswith(" pair"))
                 rc, listed = self.flow("scouts")
                 self.assertEqual(rc, 0, listed)

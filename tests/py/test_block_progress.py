@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 
+import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
@@ -23,10 +24,10 @@ class BlockProgress(unittest.TestCase):
         self.path = self.repo.path(".skywrights/state/flow-f.state")
 
     def cli(self, *args):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env = helpers.clean_environ()
         env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
         return subprocess.run(
-            [sys.executable, "-m", "skywrights", *args], cwd=self.repo.dir, env=env,
+            [sys.executable, "-m", "skywrights", *args], cwd=self.repo.dir, env=helpers.pack(env),
             capture_output=True, text=True, timeout=20,
         )
 

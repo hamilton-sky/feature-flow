@@ -21,7 +21,7 @@ from skywrights.commands import retro_events
 from skywrights.conductor import codehash, review_history
 from skywrights.conductor.policy import engineering
 from skywrights.plan import tickets
-from skywrights.infra import git, state
+from skywrights.infra import envvars, git, state
 from skywrights.infra.paths import scripts_folder
 
 USAGE = "usage: skywrights doctor <feature> [--trust <digest> | --portable]"
@@ -88,9 +88,10 @@ def trust_check(top, scripts, feature, digest):
     runner = scripts / "flow-trust.py"
     if not runner.is_file():
         return "unknown", "cannot determine: no %s" % runner
-    env = {k: v for k, v in os.environ.items() if k != "FLOW_TRUST"}
+    env = dict(os.environ)
+    envvars.drop("trust", environ=env)
     if digest:
-        env["FLOW_TRUST"] = digest
+        envvars.put("trust", digest, environ=env)
     out = subprocess.run([sys.executable, "-I", str(runner), feature, "--diagnose"], cwd=str(top), env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
     line = next((l for l in out.stdout.splitlines() if l.startswith("TRUST-DIAGNOSIS ")), "")
@@ -111,7 +112,7 @@ def diagnose(feature, top, digest=None, root=None):
                  (trust_kind, trust_text, scripts / "flow-trust.py"))
     if trust_kind == "running":
         return [trust_row, ("next", "wait and run doctor again (the trusted conductor still holds the feature lock)")]
-    root = Path(root or os.environ.get("FLOW_DIR") or "plans")
+    root = Path(root or envvars.get("dir") or "plans")
     plan = top / root / feature
     folder = top / state.STATE_DIR
     run = state.load(folder / ("flow-%s.state" % feature)) if (folder / ("flow-%s.state" % feature)).is_file() else {}
@@ -262,10 +263,10 @@ def diagnose(feature, top, digest=None, root=None):
     out.append(trust_row)
     if trust_kind == "stale":
         nexts.insert(0, ("the digest from the last TRUST line", "the digest passed was an older one; if it is lost, "
-                         "the same command with FLOW_TRUST_ACCEPT=saved-state on the user's yes"))
+                         "the same command with trust_accept saved-state in SKYWRIGHTS_INTERNAL on the user's yes"))
     elif trust_kind == "completed-step":
         nexts.insert(0, ("show the user the run state", "on their approval, repeat the original command with "
-                         "FLOW_TRUST_ACCEPT=completed-step to retrieve the checked reply"))
+                         "trust_accept completed-step in SKYWRIGHTS_INTERNAL to retrieve the checked reply"))
     elif trust_kind == "interrupted":
         nexts.insert(0, ("show the user the state, findings and Git changes",
                          "the interrupted command has no verified reply to recover"))
@@ -293,7 +294,7 @@ def diagnose(feature, top, digest=None, root=None):
     if not nexts and plan.is_dir():
         if owner:
             nexts.append(("next, from the session that holds it", "the run is in order" +
-                          ("; if that session is closed, start again with FLOW_TAKEOVER=1 on the user's yes")))
+                          ("; if that session is closed, start again with takeover 1 in SKYWRIGHTS_INTERNAL on the user's yes")))
         else:
             nexts.append(("start, then next", "the run is in order"))
     first, why = nexts[0]
@@ -338,5 +339,5 @@ def main(argv, out=None, err=None):
         rows = doctor_portable.checks(args[0], Path(top), trust_check, scripts_folder(Path(top)))
         out.write(doctor_portable.render(args[0], rows))
         return 0 if all(ok for _, ok, _ in rows) else 1
-    out.write(render(args[0], diagnose(args[0], Path(top), digest or os.environ.get("FLOW_TRUST") or None)))
+    out.write(render(args[0], diagnose(args[0], Path(top), digest or envvars.get("trust") or None)))
     return 0

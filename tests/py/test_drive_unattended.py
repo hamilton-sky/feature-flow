@@ -1,5 +1,5 @@
-"""FLOW_UNATTENDED=1 policies in drive: the product owner's answer is final (FLOW_ON_ASK_USER=po), a plan gap is
-repaired with no person (FLOW_ON_REPAIR=allow) but never by relaxing a check, and every default stops."""
+"""SKYWRIGHTS_UNATTENDED=1 policies in drive: the product owner's answer is final (SKYWRIGHTS_ON_ASK_USER=po), a plan gap is
+repaired with no person (SKYWRIGHTS_ON_REPAIR=allow) but never by relaxing a check, and every default stops."""
 
 import json
 import sys
@@ -65,7 +65,7 @@ ASKS = {"builder_asks": {"01-a.md": "user"}, "po_last": "ANSWER: USER"}
 class AskUser(unittest.TestCase):
     def test_po_makes_the_final_call_and_it_is_logged_as_an_assumption(self):
         fx = wrapped(self, ASKS)
-        done = fx.drive("--launcher", fx.fake(), FLOW_UNATTENDED="1", FLOW_ON_ASK_USER="po")
+        done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1", SKYWRIGHTS_ON_ASK_USER="po")
         self.assertEqual(done.returncode, 0, brief(done))
         self.assertTrue(wakes(done)[0].startswith("WAKE done: "), brief(done))
         self.assertIn("ASSUMPTION 01-a Use the cache module", done.stdout)
@@ -76,13 +76,13 @@ class AskUser(unittest.TestCase):
 
     def test_a_po_that_still_says_user_stops(self):
         fx = wrapped(self, dict(ASKS, final="ANSWER: USER"))
-        done = fx.drive("--launcher", fx.fake(), FLOW_UNATTENDED="1", FLOW_ON_ASK_USER="po")
+        done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1", SKYWRIGHTS_ON_ASK_USER="po")
         self.assertEqual(done.returncode, 10, brief(done))
         self.assertNotIn("Assumed by the product owner", fx.read(T1))
 
     def test_unattended_alone_stops_on_a_question(self):
         fx = wrapped(self, ASKS)
-        done = fx.drive("--launcher", fx.fake(), FLOW_UNATTENDED="1")
+        done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1")
         self.assertEqual(done.returncode, 10, brief(done))
         self.assertFalse(any(item["unattended"] for item in seen(fx)), seen(fx))
 
@@ -90,7 +90,7 @@ class AskUser(unittest.TestCase):
 class Repair(unittest.TestCase):
     def test_a_plan_gap_is_repaired_once_and_the_ticket_built_again(self):
         fx = wrapped(self, {"builder_noop": True})
-        done = fx.drive("--launcher", fx.fake(), FLOW_UNATTENDED="1", FLOW_ON_REPAIR="allow", FLOW_MAX_RETRIES="1")
+        done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1", SKYWRIGHTS_ON_REPAIR="allow", max_retries="1")
         self.assertEqual(done.returncode, 0, brief(done))
         self.assertTrue(wakes(done)[0].startswith("WAKE done: "), brief(done))
         self.assertIn("REPAIR-UNATTENDED 01", done.stdout)
@@ -99,7 +99,7 @@ class Repair(unittest.TestCase):
 
     def test_a_repair_that_relaxes_a_check_is_refused_and_undone(self):
         fx = wrapped(self, {"builder_noop": True, "planner": "relax"})
-        done = fx.drive("--launcher", fx.fake(), FLOW_UNATTENDED="1", FLOW_ON_REPAIR="allow", FLOW_MAX_RETRIES="1")
+        done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1", SKYWRIGHTS_ON_REPAIR="allow", max_retries="1")
         self.assertEqual(done.returncode, 12, brief(done))
         self.assertIn("REPAIR-REFUSED", done.stdout)
         self.assertIn("Smoke:", fx.read("plans/f/commands.md"))
@@ -107,22 +107,15 @@ class Repair(unittest.TestCase):
 
     def test_repair_stays_off_by_default(self):
         fx = wrapped(self, {"builder_noop": True})
-        done = fx.drive("--launcher", fx.fake(), FLOW_UNATTENDED="1", FLOW_MAX_RETRIES="1")
+        done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1", max_retries="1")
         self.assertEqual(done.returncode, 12, brief(done))
         self.assertFalse(any(item["agent"] == "feature-planner" for item in seen(fx)))
 
-    def test_a_bad_policy_is_a_usage_error(self):
-        fx = Fixture(self)
-        fx.start()
-        done = fx.drive("--launcher", fx.fake(), FLOW_ON_REPLAN="allow")
-        self.assertEqual(done.returncode, 2, brief(done))
-        self.assertIn("FLOW_ON_REPLAN must be stop", done.stderr)
-
     def test_repair_max_must_be_a_number(self):
-        self.assertEqual(drive_unattended.settings({"FLOW_REPAIR_MAX": "5"})["FLOW_REPAIR_MAX"], 5)
-        self.assertEqual(drive_unattended.settings({})["FLOW_REPAIR_MAX"], 3)
+        self.assertEqual(drive_unattended.settings(helpers.pack({"repair_max": "5"}))["repair_max"], 5)
+        self.assertEqual(drive_unattended.settings(helpers.pack({}))["repair_max"], 3)
         with self.assertRaises(ValueError):
-            drive_unattended.settings({"FLOW_REPAIR_MAX": "many"})
+            drive_unattended.settings(helpers.pack({"repair_max": "many"}))
 
 
 class Relaxes(unittest.TestCase):

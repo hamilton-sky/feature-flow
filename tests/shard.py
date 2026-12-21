@@ -30,7 +30,10 @@ HERE = Path(__file__).resolve().parent / "py"
 # test has already added it to sys.path. Prefer it over an installed release.
 sys.path.insert(0, str(HERE.parents[1]))
 TIMINGS = HERE / "timings.json"
-os.environ.setdefault("FLOW_HEALTH", "off")  # no fixture run calls a pyrepnix this machine has installed
+from skywrights.infra import envvars  # noqa: E402
+
+if not envvars.get("health"):
+    envvars.put("health", "off")  # no fixture run calls a pyrepnix this machine has installed
 DEFAULT_SHARDS = 4
 TICK = 30  # seconds between the "still running" lines of `all`
 TAIL = 60

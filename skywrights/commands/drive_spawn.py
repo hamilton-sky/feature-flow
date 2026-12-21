@@ -1,6 +1,6 @@
 """The subagent fallback of `drive`: hand an agent step back as `WAKE spawn`, and pick the saved replies up.
 
-With FLOW_LAUNCHER=subagent drive starts no agent. It writes each role's prompt file and names a reply file, records
+With SKYWRIGHTS_LAUNCHER=subagent drive starts no agent. It writes each role's prompt file and names a reply file, records
 the half-done step in .skywrights/state/spawn-<feature>.json, and wakes the orchestrator, who spawns the roles as
 its own subagents and saves their replies. The next drive reads that file first and carries the step on.
 Standard library only.
@@ -124,7 +124,7 @@ def hand_out(state, feature, digest, step, line, jobs, launcher, targets=None):
 
 def _refuse(path, why, line=""):
     return Handback("stop", "the pending spawn file %s %s. Check it, then remove it or run drive again with the right "
-                    "FLOW_TRUST" % (path, why), line)
+                    "trust digest" % (path, why), line)
 
 
 def _read(path, state, top, digest, routine):
@@ -137,7 +137,7 @@ def _read(path, state, top, digest, routine):
     if record.get("schema", 1) not in (1, 2):
         raise _refuse(path, "has an unknown schema")
     if record.get("digest") != digest:
-        raise _refuse(path, "was written for another FLOW_TRUST digest than the one passed")
+        raise _refuse(path, "was written for another trust digest than the one passed")
     step, line, agents = record.get("step"), record.get("line"), record.get("agents")
     if not isinstance(step, str) or step not in KINDS or not isinstance(line, str) or not isinstance(agents, list) or not agents:
         raise _refuse(path, "does not have a step, a line and agents")

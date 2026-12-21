@@ -56,7 +56,7 @@ Offline limits (nearest seam used, and why):
   asserted as such. Fix through `run` is validated only up to the approval preview (one `Type: fix`, test-first
   ticket with a reproduction check; anything else is exit 11 or 12). Their complete sessions, checkpoints 7 to 12
   and DONE, are evidenced one level down, through scripts/flow.py with the golden-flow scenarios (EngineSeam).
-- Checkpoint 13's time limit (exit 14, WAKE time) needs FLOW_DRIVE_MINUTES of at least one real minute; it is
+- Checkpoint 13's time limit (exit 14, WAKE time) needs SKYWRIGHTS_DRIVE_MINUTES of at least one real minute; it is
   covered at the Driver seam (out_of_time raises Wake("time"), in a temp folder) plus the exit-code table. The
   ticket limit (exit 15) is run for real. Usage limit (13), launcher unavailable (16), external assignment (17) and
   waiting (18) are asserted from the exit-code table; test_run_drive.py runs the external-assignment path for real.
@@ -458,8 +458,8 @@ class Checkpoints(unittest.TestCase):
         before = helpers.checkout_state()
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
-            driver = drive.Driver("f", top, None, None, {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s",
-                                                         "FLOW_DRIVE_MINUTES": "5"})
+            driver = drive.Driver("f", top, None, None, {"trust": "a.b", "session": "s",
+                                                         "SKYWRIGHTS_DRIVE_MINUTES": "5"})
             driver.deadline = 0.0
             with self.assertRaises(drive.Wake) as caught:
                 driver.out_of_time()

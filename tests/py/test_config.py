@@ -14,10 +14,13 @@ import helpers
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights import command  # the package under test, from this checkout
 from skywrights.commands import config
+from skywrights.infra import envvars
 
 
-def run(argv, environ):
+def run(argv, env):
     out, err = io.StringIO(), io.StringIO()
+    environ = {k: v for k, v in env.items() if not k.islower()}  # lower-case keys are the private settings
+    envvars.store({k: v for k, v in env.items() if k.islower()}, environ)
     with mock.patch.dict(os.environ, environ, clear=True):
         code = config.main(argv, out, err)
     return code, out.getvalue(), err.getvalue()
@@ -39,7 +42,7 @@ class ConfigTests(unittest.TestCase):
     def plan(self, feature, commands):
         (self.dir / feature).mkdir()
         (self.dir / feature / "commands.md").write_text(commands, encoding="utf-8")
-        return {"FLOW_DIR": str(self.dir)}
+        return {"dir": str(self.dir)}
 
     def test_a_new_plan_gets_feature_from_the_template(self):
         code, out, _ = run([], {})
@@ -49,7 +52,6 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(row(out, "reviews per ticket"), "two side by side mode feature")
         self.assertEqual(row(out, "full gate and review"), "every 3 tickets mode feature")
         self.assertIn("Plan lines: none", out)
-        self.assertNotIn("Ignored:", out)
 
     def test_a_plan_with_mode_small_and_its_own_lines(self):
         env = self.plan("tiny", "Mode: `small`\nBuild: `make`\nTest: `make test`\nLanes: `2`\nCheck web/: `npm t`\n")
@@ -69,25 +71,27 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("predates modes", out)
         self.assertEqual(row(out, "reviews per ticket"), "one built-in")
 
-    def test_retired_settings_are_listed_as_ignored_and_do_not_change_a_value(self):
+    def test_a_private_setting_is_named_and_wins_over_the_mode(self):
         env = self.plan("p", "Mode: `careful`\n")
-        env.update({"FLOW_REVIEWERS": "1", "FLOW_GATE": "off", "FLOW_TICKETS_PER_SESSION": "5"})
+        env.update({"reviewers": "1", "tickets_per_session": "5"})
         _, out, _ = run(["p", "--all"], env)
-        self.assertEqual(row(out, "reviews per ticket"), "two side by side mode careful")
+        self.assertEqual(row(out, "reviews per ticket"), "one reviewers=1 (private)")
         self.assertEqual(row(out, "full gate and review"), "each ticket mode careful")
-        self.assertEqual(row(out, "tickets per session"), "5 FLOW_TICKETS_PER_SESSION=5 (env)")
+        self.assertEqual(row(out, "tickets per session"), "5 tickets_per_session=5 (private)")
         self.assertEqual(row(out, "full gate after every ticket"), "on mode careful")
-        self.assertIn("Ignored: FLOW_REVIEWERS=1, FLOW_GATE=off", out)
 
-    def test_flow_mode_and_the_old_flow_profile(self):
+    def test_the_gate_timeout_comes_from_commands_md(self):
+        env = self.plan("p", "Mode: `feature`\nGate timeout: `12`\n")
+        _, out, _ = run(["p"], env)
+        self.assertEqual(row(out, "gate timeout"), "12 min commands.md (Gate timeout: 12)")
+
+    def test_the_mode_variable_names_the_mode(self):
         env = self.plan("p", "Mode: `careful`\n")
-        _, out, _ = run(["p"], dict(env, FLOW_MODE="small"))
-        self.assertRegex(out, r"Mode: small +FLOW_MODE=small \(env\)")
-        _, out, _ = run(["p"], dict(env, FLOW_PROFILE="fast"))
-        self.assertIn("Note: FLOW_PROFILE is now FLOW_MODE", out)
+        _, out, _ = run(["p"], dict(env, SKYWRIGHTS_MODE="small"))
+        self.assertRegex(out, r"Mode: small +SKYWRIGHTS_MODE=small \(env\)")
 
     def test_mistakes(self):
-        code, _, err = run(["missing"], {"FLOW_DIR": str(self.dir)})
+        code, _, err = run(["missing"], {"dir": str(self.dir)})
         self.assertEqual(code, 1)
         self.assertIn("no plan", err)
         self.assertEqual(run(["a/b"], {})[0], 2)
@@ -99,9 +103,11 @@ class ConfigTests(unittest.TestCase):
 
     def test_reads_nothing_into_the_real_environment(self):
         env = self.plan("p", "Mode: `careful`\n")
-        with mock.patch.dict(os.environ, env, clear=True):
+        environ = {}
+        envvars.store(env, environ)
+        with mock.patch.dict(os.environ, environ, clear=True):
             config.main(["p"], io.StringIO(), io.StringIO())
-            self.assertNotIn("FLOW_REVIEWERS", os.environ)
+            self.assertEqual(envvars.get("reviewers"), "")
 
     def test_the_command_is_listed(self):
         self.assertIn("config", command.COMMANDS)

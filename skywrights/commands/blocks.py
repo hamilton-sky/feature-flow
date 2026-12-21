@@ -10,7 +10,7 @@ from pathlib import Path
 
 from skywrights.commands import block_api
 from skywrights.commands.block_api import BlockCommandError
-from skywrights.infra import git, runner
+from skywrights.infra import envvars, git, runner
 from skywrights.plan.block_catalog import catalog_list
 
 
@@ -144,8 +144,8 @@ def _add_check(args):
     script = scripts_folder(top, require_package=True) / "flow-trust.py"
     if not script.is_file():
         raise BlockCommandError("runner_unavailable", "Install Skywrights's trusted runner before adding a check.")
-    if not os.environ.get("FLOW_SESSION") or not os.environ.get("FLOW_TRUST"):
-        raise BlockCommandError("session_required", "Pass FLOW_SESSION and the latest FLOW_TRUST for the active run.")
+    if not envvars.get("session") or not envvars.get("trust"):
+        raise BlockCommandError("session_required", "Pass session and the latest trust in SKYWRIGHTS_INTERNAL for the active run.")
 
     command = [sys.executable, "-I", "-c", runner.LOADER, str(script.resolve()), runner.PIN,
                args.feature, "add-check", args.check_id]
@@ -178,8 +178,9 @@ def _add_check(args):
             return 0
         if answer in ("y", "yes", "", "n", "no"):
             action = "approval=" if answer in ("y", "yes") else "discard="
-            env = dict(os.environ, FLOW_TRUST=trust[1])
-            env.pop("FLOW_TRUST_ACCEPT", None)
+            env = dict(os.environ)
+            envvars.put("trust", trust[1], environ=env)
+            envvars.drop("trust_accept", environ=env)
             return _trusted_check(command, action + approval[1], env=env).returncode
 
 
@@ -202,8 +203,8 @@ def _propose(args):
     script = scripts_folder(top, require_package=True) / "flow-trust.py"
     if not script.is_file():
         raise BlockCommandError("runner_unavailable", "Install Skywrights's trusted runner before proposing a change.")
-    if not os.environ.get("FLOW_SESSION") or not os.environ.get("FLOW_TRUST"):
-        raise BlockCommandError("session_required", "Pass FLOW_SESSION and the latest FLOW_TRUST for the active run.")
+    if not envvars.get("session") or not envvars.get("trust"):
+        raise BlockCommandError("session_required", "Pass session and the latest trust in SKYWRIGHTS_INTERNAL for the active run.")
     command = [sys.executable, "-I", "-c", runner.LOADER, str(script.resolve()), runner.PIN, args.feature, "propose"]
     if digest is None:
         action = str(Path(args.file).resolve())  # an absolute path never starts with approval= or discard=

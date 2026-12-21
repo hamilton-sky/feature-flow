@@ -1,5 +1,5 @@
 # scenario test_lanes_acceptance
-# env FLOW_LANES=2 FLOW_SCOUTS=off FLOW_TICKETS_PER_SESSION=99
+# env lanes=2 scouts=off tickets_per_session=99
 $ start
 exit 0
 OK <token>

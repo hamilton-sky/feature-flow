@@ -9,7 +9,7 @@ GAP = 3600  # most seconds one step adds to the time spent: a longer pause is th
 
 
 def set_budget(c, value):
-    """FLOW_BUDGET or `budget <value>`: minutes of work (a number, or +N to add), or off."""
+    """The budget setting or `budget <value>`: minutes of work (a number, or +N to add), or off."""
     if value in ("off", "0"):
         c.all["budget"] = ""
         return

@@ -26,7 +26,7 @@ from skywrights.commands import eval_blocks, eval_counts, stop_kinds
 from skywrights.commands.log_summary import catch_ids, run_summary, timed, timing
 from skywrights.conductor import codeintel, lanes
 from skywrights.plan import brainstorm_mode, tickets
-from skywrights.infra import git, redaction, state, suggest, usage
+from skywrights.infra import envvars, git, redaction, state, suggest, usage
 
 USAGE = "usage: skywrights eval <feature> [--later] [--out DIR] [--claude-home DIR] [--compare <eval.json> ...]"
 VERDICT_FILE = "eval-verdict.md"
@@ -282,7 +282,7 @@ def build(feature, top, out_dir, home, with_later):
     per, totals, human, window = run_summary(rows)
     run_state = state.load(state.state_path(folder, feature))
     spent = run_state.get("spent", "")
-    plan_dir = Path(top) / os.environ.get("FLOW_DIR", "plans") / feature
+    plan_dir = Path(top) / envvars.get("dir", "plans") / feature
     driven_by = driver(rows, run_state)
     asked = []  # only the records that can hold a codeintel query or verdict line, for codeintel.use
 
@@ -447,7 +447,7 @@ def main(argv, out=None, err=None):
     if top is None:
         err.write("not inside a git repo\n")
         return 2
-    out_dir = Path(out_dir) if out_dir else Path(top) / os.environ.get("FLOW_DIR", "plans") / feature
+    out_dir = Path(out_dir) if out_dir else Path(top) / envvars.get("dir", "plans") / feature
     built = build(feature, top, out_dir, claude_home(home), with_later)
     if built is None:
         path = state.log_path(Path(top) / state.STATE_DIR, feature)
@@ -455,7 +455,7 @@ def main(argv, out=None, err=None):
         err.write(suggest.hint(feature, [p.name[5:-4] for p in path.parent.glob("flow-*.log")]))
         return 2
     record, catches = built
-    record = redaction.public(record, os.environ.get("FLOW_SESSION"))
+    record = redaction.public(record, envvars.get("session"))
     out_dir.mkdir(parents=True, exist_ok=True)
     form = out_dir / VERDICT_FILE
     wrote_form = not form.exists()

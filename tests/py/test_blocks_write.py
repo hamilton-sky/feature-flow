@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
@@ -42,7 +43,7 @@ def flow_with(*steps):
 def cli(cwd, *args, stdin=b""):
     run = subprocess.run(
         [sys.executable, "-m", "skywrights", "blocks", *args], cwd=cwd, input=stdin, capture_output=True,
-        env=dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", FLOW_DIR="plans"), timeout=90)
+        env=dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", dir="plans"), timeout=90)
     return run.returncode, run.stdout.decode(), run.stderr.decode()
 
 
@@ -70,12 +71,12 @@ class BlocksWriteTests(unittest.TestCase):
     # ---- the harness ----------------------------------------------------
 
     def runner(self, *args, token=None):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env.update(self.homes, FLOW_TRUST=self.trust, FLOW_SCOUTS="off", FLOW_CODEINTEL="off")
+        env = helpers.clean_environ()
+        env.update(self.homes, trust=self.trust, scouts="off", codeintel="off")
         if token or self.token:
-            env["FLOW_SESSION"] = token or self.token
+            env["session"] = token or self.token
         run = subprocess.run([sys.executable, "-I", "scripts/flow-trust.py", "f", *args], cwd=self.repo.dir,
-                             env=env, capture_output=True, text=True, timeout=90)
+                             env=helpers.pack(env), capture_output=True, text=True, timeout=90)
         lines = run.stdout.strip().splitlines()
         if lines and lines[0].startswith("TRUST "):
             self.trust = lines.pop(0).split()[1]

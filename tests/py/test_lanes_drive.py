@@ -1,4 +1,4 @@
-"""Drive plans through the conductor with FLOW_LANES=2, the way the skill does: tickets whose Touches do not
+"""Drive plans through the conductor with lanes=2, the way the skill does: tickets whose Touches do not
 overlap are built side by side in their own worktrees, merged one at a time, and the branches and lanes are
 gone at the end. A merge that breaks the gate or conflicts rebuilds the ticket once; a level 3 ticket whose
 base went stale is reviewed again before it merges.
@@ -40,10 +40,10 @@ class Drive:
         for slug, title, blocked, header in tickets:
             repo.path("plans/f/tasks/%s.md" % slug).write_text(ticket(title, blocked, header), encoding="utf-8")
         repo.commit("plan")
-        self.env = {"FLOW_TICKETS_PER_SESSION": "99", "FLOW_LANES": lanes}
+        self.env = {"tickets_per_session": "99", "lanes": lanes}
         rc, out = repo.flow("start", **self.env)
         test.assertEqual(rc, 0, out)
-        self.env["FLOW_SESSION"] = out.split()[1]
+        self.env["session"] = out.split()[1]
         self.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         test.addCleanup(self.reply.unlink, missing_ok=True)
         self.pending = []  # [kind, lane, ticket path, num]
@@ -332,7 +332,7 @@ class LanesDrive(unittest.TestCase):
         drive.fill()
         git(drive.lane_dir(1), "commit", "-qm", "outside the run", "--allow-empty")
         tip = git(drive.lane_dir(1), "rev-parse", "HEAD")
-        rc, out = repo.flow("reset", FLOW_TAKEOVER="1")
+        rc, out = repo.flow("reset", takeover="1")
         self.assertEqual(rc, 0, out)
         self.assertEqual(git(repo.dir, "rev-parse", "ff/f/01"), tip)
         self.assertEqual(git(repo.dir, "branch", "--list", "ff/f/02"), "")
@@ -347,7 +347,7 @@ class LanesDrive(unittest.TestCase):
         self.assertIn("prompt needs the lane", out)
         rc, out = drive.call("next", "3")
         self.assertIn("no lane 3: this run has lanes 1 to 2", out)
-        rc, out = repo.flow("reset", FLOW_TAKEOVER="1")
+        rc, out = repo.flow("reset", takeover="1")
         self.assertEqual(rc, 0, out)
         self.assertIn("removed the worktrees lane-1, lane-2", out)
         self.assertIn("deleted the branches ff/f/01, ff/f/02", out)

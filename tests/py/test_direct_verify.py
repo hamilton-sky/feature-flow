@@ -111,7 +111,7 @@ class DirectVerification(unittest.TestCase):
         self.assertFalse(result.outcomes)
 
     def test_quality_check_receives_the_original_base_on_a_direct_change(self):
-        command = '"%s" -c "import os, subprocess; assert os.environ[\'FLOW_CHECK_BASE\'] == subprocess.check_output([\'git\', \'rev-parse\', \'HEAD~1\'], text=True).strip()"' % sys.executable
+        command = '"%s" -c "import json, os, subprocess; assert json.loads(os.environ[\'SKYWRIGHTS_INTERNAL\'])[\'check_base\'] == subprocess.check_output([\'git\', \'rev-parse\', \'HEAD~1\'], text=True).strip()"' % sys.executable
         self.start("Test: echo pass\nLint: " + command + "\n")
         self.change()
         result = self.verify()

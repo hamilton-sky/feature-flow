@@ -74,7 +74,7 @@ class Receipts(unittest.TestCase):
     request = planning.HeadlessPlanning.request
 
     def test_revision_preserves_prior_findings_and_rechecks_receipt(self):
-        self.fx.extra.update(FLOW_PLAN_CHECKLIST="1", FLOW_PLAN_REVISIONS="1")
+        self.fx.extra.update(plan_checklist="1", plan_revisions="1")
         script = PREPARE.replace('    print("PLAN: READY")', r'''
     if "Revise only" in sys.stdin.read():
         (root / "spec.md").write_text("# Revised\nMode: feature\n")
@@ -89,7 +89,7 @@ class Receipts(unittest.TestCase):
         self.fx.script.write_text(script + FAKE)
         first = self.request(10)
         self.assertNotIn("PRIVATE", json.dumps(first))
-        self.assertEqual(first["execution_policy"]["FLOW_PLAN_CHECKLIST"], "1")
+        self.assertEqual(first["execution_policy"]["plan_checklist"], "1")
         saved = self.fx.repo.path(".skywrights/state/reviewed-f.json")
         receipt = json.loads(saved.read_text())
         self.assertTrue(checklist.complete(receipt["checks"]))
@@ -99,7 +99,7 @@ class Receipts(unittest.TestCase):
         self.assertEqual(self.request(12, "--approve", first["approval_digest"])["status"], "planning_required")
 
     def test_bare_pass_cannot_skip_review(self):
-        self.fx.extra.update(FLOW_PLAN_CHECKLIST="1", FLOW_PLAN_REVISIONS="1")
+        self.fx.extra.update(plan_checklist="1", plan_revisions="1")
         result = self.request(12)
         self.assertNotIn("plan_revision", result)
         self.assertFalse(result.get("approval_digest"))

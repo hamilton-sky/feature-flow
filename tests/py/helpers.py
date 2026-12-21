@@ -9,8 +9,33 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-# A unit test never asks the codeintel installed on this machine; test_codeintel.py puts its own fake on PATH.
-os.environ["FLOW_CODEINTEL"] = "off"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from skywrights.infra import envvars  # noqa: E402
+
+# A unit test never asks the codeintel installed on this machine; test_codeintel.py puts its own fake on PATH. Nor
+# does a fixture run a pyrepnix this machine has installed.
+HERMETIC = {"codeintel": "off", "health": "off"}
+envvars.put("codeintel", "off")
+envvars.put("health", "off")
+
+
+def clean_environ():
+    """The process environment without any FLOW_* or SKYWRIGHTS_* variable, the private channel included."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(("FLOW_", "SKYWRIGHTS_"))}
+
+
+def pack(env=None, **settings):
+    """A copy of env (the process environment by default) for a child process. The lower-case keys of env and
+    settings are the private settings: they move into SKYWRIGHTS_INTERNAL with the hermetic switches, over
+    whatever channel env already holds. Every other key stays as it is."""
+    env = dict(os.environ if env is None else env)
+    private = dict(HERMETIC, **envvars.private(env))
+    for key in [k for k in env if k.islower()]:
+        private[key] = str(env.pop(key))
+    private.update({k: str(v) for k, v in settings.items()})
+    envvars.store({k: v for k, v in private.items() if v != ""}, env)
+    return env
 
 
 def checkout_state():
@@ -41,7 +66,7 @@ def run_loader(line, runner, args, cwd, env):
     cmd = '"%s"' % sys.executable + line[len("python3"):]
     cmd = cmd.replace("<S>/flow-trust.py", '"%s"' % runner) + " " + " ".join(args)
     argv, use_shell = gate.shell(cmd)
-    return subprocess.run(argv, shell=use_shell, cwd=str(cwd), env=env,
+    return subprocess.run(argv, shell=use_shell, cwd=str(cwd), env=pack(env),
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
 
 
@@ -100,13 +125,10 @@ class Repo:
         return self.git("status", "--porcelain")
 
     def flow(self, *args, **env):
-        full = dict(os.environ)
-        for key in list(full):
-            if key.startswith("FLOW_"):
-                del full[key]
-        full["FLOW_TRUSTED"] = "1"
-        full["FLOW_INTERNAL"] = "1"  # fixtures set retired settings such as FLOW_FAST directly
+        full = clean_environ()
         full.update(env)
+        full.setdefault("trusted", "1")
+        full = pack(full)
         result = subprocess.run([sys.executable, self.script, "f"] + list(args), cwd=str(self.dir),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
                                 env=full)

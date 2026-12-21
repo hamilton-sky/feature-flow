@@ -128,16 +128,16 @@ class Depth(DepthCase):
         self.assertEqual(self.log_lines("DEPTH"), [])
 
     def test_the_lock_refuses_a_lightening_and_allows_add(self):
-        self.plan(FLOW_DEPTH_LOCK="1")
+        self.plan(depth_lock="1")
         for args in (("lighten", "why"), ("remove", "second-reviewer", "why")):
             rc, out = self.depth("s1", *args)
             self.assertEqual(rc, 1, out)
-            self.assertRegex(out, r"^DEPTH-REFUSED s1 strict->light floor FLOW_DEPTH_LOCK: ")
-        self.assertTrue([l for l in self.log_lines("DEPTH-REFUSED") if "floor FLOW_DEPTH_LOCK" in l])
+            self.assertRegex(out, r"^DEPTH-REFUSED s1 strict->light floor depth-lock: ")
+        self.assertTrue([l for l in self.log_lines("DEPTH-REFUSED") if "floor depth-lock" in l])
         self.assertEqual(self.log_lines("DEPTH"), [])
 
     def test_the_lock_lets_a_light_story_be_made_stricter(self):
-        self.plan(depths=("light", "light"), FLOW_DEPTH_LOCK="1")
+        self.plan(depths=("light", "light"), depth_lock="1")
         self.assertEqual(self.depth("s1", "add", "second-reviewer", "risky"), (0, "DEPTH s1 light->strict risky"))
         self.assertTrue(self.to_review().endswith(" pair"))
 

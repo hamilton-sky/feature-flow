@@ -12,7 +12,7 @@ from pathlib import Path
 from skywrights import __version__, cli
 from skywrights.commands import config, doctor
 from skywrights.commands import flow_status
-from skywrights.infra import git, state, suggest
+from skywrights.infra import envvars, git, state, suggest
 from skywrights.infra.paths import source_root
 
 USAGE = """\
@@ -60,7 +60,7 @@ report prints what a run did (builds, reviews, failed checks, stops) from its lo
 given a Spec Kit or OpenSpec task list, `import` starts plans/<feature>/ with one ticket per phase or section.
 blocks lists and inspects block types, validates or explains flow JSON, prints built-in mode flow definitions, and reads recorded feature evidence. diff classifies a flow against its mode's template, pending shows the decisions and the change waiting for an answer, book reads the book of blocks, and propose sends a change to the running flow.
 blocks add-check reviews a named check from the approved plan, then commits and continues after confirmation.
-drive runs the routine build loop itself and ends with one `WAKE <reason>: <what to do>` line when the orchestrator is needed. It needs FLOW_TRUST and FLOW_SESSION. Every WAKE also writes .skywrights/state/result-<feature>.json; --exit-codes (or FLOW_UNATTENDED=1) gives each reason its own exit code.
+drive runs the routine build loop itself and ends with one `WAKE <reason>: <what to do>` line when the orchestrator is needed. It needs trust and session in SKYWRIGHTS_INTERNAL. Every WAKE also writes .skywrights/state/result-<feature>.json; --exit-codes (or SKYWRIGHTS_UNATTENDED=1) gives each reason its own exit code.
 eval records a field run in plans/<feature>/eval.json: cost, tokens, what each check caught, where it needed you, and your verdict from eval-verdict.md.
 """
 
@@ -119,6 +119,8 @@ def main(argv=None):
 
 
 def _main(argv):
+    if envvars.refuse_legacy():
+        return 2
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in ("-h", "--help", "help"):
         out = sys.stdout if args else sys.stderr

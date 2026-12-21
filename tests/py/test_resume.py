@@ -1,7 +1,6 @@
 """`resume [NN] [--from <commit>]`: carry on after an upgrade, a flow code change or a reset without losing where the
 ticket started, and the stops and reset lines that point to it."""
 
-import os
 import subprocess
 import sys
 import unittest
@@ -128,10 +127,10 @@ class Resume(unittest.TestCase):
 
     def test_skywrights_resume_runs_in_the_current_repo(self):
         self.prepare()
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env = helpers.clean_environ()
         env["PYTHONPATH"] = str(helpers.ROOT)
         result = subprocess.run([sys.executable, "-m", "skywrights", "resume", "f"], cwd=str(self.repo.dir),
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=env)
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=helpers.pack(env))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("ticket 01 carries on", result.stdout)
 

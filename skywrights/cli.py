@@ -1,14 +1,13 @@
 """python3 scripts/flow.py <feature> <command>: the conductor's command line."""
 
 import contextlib
-import os
 import sys
 import traceback
 from pathlib import Path
 
 from skywrights.plan import commands as plan_commands
 
-from skywrights.infra import git, state, suggest
+from skywrights.infra import envvars, git, state, suggest
 from skywrights.conductor import Conductor, NoPhase, Stop
 from skywrights.conductor.planning import Planner
 from skywrights.conductor import plan_steps, modefit
@@ -54,8 +53,10 @@ RUNNER_ONLY = ("next", "prompt", "verdict", "fast", "mode", "scouts", "scout-pro
 
 
 def main(argv=None, scripts=None):
-    """With FLOW_TRUSTED=1, report the hashes of the state the conductor left or a failed checkpoint check."""
-    trusted = os.environ.get("FLOW_TRUSTED") == "1"
+    """With the trusted setting, report the hashes of the state the conductor left or a failed checkpoint check."""
+    if envvars.refuse_legacy():
+        return 2
+    trusted = envvars.get("trusted") == "1"
     state.SEEN.clear()
     report = None
     try:

@@ -14,7 +14,7 @@ KEY = "story_depth"
 QUICK_CHECK = "gate"  # a failure source starting so is the quick check; footprint, Done when and batch failures are not
 USAGE = ("usage: depth <story> lighten <reason...> | depth <story> add|remove %s <reason...> "
          "(the reason is one line of at least 2 characters)" % "|".join(BLOCKS))
-LOCK = "FLOW_DEPTH_LOCK"
+LOCK = "depth-lock"
 
 
 class Refused(Exception):

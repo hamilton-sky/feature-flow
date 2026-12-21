@@ -35,8 +35,8 @@ class Cwd(unittest.TestCase):
         self.there.path("plans/f/commands.md").write_text(commands(py(write % "there")), encoding="utf-8")
         self.here.commit("here")
         self.there.commit("there")
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        patcher = mock.patch.dict(os.environ, env, clear=True)
+        env = helpers.clean_environ()
+        patcher = mock.patch.dict(os.environ, helpers.pack(env), clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.old = os.getcwd()

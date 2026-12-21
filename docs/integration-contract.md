@@ -93,9 +93,9 @@ result:** `schema_version`, `status`, `exit_code`, `feature`, `operation` (`"run
 `review`, `acceptance`, `execution_completed`, `delivery_accepted`, `scoped_success`. `next_action` is
 `{action, evidence, owner}`.
 
-Digest sensitivity: `approval_digest` covers the plan, project commands, launcher, model policy and the `FLOW_*`
-limits (they are echoed in `execution_policy.limits`). Run the preview, the approving request and every resume with
-the **same environment**; a different `FLOW_TICKETS_PER_SESSION` changes the digest.
+Digest sensitivity: `approval_digest` covers the plan, project commands, launcher, model policy and the run's
+limits (they are echoed in `execution_policy.limits`, whose keys are lower case: `gate_timeout`, `tickets_per_session`, `scouts`, `reviewers`, `drive_minutes` and the other tuning values; the flags `--plan-revisions`, `--plan-checklist`, `--plan-docs-fix` and `--claude-structured` appear as `plan_revisions`, `plan_checklist`, `plan_docs_fix` and `claude_structured`). Run the preview, the approving request and every resume with
+the **same environment**; a different `--tickets-per-session` changes the digest.
 
 ### 3. Capture
 
@@ -187,8 +187,8 @@ $CLI publish NAME --delivery-id ID --attempt N --revision SHA --baseline BASE \
 | 11 | `escalation_required` (protected path, risk) | yes (`exit-codes-11-13-17`) |
 | 12 | `blocked`, `planning_required`; `publish` refusals | yes |
 | 13 | `paused` (usage limit, driver path only) | yes |
-| 14 | `paused` (`FLOW_DRIVE_MINUTES` elapsed) | **no** (needs a wall-clock minute) |
-| 15 | `paused` (`FLOW_TICKETS_PER_SESSION`) | yes |
+| 14 | `paused` (`SKYWRIGHTS_DRIVE_MINUTES` elapsed) | **no** (needs a wall-clock minute) |
+| 15 | `paused` (`--tickets-per-session`) | yes |
 | 16 | `blocked` (launcher unavailable) | yes |
 | 17 | `paused`, `terminal_reason: "dispatch_required"` | yes (`--launcher subagent`) |
 | 18 | `WAKE waiting` of the unattended driver | **no** (needs an active worker) |
@@ -280,7 +280,7 @@ omits `--result`/`--run-exit` gets a verification without the stdout cross-check
 
 Taken from [ci.md](ci.md), not observed here: exit 14 and its JSON shape, exit 18, `--amend` and a fresh digest after
 added tickets, parked tickets in `--ticket`, that the digest also covers the launcher and model policy (only
-`FLOW_TICKETS_PER_SESSION` was seen to change it), `publish --draft`, `FLOW_UNATTENDED` exit-code mode and the
+`--tickets-per-session` was seen to change it), `publish --draft`, `SKYWRIGHTS_UNATTENDED` exit-code mode and the
 real launchers. The superseded-attempt rule is pinned for Quick only; the planned scenario refuses a superseded
 paused attempt but never a completed one. The only one-ticket plan that completes in the runner is the drafted one.
 The engine probes optional `codeintel` and `pyrepnix` executables on `PATH`; the runner strips `PATH` to git, the

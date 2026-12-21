@@ -47,9 +47,9 @@ def flow_of(extra=(), before=None, **contexts):
 
 def session(test, flow, accept=False, scouts=False):
     commands = "Mode: careful\n" + ("Acceptance: `%s %s`\n" % (PYTHON, ACCEPT) if accept else "")
-    env = {"FLOW_TICKETS_PER_SESSION": "99"}
+    env = {"tickets_per_session": "99"}
     if not scouts:
-        env["FLOW_SCOUTS"] = "off"
+        env["scouts"] = "off"
     s = Session(test, ONE, commands=commands, spec=SPEC, **env)
     if flow is not None:
         s.write("plans/f/flow.json", json.dumps(flow, indent=2) + "\n")

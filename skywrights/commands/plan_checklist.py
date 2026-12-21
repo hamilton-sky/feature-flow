@@ -1,10 +1,10 @@
 """Validate and reconcile the numbered plan review, independently of provider transport."""
 
-import os
 import re
 from pathlib import Path
 
 from skywrights.plan import tickets
+from skywrights.infra import envvars
 
 IDS = set(range(1, 19))
 OPTIONAL = {11, 13, 15, 17, 18}
@@ -24,7 +24,7 @@ terminal decision separate from these rows. Never copy an example as a verdict.
 
 
 def enabled():
-    return os.getenv("FLOW_PLAN_CHECKLIST") == "1"
+    return envvars.get("plan_checklist") == "1"
 
 
 def parse(text, status, previous=None, *, required=()):

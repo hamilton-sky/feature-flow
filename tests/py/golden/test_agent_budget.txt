@@ -1,6 +1,6 @@
 # scenario test_agent_budget
-# env FLOW_SCOUTS=off
-$ FLOW_BUDGET=30 FLOW_DRIVER=agent start
+# env scouts=off
+$ budget=30 driver=agent start
 exit 0
 OK <token>
 $ next

@@ -45,15 +45,15 @@ def checks(feature, top, trust_check, scripts):
     step = folder / ("flow-%s.step" % feature)
     rows.append(("last step", not step.exists(), "finished cleanly" if not step.exists() else
                  "a conductor call was cut off (%s is left, and its receipt was on the old machine): a person must "
-                 "check the state, findings and Git changes; set FLOW_DRIVE_MINUTES below the job's time limit so it "
+                 "check the state, findings and Git changes; set SKYWRIGHTS_DRIVE_MINUTES below the job's time limit so it "
                  "does not happen again" % step.name))
     try:
         session = drive_session.read(folder, feature)
     except drive_session.Refused as err:
-        rows.append(("session", False, "%s. without it: start again with FLOW_TAKEOVER=1" % err))
+        rows.append(("session", False, "%s. without it: start again with takeover 1 in SKYWRIGHTS_INTERNAL" % err))
         return rows
     rows.append(("session", True, "%s holds the digest and token" % drive_session.path(folder, feature).name))
-    kind, text = trust_check(top, scripts, feature, session["FLOW_TRUST"])
+    kind, text = trust_check(top, scripts, feature, session["trust"])
     fix = {"stale": "the saved digest is older than the run state: restore the state folder and the session file "
                     "from the same job",
            "changed": "the flow's code differs from the last job's: install the same skywrights version the same "
@@ -72,7 +72,7 @@ def checks(feature, top, trust_check, scripts):
             rows.append(("delivery", False, str(err)))
 
         try:
-            pending = drive_spawn.pending(folder, top, feature, session["FLOW_TRUST"],
+            pending = drive_spawn.pending(folder, top, feature, session["trust"],
                                           lambda line: wake_for(line, feature))
             if pending is not None:
                 rows.append(("dispatch", True, "the saved prompts match the pending assignments"))

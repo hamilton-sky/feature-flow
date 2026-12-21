@@ -14,13 +14,12 @@ warning. Nothing else here ever stops a run: a missing tool, an error or a timeo
 """
 
 import json
-import os
 import shutil
 import subprocess
 import time
 
 from skywrights.conductor.errors import Stop
-from skywrights.infra import git, state
+from skywrights.infra import envvars, git, state
 from skywrights.plan import tickets
 from skywrights.verify import floorguard
 
@@ -32,7 +31,7 @@ CHECK_SECONDS = 300  # for every category together
 
 def exe(c):
     """The pyrepnix command when health is on for this run, else None."""
-    if os.environ.get("FLOW_HEALTH", "auto") == "off":  # the test suites' switch: fixtures never run a real pyrepnix
+    if envvars.get("health", "auto") == "off":  # the test suites' switch: fixtures never run a real pyrepnix
         return None
     if tickets.commands_text_value(c.show_head(c.commands), "Health").strip().lower() == "off":
         return None

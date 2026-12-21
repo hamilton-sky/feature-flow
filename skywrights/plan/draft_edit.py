@@ -11,7 +11,7 @@ import contextlib
 import os
 from pathlib import Path
 
-from skywrights.infra import plan_approval, plan_lock
+from skywrights.infra import envvars, plan_approval, plan_lock
 from skywrights.plan import tickets
 
 FROZEN = "the plan is accepted, so its draft is kept as approved: change it with a re-plan"
@@ -35,7 +35,7 @@ def folders(top, feature, environ=None):
     """(the draft plan's folder or None, the accepted plan's folder or None)."""
     environ = os.environ if environ is None else environ
     draft = Path(top) / ".skywrights" / "state" / "draft" / feature
-    plan = Path(top) / (environ.get("FLOW_DIR") or "plans") / feature
+    plan = Path(top) / (envvars.get("dir", environ=environ) or "plans") / feature
     return tuple(folder if tickets.ticket_folder(folder, environ).is_dir() else None for folder in (draft, plan))
 
 

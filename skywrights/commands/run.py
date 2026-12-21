@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import time
 
-from skywrights.infra import redaction
+from skywrights.infra import envvars, redaction
 from skywrights.commands import delivery, delivery_report, drive_spawn
 from skywrights.commands import decisions, drive, drive_result, drive_session, drive_unattended, model_metrics, model_policy, preflight, retro, routing, run_planning
 from skywrights.commands.run_agents import Agents, Stop, check_pending
@@ -26,7 +26,7 @@ def options(argv):
     for key in ("task", "ticket", "plan", "resume"):
         source.add_argument("--" + key)
     parser.add_argument("--feature", help="stable name for a task or ticket")
-    parser.add_argument("--route", choices=plan_routing.ROUTES, default=os.getenv("FLOW_ROUTE") or "auto")
+    parser.add_argument("--route", choices=plan_routing.ROUTES, default="auto")
     parser.add_argument("--scope", action="append", default=[], help="one repository-relative file, repeatable")
     parser.add_argument("--assessment", type=Path, help="routing facts supplied by a trusted orchestrator")
     parser.add_argument("--launcher")
@@ -35,8 +35,17 @@ def options(argv):
     parser.add_argument("--dry-run", action="store_true", help="preview without writing or launching agents")
     parser.add_argument("--ci", "--non-interactive", action="store_true", default=drive_result.unattended(os.environ),
                         help="never prompt, return a structured status when a decision is required")
+    parser.add_argument("--tickets-per-session", type=int, metavar="N",
+                        help="hand off after N tickets in one session (an agent driver otherwise never hands off)")
+    parser.add_argument("--private-diagnostics", metavar="DIR",
+                        help="write unredacted diagnostics for the operator to DIR, outside the repository")
+    for flag, text in (("plan-revisions", "allow the planner's bounded revisions"),
+                       ("plan-checklist", "require the numbered plan review checklist"),
+                       ("plan-docs-fix", "allow one read-only citation proposal when only check 10 fails"),
+                       ("claude-structured", "ask Claude for structured replies")):
+        parser.add_argument("--" + flag, action="store_true", help=text)
     args = parser.parse_args(argv)
-    args.launcher = args.launcher or os.getenv("FLOW_LAUNCHER") or None
+    args.launcher = args.launcher or os.getenv("SKYWRIGHTS_LAUNCHER") or None
     return args
 
 
@@ -159,7 +168,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
         if stored["execution_policy"] != policy:
             raise Stop("approval_required", "Restore the approved execution policy before resuming.", 10)
         if any(stored.get(key) != value for key, value in layout.items()):
-            raise Stop("blocked", "restore the approved FLOW_DIR and FLOW_TICKETS to resume")
+            raise Stop("blocked", "restore the approved plans and tickets folders to resume")
         result.update({key: stored[key] for key in ("approved_scope", "approval_digest", "obligations",
                                                     "reviewed_revision", "delivery_id", "delivery_base")})
         if args.amend:
@@ -171,9 +180,9 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     if problems:
         result.update(terminal_reason="answer_only_proof", plan_issues=problems)
         raise Stop("blocked", proof.describe(problems[0]))
-    if os.environ.get("FLOW_LANES") not in (None, "", "1"):
-        raise Stop("blocked", "run uses a serial driver, unset FLOW_LANES or use the interactive conductor")
-    os.environ["FLOW_LANES"] = "1"
+    if envvars.get("lanes") not in ("", "1"):
+        raise Stop("blocked", "run uses a serial driver: the lanes setting must be 1")
+    envvars.put("lanes", "1")
     if not resume or args.amend:
         doc = commands.optional(commands.resolve(folder))
         if doc.errors or not doc.value("Test").strip() or not settings.gate_every(doc.value("Gate"), "")[0]:
@@ -512,7 +521,7 @@ def execute(top, args, task, plan, result, start):
     wake = result.pop("_driver_wake", None)
     try:
         code = delivery.decide(top, result, code)
-        delivery.record(top, result, os.environ.get("FLOW_SESSION"))
+        delivery.record(top, result, envvars.get("session"))
     except (OSError, ValueError, RuntimeError) as err:
         for key in ("outcome", "delivery_id", "attempt"):
             result.pop(key, None)
@@ -532,7 +541,7 @@ def execute(top, args, task, plan, result, start):
             result["terminal_reason"] = "publication_failed"
             result.update(exit_code=stop, next_action=dict(owner="maintainer", evidence=result["driver_result"],
                           action="Restore the private result directory and retry the saved delivery."))
-            delivery.record(top, result, os.environ.get("FLOW_SESSION"), publication_failed=True)
+            delivery.record(top, result, envvars.get("session"), publication_failed=True)
             delivery_report.export(top, result)
             return stop
     if result["outcome"]["scoped_success"]:
@@ -559,19 +568,27 @@ def main(argv):
     result["operation"] = "resume" if args.resume else "run"
     top = Path.cwd().resolve()
     start = time.monotonic()
-    changed = (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE", "FLOW_UNATTENDED", "FLOW_LANES",
-               "FLOW_AUTO", "FLOW_DRIVER")
+    changed = ("SKYWRIGHTS_MODE", "SKYWRIGHTS_UNATTENDED", envvars.CHANNEL)
     old = {key: os.environ.get(key) for key in changed}
+    session = envvars.get("session")
     try:
         if git.toplevel() != top:
             raise ValueError("run from the root of a Git worktree")
         if args.route not in plan_routing.ROUTES:
-            raise ValueError("unknown FLOW_ROUTE")
+            raise ValueError("unknown route")
         # Only the legacy subprocess boundary needs environment settings.
-        os.environ["FLOW_UNATTENDED"] = "1" if args.ci else "0"
-        os.environ["FLOW_DRIVER"] = result["execution_mode"].driver
-        for key in (*drive_result.SESSION_VARIABLES, "FLOW_MODE", "FLOW_PROFILE", "FLOW_AUTO"):
-            os.environ.pop(key, None)
+        os.environ["SKYWRIGHTS_UNATTENDED"] = "1" if args.ci else "0"
+        envvars.put("driver", result["execution_mode"].driver)
+        for key in (*envvars.SESSION_KEYS, "auto"):
+            envvars.drop(key)
+        os.environ.pop("SKYWRIGHTS_MODE", None)
+        for flag in ("plan_revisions", "plan_checklist", "plan_docs_fix", "claude_structured"):
+            if getattr(args, flag):
+                envvars.put(flag, "1")
+        if args.tickets_per_session is not None:
+            envvars.put("tickets_per_session", args.tickets_per_session)
+        if args.private_diagnostics is not None:
+            envvars.put("private_diagnostics", args.private_diagnostics)
         if args.amend and not args.resume:
             raise ValueError("--amend requires --resume and a planned session")
         if (args.plan or args.resume) and (args.scope or args.assessment):
@@ -598,7 +615,7 @@ def main(argv):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
-    result = redaction.public(result, old.get("FLOW_SESSION"))
+    result = redaction.public(result, session)
     result["agent_calls"] = result["direct_agent_calls"] + result["driver_agent_calls"]
     result.update(exit_code=code, duration_seconds=round(time.monotonic()-start, 3))
     if not args.ci and sys.stderr.isatty():

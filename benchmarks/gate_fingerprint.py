@@ -70,7 +70,7 @@ def main():
     parser.add_argument("--ignored", type=int, default=100000)
     parser.add_argument("--samples", type=int, default=9)
     args = parser.parse_args()
-    os.environ["FLOW_GATE_INPUTS"] = "[]"
+    os.environ["SKYWRIGHTS_INTERNAL"] = '{"gate_inputs": "[]"}'
     baseline = ModuleType("baseline_gateskip")
     exec(git(ROOT, "show", args.baseline + ":skywrights/conductor/gateskip.py"), baseline.__dict__)
     print("                                                Baseline     Working tree    Ratio")

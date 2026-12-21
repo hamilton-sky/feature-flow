@@ -1,7 +1,7 @@
 """Record opaque external job identities without logging prompt or reply text."""
 
 import hashlib
-import os
+from skywrights.infra import envvars
 
 
 ATTEMPT = {"build": "attempt", "review": "review_attempt", "final": "review_attempt",
@@ -19,7 +19,7 @@ def identity(ws, part=0):
 
 
 def assigned(ws, count):
-    if os.environ.get("FLOW_ROLE_DISPATCH") == "local":
+    if envvars.get("role_dispatch") == "local":
         return
     counter = ATTEMPT.get(ws.get("phase"))
     retry = counter is not None and ws.num(counter) > 1
@@ -28,13 +28,13 @@ def assigned(ws, count):
 
 
 def returned(ws, *, rejected=False, part=0):
-    if os.environ.get("FLOW_ROLE_DISPATCH") != "local":
+    if envvars.get("role_dispatch") != "local":
         ws.log("ROLE-RETURNED %s %s" % (identity(ws, part), "rejected" if rejected else "received"))
 
 
 def scout(owner, slot, *, returned=False, plan_key=None):
     """Scout slots belong to the pending role or planning brief, outside its main role slots."""
-    if os.environ.get("FLOW_ROLE_DISPATCH") == "local":
+    if envvars.get("role_dispatch") == "local":
         return
     parent = plan_key if plan_key is not None else identity(owner)
     key = hashlib.sha256(repr(("scout", parent, int(slot))).encode("utf-8")).hexdigest()

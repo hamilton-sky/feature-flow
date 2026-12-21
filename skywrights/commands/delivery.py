@@ -11,7 +11,7 @@ from skywrights.commands import drive_result, drive_spawn, retro_events
 from skywrights.conductor import review_history, settings
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.policy import engineering
-from skywrights.infra import git, redaction, state
+from skywrights.infra import envvars, git, redaction, state
 from skywrights.plan import tickets
 from skywrights.verify import direct as direct_checks
 
@@ -87,7 +87,8 @@ def preview(result, folder, doc, revision, plan_digest, parent=None):
     mode = result["selected_route"]
     # Resolve overrides using the same profile code as the conductor, including
     # in a private draft folder. Never modify the launcher's real environment.
-    env = dict(os.environ, FLOW_DIR=str(folder.parent))
+    env = dict(os.environ)
+    envvars.put("dir", str(folder.parent), env)
     try:
         effective = settings.Settings.load(folder.name, env)
     except Stop as err:
@@ -95,7 +96,7 @@ def preview(result, folder, doc, revision, plan_digest, parent=None):
     if not effective.gate_on:
         raise ValueError("an approved delivery needs verification enabled")
     if mode == "careful" and (not effective.base_gate or effective.reviewers != 2
-                              or env.get("FLOW_FAST") == "1" or env.get("FLOW_GATE_FULL") != "1"):
+                              or envvars.get("fast", environ=env) == "1" or envvars.get("gate_full", environ=env) != "1"):
         raise ValueError("Careful needs the base gate, full checks and two reviewers. Remove conflicting overrides.")
     evidence = result["execution_mode"] == "ci" or doc.value("Test evidence").strip() == "required"
     obligations = dict(
@@ -107,8 +108,8 @@ def preview(result, folder, doc, revision, plan_digest, parent=None):
         existing_criteria=doc.value("Acceptance existing").replace(",", " ").split(),
         base_gate=effective.base_gate, gate_every=effective.gate_every,
         reviewers=effective.reviewers, whole_delivery_review=True,
-        round_review=effective.round_review, fast=env.get("FLOW_FAST") == "1",
-        gate_full=env.get("FLOW_GATE_FULL") == "1", gate_timeout=effective.gate_timeout,
+        round_review=effective.round_review, fast=envvars.get("fast", environ=env) == "1",
+        gate_full=envvars.get("gate_full", environ=env) == "1", gate_timeout=effective.gate_timeout,
         max_retries=effective.max_retries, max_review_rounds=effective.max_rounds,
         tickets_per_session=effective.session_limit("agent" if result["execution_mode"] == "ci" else "person"),
         repair_reviews=result.get("repair_reviews", []),
@@ -282,7 +283,7 @@ def proof(top, result, run, head):
         return False
     plan = drive_result.plan_folder(top, result["feature"], os.environ)
     if (plan.relative_to(top).as_posix() != binding["plan"]
-            or Path(os.environ.get("FLOW_TICKETS") or "tasks").as_posix() != binding["tickets"]
+            or Path(envvars.get("tickets") or "tasks").as_posix() != binding["tickets"]
             or engineering.plan_key(plan) != binding["approved_inputs"]
             or engineering.acceptance_key(plan) != run.get("approved_acceptance")):
         return False

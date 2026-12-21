@@ -11,7 +11,7 @@ from pathlib import Path
 
 from skywrights.plan import commands
 from skywrights.conductor import codehash, completion
-from skywrights.infra import git, state
+from skywrights.infra import envvars, git, state
 from skywrights.conductor import budget as time_budget, guards, repair, reset as run_reset
 from skywrights.conductor import paired, role_events
 from skywrights.conductor.replies import SECOND
@@ -74,8 +74,8 @@ class Conductor(Workspace):
         check_project_commands(self, cwd)
 
     def driver(self):
-        """Who drives the run: "agent" (an orchestrating agent, FLOW_DRIVER=agent on start) or "person"."""
-        return os.environ.get("FLOW_DRIVER") or self.all.get("driver") or "person"
+        """Who drives the run: "agent" (an orchestrating agent, driver agent on start) or "person"."""
+        return envvars.get("driver") or self.all.get("driver") or "person"
 
     # ---- the fast path: reviews deferred to one review of the whole feature --
 
@@ -164,7 +164,7 @@ class Conductor(Workspace):
         if self.scheduler().lanes:
             return self.scheduler().next(lane)
         if lane is not None:
-            raise Stop("next %s: this run has no lanes (start it with FLOW_LANES=2 or more for lanes)" % lane)
+            raise Stop("next %s: this run has no lanes (set commands.md's Lanes: to 2 or more for lanes)" % lane)
         self.scheduler().put_back()
         if not self.plan.is_dir():
             raise Stop("no plan folder %s" % self.plan)

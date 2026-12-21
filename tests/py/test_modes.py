@@ -1,4 +1,4 @@
-"""Profiles: one word in FLOW_PROFILE or commands.md that fills several FLOW_ settings, never over one given."""
+"""Modes: one word in SKYWRIGHTS_MODE or commands.md that fills several run settings, never over one given."""
 
 import shutil
 import sys
@@ -8,6 +8,7 @@ import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(helpers.ROOT))
+from skywrights.infra import envvars
 from skywrights.plan import modes  # the package under test, from this checkout
 
 PYTHON = '"%s"' % sys.executable
@@ -15,20 +16,21 @@ PYTHON = '"%s"' % sys.executable
 
 class PickTests(unittest.TestCase):
     def test_the_environment_wins_over_the_plan(self):
-        self.assertEqual(modes.pick({"FLOW_PROFILE": "Fast"}, "careful"), "fast")
+        self.assertEqual(modes.pick({"SKYWRIGHTS_MODE": "Small"}, "careful"), "fast")
         self.assertEqual(modes.pick({}, "careful"), "careful")
         self.assertEqual(modes.pick({}, ""), "")
 
     def test_an_unknown_name_is_refused(self):
         with self.assertRaises(modes.UnknownProfile):
-            modes.pick({"FLOW_PROFILE": "turbo"}, "")
+            modes.pick({"SKYWRIGHTS_MODE": "turbo"}, "")
 
     def test_it_fills_only_what_is_not_set(self):
-        env = {"FLOW_TICKETS_PER_SESSION": "9"}
+        env = {}
+        envvars.put("tickets_per_session", "9", env)
         filled = modes.apply(env, "careful")
-        self.assertEqual(env["FLOW_TICKETS_PER_SESSION"], "9")
-        self.assertEqual(env["FLOW_GATE_FULL"], "1")
-        self.assertNotIn("FLOW_TICKETS_PER_SESSION", filled)
+        self.assertEqual(envvars.get("tickets_per_session", environ=env), "9")
+        self.assertEqual(envvars.get("gate_full", environ=env), "1")
+        self.assertNotIn("tickets_per_session", filled)
         self.assertEqual(modes.apply({}, "normal"), [])
 
     def test_every_profile_sets_only_known_settings(self):
@@ -50,40 +52,20 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(modes.resolve({}, "", "normal"), ("", "normal"))
         self.assertEqual(modes.resolve({}, "", ""), ("", ""))
 
-    def test_the_order_env_mode_then_env_profile_then_mode_line_then_profile_line(self):
-        self.assertEqual(modes.resolve({"FLOW_MODE": "small", "FLOW_PROFILE": "careful"}, "careful", "standard"),
-                         ("small", "fast"))
-        self.assertEqual(modes.resolve({"FLOW_PROFILE": "careful"}, "small", "standard"), ("careful", "careful"))
+    def test_the_order_env_mode_then_mode_line_then_profile_line(self):
+        self.assertEqual(modes.resolve({"SKYWRIGHTS_MODE": "small"}, "careful", "standard"), ("small", "fast"))
         self.assertEqual(modes.resolve({}, "`Small`", "careful"), ("small", "fast"))
+        self.assertEqual(modes.resolve({}, "", "careful"), ("careful", "careful"))
 
     def test_an_unknown_mode_names_the_five(self):
         with self.assertRaises(modes.UnknownProfile) as caught:
-            modes.resolve({"FLOW_MODE": "turbo"})
+            modes.resolve({"SKYWRIGHTS_MODE": "turbo"})
         self.assertEqual(str(caught.exception), "the mode must be fix, small, feature, careful, explore, not turbo")
 
-    def test_retired_settings_set_by_hand_are_taken_out_and_named(self):
-        env = {"FLOW_REVIEWERS": "1", "FLOW_ROUND_REVIEW": "on", "FLOW_GATE": "off", "FLOW_PROFILE": "fast",
-               "FLOW_LANES": "2"}
-        ignored = modes.strip_retired(env)
-        self.assertEqual(ignored, ["FLOW_REVIEWERS=1", "FLOW_ROUND_REVIEW=on", "FLOW_GATE=off"])
-        self.assertEqual(env, {"FLOW_PROFILE": "fast", "FLOW_LANES": "2"})
-        lines = modes.warnings(env, ignored)
-        self.assertEqual(len(lines), 4, lines)
-        self.assertTrue(lines[0].startswith("skywrights: FLOW_REVIEWERS=1 is ignored since 0.44.0; the mode sets it"))
-        self.assertIn("`Gate: off unsafe`", lines[2])
-        self.assertIn("FLOW_PROFILE is now FLOW_MODE", lines[3])
-        self.assertEqual(modes.warnings({"FLOW_MODE": "small"}, []), [])
-
-    def test_flow_internal_keeps_the_retired_settings(self):
-        env = {"FLOW_INTERNAL": "1", "FLOW_REVIEWERS": "1", "FLOW_GATE": "off"}
-        self.assertEqual(modes.strip_retired(env), [])
-        self.assertEqual(env["FLOW_REVIEWERS"], "1")
-        self.assertEqual(env["FLOW_GATE"], "off")
-
-    def test_env_profile_reads_flow_mode_too(self):
-        self.assertEqual(modes.env_profile({"FLOW_MODE": "careful"}), "careful")
-        self.assertEqual(modes.env_profile({"FLOW_PROFILE": "careful"}), "careful")
-        self.assertEqual(modes.env_profile({"FLOW_MODE": "turbo"}), "")
+    def test_env_profile_reads_the_mode_variable(self):
+        self.assertEqual(modes.env_profile({"SKYWRIGHTS_MODE": "careful"}), "careful")
+        self.assertEqual(modes.env_profile({"SKYWRIGHTS_MODE": "turbo"}), "")
+        self.assertEqual(modes.env_profile({}), "")
 
 
 class ProfileDriveTests(unittest.TestCase):
@@ -105,7 +87,7 @@ class ProfileDriveTests(unittest.TestCase):
         self.assertEqual(repo.state().get("fast"), "1")
 
     def test_a_setting_given_wins_over_the_profile(self):
-        repo, (rc, out) = self.setup("Profile: fast\n", FLOW_FAST="0")
+        repo, (rc, out) = self.setup("Profile: fast\n", fast="0")
         self.assertEqual(rc, 0, out)
         self.assertNotEqual(repo.state().get("fast"), "1")
 
@@ -117,13 +99,13 @@ class ProfileDriveTests(unittest.TestCase):
         self.assertEqual(repo.state().get("fast"), "1")
 
     def test_flow_mode_wins_over_the_plans_mode(self):
-        repo, (rc, out) = self.setup("Mode: `small`\n", FLOW_MODE="careful")
+        repo, (rc, out) = self.setup("Mode: `small`\n", SKYWRIGHTS_MODE="careful")
         self.assertEqual(rc, 0, out)
         self.assertIn("MODE-CAREFUL", repo.log())
         self.assertNotEqual(repo.state().get("fast"), "1")
 
     def test_an_unknown_profile_stops_the_run(self):
-        repo, (rc, out) = self.setup("", FLOW_PROFILE="turbo")
+        repo, (rc, out) = self.setup("", SKYWRIGHTS_MODE="turbo")
         self.assertEqual(rc, 1)
         self.assertIn("STOP the mode must be fix, small, feature, careful, explore, not turbo", out)
 

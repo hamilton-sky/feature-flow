@@ -196,7 +196,7 @@ class TrustedSpecialties(test_trust_runner.Base):
         self.repo.commit("Republish the plan")
         self.assertNotEqual(self.repo.head(), first)
 
-        rc, lines, err = self.passed("start", FLOW_TAKEOVER="1")
+        rc, lines, err = self.passed("start", takeover="1")
         self.assertEqual(rc, 0, (lines, err))
         self.assertEqual(self.repo.state()["specialty_sha"], first)
 

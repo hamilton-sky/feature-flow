@@ -7,12 +7,12 @@ page), and so is the brainstorm itself, which the plan carries. Without --yes it
 only when the user confirms it.
 """
 
-import os
 import re
 from pathlib import Path
 
 from skywrights.infra.state import local_path, plain_feature
 from skywrights.plan.brainstorm_mode import HELPER_NAMES
+from skywrights.infra import envvars
 
 USAGE = "usage: python3 scripts/flow-status.py <feature> --clean [--yes]"
 
@@ -36,7 +36,7 @@ def main(argv, out, err):
     if not plain_feature(feature) or rest not in ([], ["--yes"]):
         err.write(USAGE + "\n")
         return 2
-    plan = Path(os.environ.get("FLOW_DIR") or "plans") / feature
+    plan = Path(envvars.get("dir") or "plans") / feature
     if not plan.is_dir():
         err.write("no plan for %s yet: the brainstorm still needs its files. clean once the plan is accepted\n" % feature)
         return 1

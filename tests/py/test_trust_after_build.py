@@ -12,7 +12,7 @@ class Unreadable(FlowEditBase):
         base = self.build()
         sha = sha or base
         rc, out, err = self.trust("--after-build", ticket, sha, "f", "next",
-                                  FLOW_TRUST=self.digest, FLOW_SESSION=self.token)
+                                  trust=self.digest, session=self.token)
         self.assertEqual(rc, 1, (out, err))
         lines = out.splitlines()
         self.assertEqual(len(lines), 1, (out, err))
@@ -63,7 +63,7 @@ class ReadableWithoutFloor(FlowEditBase):
 
 class NoChange(FlowEditBase):
     def test_with_no_change_a_ticket_number_is_accepted_and_ignored(self):
-        rc, out, err = self.trust("--after-build", "07", "not-a-sha", "f", "start", FLOW_TRUST="new")
+        rc, out, err = self.trust("--after-build", "07", "not-a-sha", "f", "start", trust="new")
         self.assertEqual(rc, 0, (out, err))
         self.assertRegex(out.splitlines()[1], r"^OK ")
 

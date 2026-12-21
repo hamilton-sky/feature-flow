@@ -1,4 +1,4 @@
-"""Ticket 06 of thin-orchestrator: with FLOW_LAUNCHER=subagent, drive hands each agent step back as `WAKE spawn`, and
+"""Ticket 06 of thin-orchestrator: with SKYWRIGHTS_LAUNCHER=subagent, drive hands each agent step back as `WAKE spawn`, and
 the next drive picks the saved replies up from .skywrights/state/spawn-<feature>.json and carries the step on."""
 
 import hashlib
@@ -33,19 +33,19 @@ def roles(wake):
 
 class Spawn(unittest.TestCase):
     def begin(self, scouts=False, pair=False):
-        self.fx = Fixture(self, {}, **({} if scouts else {"FLOW_SCOUTS": "off"}))
+        self.fx = Fixture(self, {}, **({} if scouts else {"scouts": "off"}))
         if pair:
             for rel in ("plans/f/tasks/01-a.md", "plans/f/tasks/02-b.md"):
                 path = self.fx.repo.path(rel)
                 path.write_text(path.read_text(encoding="utf-8").replace("Test first: no", "Test first: no\nLevel: 2"),
                                 encoding="utf-8")
             self.fx.repo.commit("level 2")
-            self.fx.extra.update({"FLOW_INTERNAL": "1", "FLOW_REVIEWERS": "2"})
+            self.fx.extra.update({"internal": "1", "reviewers": "2"})
         self.fx.start()
 
     def drive(self, *args, **env):
-        env.setdefault("FLOW_LAUNCHER", "subagent")
-        env.setdefault("FLOW_PROGRESS", "0")
+        env.setdefault("SKYWRIGHTS_LAUNCHER", "subagent")
+        env.setdefault("progress", "0")
         done = self.fx.drive(*args, **env)
         trusted = [m.group(1) for m in map(TRUST.match, done.stdout.splitlines()) if m]
         if trusted:
@@ -215,7 +215,7 @@ class Spawn(unittest.TestCase):
 
     def test_an_unknown_flow_launcher_exits_2_naming_it(self):
         self.begin()
-        done = self.drive(FLOW_LAUNCHER="bogus-launcher")
+        done = self.drive(SKYWRIGHTS_LAUNCHER="bogus-launcher")
         self.assertEqual(done.returncode, 2, brief(done))
         self.assertIn("bogus-launcher", done.stderr)
         self.assertEqual(wakes(done), [])

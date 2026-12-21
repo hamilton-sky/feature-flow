@@ -1,7 +1,8 @@
 """drive's machine-readable end for unattended runs: result-<feature>.json on every WAKE, one exit code per reason
-with --exit-codes or FLOW_UNATTENDED=1, and WAKE limit when a launched agent stops on a usage or rate limit."""
+with --exit-codes or SKYWRIGHTS_UNATTENDED=1, and WAKE limit when a launched agent stops on a usage or rate limit."""
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -49,7 +50,7 @@ class ResultFile(unittest.TestCase):
         text = fx.read(RESULT)
         self.assertNotIn(fx.token, text)
         self.assertNotIn(fx.digest, text)
-        self.assertNotIn("FLOW_SESSION", text)
+        self.assertNotIn("session", text)
 
     def test_ask_user_exits_10_only_with_exit_codes(self):
         scenario = {"builder_asks": {"01-a.md": "user"}, "po_last": "ANSWER: USER"}
@@ -69,12 +70,12 @@ class ResultFile(unittest.TestCase):
     def test_unattended_turns_exit_codes_on_and_evaluates_a_done_run(self):
         fx = Fixture(self, {"builder_noop": True})
         fx.start()
-        done = fx.drive("--launcher", fx.fake(), FLOW_UNATTENDED="1", FLOW_MAX_RETRIES="1")
+        done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1", max_retries="1")
         self.assertEqual(done.returncode, 12, brief(done))
         self.assertEqual(result(fx)["reason"], "stop")
         ok = Fixture(self)
         ok.start()
-        done = ok.drive("--launcher", ok.fake(), FLOW_UNATTENDED="1")
+        done = ok.drive("--launcher", ok.fake(), SKYWRIGHTS_UNATTENDED="1")
         self.assertEqual(done.returncode, 0, brief(done))
         found = result(ok)
         self.assertEqual(found["eval"], ".skywrights/state/eval/f/eval.json", found)
@@ -89,7 +90,7 @@ class Limit(unittest.TestCase):
         real.write_text(fx.script.read_text(encoding="utf-8"), encoding="utf-8")
         fx.script.write_text(LIMITED, encoding="utf-8")
         fx.start()
-        done = fx.drive("--launcher", fx.fake(), "--exit-codes", FLOW_MAX_RETRIES="1")
+        done = fx.drive("--launcher", fx.fake(), "--exit-codes")
         self.assertEqual(done.returncode, 13, brief(done))
         wake = wakes(done)[0]
         self.assertTrue(wake.startswith("WAKE limit: ticket-builder through fake stopped on a usage or rate limit"), wake)
@@ -97,8 +98,8 @@ class Limit(unittest.TestCase):
         self.assertEqual(result(fx)["limit_reset"], "3:45pm")
         self.assertNotIn("ticket-builder", fx.counts(), "the real agent ran")
         text = fx.read(HANDOFF)
-        fx.digest = text.split("FLOW_TRUST=")[1].split()[0]
-        again = fx.drive("--launcher", fx.fake(), "--exit-codes", FLOW_MAX_RETRIES="1")
+        fx.digest = re.search(r'"trust": "([^"]+)"', text)[1]
+        again = fx.drive("--launcher", fx.fake(), "--exit-codes")
         self.assertEqual(again.returncode, 0, brief(again))
         self.assertTrue(wakes(again)[0].startswith("WAKE done: "), brief(again))
         self.assertEqual(fx.counts().get("build:01-a.md"), 1, fx.counts())
@@ -113,10 +114,10 @@ class Units(unittest.TestCase):
 
         digest = "0123456789abcdef.0123456789abcdef"
         token = "secret-token"
-        wake = Wake("stop", "FLOW_SESSION=" + token, "TRUST " + digest)
+        wake = Wake("stop", "session=" + token, "TRUST " + digest)
         with tempfile.TemporaryDirectory() as top:
-            record = drive_result.record(top, "f", {"FLOW_SESSION": token}, wake, 12, "now")
-        self.assertEqual(record["text"], "FLOW_SESSION=[redacted]")
+            record = drive_result.record(top, "f", helpers.pack({"session": token}), wake, 12, "now")
+        self.assertEqual(record["text"], "session=[redacted]")
         self.assertEqual(record["line"], "TRUST [redacted]")
 
     def test_failed_process_and_reported_errors_override_pass_text(self):

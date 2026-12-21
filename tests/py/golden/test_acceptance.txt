@@ -1,5 +1,5 @@
 # scenario test_acceptance
-# env FLOW_SCOUTS=off FLOW_TICKETS_PER_SESSION=99
+# env scouts=off tickets_per_session=99
 $ start
 exit 0
 OK <token>

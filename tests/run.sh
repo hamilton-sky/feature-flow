@@ -4,18 +4,20 @@
 # exit code is the number of failed checks, capped at 1.
 
 set -uo pipefail
-# The gate can run this suite from a live flow, whose profile exports FLOW_ settings.
+# The gate can run this suite from a live flow, whose environment holds SKYWRIGHTS_ settings.
 # Fixtures choose their own settings: inherited base gates, reviews or session tokens
-# must not change what they exercise. Keep only CI's separate unit-test shard switch.
-for flow_test_env in "${!FLOW_@}"; do
-  case "$flow_test_env" in
-    FLOW_UNIT_IN_SHARDS) ;;
-    *) unset "$flow_test_env" ;;
-  esac
+# must not change what they exercise. UNIT_IN_SHARDS is CI's separate unit-test shard switch.
+for flow_test_env in "${!FLOW_@}" "${!SKYWRIGHTS_@}"; do
+  unset "$flow_test_env"
 done
 unset flow_test_env
-export FLOW_INTERNAL=1  # fixtures set retired settings such as FLOW_FAST and FLOW_GATE=off directly
-export FLOW_HEALTH=off  # no fixture run calls a pyrepnix this machine has installed
+# chan key=value ... prints a SKYWRIGHTS_INTERNAL value: the private channel, a JSON object of text values
+chan() { python3 -c 'import json,sys; print(json.dumps(dict(a.split("=", 1) for a in sys.argv[1:])))' "$@"; }
+HERMETIC="health=off codeintel=off"  # no fixture run calls a pyrepnix or codeintel this machine has installed
+SESSION=""
+EXTRA=""
+export SKYWRIGHTS_INTERNAL
+SKYWRIGHTS_INTERNAL="$(chan $HERMETIC)"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
@@ -94,7 +96,7 @@ expect_has "--check finds a missing Done when" "no ## Done when section" "$out"
 expect_has "--check finds a bad Test first" "Test first must be yes or no" "$out"
 python3 "$S" nope --next > /dev/null 2>&1; expect_rc "a missing feature exits 2" 2 $?
 mkdir -p .scratch/x/issues; ticket .scratch/x/issues/01-a.md A ready-for-agent "—"
-FLOW_DIR=.scratch FLOW_TICKETS=issues python3 "$S" x --next > /dev/null; expect_rc "FLOW_DIR and FLOW_TICKETS relocate the tickets" 0 $?
+SKYWRIGHTS_INTERNAL="$(chan $HERMETIC dir=.scratch tickets=issues)" python3 "$S" x --next > /dev/null; expect_rc "the dir and tickets settings relocate the tickets" 0 $?
 
 echo "floor-guard.py"
 guard() { python3 "$ROOT/scripts/floor-guard.py" "$@"; } # run from the repo under test, like the flow does
@@ -165,8 +167,8 @@ guard f 03 no-such-commit > /dev/null 2>&1; expect_rc "a bad base commit exits w
 guard f > /dev/null 2>&1; expect_rc "a missing ticket number is a usage error" 2 $?
 guard > /dev/null 2>&1; expect_rc "no arguments is a usage error" 2 $?
 expect_has "the usage line names the Python command" "usage: python3 scripts/floor-guard.py <feature> <NN> [base-commit] [plan-commit]" "$(guard 2>&1)"
-FLOW_DIR=elsewhere guard f 03 "$B2" > /dev/null 2>&1; expect_rc "FLOW_DIR moves the plans folder" 2 $?
-FLOW_TICKETS=issues guard f 03 "$B2" > /dev/null 2>&1; expect_rc "FLOW_TICKETS moves the tickets folder" 2 $?
+SKYWRIGHTS_INTERNAL="$(chan $HERMETIC dir=elsewhere)" guard f 03 "$B2" > /dev/null 2>&1; expect_rc "the dir setting moves the plans folder" 2 $?
+SKYWRIGHTS_INTERNAL="$(chan $HERMETIC tickets=issues)" guard f 03 "$B2" > /dev/null 2>&1; expect_rc "the tickets setting moves the tickets folder" 2 $?
 
 echo "floor-guard.py, protecting the plan"
 addfloor() { awk -v l="$2" '{ print } /^Test first:/ { print l }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
@@ -263,7 +265,7 @@ print(prompts.plan(sys.argv[2], Path(sys.argv[1]) / "scripts", "fixture", ".skyw
 planner_prompt="$(compiled_plan_prompt plan)"
 review_plan_prompt="$(compiled_plan_prompt plan-review)"
 expect_has "the planner ends with a plan verdict" "PLAN: READY" "$planner_prompt"
-expect_has "the planner checks the draft folder" "FLOW_DIR=.skywrights/state/draft" "$planner_prompt"
+expect_has "the planner checks the draft folder" '"dir":".skywrights/state/draft"' "$planner_prompt"
 expect_has "the plan reviewer ends with a review verdict" "PLAN-REVIEW: PASS" "$review_plan_prompt"
 
 echo "install.py"
@@ -470,7 +472,7 @@ expect_rc "the demo builds a project and reads its plan" 0 $rc
 expect_has "the demo shows 10 tickets: 5 resolved, 1 in progress, 2 ready" "total=10 resolved=5 open=4 claimed=1 waiting=0 parked=0 unknown=0 ready=2" "$(cd "$TMP/demo" && python3 "$ROOT/scripts/flow-status.py" demo --counts)"
 
 echo "flow.py, unit tests"
-if [ "${FLOW_UNIT_IN_SHARDS:-}" = 1 ]; then
+if [ "${UNIT_IN_SHARDS:-}" = 1 ]; then
   echo "  note  the unit tests run in CI's own shard jobs (tests/shard.py), not here"
 else
   # the same four shards as CI, side by side (tests/shard.py all): each in its own process and temp folder
@@ -494,8 +496,8 @@ flowrepo() { # name -> prints a newrepo dir that also has scripts/flow.py and sk
   echo "$d"
 }
 pyflow() { # args... -> sets OUT and RC, run in the current directory
-  # FLOW_TRUSTED=1 is what scripts/flow-trust.py sets: next, prompt and verdict refuse to run without it
-  OUT="$(FLOW_TRUSTED=1 python3 scripts/flow.py "$@" 2> /dev/null)"
+  # trusted=1 is what scripts/flow-trust.py sets: next, prompt and verdict refuse to run without it
+  OUT="$(SKYWRIGHTS_INTERNAL="$(chan $HERMETIC trusted=1 ${SESSION:+session=$SESSION} $EXTRA)" python3 scripts/flow.py "$@" 2> /dev/null)"
   RC=$?
 }
 setst() { awk -v s="$1" 'FNR<=20 && !d && /^Status:/ {print "Status: " s; d=1; next} {print}' "$2" > "$2.tmp" && mv "$2.tmp" "$2"; }
@@ -526,7 +528,7 @@ pyflow f next
 expect_has "a ticket left claimed is built again" "BUILD plans/f/tasks/01-a.md 01" "$OUT"
 expect_has "and reset to open" "Status: open" "$(cat plans/f/tasks/01-a.md)"
 pyflow f next
-expect_rc "after FLOW_MAX_RETRIES attempts next exits 1" 1 "$RC"
+expect_rc "after the retry limit next exits 1" 1 "$RC"
 expect_has "and says the ticket is unresolved" "STOP 01-a is still unresolved after 2 attempt(s)" "$OUT"
 
 D="$(flowrepo pyflow_gate)"
@@ -655,19 +657,19 @@ snap="$(cat .skywrights/state/flow-f.state; git status --porcelain)"
 pyflow f next
 expect_rc "next without the token exits 1" 1 "$RC"
 expect_has "and names the owner" "owned by another session ($OWNER)" "$OUT"
-OUT="$(FLOW_SESSION=wrong FLOW_TRUSTED=1 python3 scripts/flow.py f next 2> /dev/null)"
+OUT="$(SKYWRIGHTS_INTERNAL="$(chan $HERMETIC trusted=1 session=wrong)" python3 scripts/flow.py f next 2> /dev/null)"
 expect_has "next with a different token stops too" "STOP f is owned by another session" "$OUT"
 if [ "$snap" = "$(cat .skywrights/state/flow-f.state; git status --porcelain)" ]; then ok "and neither changes the state or the tree"; else bad "and neither changes the state or the tree"; fi
 pyflow f start
 expect_rc "a second session's start exits 1" 1 "$RC"
 expect_has "and names the owner" "STOP f is owned by session $OWNER." "$OUT"
-OUT="$(FLOW_TAKEOVER=1 python3 scripts/flow.py f start 2> /dev/null)"
+OUT="$(SKYWRIGHTS_INTERNAL="$(chan $HERMETIC takeover=1)" python3 scripts/flow.py f start 2> /dev/null)"
 TOK2="${OUT#OK }"
-if [ -n "$TOK2" ] && [ "$TOK2" != "$TOK" ] && [ "OK $TOK2" = "$OUT" ]; then ok "FLOW_TAKEOVER=1 start returns a new token"; else bad "FLOW_TAKEOVER=1 start returns a new token" "$OUT"; fi
+if [ -n "$TOK2" ] && [ "$TOK2" != "$TOK" ] && [ "OK $TOK2" = "$OUT" ]; then ok "a takeover start returns a new token"; else bad "a takeover start returns a new token" "$OUT"; fi
 if [ "$before" = "$(grep -E '^(ticket|round|attempt)=' .skywrights/state/flow-f.state)" ]; then ok "and keeps the outstanding phase and counters"; else bad "and keeps the outstanding phase and counters"; fi
-OUT="$(FLOW_SESSION="$TOK" FLOW_TRUSTED=1 python3 scripts/flow.py f next 2> /dev/null)"
+OUT="$(SKYWRIGHTS_INTERNAL="$(chan $HERMETIC trusted=1 session=$TOK)" python3 scripts/flow.py f next 2> /dev/null)"
 expect_has "the old token can no longer drive the flow" "STOP f is owned by another session" "$OUT"
-OUT="$(FLOW_SESSION="$TOK2" FLOW_TRUSTED=1 python3 scripts/flow.py f next 2> /dev/null)"
+OUT="$(SKYWRIGHTS_INTERNAL="$(chan $HERMETIC trusted=1 session=$TOK2)" python3 scripts/flow.py f next 2> /dev/null)"
 expect_has "after the takeover a claimed ticket is built again" "BUILD plans/f/tasks/01-a.md 01" "$OUT"
 expect_has "and reset to open" "Status: open" "$(cat plans/f/tasks/01-a.md)"
 expect_has "and the attempt counts" "attempt=2" "$(cat .skywrights/state/flow-f.state)"
@@ -675,42 +677,42 @@ expect_has "and the attempt counts" "attempt=2" "$(cat .skywrights/state/flow-f.
 D="$(flowrepo pyflow_handoff)"
 cd "$D" || exit 1
 git rm -q plans/f/tasks/03-c.md plans/f/tasks/04-d.md; git commit -qm "two tickets"
-export FLOW_TICKETS_PER_SESSION=1
-pyflow f start; export FLOW_SESSION="${OUT#OK }"
+EXTRA="tickets_per_session=1"
+pyflow f start; SESSION="${OUT#OK }"
 pyflow f next; resolve plans/f/tasks/01-a.md; pyflow f next
 printf 'REVIEW: PASS\n' > .git/reply.txt; pyflow f verdict .git/reply.txt
 pyflow f next; pyflow f verdict .git/reply.txt
 pyflow f next
-expect_rc "after FLOW_TICKETS_PER_SESSION tickets next exits 0" 0 "$RC"
+expect_rc "after the tickets-per-session limit next exits 0" 0 "$RC"
 expect_has "and hands off" "HANDOFF /skywrights f" "$OUT"
 expect_has "and logs it" ",HANDOFF" "$(cat .skywrights/state/flow-f.log)"
 expect_rc "the owner is cleared" 1 "$(grep -cx "owner=" .skywrights/state/flow-f.state)"
-pyflow f start; export FLOW_SESSION="${OUT#OK }"
+pyflow f start; SESSION="${OUT#OK }"
 pyflow f next
 expect_has "the next session gets the held-back BUILD" "BUILD plans/f/tasks/02-b.md 02 $(git rev-parse HEAD)" "$OUT"
 resolve plans/f/tasks/02-b.md; pyflow f next; pyflow f verdict .git/reply.txt; pyflow f next; pyflow f verdict .git/reply.txt; pyflow f next
 expect_has "on the last ticket it is DONE, not HANDOFF" "DONE f is complete" "$OUT"
 expect_rc "and DONE clears the owner" 1 "$(grep -cx "owner=" .skywrights/state/flow-f.state)"
-unset FLOW_SESSION FLOW_TICKETS_PER_SESSION
+SESSION=""; EXTRA=""
 
 D="$(flowrepo pyflow_invoke)"
 cd "$D" || exit 1
 pyflow f next; resolve plans/f/tasks/01-a.md; pyflow f next
 printf 'REVIEW: PASS\n' > .git/reply.txt; pyflow f verdict .git/reply.txt
 pyflow f next; pyflow f verdict .git/reply.txt
-OUT="$(FLOW_TICKETS_PER_SESSION=1 FLOW_INVOKE='$skywrights' FLOW_TRUSTED=1 python3 scripts/flow.py f next 2> /dev/null)"
-expect_has "FLOW_INVOKE sets the line to type" 'HANDOFF $skywrights f' "$OUT"
+OUT="$(SKYWRIGHTS_INTERNAL="$(chan $HERMETIC tickets_per_session=1 invoke='$skywrights' trusted=1)" python3 scripts/flow.py f next 2> /dev/null)"
+expect_has "the invoke key sets the line to type" 'HANDOFF $skywrights f' "$OUT"
 
 D="$(flowrepo pyflow_relay)"
 cd "$D" || exit 1
-export FLOW_RELAY=1
-pyflow f start; export FLOW_SESSION="${OUT#OK }"
+EXTRA="relay=1"
+pyflow f start; SESSION="${OUT#OK }"
 pyflow f next
 expect_has "relay: the first session gets BUILD" "BUILD plans/f/tasks/01-a.md 01" "$OUT"
 resolve plans/f/tasks/01-a.md
 pyflow f next
 expect_has "relay: after the BUILD it hands off" "HANDOFF /skywrights f" "$OUT"
-pyflow f start; export FLOW_SESSION="${OUT#OK }"
+pyflow f start; SESSION="${OUT#OK }"
 pyflow f next
 expect_has "relay: the next session gets REVIEW" "REVIEW plans/f/tasks/01-a.md 01" "$OUT"
 printf 'REVIEW: PASS\n' > .git/reply.txt; pyflow f verdict .git/reply.txt
@@ -718,16 +720,16 @@ pyflow f next
 expect_has "relay: after the REVIEW it hands off" "HANDOFF /skywrights f" "$OUT"
 seq="$(cut -d, -f3 .skywrights/state/flow-f.log | grep -E '^(BUILD|REVIEW|HANDOFF)$' | tr '\n' ' ')"
 expect_has "relay: the log shows BUILD, HANDOFF, REVIEW, HANDOFF" "BUILD HANDOFF REVIEW HANDOFF " "$seq"
-pyflow f start; export FLOW_SESSION="${OUT#OK }"
+pyflow f start; SESSION="${OUT#OK }"
 pyflow f next
 expect_has "relay: the third session gets the quality REVIEW" "REVIEW plans/f/tasks/01-a.md 01" "$OUT"
 pyflow f verdict .git/reply.txt
 pyflow f next
 expect_has "relay: after the quality REVIEW it hands off" "HANDOFF /skywrights f" "$OUT"
-pyflow f start; export FLOW_SESSION="${OUT#OK }"
+pyflow f start; SESSION="${OUT#OK }"
 pyflow f next
 expect_has "relay: the fourth session gets the next ticket" "BUILD plans/f/tasks/02-b.md 02" "$OUT"
-unset FLOW_SESSION FLOW_RELAY
+SESSION=""; EXTRA=""
 cd "$ROOT" || exit 1
 
 echo "flow.py, guides and prompt"
@@ -801,10 +803,10 @@ expect_has "with a quoted description" 'description: "' "$head4"
 expect_lacks "and no Claude-only header" "disable-model-invocation" "$head4"
 expect_lacks "and no argument hint" "argument-hint" "$head4"
 expect_rc "its openai.yaml makes it explicit only" 1 "$(grep -c 'allow_implicit_invocation: false' "$ROOT/adapters/codex/skywrights/agents/openai.yaml")"
-if grep -q "FLOW_INVOKE='\$skywrights'" "$CX_SKILL"; then ok "it hands off with \$skywrights"; else bad "it hands off with \$skywrights"; fi
+if grep -qF '"invoke":"$skywrights"' "$CX_SKILL"; then ok "it hands off with \$skywrights"; else bad "it hands off with \$skywrights"; fi
 expect_rc "it never says /skywrights or \$ARGUMENTS" 0 "$(grep -cE '(^|[^$])/skywrights|\$ARGUMENTS' "$CX_SKILL")"
 mode="$(grep -E '^Codex mode: (subagents|relay)$' "$ROOT/plans/interactive-flow/tasks/02-probe-codex-sessions.md" | sed 's/^Codex mode: //')"
-relay="$(grep -c 'FLOW_RELAY=1' "$CX_SKILL")"
+relay="$(grep -c '"relay":"1"' "$CX_SKILL")"
 if { [ "$mode" = subagents ] && [ "$relay" = 0 ]; } || { [ "$mode" = relay ] && [ "$relay" -ge 1 ]; }; then ok "its mode matches ticket 02 ($mode)"; else bad "its mode matches ticket 02 ($mode)"; fi
 for n in Claude Codex; do
   s="$CS_SKILL"; [ "$n" = Claude ] || s="$CX_SKILL"
@@ -823,7 +825,7 @@ echo "smoke-real.sh, prepare only"
 SM="$ROOT/tests/smoke-real.sh"
 mkdir -p "$TMP/nobin"
 P="$TMP/prep_codex"
-out="$(env PATH="$TMP/nobin:/usr/bin:/bin" FLOW_AGENT=codex bash "$SM" --prepare "$P" 2>&1)"; rc=$?
+out="$(env PATH="$TMP/nobin:/usr/bin:/bin" SMOKE_AGENT=codex bash "$SM" --prepare "$P" 2>&1)"; rc=$?
 expect_rc "--prepare builds the project without any model installed" 0 $rc
 expect_has "it says no model was called" "no model was called" "$out"
 expect_has "and tells a codex user what to type" 'then type:  $skywrights hello' "$out"
@@ -831,7 +833,7 @@ if [ -f "$P/.agents/skills/skywrights/SKILL.md" ] && [ -f "$P/.agents/flow-roles
 expect_has "the plan passes the ticket check" "OK: 2 tickets" "$(cd "$P" && python3 scripts/flow-status.py hello --check 2>&1)"
 expect_has "and the first ticket is the one that is ready" "01-greet-function.md" "$(cd "$P" && python3 scripts/flow-status.py hello --next 2>&1)"
 if [ -z "$(cd "$P" && git status --porcelain)" ] && [ "$(cd "$P" && git rev-list --count HEAD)" = 1 ]; then ok "it is one clean commit"; else bad "it is one clean commit"; fi
-env FLOW_AGENT=codex bash "$SM" --prepare "$P" > /dev/null 2>&1; expect_rc "a folder that is not empty is refused" 2 $?
+env SMOKE_AGENT=codex bash "$SM" --prepare "$P" > /dev/null 2>&1; expect_rc "a folder that is not empty is refused" 2 $?
 P2="$TMP/prep_claude"
 out="$(env PATH="$TMP/nobin:/usr/bin:/bin" bash "$SM" --prepare "$P2" 2>&1)"; rc=$?
 expect_rc "--prepare defaults to claude" 0 $rc
@@ -839,9 +841,9 @@ expect_has "and tells a claude user what to type" "then type:  /skywrights hello
 if [ -f "$P2/.claude/skills/skywrights/SKILL.md" ] && [ ! -e "$P2/.agents" ]; then ok "the project is installed for claude only"; else bad "the project is installed for claude only"; fi
 env RUN_REAL=0 bash "$SM" > /dev/null 2>&1; expect_rc "without RUN_REAL or --prepare nothing runs" 2 $?
 env RUN_REAL=1 PATH="$TMP/nobin:/usr/bin:/bin" bash "$SM" > /dev/null 2>&1; expect_rc "RUN_REAL=1 without --interactive runs nothing either" 2 $?
-out="$(env FLOW_AGENT=bogus bash "$SM" --prepare "$TMP/prep_bogus" 2>&1)"; rc=$?
-expect_rc "an unknown FLOW_AGENT is refused" 2 $rc
-expect_has "and the script itself says what is allowed" "FLOW_AGENT must be claude or codex, not bogus" "$out"
+out="$(env SMOKE_AGENT=bogus bash "$SM" --prepare "$TMP/prep_bogus" 2>&1)"; rc=$?
+expect_rc "an unknown SMOKE_AGENT is refused" 2 $rc
+expect_has "and the script itself says what is allowed" "SMOKE_AGENT must be claude or codex, not bogus" "$out"
 if [ ! -e "$TMP/prep_bogus" ]; then ok "and it creates nothing"; else bad "and it creates nothing"; fi
 bash "$SM" --prepare > /dev/null 2>&1; expect_rc "--prepare without a folder is refused" 2 $?
 env RUN_REAL=0 bash "$SM" --interactive > /dev/null 2>&1; expect_rc "--interactive without RUN_REAL is refused" 2 $?
@@ -851,7 +853,7 @@ printf '#!/bin/bash\necho "$*" >> "$FAKE_CALLS"\nexit 0\n' > "$TMP/silentbin/cla
 out="$(env TMPDIR="$TMP" PATH="$TMP/silentbin:$PATH" FAKE_CALLS="$TMP/silent.calls" RUN_REAL=1 bash "$SM" --interactive 2>&1)"; rc=$?
 expect_rc "--interactive: a session that ends without HANDOFF, DONE or STOP exits 1" 1 $rc
 expect_has "and says so" "  FAIL  session 1 ended without HANDOFF, DONE or STOP" "$out"
-expect_has "and prints the recovery command" "FLOW_TAKEOVER=1 FLOW_TICKETS_PER_SESSION=1 claude " "$out"
+expect_has "and prints the recovery command" $'SKYWRIGHTS_INTERNAL=\'{"takeover":"1","tickets_per_session":"1"}\' claude ' "$out"
 expect_rc "and starts no second session" 1 "$(wc -l < "$TMP/silent.calls" | tr -d ' ')"
 expect_has "the session is started as a user would type it" '-p /skywrights hello auto --allowedTools' "$(cat "$TMP/silent.calls")"
 
@@ -864,7 +866,7 @@ resolve_hello() { setst resolved plans/hello/tasks/01-greet-function.md; }
 P3="$TMP/drive_ok"
 bash "$SM" --prepare "$P3" > /dev/null 2>&1
 cd "$P3" || exit 1
-OUT="$(python3 scripts/flow.py hello start 2> /dev/null)"; export FLOW_SESSION="${OUT#OK }"
+OUT="$(python3 scripts/flow.py hello start 2> /dev/null)"; SESSION="${OUT#OK }"
 pyflow hello next
 BASE="$(git rev-parse HEAD)"
 expect_has "the demo drive: next hands out BUILD for 01" "BUILD plans/hello/tasks/01-greet-function.md 01" "$OUT"
@@ -882,20 +884,20 @@ pyflow hello verdict .git/reply.txt; pyflow hello next
 expect_has "after one PASS the demo gets its second REVIEW" "REVIEW plans/hello/tasks/01-greet-function.md 01 $BASE" "$OUT"
 pyflow hello verdict .git/reply.txt; pyflow hello next
 expect_has "after the second PASS it gets BUILD for 02" "BUILD plans/hello/tasks/02-command-line.md 02" "$OUT"
-unset FLOW_SESSION
+SESSION=""
 cd "$ROOT" || exit 1
 
 P4="$TMP/drive_together"
 bash "$SM" --prepare "$P4" > /dev/null 2>&1
 cd "$P4" || exit 1
-OUT="$(python3 scripts/flow.py hello start 2> /dev/null)"; export FLOW_SESSION="${OUT#OK }"
+OUT="$(python3 scripts/flow.py hello start 2> /dev/null)"; SESSION="${OUT#OK }"
 pyflow hello next
 printf '%s' "$HELLO_TEST" > test_hello.py; printf '%s' "$HELLO_CODE" > hello.py; resolve_hello; git add -A; git commit -qm "feat: greet with its test"
 pyflow hello next
 expect_has "the demo with test and code in one commit is built again" "BUILD plans/hello/tasks/01-greet-function.md 01" "$OUT"
 expect_has "with a test first finding" "test first" "$(cat plans/hello/tasks/01-greet-function.md)"
 expect_has "and TESTFIRST-FAIL in the log" ",01,TESTFIRST-FAIL" "$(drive_log)"
-unset FLOW_SESSION
+SESSION=""
 cd "$ROOT" || exit 1
 
 echo

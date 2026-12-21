@@ -82,13 +82,13 @@ class DecideAndAskHuman(unittest.TestCase):
         self.repo.path(FLOW).write_text(json.dumps(flow, indent=2) + "\n", encoding="utf-8")
         self.repo.commit("plan(f): approve flow")
         self.env = dict(env)
-        code, out = self.repo.flow("start", FLOW_SCOUTS="off", **self.homes, **self.env)
+        code, out = self.repo.flow("start", scouts="off", **self.homes, **self.env)
         self.assertEqual(code, 0, out)
         self.token = out.split()[1]
 
     def flow(self, *args, want=0):
-        code, out = self.repo.flow(*args, FLOW_SESSION=self.token, FLOW_SCOUTS="off", **self.homes,
-                                   **{k: v for k, v in self.env.items() if k != "FLOW_AUTO"})
+        code, out = self.repo.flow(*args, session=self.token, scouts="off", **self.homes,
+                                   **{k: v for k, v in self.env.items() if k != "auto"})
         self.assertEqual(code, want, out)
         return out
 
@@ -222,7 +222,7 @@ class DecideAndAskHuman(unittest.TestCase):
         self.assertIn("stopped by Block Flow step next-move", self.flow("next", want=1))
 
     def test_a_decide_under_auto_still_asks_its_role(self):
-        self.start(EXAMPLE, FLOW_AUTO="1")
+        self.start(EXAMPLE, auto="1")
         self.assertEqual(self.fail_twice(), "DECIDE flow-architect %s next-move" % TICKET)
 
     def test_a_step_that_has_asked_max_times_takes_its_default(self):
@@ -259,7 +259,7 @@ class DecideAndAskHuman(unittest.TestCase):
         self.assertRegex(self.flow("next"), r"^BUILD %s 01 " % TICKET)
 
     def test_ask_human_takes_its_default_under_auto(self):
-        self.start([CONFIRM], FLOW_AUTO="1")
+        self.start([CONFIRM], auto="1")
         self.assertRegex(self.flow("next"), r"^BUILD %s 01 " % TICKET)
         self.assertIn("BLOCK-ROUTE confirm go default", self.repo.log())
         row = json.loads(self.repo.state()["block_run"])["routes"][-1]
@@ -275,7 +275,7 @@ class DecideAndAskHuman(unittest.TestCase):
     # ---- a lane ---------------------------------------------------------
 
     def test_a_decision_in_a_lane_carries_the_lane_word(self):
-        self.start([CONFIRM], FLOW_LANES="2")
+        self.start([CONFIRM], lanes="2")
         out = self.flow("next")
         self.assertEqual(out, "ASK-HUMAN %s confirm 1" % TICKET)
         self.assertEqual(self.flow("next"), out)

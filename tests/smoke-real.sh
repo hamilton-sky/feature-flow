@@ -1,9 +1,9 @@
 #!/bin/bash
 # the demo project, two tickets, for trying the flow with a real agent.
-# usage: [FLOW_AGENT=claude|codex] bash tests/smoke-real.sh --prepare DIR
+# usage: [SMOKE_AGENT=claude|codex] bash tests/smoke-real.sh --prepare DIR
 #          builds the project in the empty folder DIR, installed for the agent, and stops.
 #          no model is called, so it costs nothing: use it to try the skill by hand in the agent's own UI.
-#        RUN_REAL=1 [FLOW_MAX_BUDGET_USD=6] [FLOW_TICKETS_PER_SESSION=1] bash tests/smoke-real.sh --interactive
+#        RUN_REAL=1 [SMOKE_MAX_BUDGET_USD=6] [SMOKE_TICKETS_PER_SESSION=1] bash tests/smoke-real.sh --interactive
 #          the acceptance run of the one-skill flow, and it spends money: claude -p "/skywrights hello auto",
 #          one session after another while the flow hands off, at most three. the project folder is kept and printed.
 
@@ -27,12 +27,12 @@ case "${1:-}" in
     ;;
 esac
 
-AGENT="${FLOW_AGENT:-claude}"
+AGENT="${SMOKE_AGENT:-claude}"
 [ -n "$PREPARE" ] || AGENT=claude
 case "$AGENT" in
   claude | codex) ;;
   *)
-    echo "FLOW_AGENT must be claude or codex, not $AGENT" >&2
+    echo "SMOKE_AGENT must be claude or codex, not $AGENT" >&2
     exit 2
     ;;
 esac
@@ -177,9 +177,10 @@ fi
 
 # one session after another, each started the way a user would type it. the flow log in
 # .skywrights/state/, not the session's chat, says how each session ended.
-export FLOW_TICKETS_PER_SESSION="${FLOW_TICKETS_PER_SESSION:-1}"
-TOOLS="${FLOW_ALLOWED_TOOLS:-Agent,Task,Bash,Read,Glob,Grep,Edit,Write}"
-BUDGET="${FLOW_MAX_BUDGET_USD:-6}"
+TICKETS_PER_SESSION="${SMOKE_TICKETS_PER_SESSION:-1}"
+export SKYWRIGHTS_INTERNAL="{\"tickets_per_session\":\"$TICKETS_PER_SESSION\"}"
+TOOLS="${SMOKE_ALLOWED_TOOLS:-Agent,Task,Bash,Read,Glob,Grep,Edit,Write}"
+BUDGET="${SMOKE_MAX_BUDGET_USD:-6}"
 ended=""
 echo "project: $TMP (kept)"
 for n in 1 2 3; do
@@ -190,7 +191,7 @@ for n in 1 2 3; do
   if [ "$ended" != "$last" ] || [ -z "$ended" ]; then
     echo "  FAIL  session $n ended without HANDOFF, DONE or STOP"
     echo "the feature is still owned by that session. once you are sure no claude session is working in $TMP, continue with:"
-    echo "  cd $TMP && FLOW_TAKEOVER=1 FLOW_TICKETS_PER_SESSION=$FLOW_TICKETS_PER_SESSION claude -p \"/skywrights hello auto\" --allowedTools \"$TOOLS\" --max-budget-usd $BUDGET"
+    echo "  cd $TMP && SKYWRIGHTS_INTERNAL='{\"takeover\":\"1\",\"tickets_per_session\":\"$TICKETS_PER_SESSION\"}' claude -p \"/skywrights hello auto\" --allowedTools \"$TOOLS\" --max-budget-usd $BUDGET"
     exit 1
   fi
   echo "session $n ended on $ended"

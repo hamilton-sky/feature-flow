@@ -8,6 +8,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
+from skywrights.infra import envvars
 from skywrights.verify import checks, gate  # the package under test, from this checkout
 
 
@@ -28,15 +29,15 @@ class TimeoutTests(unittest.TestCase):
         self.sleeper.write_text("import os, sys, time\nopen(sys.argv[2], 'w').write(str(os.getpid()))\n"
                                 "time.sleep(float(sys.argv[1]))\n", encoding="utf-8")
         self.cwd = os.getcwd()
-        self.saved = {k: os.environ.pop(k, None) for k in ("FLOW_DIR", "FLOW_GATE_TIMEOUT")}
+        self.saved = {k: envvars.get(k) for k in ("dir", "gate_timeout")}
+        envvars.drop("dir")
+        envvars.drop("gate_timeout")
         os.chdir(str(self.dir))
 
     def tearDown(self):
         os.chdir(self.cwd)
-        os.environ.pop("FLOW_GATE_TIMEOUT", None)
         for key, value in self.saved.items():
-            if value is not None:
-                os.environ[key] = value
+            envvars.put(key, value)
         self.tmp.cleanup()
 
     def sleep_command(self, seconds):
@@ -67,16 +68,16 @@ class TimeoutTests(unittest.TestCase):
 
     def test_timeout_zero_means_no_limit(self):
         self.commands("Test: `%s`\n" % self.sleep_command(2))
-        os.environ["FLOW_GATE_TIMEOUT"] = "0"
+        envvars.put("gate_timeout", "0")
         code, out, _ = self.run_gate()
         self.assertEqual((code, "gate: 1 command(s) passed in " in out), (0, True), out)
 
     def test_timeout_that_is_not_a_number_names_the_variable(self):
         self.commands("Test: `%s`\n" % self.sleep_command(0))
-        os.environ["FLOW_GATE_TIMEOUT"] = "abc"
+        envvars.put("gate_timeout", "abc")
         code, out, err = self.run_gate()
         self.assertEqual(code, 2)
-        self.assertIn("FLOW_GATE_TIMEOUT", err)
+        self.assertIn("Gate timeout", err)
         self.assertEqual(out, "")
 
     def test_timeout_for_the_smoke_command_kills_it(self):
@@ -96,7 +97,7 @@ class SmokeLogTests(unittest.TestCase):
 
     def test_a_failing_smoke_leaves_a_log_and_one_line_stop(self):
         cmd = '"%s" -c "print(\'boom\'); raise SystemExit(1)"' % sys.executable
-        rc, out = self.repo.flow("next", FLOW_SMOKE=cmd)
+        rc, out = self.repo.flow("next", smoke=cmd)
         log = self.repo.dir / ".skywrights" / "state" / "f.smoke.log"
         self.assertEqual(rc, 1)
         self.assertEqual(len(out.splitlines()), 1, out)
@@ -107,9 +108,9 @@ class SmokeLogTests(unittest.TestCase):
         self.assertIn("boom", log.read_text(encoding="utf-8"))
 
     def test_timeout_that_is_not_a_number_stops_the_conductor(self):
-        rc, out = self.repo.flow("next", FLOW_GATE_TIMEOUT="abc")
+        rc, out = self.repo.flow("next", gate_timeout="abc")
         self.assertEqual(rc, 1)
-        self.assertIn("FLOW_GATE_TIMEOUT", out)
+        self.assertIn("gate_timeout", out)
 
 
 if __name__ == "__main__":

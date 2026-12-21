@@ -6,7 +6,7 @@ import re
 import stat
 from pathlib import Path
 
-from skywrights.infra import state
+from skywrights.infra import envvars, state
 from skywrights.infra.block_evidence import KEY, digest, read_progress, reject_constant, unique_object
 
 _PHASES = {
@@ -201,7 +201,7 @@ def collect(top, feature, *, plan_folder=None):
         return {**progress, **context, **view, "status": "available",
                 "next_action": view.get("next_action", next_action)}
 
-    plan = Path(plan_folder) if plan_folder is not None else Path(top) / (os.environ.get("FLOW_DIR") or "plans") / feature
+    plan = Path(plan_folder) if plan_folder is not None else Path(top) / (envvars.get("dir") or "plans") / feature
     if (plan / "flow.json").is_file():
         reason = "A flow definition exists. This run has no saved block evidence."
     elif run:

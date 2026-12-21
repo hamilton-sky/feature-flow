@@ -115,12 +115,12 @@ class SmallReview(unittest.TestCase):
 
     def test_small_lines_zero_keeps_two_passes(self):
         self.prepare()
-        self.assert_two_passes(FLOW_SMALL_LINES="0")
+        self.assert_two_passes(small_lines="0")
 
     def test_bad_small_lines_stops(self):
         self.prepare()
-        rc, out = self.repo.flow("next", FLOW_SMALL_LINES="abc")
-        self.assertEqual((rc, out), (1, "STOP FLOW_SMALL_LINES must be a whole number, not abc"))
+        rc, out = self.repo.flow("next", small_lines="abc")
+        self.assertEqual((rc, out), (1, "STOP the small_lines setting must be a whole number, not abc"))
 
     def test_state_saved_by_0_5_0_mid_quality_pass_picks_next_ticket(self):
         self.prepare(header="Review: full")

@@ -44,10 +44,10 @@ class StoryClaims(unittest.TestCase):
         path = d.repo.path("partial")
         path.write_text("preserve", encoding="utf-8")
         self.assertIn("uncommitted", d.flow("next")[1])
-        code, line = d.repo.flow("start", FLOW_TAKEOVER="1")
+        code, line = d.repo.flow("start", takeover="1")
         self.assertEqual(code, 0, line)
         self.assertIn("another session", d.flow("next")[1])
-        d.env["FLOW_SESSION"] = line.split()[1]
+        d.env["session"] = line.split()[1]
         self.assertIn("uncommitted", d.flow("next")[1])
         self.assertEqual(path.read_text(encoding="utf-8"), "preserve")
         path.unlink()

@@ -52,11 +52,11 @@ class Entry(unittest.TestCase):
         self.repo.commit("project defaults")
 
     def invoke(self, *args, expected=0, models="", mode="--non-interactive", launcher=""):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env.update(FLOW_MODELS=models, PYTHONPATH=str(helpers.ROOT), FLOW_SESSION="never-echo-this")
-        env["FLOW_LAUNCHER"] = launcher
+        env = helpers.clean_environ()
+        env.update(SKYWRIGHTS_MODELS=models, PYTHONPATH=str(helpers.ROOT), session="never-echo-this")
+        env["SKYWRIGHTS_LAUNCHER"] = launcher
         p = subprocess.run([sys.executable, "-B", "-m", "skywrights", "run", *args, mode],
-                           stdin=subprocess.DEVNULL, cwd=self.root, env=env, capture_output=True, timeout=35,
+                           stdin=subprocess.DEVNULL, cwd=self.root, env=helpers.pack(env), capture_output=True, timeout=35,
                            text=True, encoding="utf-8")
         self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
         self.assertNotIn("never-echo-this", p.stdout + p.stderr)

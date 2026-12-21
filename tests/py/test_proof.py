@@ -161,6 +161,11 @@ class Conducted(unittest.TestCase):
             "# Commands: f\n\nTest: `%s`\nSmoke: `<the quickest command>`\n" % py("pass"), encoding="utf-8")
         self.repo.commit("setup")
 
+    def gate_off(self):
+        commands = self.repo.path("plans/f/commands.md")
+        commands.write_text(commands.read_text(encoding="utf-8") + "Gate: off unsafe\n", encoding="utf-8")
+        self.repo.commit("gate off")
+
     def tearDown(self):
         self.repo.close()
 
@@ -218,7 +223,8 @@ class Conducted(unittest.TestCase):
 
     def test_gate_off_skips_the_checks(self):
         self.plan(block("$ " + py("raise SystemExit(1)")))
-        rc, out = self.build(FLOW_GATE="off")
+        self.gate_off()
+        rc, out = self.build()
         self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
         self.assertNotIn("DONEWHEN-", self.repo.log())
 
@@ -230,18 +236,19 @@ class TestFirst(unittest.TestCase):
     """Test first: yes tickets. The Test command passes only where code.txt exists, so a commit that
     holds tests/t.txt without code.txt is red."""
     setUp = Conducted.setUp
+    gate_off = Conducted.gate_off
     tearDown = Conducted.tearDown
     plan = Conducted.plan
 
-    def prepare(self, yes=True, test_cmd=TEST_CMD):
+    def prepare(self, yes=True, test_cmd=TEST_CMD, extra=""):
         path = self.repo.path(T1)
         text = path.read_text(encoding="utf-8")
         if yes:
             text = text.replace("Test first: no", "Test first: yes")
         path.write_text(text, encoding="utf-8")
         commands = self.repo.path("plans/f/commands.md")
-        commands.write_text("# Commands: f\n\n%sSmoke: `<the quickest command>`\n"
-                            % ("Test: `%s`\n" % test_cmd if test_cmd else ""), encoding="utf-8")
+        commands.write_text("# Commands: f\n\n%sSmoke: `<the quickest command>`\n%s"
+                            % ("Test: `%s`\n" % test_cmd if test_cmd else "", extra), encoding="utf-8")
         self.repo.commit("plan")
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
@@ -266,13 +273,13 @@ class TestFirst(unittest.TestCase):
         self.assertIn("## Review findings (round 1, test first)", self.findings())
 
     def inproc(self, *args, patches=()):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env["FLOW_TRUSTED"] = "1"
+        env = helpers.clean_environ()
+        env["trusted"] = "1"
         out = io.StringIO()
         here = os.getcwd()
         os.chdir(str(self.repo.dir))
         try:
-            with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out), \
+            with mock.patch.dict(os.environ, helpers.pack(env), clear=True), contextlib.redirect_stdout(out), \
                     contextlib.ExitStack() as stack:
                 # this process runs the checkout's skywrights, not the copy in the repo that was hashed
                 stack.enter_context(mock.patch.object(conductor.Conductor, "check_code", lambda *a, **k: None))
@@ -452,9 +459,9 @@ class TestFirst(unittest.TestCase):
         self.assertIn("TESTFIRST-PASS", self.repo.log())
 
     def test_gate_off_skips_test_first(self):
-        self.prepare()
+        self.prepare(extra="Gate: off unsafe\n")
         self.resolve_with("tests/t.txt", "code.txt")
-        rc, out = self.repo.flow("next", FLOW_GATE="off")
+        rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
         self.assertNotIn("TESTFIRST-", self.repo.log())
 

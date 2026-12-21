@@ -5,7 +5,7 @@ import os
 import re
 from pathlib import Path
 
-from skywrights.infra import redaction
+from skywrights.infra import envvars, redaction
 from skywrights.plan import commands
 
 DONE = ("resolved", "done", "closed")
@@ -109,7 +109,7 @@ def rules_paths(text):
 def ticket_folder(plan_dir, environ=None):
     """The project's ticket location within either a draft or an accepted plan."""
     env = os.environ if environ is None else environ
-    return Path(plan_dir) / (env.get("FLOW_TICKETS") or "tasks")
+    return Path(plan_dir) / (envvars.get("tickets", environ=env) or "tasks")
 
 
 def matches_sensitive(path, patterns):

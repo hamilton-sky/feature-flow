@@ -142,14 +142,14 @@ class Command(unittest.TestCase):
 
             def preview(**env):
                 out = io.StringIO()
-                with patch.dict(os.environ, env):
+                with patch.dict(os.environ, helpers.pack(env)):
                     self.assertEqual(status.run(["csv", "--width"], out, io.StringIO(), cwd=tmp), 0)
                 return out.getvalue()
 
             self.assertIn("2 starting: 01, 02 (auto, careful limit 2)", preview())
-            self.assertIn("1 starting: 01 (relay mode)", preview(FLOW_RELAY="1"))
-            self.assertIn("1 starting: 01 (FLOW_LANES=1)", preview(FLOW_LANES="1"))
-            self.assertIn("0 starting: none (cannot start:", preview(FLOW_LANES="9"))
+            self.assertIn("1 starting: 01 (relay mode)", preview(relay="1"))
+            self.assertIn("1 starting: 01 (lanes=1)", preview(lanes="1"))
+            self.assertIn("0 starting: none (cannot start:", preview(lanes="9"))
             self.assertFalse((Path(tmp) / ".skywrights").exists())
             saved = Path(tmp) / ".skywrights/state/flow-csv.state"
             saved.parent.mkdir(parents=True)

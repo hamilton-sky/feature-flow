@@ -9,6 +9,7 @@ import unittest
 from io import StringIO
 from unittest.mock import Mock, patch
 
+import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
@@ -50,11 +51,11 @@ class LineEndings(unittest.TestCase):
         old = os.getcwd()
         self.addCleanup(os.chdir, old)
         os.chdir(fixture.repo.dir)
-        for overrides, value, source in (({}, 2, "approved"), ({"FLOW_TICKETS_PER_SESSION": "5"}, 5,
-                                                           "FLOW_TICKETS_PER_SESSION=5")):
-            env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        for overrides, value, source in (({}, 2, "approved"), ({"tickets_per_session": "5"}, 5,
+                                                           "tickets_per_session=5")):
+            env = helpers.clean_environ()
             output = StringIO()
-            with patch.dict(os.environ, dict(env, FLOW_DRIVER="agent", **overrides), clear=True):
+            with patch.dict(os.environ, helpers.pack(env, driver="agent", **overrides), clear=True):
                 self.assertEqual(config.main(["f"], out=output), 0)
             row = next(line for line in output.getvalue().splitlines() if "tickets per session" in line)
             self.assertIn(" %d " % value, row)
@@ -123,22 +124,22 @@ class ConfigSessionLimit(unittest.TestCase):
             state = repo.path(".skywrights/state/flow-f.state")
             state.parent.mkdir(parents=True, exist_ok=True)
             state.write_text("driver=%s\n" % saved, encoding="utf8")
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env.update(FLOW_DIR=str(repo.dir / "plans"), **(extra or {}))
+        env = helpers.clean_environ()
+        env.update(dir=str(repo.dir / "plans"), **(extra or {}))
         output = StringIO()
         old = os.getcwd()
         os.chdir(str(repo.dir))
         try:
-            with patch.dict(os.environ, env, clear=True):
+            with patch.dict(os.environ, helpers.pack(env), clear=True):
                 self.assertEqual(config.main(["f"], out=output), 0)
         finally:
             os.chdir(old)
         return next(line for line in output.getvalue().splitlines() if "tickets per session" in line)
 
     def test_an_agent_driver_shows_no_handoffs_and_why(self):
-        row = self.row({"FLOW_DRIVER": "agent"})
+        row = self.row({"driver": "agent"})
         self.assertIn("no handoffs", row)
-        self.assertIn("FLOW_DRIVER=agent", row)
+        self.assertIn("driver=agent", row)
 
     def test_a_saved_agent_driver_counts_too(self):
         row = self.row(saved="agent")
@@ -151,9 +152,9 @@ class ConfigSessionLimit(unittest.TestCase):
         self.assertIn("mode careful", row)
 
     def test_an_explicit_limit_wins_for_an_agent(self):
-        row = self.row({"FLOW_DRIVER": "agent", "FLOW_TICKETS_PER_SESSION": "4"})
+        row = self.row({"driver": "agent", "tickets_per_session": "4"})
         self.assertIn(" 4 ", row)
-        self.assertIn("FLOW_TICKETS_PER_SESSION=4", row)
+        self.assertIn("tickets_per_session=4", row)
 
 
 def red(test):

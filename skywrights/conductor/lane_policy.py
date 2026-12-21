@@ -4,14 +4,14 @@ from pathlib import Path
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.settings import MAX_LANES, Settings, _env_int, mode_ok
 from skywrights.conductor.store import TicketState, busy_lanes
-from skywrights.infra import git, state
+from skywrights.infra import envvars, git, state
 from skywrights.plan import modes, tickets
 
 CAPS = {"careful": 2, "fast": 1}
 
 
 def serial_reason(env, fast, relay, at_top, story):
-    for limited, why in ((fast or env.get("FLOW_FAST") == "1", "fast mode batches tickets"),
+    for limited, why in ((fast or envvars.get("fast", environ=env) == "1", "fast mode batches tickets"),
                          (relay, "relay mode"), (not at_top, "outside the repository root"),
                          (story, "One Story needs one lane")):
         if limited:
@@ -22,8 +22,8 @@ def serial_reason(env, fast, relay, at_top, story):
 def decide(value, env, *, profile, width, busy, serial):
     """Return (lanes, automatic, reason). Only automatic scheduling may reduce a requested count."""
     value = value.strip().lower()
-    if env.get("FLOW_LANES"):
-        return _env_int("FLOW_LANES", 1, env), False, "FLOW_LANES=" + env["FLOW_LANES"]
+    if envvars.get("lanes", environ=env):
+        return _env_int("lanes", 1, env), False, "lanes=" + envvars.get("lanes", environ=env)
     if not value:
         return 1, False, "no Lanes setting, default 1"
     if value != "auto":
@@ -43,7 +43,8 @@ def preview(commands, cwd, env, width, has_story, plan_dir):
     """Read the local context without creating run state, taking ownership or filling the caller's environment."""
     directory = Path(plan_dir)
     feature = directory.name
-    env = dict(env, FLOW_DIR=str(directory.parent))
+    env = dict(env)
+    envvars.put("dir", str(directory.parent), env)
     here = Path(cwd or ".").resolve()
     settings = Settings.load(feature, env, cwd=here)
     top = Path(git.toplevel(cwd=here) or here).resolve()

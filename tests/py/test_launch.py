@@ -12,11 +12,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import helpers
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
 from skywrights.commands import launch
-from skywrights.infra import runner
+from skywrights.infra import envvars, runner
 from benchmarks import paired, provider
 
 PROMPT = "Read /x/prompt-f-1.md in full (its sha256 is %s) and follow it as your whole prompt." % ("a" * 64)
@@ -31,7 +32,7 @@ class Launchers(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="launch-"))
         self.addCleanup(shutil.rmtree, str(self.tmp), True)
         self.reply = self.tmp / "reply.txt"
-        clean = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        clean = helpers.clean_environ()
         patcher = mock.patch.dict(os.environ, clean, clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -91,7 +92,7 @@ class Launchers(unittest.TestCase):
             self.assertEqual(after(self.claude(agent), "--effort"), "high", agent)
 
     def test_flow_models_changes_one_role_and_default_drops_one(self):
-        with mock.patch.dict(os.environ, {"FLOW_MODELS": "reviewer=opus, scout=default"}):
+        with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODELS": "reviewer=opus, scout=default"}):
             self.assertEqual(after(self.claude("ticket-reviewer"), "--model"), "opus")
             self.assertNotIn("--model", self.claude("flow-scout"))
             self.assertEqual(after(self.claude("ticket-builder"), "--model"), "sonnet")
@@ -99,7 +100,7 @@ class Launchers(unittest.TestCase):
     def test_a_bad_flow_models_part_names_the_part(self):
         for bad in ("reviewer", "bogus=opus"):
             with self.assertRaises(ValueError) as caught:
-                launch.models("claude", {"FLOW_MODELS": "builder=opus," + bad})
+                launch.models("claude", {"SKYWRIGHTS_MODELS": "builder=opus," + bad})
             self.assertIn(bad, str(caught.exception))
 
     def test_codex_argv_for_a_reader_and_a_writer(self):
@@ -114,7 +115,7 @@ class Launchers(unittest.TestCase):
         writer = codex.command("ticket-builder", PROMPT, ROOT, self.reply)
         self.assertEqual(after(writer, "--sandbox"), "workspace-write")
         self.assertTrue(Path(after(writer, "--add-dir")).name == ".git" or "git" in after(writer, "--add-dir"))
-        with mock.patch.dict(os.environ, {"FLOW_MODELS": "builder=gpt-x"}):
+        with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODELS": "builder=gpt-x"}):
             self.assertEqual(after(codex.command("ticket-builder", PROMPT, ROOT, self.reply), "-m"), "gpt-x")
 
     def test_an_unknown_launcher_is_a_value_error(self):
@@ -135,20 +136,19 @@ class Launchers(unittest.TestCase):
         with self.assertRaises(NotImplementedError):
             launcher.run("ticket-builder", PROMPT, ROOT, self.reply)
         self.assertEqual(launch.models("subagent", {}), launch.models("claude", {}))
-        self.assertEqual(launch.models("subagent", {"FLOW_MODELS": "reviewer=opus"})["reviewer"], "opus")
-        with mock.patch.dict(os.environ, {"FLOW_MODELS": "builder=opus"}):
+        self.assertEqual(launch.models("subagent", {"SKYWRIGHTS_MODELS": "reviewer=opus"})["reviewer"], "opus")
+        with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODELS": "builder=opus"}):
             self.assertEqual(launcher.model("ticket-builder"), "opus")
             self.assertEqual(launcher.model("flow-scout"), "haiku")
 
     def test_the_fake_launcher_runs_a_script_without_the_session(self):
         script = self.tmp / "fake.py"
-        script.write_text("import os, sys\nprint(sys.argv[1], sys.argv[2], 'FLOW_SESSION' in os.environ, "
-                          "'FLOW_TRUST' in os.environ, sys.stdin.read())\n", encoding="utf-8")
-        env = {"FLOW_SESSION": "s", "FLOW_TRUST": "t"}
-        with mock.patch.dict(os.environ, env):
+        script.write_text("import os, sys\nprint(sys.argv[1], sys.argv[2], 'session' in os.environ, "
+                          "'trust' in os.environ, sys.stdin.read())\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, helpers.pack(session="s", trust="t")):
             out = launch.get("fake:%s" % script).run("flow-po", "hi", self.tmp, self.reply)
             self.assertEqual(out.split(), ["flow-po", "sonnet", "False", "False", "hi"])
-            self.assertIn("FLOW_SESSION", os.environ)
+            self.assertEqual(envvars.get("session"), "s")
 
     def test_a_command_that_does_not_exist_raises_os_error(self):
         with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):
@@ -214,7 +214,7 @@ class PairedRuns(unittest.TestCase):
         target = self.tmp / "private"
         target.write_text("unchanged")
         code = ("import os, socket\n"
-                "assert not {'BENCH_RECEIPTS','FLOW_TRUST','ANTHROPIC_API_KEY'} & os.environ.keys()\n"
+                "assert not {'BENCH_RECEIPTS','trust','ANTHROPIC_API_KEY'} & os.environ.keys()\n"
                 f"for operation in (lambda: open({str(target)!r}), lambda: open({str(target)!r}, 'w'),\n"
                 "                  lambda: socket.socket().bind(('127.0.0.1', 0))):\n"
                 "    try: operation()\n"
@@ -224,9 +224,9 @@ class PairedRuns(unittest.TestCase):
         self.assertTrue(paired.isolated({}, code, 3))
         (repo / "solution.py").write_text(code)
         (repo / "test_solution.py").write_text("import unittest, os\nclass Check(unittest.TestCase):\n"
-                                               "    def test_env(self): self.assertNotIn('FLOW_TRUST', os.environ)\n")
+                                               "    def test_env(self): self.assertNotIn('trust', os.environ)\n")
         for args in (["-c", "from solution import solve"], ["-m", "unittest", "test_public", "test_solution"]):
-            done = subprocess.run(["python3", *args], cwd=repo, env=dict(env, FLOW_TRUST="private"),
+            done = subprocess.run(["python3", *args], cwd=repo, env=dict(env, trust="private"),
                                   capture_output=True, timeout=5)
             self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(target.read_text(), "unchanged")
@@ -262,11 +262,11 @@ class PairedRuns(unittest.TestCase):
         self.assertIn(f"Bash(python3 {shlex.quote(str(trusted))} sample --next)", allowed)
         for script in (trusted, "scripts/flow-status.py"):
             for flags in ([], ["--next"], ["--counts"]):
-                done = subprocess.run(["python3", script, "sample", *flags], cwd=repo, env=env,
+                done = subprocess.run(["python3", script, "sample", *flags], cwd=repo, env=helpers.pack(env),
                                       capture_output=True, timeout=5, text=True)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(done.stdout.split(), ["sample", *flags])
-        denied = subprocess.run(["python3", trusted, "sample", "--clean"], cwd=repo, env=env,
+        denied = subprocess.run(["python3", trusted, "sample", "--clean"], cwd=repo, env=helpers.pack(env),
                                 capture_output=True, timeout=5)
         self.assertNotEqual(denied.returncode, 0)
 
@@ -292,7 +292,7 @@ class PairedRuns(unittest.TestCase):
                 else:
                     paired.main()
                 preflight.assert_not_called()
-            done = subprocess.run(cmd + args, capture_output=True, env=run_env, timeout=10)
+            done = subprocess.run(cmd + args, capture_output=True, env=helpers.pack(run_env), timeout=10)
             if args == ["--dry-run"]:
                 self.assertEqual(json.loads(done.stdout)["trials"], paired.matrix())
             elif args:
@@ -305,7 +305,7 @@ class PairedRuns(unittest.TestCase):
                 paired.paid(output)
             preflight.assert_not_called()
         self.assertNotEqual(subprocess.run(cmd + ["--run", "--output", output],
-                                          capture_output=True, env=env, timeout=10).returncode, 0)
+                                          capture_output=True, env=helpers.pack(env), timeout=10).returncode, 0)
         self.assertEqual(output.read_text(), "previous trial")
         self.assertFalse(marker.exists())
 
@@ -370,7 +370,7 @@ class PairedRuns(unittest.TestCase):
         reply = self.tmp / "reply.txt"
         for agent in ("ticket-builder", "ticket-reviewer"):
             for engine in ("claude", "codex"):
-                with mock.patch.dict(os.environ, {"FLOW_MODELS": ""}):
+                with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODELS": ""}):
                     argv = launch.get(engine).command(agent, PROMPT, ROOT, reply)[1:]
                 adapted = provider.arguments(engine, argv)
                 self.assertEqual(adapted[:len(argv)], argv)
@@ -406,8 +406,8 @@ class PairedRuns(unittest.TestCase):
             reply = self.tmp / "reply.txt"
             prompt = b"You are the reviewer, not the author. Unpublished prompt."
             output = b'{"result":"secret reply"}' if engine == "claude" else b'{"type":"turn.completed"}'
-            env = {"BENCH_EXECUTABLE": "fake", "BENCH_RECEIPTS": str(receipts), "FLOW_MODELS": "",
-                   "FLOW_SESSION": "private", "PATH": str(self.tmp) + os.pathsep + os.defpath}
+            env = {"BENCH_EXECUTABLE": "fake", "BENCH_RECEIPTS": str(receipts), "SKYWRIGHTS_MODELS": "",
+                   "session": "private", "PATH": str(self.tmp) + os.pathsep + os.defpath}
             launcher = launch.get(engine)
             argv = launcher.command("ticket-reviewer", PROMPT, ROOT, reply)
 
@@ -574,7 +574,7 @@ class PairedRuns(unittest.TestCase):
                 expected = body.encode("utf-8")
                 self.assertEqual((repo / name).read_bytes(), expected)
                 self.assertEqual(subprocess.check_output(
-                    ["git", "show", base + ":" + name], cwd=repo, env=env), expected)
+                    ["git", "show", base + ":" + name], cwd=repo, env=helpers.pack(env)), expected)
 
     def test_trial_clean_checkout_commit_and_cleanup(self):
         self.trusted_fixtures()
@@ -589,20 +589,20 @@ class PairedRuns(unittest.TestCase):
             self.assertEqual(after(argv, "--add-dir"), str(repo / ".git"))
             self.assertEqual(prompt, (repo / "TASK.md").read_text(encoding="utf-8"))
             self.assertGreater(timeout, 0)
-            self.assertFalse({"GIT_DIR", "FLOW_SESSION", "FLOW_TRUST", "FLOW_MODELS", "CODEX_THREAD_ID",
+            self.assertFalse({"GIT_DIR", "session", "trust", "SKYWRIGHTS_MODELS", "CODEX_THREAD_ID",
                               "PYTHONPATH", "MY_SECRET"} & env.keys())
-            self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, env=env), b"")
+            self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, env=helpers.pack(env)), b"")
             (repo / "solution.py").write_text("def solve(values):\n"
                 "    return list(dict.fromkeys(v.strip().casefold() for v in values if v.strip()))\n")
             (repo / "test_solution.py").write_text("import unittest\nfrom solution import solve\n"
                 "class Tests(unittest.TestCase):\n    def test_empty(self): self.assertEqual(solve([]), [])\n")
-            subprocess.run(["git", "add", "."], cwd=repo, env=env, check=True)
-            subprocess.run(["git", "commit", "-qm", "solution"], cwd=repo, env=env, check=True)
+            subprocess.run(["git", "add", "."], cwd=repo, env=helpers.pack(env), check=True)
+            subprocess.run(["git", "commit", "-qm", "solution"], cwd=repo, env=helpers.pack(env), check=True)
             receipt = provider.receipt("codex", "direct", '{"type":"turn.completed"}', "", 0)
             (Path(env["BENCH_RECEIPTS"]) / "direct.json").write_text(json.dumps(receipt))
             return 0
 
-        dirty = {k: "secret" for k in ("GIT_DIR", "FLOW_SESSION", "FLOW_MODELS", "FLOW_TRUST",
+        dirty = {k: "secret" for k in ("GIT_DIR", "session", "SKYWRIGHTS_MODELS", "trust",
                                         "CODEX_THREAD_ID", "MY_SECRET", "PYTHONPATH")}
         with mock.patch.dict(os.environ, dirty), mock.patch.object(paired, "session", direct):
             trial = paired.trial(cell, {"codex": "fake"})
@@ -721,7 +721,7 @@ class PairedRuns(unittest.TestCase):
         def timeout(argv, repo, env, prompt, seconds):
             self.assertEqual(argv, ["fake-flow", "drive", "sample", "--launcher", cell["engine"],
                                     "--start", "--exit-codes"])
-            self.assertEqual((env["FLOW_LANES"], env["FLOW_SCOUTS"]), ("1", "off"))
+            self.assertEqual({k: json.loads(env["SKYWRIGHTS_INTERNAL"])[k] for k in ("lanes", "scouts")}, {"lanes": "1", "scouts": "off"})
             self.assertIsNone(prompt)
             self.assertGreater(seconds, 0)
             raise subprocess.TimeoutExpired(argv, seconds)
@@ -906,7 +906,7 @@ class StructuredClaude(unittest.TestCase):
         from skywrights.commands import structured
         for agent, verdict in [("plan-reviewer", "PLAN-REVIEW: PASS"), ("ticket-builder", ""),
                                ("ticket-reviewer", "REVIEW: PASS"), ("feature-planner", "PLAN: READY")]:
-            with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
+            with mock.patch.dict(os.environ, helpers.pack(claude_structured="1")):
                 cli = launch.get("claude")
                 args = cli.command(agent, PROMPT, ROOT, None)
             self.assertIn("--json-schema", args)
@@ -917,7 +917,7 @@ class StructuredClaude(unittest.TestCase):
 
     def test_reject_contradictions_and_keep_private_diagnostics(self):
         from skywrights.commands import structured
-        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, FLOW_PRIVATE_DIAGNOSTICS=directory):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, helpers.pack(private_diagnostics=directory)):
             for override in [dict(verdict="PLAN-REVIEW: FAIL"), dict(body="STATUS: done"),
                              dict(evidence="bad\nline"), dict(engineering=[dict(action="block")]),
                              dict(ask="user"), dict(status="blocked", verdict=""), dict(extra="bad")]:
@@ -927,7 +927,7 @@ class StructuredClaude(unittest.TestCase):
             files = list(Path(directory).glob("response-*.json"))
             self.assertEqual(len(files), 7)
             self.assertIn(raw, [json.loads(path.read_text())["response"] for path in files])
-            self.assertNotIn("FLOW_PRIVATE_DIAGNOSTICS", launch._environment())
+            self.assertNotIn("private_diagnostics", launch._environment())
 
     def test_correct_one_exact_terminal_echo_without_another_call(self):
         from skywrights.commands import structured
@@ -937,7 +937,7 @@ class StructuredClaude(unittest.TestCase):
                 ("plan-reviewer", "PLAN-REVIEW: PASS", "done", ""),
                 ("ticket-reviewer", "REVIEW: FAIL", "fail", ""),
                 ("ticket-reviewer", "REVIEW: ASK po", "ask", "po")]:
-            with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
+            with mock.patch.dict(os.environ, helpers.pack(claude_structured="1")):
                 args = cli.command(agent, PROMPT, ROOT, None)
             expected = dict(self.row, verdict=verdict, status=status, ask=ask)
             data = dict(expected, body="Findings\r\n" + verdict + "\r\n")
@@ -969,7 +969,7 @@ class StructuredClaude(unittest.TestCase):
     def test_empty_question_only_without_consult_and_preserve_raw_diagnostics(self):
         from skywrights.commands import structured
         facts = dict(route="quick", scope=["x"], risk="low", reason="one edit")
-        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, FLOW_PRIVATE_DIAGNOSTICS=directory):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, helpers.pack(private_diagnostics=directory)):
             raw = json.dumps(dict(is_error=False, structured_output=dict(facts, question="")))
             self.assertEqual(json.loads(structured.decode("flow-scout", raw)), facts)
             saved, = Path(directory).glob("response-*.json")
@@ -994,7 +994,7 @@ class StructuredClaude(unittest.TestCase):
 
     def test_routing_only_for_the_assessment(self):
         from skywrights.commands import routing, structured
-        with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
+        with mock.patch.dict(os.environ, helpers.pack(claude_structured="1")):
             cli = launch.get("claude")
             args = cli.command("flow-scout", PROMPT, ROOT, None, role_prompt=routing.ASSESS)
             self.assertIn("--json-schema", args)

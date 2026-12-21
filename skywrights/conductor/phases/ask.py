@@ -2,11 +2,10 @@
 stops the run): handed out, its answer recorded, then judged, and the build or review goes on with it."""
 
 import json
-import os
 import re
 import shlex
 
-from skywrights.infra import redaction
+from skywrights.infra import envvars, redaction
 from skywrights.conductor import block_routes, block_targets, contract, prompts, scouts, step_context
 from skywrights.verify import proof
 from skywrights.plan import tickets
@@ -53,7 +52,7 @@ class Ask(Phase):
     @classmethod
     def diagnose(cls, ws, source):
         """Optional read-only advice once on the second failed check, within the normal consultation budget."""
-        if os.getenv("FLOW_MODEL_ESCALATION") != "advisor" or ws.num("asks") >= MAX_ASKS or ws.get("batch"):
+        if envvars.get("model_escalation") != "advisor" or ws.num("asks") >= MAX_ASKS or ws.get("batch"):
             return None
         ws.log("MODEL-ESCALATION")
         ws.st["attempt"] = 1  # hand_out discounts the interrupted build

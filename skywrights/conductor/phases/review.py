@@ -1,10 +1,9 @@
 """The review of a ticket, in its spec, quality or single pass: handed out, its verdict recorded, then judged."""
 
-import os
 
 from skywrights.conductor.gatenote import gate_note
 from skywrights.conductor import block_routes, block_targets, contract, paired, review_history, role_events, scouts, stories
-from skywrights.infra import git, state
+from skywrights.infra import envvars, git, state
 from skywrights.plan import tickets
 from skywrights.conductor import guards
 from skywrights.conductor.errors import NoPhase, Stop
@@ -162,7 +161,7 @@ def record_verdict(ws, reply, final=False):
     ws.st["verdict"] = found or "none"
     ws.save()
     event = "VERDICT-%s" % (found or "none").upper()
-    if found == "fail" and os.environ.get("FLOW_ROLE_DISPATCH") == "external":
+    if found == "fail" and envvars.get("role_dispatch") == "external":
         event += " " + role_events.identity(ws)
     ws.log(event)
     return "OK" if found else "RETRY " + (problem or "no review verdict")

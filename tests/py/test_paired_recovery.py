@@ -17,7 +17,7 @@ class PairedRecovery(unittest.TestCase):
     def setUp(self):
         self.flow = fixtures.GateNote()
         self.addCleanup(self.flow.doCleanups)
-        self.flow.plan((("01-a", "A", "—", ["Level: 3"]), ("02-b", "B", "01", [])), FLOW_REVIEWERS="2")
+        self.flow.plan((("01-a", "A", "—", ["Level: 3"]), ("02-b", "B", "01", [])), reviewers="2")
         self.assertTrue(self.flow.to_review().endswith(" pair"))
         code, prompts = self.flow.repo.flow("prompt", "file", **self.flow.env)
         self.assertEqual(code, 0, prompts)

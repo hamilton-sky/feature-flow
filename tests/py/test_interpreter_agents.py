@@ -35,7 +35,7 @@ def with_consult(flow):
 
 def played(test, flow, mode="careful"):
     """The lines a careful session printed up to DONE, and the log events, for a document (or none)."""
-    s = Session(test, PLAN, commands="Mode: %s\n" % mode, spec=SPEC, FLOW_TICKETS_PER_SESSION="99", FLOW_SCOUTS="off")
+    s = Session(test, PLAN, commands="Mode: %s\n" % mode, spec=SPEC, tickets_per_session="99", scouts="off")
     if flow is not None:
         s.write("plans/f/flow.json", json.dumps(flow, indent=2) + "\n")
         s.repo.commit("plan(f): approve flow")
@@ -84,7 +84,7 @@ class TicketAgentsSession(unittest.TestCase):
         self.assertNotIn("ASK", shape(lines))
 
     def test_a_builders_own_ask_still_goes_to_its_consultant(self):
-        s = Session(self, PLAN, commands="Mode: careful\n", spec=SPEC, FLOW_TICKETS_PER_SESSION="99", FLOW_SCOUTS="off")
+        s = Session(self, PLAN, commands="Mode: careful\n", spec=SPEC, tickets_per_session="99", scouts="off")
         s.write("plans/f/flow.json", json.dumps(mode_flow_v3("careful")) + "\n")
         s.repo.commit("plan(f): approve flow")
         s.start()

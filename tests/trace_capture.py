@@ -34,7 +34,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "py"))
 sys.path.insert(0, str(HERE.parent))
-os.environ.setdefault("FLOW_HEALTH", "off")
+from skywrights.infra import envvars  # noqa: E402
+
+if not envvars.get("health"):
+    envvars.put("health", "off")
 
 import lifecycle_scenarios as scenarios  # noqa: E402
 

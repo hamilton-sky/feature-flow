@@ -63,7 +63,7 @@ class Reports(unittest.TestCase):
             self.assertEqual(caught.exception.code, 10)
             self.assertEqual(decisions.ask(decisions.Mode.CI, "expand?", "risk"), "")
         unattended = drive_unattended.Unattended.__new__(drive_unattended.Unattended)
-        unattended.policy = {"FLOW_ON_ASK_USER": "po", "FLOW_ON_REPAIR": "allow"}
+        unattended.policy = {"SKYWRIGHTS_ON_ASK_USER": "po", "SKYWRIGHTS_ON_REPAIR": "allow"}
         self.assertFalse(unattended.handle(SimpleNamespace(reason="ask-user", text=policy.APPROVAL)))
 
     def test_reviewer_cannot_defer_an_authorization_at_retry_limit(self):
@@ -161,7 +161,7 @@ class Planned(unittest.TestCase):
         return self.invoke(fx, expected, *plan, "--approve", preview["approval_digest"])
 
     def test_approved_story_resumes_with_story_and_delivery_reviews(self):
-        fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
+        fx = Fixture(self, tickets_per_session="1")
         with fx.repo.path("plans/f/commands.md").open("a", encoding="utf-8") as commands:
             commands.write("\nStory reader: light\n")
         for path in (T1, test_run_drive.T2):
@@ -183,7 +183,7 @@ class Planned(unittest.TestCase):
         self.assertIn("Status: resolved", fx.read(test_run_drive.T2))
 
     def test_approved_scope_stops_before_retry_and_keeps_the_change(self):
-        fx = Fixture(self, FLOW_ON_REPAIR="allow")
+        fx = Fixture(self, SKYWRIGHTS_ON_REPAIR="allow")
         fx.repo.path(T1).write_text(fx.read(T1).replace("Type: task", "Type: task\nTouches: allowed/"), encoding="utf-8")
         fx.repo.commit("limit approved scope")
         result = self.approved(fx, 10)
@@ -193,7 +193,7 @@ class Planned(unittest.TestCase):
         self.assertNotIn("feature-planner", fx.counts())
 
     def test_pending_builder_stops_before_po_and_survives_resume(self):
-        fx = Fixture(self, FLOW_ON_ASK_USER="po", FLOW_ON_REPAIR="allow")
+        fx = Fixture(self, SKYWRIGHTS_ON_ASK_USER="po", SKYWRIGHTS_ON_REPAIR="allow")
         fx.script.write_text(FAKE.replace('print("built\\nSTATUS: done")', "print(" + repr(ASK + STOP) + ")"))
         first = self.approved(fx, 10)
         self.assertEqual(first["status"], "approval_required")

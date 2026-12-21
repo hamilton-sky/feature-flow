@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Callable, Optional, Tuple
 
 from skywrights.plan import brainstorm_mode, commands as plan_commands, modes, tickets
-from skywrights.infra import state
+from skywrights.infra import envvars, state
 from skywrights.conductor.errors import Stop
 
 
@@ -47,18 +47,25 @@ def gate_every(value, profile):
 
 
 def _env_int(name, default, environ=None):
-    environ = os.environ if environ is None else environ
-    value = environ.get(name, "")
+    value = envvars.get(name, environ=environ)
     try:
         return int(value) if value.strip() else default
     except ValueError:
-        raise Stop("%s must be a whole number, not %s" % (name, value))
+        raise Stop("the %s setting must be a whole number, not %s" % (name, value))
+
+
+def _minutes(value, default):
+    """commands.md's `Gate timeout:` line as whole minutes (0 for no limit), default without one."""
+    try:
+        return int(value) if value.strip() else default
+    except ValueError:
+        raise Stop("commands.md's Gate timeout: line must be a whole number of minutes, not %s" % value)
 
 
 def _reviewers(environ):
-    value = _env_int("FLOW_REVIEWERS", 1, environ)
+    value = _env_int("reviewers", 1, environ)
     if value not in (1, 2):
-        raise Stop("FLOW_REVIEWERS must be 1 or 2, not %d" % value)
+        raise Stop("the reviewers setting must be 1 or 2, not %d" % value)
     return value
 
 
@@ -67,15 +74,14 @@ class Settings:
     root: Path
     profile: str  # the profile that holds the mode's settings, "" for none
     mode: str  # fix, small, feature, careful or explore; "" for none (a plan from before modes)
-    filled: Tuple[str, ...]  # the keys the profile filled into the environment
-    ignored: Tuple[str, ...]  # "KEY=value" of the retired settings set by hand, which the run ignored
+    filled: Tuple[str, ...]  # the keys the profile filled into the private channel
     max_retries: int
     max_rounds: int
     gate_timeout: int
     gate_on: bool
     gate_every: int  # EACH: checks and a review after each ticket; N: a checkpoint every N tickets; END: at the end
-    per_session: int  # FLOW_TICKETS_PER_SESSION as read; session_limit applies the agent-driver rule
-    per_session_given: bool  # FLOW_TICKETS_PER_SESSION was set, and not by the profile
+    per_session: int  # tickets_per_session as read; session_limit applies the agent-driver rule
+    per_session_given: bool  # tickets_per_session was set, and not by the profile
     small_files: int
     small_lines: int
     batch_size: int
@@ -87,7 +93,7 @@ class Settings:
     base_gate: bool = False  # the whole gate once at the base, before the first ticket
     scout_code: str = "normal"  # off, light, normal or deep: how far the code scouts (flow-scout) look
     scout_web: str = "normal"  # the same for the web scouts (flow-web)
-    depth_lock: bool = False  # FLOW_DEPTH_LOCK=1: `depth` refuses lighten and remove
+    depth_lock: bool = False  # depth_lock=1: `depth` refuses lighten and remove
     brainstorm_type: str = ""  # the brainstorm's Type: line, "" without one
     brainstorm_helpers: tuple = None  # the helpers its Helpers: line picks; None without one: any, up to the caps
     brainstorm_run_mode: str = ""  # its Mode: line, how the plan will be built; careful raises the helper limits
@@ -97,8 +103,7 @@ class Settings:
         """The settings of feature's run. Stops on the first bad value, in the order the conductor always
         checked them: the profile, the scout levels, then the whole numbers. Fills the profile's settings into environ."""
         environ = os.environ if environ is None else environ
-        root = Path(environ.get("FLOW_DIR") or "plans")
-        ignored = modes.strip_retired(environ)
+        root = Path(envvars.get("dir", environ=environ) or "plans")
         try:
             commands = Path(cwd) / plan_commands.resolve(root / feature, cwd)
             run_mode, profile = modes.resolve(environ, plan_commands.mode(root / feature, cwd),
@@ -120,25 +125,24 @@ class Settings:
             profile=profile,
             mode=run_mode,
             filled=tuple(filled),
-            ignored=tuple(ignored),
-            max_retries=_env_int("FLOW_MAX_RETRIES", 2, environ),
-            max_rounds=_env_int("FLOW_MAX_REVIEW_ROUNDS", 3, environ),
-            gate_timeout=_env_int("FLOW_GATE_TIMEOUT", 30, environ),
-            gate_on=environ.get("FLOW_GATE", "on") != "off" and plan_gate,
+            max_retries=_env_int("max_retries", 2, environ),
+            max_rounds=_env_int("max_review_rounds", 3, environ),
+            gate_timeout=_env_int("gate_timeout", _minutes(tickets.commands_value(commands, "Gate timeout"), 30), environ),
+            gate_on=plan_gate,
             gate_every=every,
-            per_session=_env_int("FLOW_TICKETS_PER_SESSION", 4, environ),
-            per_session_given=bool(environ.get("FLOW_TICKETS_PER_SESSION"))
-            and "FLOW_TICKETS_PER_SESSION" not in filled,
-            small_files=_env_int("FLOW_SMALL_FILES", 3, environ),
-            small_lines=_env_int("FLOW_SMALL_LINES", 60, environ),
-            batch_size=min(_env_int("FLOW_BATCH", MAX_BATCH, environ), MAX_BATCH),
+            per_session=_env_int("tickets_per_session", 4, environ),
+            per_session_given=bool(envvars.get("tickets_per_session", environ=environ))
+            and "tickets_per_session" not in filled,
+            small_files=_env_int("small_files", 3, environ),
+            small_lines=_env_int("small_lines", 60, environ),
+            batch_size=min(_env_int("batch", MAX_BATCH, environ), MAX_BATCH),
             scouts_on=(code, web) != ("off", "off"),
-            relay=environ.get("FLOW_RELAY", "0") == "1",
-            invoke=environ.get("FLOW_INVOKE") or "/skywrights",
+            relay=envvars.get("relay", "0", environ=environ) == "1",
+            invoke=envvars.get("invoke", environ=environ) or "/skywrights",
             reviewers=_reviewers(environ),
-            round_review=environ.get("FLOW_ROUND_REVIEW", "off") == "on",
-            base_gate=environ.get("FLOW_BASE_GATE", "off") == "on",
-            depth_lock=environ.get("FLOW_DEPTH_LOCK", "0") == "1",
+            round_review=envvars.get("round_review", "off", environ=environ) == "on",
+            base_gate=envvars.get("base_gate", "off", environ=environ) == "on",
+            depth_lock=envvars.get("depth_lock", "0", environ=environ) == "1",
             scout_code=code,
             scout_web=web,
             brainstorm_type=mode.get("type", ""),
@@ -148,7 +152,7 @@ class Settings:
 
     def session_limit(self, driver):
         """Tickets per session for this driver: an agent has no context to refresh between sessions, so it
-        gets no handoffs (0) unless FLOW_TICKETS_PER_SESSION was given for the run itself."""
+        gets no handoffs (0) unless tickets_per_session was given for the run itself."""
         if driver == "agent" and not self.per_session_given:
             return 0
         return self.per_session
@@ -163,23 +167,23 @@ class ModeRule:
 
 MODE_RULES = (
     ModeRule("lanes_range", lambda f: not 1 <= f["lanes"] <= MAX_LANES,
-             "FLOW_LANES must be 1 to %d, not %%(lanes)d" % MAX_LANES),
+             "lanes must be 1 to %d, not %%(lanes)d" % MAX_LANES),
     ModeRule("lanes_relay", lambda f: f["lanes"] > 1 and f["relay"],
-             "FLOW_RELAY hands off after every phase, which lanes cannot do. drop one of them"),
+             "relay hands off after every phase, which lanes cannot do. drop one of them"),
     ModeRule("lanes_top", lambda f: f["lanes"] > 1 and f["cwd"] != f["top"],
              "run the conductor from the top of the repo (%(top)s) to use lanes"),
     ModeRule("driver", lambda f: f["driver"] not in ("", "person", "agent"),
-             "FLOW_DRIVER must be person or agent, not %(driver)s"),
+             "driver must be person or agent, not %(driver)s"),
     ModeRule("fast", lambda f: f["fast"] not in ("", "0", "1"),
-             "FLOW_FAST must be 1 or 0, not %(fast)s"),
+             "fast must be 1 or 0, not %(fast)s"),
     ModeRule("batch", lambda f: (f["size"] < 2 or not f["fast_mode"] or not f["gate_on"] or f["relay"]
                                  or f["lanes"] > 1),
              None),
     ModeRule("stories_lanes", lambda f: bool(f.get("stories")) and f["lanes"] > 1,
-             "a single story needs one lane: FLOW_LANES or commands.md's Lanes: above 1 cannot be "
+             "a single story needs one lane: commands.md's Lanes: above 1 cannot be "
              "used with it. drop the lanes or the Story: lines"),
     ModeRule("stories_relay", lambda f: bool(f.get("stories")) and f["relay"],
-             "FLOW_RELAY hands off after every phase, which a story's one build cannot do. drop FLOW_RELAY or the "
+             "relay hands off after every phase, which a story's one build cannot do. drop relay or the "
              "Story: lines"),
 )
 

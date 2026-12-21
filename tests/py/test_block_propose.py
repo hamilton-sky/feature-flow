@@ -3,7 +3,6 @@
 import copy
 import importlib.util
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -12,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
@@ -78,16 +78,16 @@ class BlockPropose(unittest.TestCase):
     # ---- the harness ----------------------------------------------------
 
     def env(self):
-        env = {key: value for key, value in os.environ.items() if not key.startswith("FLOW_")}
-        env.update(self.homes, FLOW_TRUST=self.trust)
+        env = helpers.clean_environ()
+        env.update(self.homes, trust=self.trust)
         env.update(self.environment)
         if self.token:
-            env["FLOW_SESSION"] = self.token
+            env["session"] = self.token
         return env
 
     def run_flow(self, *args, want=0):
         result = subprocess.run(
-            [sys.executable, "-I", "scripts/flow-trust.py", "f", *args], cwd=self.repo.dir, env=self.env(),
+            [sys.executable, "-I", "scripts/flow-trust.py", "f", *args], cwd=self.repo.dir, env=helpers.pack(self.env()),
             text=True, capture_output=True, timeout=90)
         self.assertEqual(result.returncode, want, (result.stdout, result.stderr))
         lines = result.stdout.splitlines()
@@ -99,7 +99,7 @@ class BlockPropose(unittest.TestCase):
         env = self.env()
         env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
         result = subprocess.run([sys.executable, "-m", "skywrights", "blocks", *args], cwd=self.repo.dir,
-                                env=env, text=True, capture_output=True, timeout=90)
+                                env=helpers.pack(env), text=True, capture_output=True, timeout=90)
         for line in result.stdout.splitlines():
             found = re.search(r"\bTRUST ([0-9a-f]{16}\.[0-9a-f]{16})$", line)
             if found:
@@ -110,7 +110,7 @@ class BlockPropose(unittest.TestCase):
         self.repo.path(FLOW).write_text(json.dumps(flow, indent=2) + "\n", encoding="utf-8")
         self.repo.commit("plan(f): approve flow")
         if auto:
-            self.environment["FLOW_AUTO"] = "1"
+            self.environment["auto"] = "1"
         output = self.run_flow("start")
         self.assertTrue(output.startswith("OK "), output)
         self.token = output.split()[1]
@@ -531,7 +531,7 @@ class BlockPropose(unittest.TestCase):
     def test_the_command_is_runner_only(self):
         self.start(self.base())
         result = subprocess.run([sys.executable, "scripts/flow.py", "f", "propose", "x.json"], cwd=self.repo.dir,
-                                env=self.env(), text=True, capture_output=True, timeout=90)
+                                env=helpers.pack(self.env()), text=True, capture_output=True, timeout=90)
         self.assertEqual(result.returncode, 1)
         self.assertIn("STOP run the conductor through scripts/flow-trust.py", result.stdout)
 

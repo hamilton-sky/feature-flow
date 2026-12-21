@@ -23,7 +23,7 @@ Updated: 2026-12-13T10:04:10Z
 
 ## Resume
 
-FLOW_TRUST=0123456789abcdef.0123456789abcdef FLOW_SESSION=%s skywrights drive f
+SKYWRIGHTS_INTERNAL='{"trust": "0123456789abcdef.0123456789abcdef", "session": "%s"}' skywrights drive f
 
 ## Last wake
 
@@ -80,7 +80,7 @@ class DriveStatus(unittest.TestCase):
         self.assertEqual(handoff["followups"], "none")
         text = json.dumps(result)
         self.assertNotIn(TOKEN, text)
-        self.assertNotIn("FLOW_SESSION=", text)
+        self.assertNotIn("session=", text)
         self.assertNotIn("skywrights drive f", text)
 
     def test_only_the_last_five_progress_lines_come_back(self):
@@ -92,7 +92,7 @@ class DriveStatus(unittest.TestCase):
         self.assertIsNone(result["handoff"])
 
     def test_a_token_in_the_log_is_masked(self):
-        (self.state / "progress-f.log").write_text("x WAKE stop: FLOW_SESSION=%s leaked\n" % TOKEN, encoding="utf-8")
+        (self.state / "progress-f.log").write_text("x WAKE stop: session=%s leaked\n" % TOKEN, encoding="utf-8")
         (self.state / "handoff-f.md").write_text(HANDOFF, encoding="utf-8")
         self.assertNotIn(TOKEN, json.dumps(block_api.drive_status(self.top, "f")))
 

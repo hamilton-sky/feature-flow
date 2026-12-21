@@ -4,7 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 
-from skywrights.infra import git, redaction, state
+from skywrights.infra import envvars, git, redaction, state
 
 
 def folder(state_dir, feature):
@@ -33,7 +33,7 @@ def save(ws, findings, *, final=False):
     text = ("# Reviewer evidence\n\nSubject: %s\nRole: reviewer\nLane: %d\n"
             "Review round: %d\nReviewed revision: %s\n\n%s\n"
             % (subject, ws.lane, ws.num(counter) + 1, revision, findings.rstrip()))
-    data = redaction.diagnostic(text, os.environ.get("FLOW_SESSION")).encode("utf-8")
+    data = redaction.diagnostic(text, envvars.get("session")).encode("utf-8")
     key = hashlib.sha256(data).hexdigest()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:

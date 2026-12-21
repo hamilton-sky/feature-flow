@@ -12,16 +12,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-from skywrights.infra import git, proc
+from skywrights.infra import envvars, git, proc
 from skywrights.plan import commands
 from skywrights.verify import gate
 
 
 def environment():
     """Verification commands inherit the environment. Hash its values without saving them."""
-    transient = {"_", "OLDPWD", "SHLVL", "FLOW_SESSION", "FLOW_TAKEOVER", "FLOW_TRUST", "FLOW_TRUSTED",
-                 "FLOW_TRUST_ACCEPT", "FLOW_TRUST_STEP", "FLOW_TRUST_STEP_STATE"}
-    values = sorted((name, value) for name, value in os.environ.items()
+    transient = {"_", "OLDPWD", "SHLVL"}
+    values = sorted((name, value) for name, value in envvars.without(os.environ, envvars.SESSION_KEYS).items()
                     if name not in transient)
     serialized = json.dumps([sys.executable, list(sys.version_info), values], ensure_ascii=True)
     return hashlib.sha256(serialized.encode("ascii")).hexdigest()
@@ -86,9 +85,9 @@ def fingerprint(folder):
 def _external(folder, checks):
     """Hash named tools and any extra immutable inputs declared by the runner."""
     root = Path(folder or ".")
-    fallback = "" if os.getenv("FLOW_UNATTENDED") == "1" else "[]"
+    fallback = "" if os.getenv("SKYWRIGHTS_UNATTENDED") == "1" else "[]"
     try:
-        names = json.loads(os.getenv("FLOW_GATE_INPUTS", fallback))
+        names = json.loads(envvars.get("gate_inputs", fallback))
         if not isinstance(names, list) or len(names) > 128 or any(not isinstance(n, str) or not n for n in names):
             return None
         files = {root / n for n in names}

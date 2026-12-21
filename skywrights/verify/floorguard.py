@@ -26,7 +26,7 @@ import re
 import subprocess
 import sys
 
-from skywrights.infra import git
+from skywrights.infra import envvars, git
 from skywrights.plan import commands, floor_patterns, tickets
 
 USAGE = "usage: python3 scripts/floor-guard.py <feature> <NN> [base-commit] [plan-commit]"
@@ -299,7 +299,7 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
         err(USAGE + "\n")
         return 2
 
-    root = environ.get("FLOW_DIR") or "plans"
+    root = envvars.get("dir", environ=environ) or "plans"
     dir_ = tickets.ticket_folder(os.path.join(root, feature), environ).as_posix()
     ticket = _find_ticket(dir_, num, cwd)
     if ticket is None or not os.path.exists(_under(cwd, ticket)):
@@ -530,6 +530,8 @@ def _name_status(data):
 
 def main(argv=None):
     """The command line: writes to stdout and stderr as UTF-8."""
+    if envvars.refuse_legacy():
+        return 2
     argv = sys.argv[1:] if argv is None else argv
 
     def writer(stream):

@@ -18,6 +18,7 @@ import re
 from pathlib import Path
 
 from skywrights.plan import modes
+from skywrights.infra import envvars
 
 LEVELS = ("off", "light", "normal", "deep")
 KINDS = ("code", "web")  # code: flow-scout, web: flow-web
@@ -137,7 +138,7 @@ def read(plan_dir, state_dir, feature):
 
 
 def helper_profile(environ, brainstorm):
-    """The row of LIMITS a brainstorm's helpers count against: careful when FLOW_MODE (or FLOW_PROFILE) says
+    """The row of LIMITS a brainstorm's helpers count against: careful when SKYWRIGHTS_MODE says
     careful, or, with neither set, when the brainstorm's own `Mode:` line does; else normal."""
     named = modes.env_profile(environ)
     if named:
@@ -146,10 +147,10 @@ def helper_profile(environ, brainstorm):
 
 
 def level(kind, environ, filled, mode):
-    """One scout level. FLOW_SCOUTS=off set by you wins, then the brainstorm's own `Scouts:` level, then its
-    type's, then FLOW_SCOUTS=off filled by a profile (fast fills it), else normal."""
-    off = environ.get("FLOW_SCOUTS", "on") == "off"
-    if off and "FLOW_SCOUTS" not in filled:
+    """One scout level. The scouts setting `off` set by you wins, then the brainstorm's own `Scouts:` level, then its
+    type's, then `off` filled by a profile (fast fills it), else normal."""
+    off = envvars.get("scouts", "on", environ=environ) == "off"
+    if off and "scouts" not in filled:
         return "off"
     if mode.get(kind):
         return mode[kind]

@@ -84,10 +84,10 @@ class DriveTests(unittest.TestCase):
             "# A\n\nType: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n\nbody\n\n## Done when\n\n"
             "- x\n\n" + CHECK + "## Answer\n", encoding="utf-8")
         repo.commit("plan")
-        env = {"FLOW_TICKETS_PER_SESSION": "99"}
+        env = {"tickets_per_session": "99"}
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         rc, out = repo.flow("next", **env)
         self.assertTrue(out.startswith("BUILD"), out)
         return repo.flow("prompt", **env)[1]

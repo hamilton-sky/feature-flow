@@ -51,7 +51,7 @@ def main(old_source):
             rc.check(done.code == 0, "%s\n%s" % (" ".join(args), done.brief()))
         rc.check(not (h.repo / ".feature-flow").exists() and (h.repo / ".skywrights" / "state").is_dir(), "state moved")
         session = (h.repo / ".skywrights" / "state" / "session-two-story").read_text(encoding="utf-8")
-        rc.check("FLOW_TRUST=new" in session and re.search(r"^HANDOFF=1$", session, re.M), "session set to a fresh start")
+        rc.check(re.search(r"^trust=new$", session, re.M) and re.search(r"^HANDOFF=1$", session, re.M), "session set to a fresh start")
 
         final = h.one_json(h.run("--resume", "two-story"), 0)
         rc.check(final["status"] == "completed" and final["feature_accepted"] is True, "resume completes: %s" % final["status"])

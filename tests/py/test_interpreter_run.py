@@ -22,7 +22,7 @@ def session(test, mode, flow=None, plan=TWO, acceptance=True):
     commands = "Mode: %s\n" % mode
     if acceptance:
         commands += "Acceptance: `%s %s`\n" % (PYTHON, ACCEPT)
-    s = Session(test, plan, commands=commands, spec=SPEC, FLOW_TICKETS_PER_SESSION="99", FLOW_SCOUTS="off")
+    s = Session(test, plan, commands=commands, spec=SPEC, tickets_per_session="99", scouts="off")
     if flow is not None:
         s.write("plans/f/flow.json", json.dumps(flow, indent=2) + "\n")
         s.repo.commit("plan(f): approve flow")

@@ -11,6 +11,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
+from skywrights.infra import envvars
 from skywrights.commands import evaluate  # the package under test, from this checkout
 from skywrights.conductor import codeintel, prompts, scouts
 from skywrights.infra import state
@@ -44,9 +45,10 @@ class FakeCodeintel(unittest.TestCase):
             exe = bin_dir / "codeintel"
             exe.write_text('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, script), encoding="utf-8")
             exe.chmod(0o755)
-        self.env = {"PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", ""), "FLOW_CODEINTEL": "auto"}
-        saved = {k: os.environ.get(k) for k in self.env}
+        self.env = {"PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", "")}
+        saved = {k: os.environ.get(k) for k in (*self.env, envvars.CHANNEL)}
         os.environ.update(self.env)
+        envvars.put("codeintel", "auto")
         self.addCleanup(self.restore, saved)
 
     @staticmethod
@@ -78,10 +80,10 @@ class ReadyTests(FakeCodeintel):
         self.assertEqual(self.doctor_runs(), 2)
 
     def test_off_missing_or_broken_is_no_engine(self):
-        os.environ["FLOW_CODEINTEL"] = "off"
+        envvars.put("codeintel", "off")
         self.assertEqual(codeintel.ready(self.repo), [])
         self.assertEqual(self.doctor_runs(), 0)
-        os.environ["FLOW_CODEINTEL"] = "auto"
+        envvars.put("codeintel", "auto")
         self.answer.write_text("not json", encoding="utf-8")
         self.assertEqual(codeintel.ready(self.repo), [])
         os.environ["PATH"] = str(self.repo)

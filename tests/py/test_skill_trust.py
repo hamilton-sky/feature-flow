@@ -2,7 +2,6 @@
 line and call the conductor only through it."""
 
 import hashlib
-import os
 import re
 import shutil
 import tempfile
@@ -89,9 +88,9 @@ class LoaderRun(unittest.TestCase):
         self.repo.git("commit", "-q", "-m", "layout")
 
     def run_loader(self, *args):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env = helpers.clean_environ()
         env.update(self.homes)
-        env["FLOW_TRUST"] = "new"
+        env["trust"] = "new"
         return helpers.run_loader(loader_line(SKILLS[0])[0], self.runner, args, self.repo.dir, env)
 
     def assert_started(self, done):

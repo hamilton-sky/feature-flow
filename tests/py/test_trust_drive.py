@@ -71,12 +71,12 @@ class Drive(unittest.TestCase):
     def run_loader(self, *args):
         """The extracted loader line (python3 as the running interpreter, <S> as the fixture's
         scripts folder) through the platform shell; returns (exit code, stdout lines, stderr)."""
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env = helpers.clean_environ()
         env.update(self.homes)
-        env["FLOW_TRUST"] = self.digest
-        env["FLOW_INVOKE"] = "/skywrights"
+        env["trust"] = self.digest
+        env["invoke"] = "/skywrights"
         if self.token:
-            env["FLOW_SESSION"] = self.token
+            env["session"] = self.token
         done = helpers.run_loader(self.loader, self.runner, args, self.repo.dir, env)
         return done.returncode, done.stdout.splitlines(), done.stderr
 
@@ -263,9 +263,9 @@ class PlantedBytecode(Drive):
         lines = self.passed("next")
         self.assertEqual(lines, ["BUILD %s 01 %s" % (T1, self.repo.head())])
         # control: the plant is real, the conductor run directly (not isolated) loads it
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env.update(self.homes, FLOW_TRUSTED="1", FLOW_SESSION=self.token)
-        done = subprocess.run([sys.executable, "scripts/flow.py", "f", "next"], cwd=str(self.repo.dir), env=env,
+        env = helpers.clean_environ()
+        env.update(self.homes, trusted="1", session=self.token)
+        done = subprocess.run([sys.executable, "scripts/flow.py", "f", "next"], cwd=str(self.repo.dir), env=helpers.pack(env),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         self.assertTrue(done.stdout.startswith("BXILD "), (done.stdout, done.stderr))
 

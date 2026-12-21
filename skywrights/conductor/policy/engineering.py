@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 
@@ -250,8 +249,6 @@ def check_plan(c, *, start=False):
                     guard(c.all)
     if "approved_inputs" not in c.all:
         return
-    if os.environ.get("FLOW_GATE") == "off":
-        raise Stop(APPROVAL + " An approved run requires its gate. Remove the FLOW_GATE override.")
     if (c.all["approved_inputs"] != plan_key(c.plan) or
             (c.all.get("phase") != "test" and c.all.get("approved_acceptance") != acceptance_key(c.plan))):
         raise Stop(APPROVAL + " Approved plan inputs changed. Restore them or review a new plan.")

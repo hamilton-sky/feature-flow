@@ -119,7 +119,7 @@ class Retrospective(unittest.TestCase):
         ws = SimpleNamespace(state_file=state.state_path(self.folder, "f"), feature="f",
                              folder=self.top, lane=2, get=lambda key: "03", num=lambda key: 1)
         findings = "1. major: The web result needs keyboard navigation."
-        with patch.dict("os.environ", {"FLOW_SESSION": "abc-private-session"}):
+        with patch.dict("os.environ", helpers.pack(session="abc-private-session")):
             review_history.save(ws, findings + " Session abc-private-session")
         latest = state.file_path(self.folder, "f", "findings")
         latest.write_text(findings)
