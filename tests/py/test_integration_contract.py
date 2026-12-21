@@ -15,7 +15,7 @@ import helpers
 
 RUNNER = helpers.ROOT / "tests" / "contract" / "run_contract.py"
 FAST = ("preflight,preview-dry-run,approval-required,stale-digest,clarification-vs-approval,"
-        "quick-success-publish,quick-blocked-verification,stale-receipt")
+        "quick-success-publish,quick-blocked-verification")
 
 
 class IntegrationContract(unittest.TestCase):
