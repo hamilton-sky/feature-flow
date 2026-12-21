@@ -8,7 +8,7 @@ import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.plan import modes  # the package under test, from this checkout
+from skywrights.plan import modes  # the package under test, from this checkout
 
 PYTHON = '"%s"' % sys.executable
 
@@ -49,7 +49,7 @@ class LivePageDocumentationTests(unittest.TestCase):
         source = (ROOT / "docs" / "source-of-truth.md").read_text(encoding="utf-8")
         self.assertIn("existing approval rules", source)
         self.assertIn("freezes the plan", source.lower())
-        for name in ("skills/feature-flow/SKILL.md", "adapters/codex/feature-flow/SKILL.md"):
+        for name in ("skills/skywrights/SKILL.md", "adapters/codex/skywrights/SKILL.md"):
             skill = (ROOT / name).read_text(encoding="utf-8")
             for phrase in ("--serve", "--asks", "approval intent", "cannot run builds or commits"):
                 self.assertIn(phrase, skill, name)
@@ -85,7 +85,7 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(env, {"FLOW_PROFILE": "fast", "FLOW_LANES": "2"})
         lines = modes.warnings(env, ignored)
         self.assertEqual(len(lines), 4, lines)
-        self.assertTrue(lines[0].startswith("feature-flow: FLOW_REVIEWERS=1 is ignored since 0.44.0; the mode sets it"))
+        self.assertTrue(lines[0].startswith("skywrights: FLOW_REVIEWERS=1 is ignored since 0.44.0; the mode sets it"))
         self.assertIn("`Gate: off unsafe`", lines[2])
         self.assertIn("FLOW_PROFILE is now FLOW_MODE", lines[3])
         self.assertEqual(modes.warnings({"FLOW_MODE": "small"}, []), [])

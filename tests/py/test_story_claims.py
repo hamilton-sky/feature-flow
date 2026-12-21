@@ -8,8 +8,8 @@ import test_story_drive as base
 from test_lanes_drive import Drive, git
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import retro, retro_events
-from feature_flow.plan import stories
+from skywrights.commands import retro, retro_events
+from skywrights.plan import stories
 
 
 class StoryClaims(unittest.TestCase):

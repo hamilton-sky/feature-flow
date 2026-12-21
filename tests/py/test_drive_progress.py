@@ -6,7 +6,7 @@ import unittest
 import helpers
 from test_drive import FAKE, Fixture, brief, wakes
 
-LOG = ".feature-flow/state/progress-f.log"
+LOG = ".skywrights/state/progress-f.log"
 assert helpers.ROOT.is_dir()
 SLEEPY = FAKE.replace("bump(agent)\n", 'bump(agent)\nif agent == "ticket-builder":\n'
                       '    import time\n    time.sleep(scenario.get("builder_sleep", 0))\n', 1)
@@ -70,7 +70,7 @@ class ShortSteps(unittest.TestCase):
         from contextlib import redirect_stdout
         from unittest import mock
 
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         clock = [100.0]
         fake = types.SimpleNamespace(feature="f", ticket="-", step="next", since=100.0, interval=180, due=280.0,
@@ -87,7 +87,7 @@ class ShortSteps(unittest.TestCase):
 
 class Interval(unittest.TestCase):
     def test_the_interval_comes_from_flow_progress(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         self.assertEqual(drive.progress_interval({}), 180)
         self.assertEqual(drive.progress_interval({"FLOW_PROGRESS": "0"}), 0)

@@ -11,7 +11,7 @@ from types import ModuleType, SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from feature_flow.conductor import gateskip
+from skywrights.conductor import gateskip
 
 
 def git(folder, *args):
@@ -72,7 +72,7 @@ def main():
     args = parser.parse_args()
     os.environ["FLOW_GATE_INPUTS"] = "[]"
     baseline = ModuleType("baseline_gateskip")
-    exec(git(ROOT, "show", args.baseline + ":feature_flow/conductor/gateskip.py"), baseline.__dict__)
+    exec(git(ROOT, "show", args.baseline + ":skywrights/conductor/gateskip.py"), baseline.__dict__)
     print("                                                Baseline     Working tree    Ratio")
     with tempfile.TemporaryDirectory(prefix="flow-gate-benchmark-") as directory:
         root = Path(directory)

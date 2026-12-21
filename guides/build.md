@@ -12,7 +12,7 @@ Follow the repo's documented ticket location if it has one. Otherwise they are i
 
 ## Step 2: Pre-flight
 
-Run `git status --porcelain`. Files listed in `.feature-flow/installed.txt`, and that list itself, are feature-flow's own install and do not count, and neither does untracked Python bytecode (`__pycache__/`, `*.pyc`).
+Run `git status --porcelain`. Files listed in `.skywrights/installed.txt`, and that list itself, are skywrights's own install and do not count, and neither does untracked Python bytecode (`__pycache__/`, `*.pyc`).
 
 - Clean: continue.
 - Dirty, manual: show the files and offer to commit, stash, or continue anyway.
@@ -64,7 +64,7 @@ Proceed?
 - **Lazy about the solution, never about reading.** Read every file you will touch first. Then take the smallest solution, in this order: does it need to exist at all? is it already in the codebase? the standard library? a native feature of the platform? a dependency that is already installed? Only then write new code. Never cut: validation at trust boundaries, handling that prevents data loss, security, accessibility, or anything the ticket asks for.
 - **`Test first: yes`**: write the failing test first. Commit the new or changed test files alone first (message `test(<feature>): NN failing test`, no other files), and see the Test command fail for the right reason. Then write the code and commit as Step 10 says. The conductor checks this: it runs the Test command at that commit and sends the ticket back if it passed or if no test-only commit exists. If you wrote production code before the test, delete it and start from the test.
 - **Never weaken the bar to pass it.** No skipped or deleted tests, no silenced linters or type checks, no empty catches, no lowered thresholds, no edits to lint, test or CI config, unless the ticket has a `Floor: allow` line for it. If the bar cannot be met, stop and go to Failure handling.
-- **Do not edit the flow's own code or its run state**: `feature_flow/`, feature-flow's own files in `scripts/` (`flow.py`, `flow-status.py`, `gate.py`, `floor-guard.py`, `flow-view.py`, `flow-trust.py`), the guides, the roles, and the run state in `.feature-flow/state/`. Only `Floor: allow flow-edit` on the ticket allows the code edits, never the run state, and never `flow-trust.py`: the skill pins its hash, so a changed runner stops the run. The session stops the run if they change.
+- **Do not edit the flow's own code or its run state**: `skywrights/`, skywrights's own files in `scripts/` (`flow.py`, `flow-status.py`, `gate.py`, `floor-guard.py`, `flow-view.py`, `flow-trust.py`), the guides, the roles, and the run state in `.skywrights/state/`. Only `Floor: allow flow-edit` on the ticket allows the code edits, never the run state, and never `flow-trust.py`: the skill pins its hash, so a changed runner stops the run. The session stops the run if they change.
 - Focused tests (`.only(`, `fit(`, `fdescribe(`) and skipped tests are findings.
 - `settle` ticket: write no code. Weigh the options and write the decision, the reasons and the rejected alternatives in the Answer. If the decision is truly the user's, ask (manual) or stop and go to Failure handling (auto).
 - `convert` ticket: run the converter, read its counts, and compare them with the ticket.
@@ -140,7 +140,7 @@ Next ready: MM <title>      (or: feature complete)
 
 Use the response ending supplied with the assignment.
 
-In manual mode add `Continue in a fresh session with the feature-flow skill for <feature>` before the response ending.
+In manual mode add `Continue in a fresh session with the skywrights skill for <feature>` before the response ending.
 
 ## Failure handling
 

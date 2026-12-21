@@ -1,14 +1,14 @@
 # Routing work from an agent or CI
 
-Use `feature-flow run` at the root of a clean Git worktree on a working branch. Install the same Feature Flow version for the project or user and authenticate the agent CLI first. Builders edit files and commit changes. Only use a trusted checkout, runner, project configuration and agent. Keep credentials out of task text. Run external contributions in an isolated job with restricted permissions.
+Use `skywrights run` at the root of a clean Git worktree on a working branch. Install the same Skywrights version for the project or user and authenticate the agent CLI first. Builders edit files and commit changes. Only use a trusted checkout, runner, project configuration and agent. Keep credentials out of task text. Run external contributions in an isolated job with restricted permissions.
 
 ## Choose how decisions are handled
 
 Use the same command from a terminal and a pipeline. Add `--ci` for an unattended run.
 
 ```sh
-feature-flow run --ticket request.md --launcher codex
-feature-flow run --ticket request.md --launcher codex --ci
+skywrights run --ticket request.md --launcher codex
+skywrights run --ticket request.md --launcher codex --ci
 ```
 
 | Execution mode | What happens when a decision is needed |
@@ -46,7 +46,7 @@ The optional `engineering_decisions` array extends both version 1 results. One l
 
 Agents put one `ENGINEERING: <JSON object>` line per discovery before the normal status and evidence, omitting phase. Use up to eight lines, with printable strings of at most 400 characters each. For ask or block use `STATUS: blocked` and evidence without a verdict or consultation. Invalid combinations stop execution. Unmarked legacy replies remain valid. Identical records are deduplicated. Common credential patterns are redacted, but free text can still contain sensitive information. Keep results private. An external caller decides what to publish or track.
 
-**Recovery.** Revise a stopped draft before retrying the task and review its new digest. Once implementation starts, keep the checkout, commits and private state. For an engineering stop, resolve prerequisites or prepare a revised plan in a separate clean worktree from the original baseline. Use `feature-flow run --plan plans/export --launcher codex --ci --dry-run`, inspect the plan and commands and authorize that exact digest through a trusted CI job. For interactive approval, preview and execute without the CI flag. Include the original acceptance criteria and reverify any reused work. A pending stop remains on resume. Restoring an accidentally changed plan allows a normal resume when no stop is pending.
+**Recovery.** Revise a stopped draft before retrying the task and review its new digest. Once implementation starts, keep the checkout, commits and private state. For an engineering stop, resolve prerequisites or prepare a revised plan in a separate clean worktree from the original baseline. Use `skywrights run --plan plans/export --launcher codex --ci --dry-run`, inspect the plan and commands and authorize that exact digest through a trusted CI job. For interactive approval, preview and execute without the CI flag. Include the original acceptance criteria and reverify any reused work. A pending stop remains on resume. Restoring an accidentally changed plan allows a normal resume when no stop is pending.
 
 New digest-approved runs recheck specifications, effective commands, declared requirements, ticket definitions and acceptance tests while allowing ticket progress, follow-ups and verified tester writes. A new ticket, including a generated fix, requires review before a builder can work on it. A declared extra file cannot expand an owned ticket's `Touches:`. Legacy plans without `Touches:` have no per-ticket file list to enforce. The engine checks reported decisions and observable changes. Judging a design, recognizing an unreported change in compatibility and assessing the value of refactoring still depend on the agents and human review.
 
@@ -59,8 +59,8 @@ The [project preflight and requirements](commands-and-settings.md#check-the-runn
 ## Start with a task
 
 ```sh
-feature-flow run --task "Align the existing Save button with Cancel" --feature button --launcher codex
-feature-flow run --ticket ./requests/export.md --feature export --launcher claude
+skywrights run --task "Align the existing Save button with Cancel" --feature button --launcher codex
+skywrights run --ticket ./requests/export.md --feature export --launcher claude
 ```
 
 Use one input per invocation. A ticket file contains task text. Its contents cannot set the launcher, approve a plan or supply shell commands to the gate. Keep it tracked, ignored or outside the worktree. Without a feature name, task text determines a stable identifier. Pin a name in CI to make results easy to find.
@@ -74,8 +74,8 @@ For automatic routing, a read-only assessment recommends a route and scope. The 
 Use `--route` or `FLOW_ROUTE` to request a strategy. The argument takes precedence. A trusted caller can provide exact scope directly and avoid the assessment call. Repeat `--scope` once per file. Only declare quick when you have assessed risk yourself.
 
 ```sh
-feature-flow run --task "Align the Save button" --route quick --scope ui/button.css --dry-run
-feature-flow run --task "Align the Save button" --route quick --scope ui/button.css --launcher codex
+skywrights run --task "Align the Save button" --route quick --scope ui/button.css --dry-run
+skywrights run --task "Align the Save button" --route quick --scope ui/button.css --launcher codex
 ```
 
 A preview never launches agents, takes ownership or runs project commands. Without sufficient facts it reports the missing input. A shell with no configured launcher can preview an explicit decision, supply an assessment, or hand off a plan to the existing driver. Set `FLOW_LAUNCHER` to select a default launcher.
@@ -91,7 +91,7 @@ A preview never launches agents, takes ownership or runs project commands. Witho
 
 ## Direct verification
 
-Commit [one project commands file](commands-and-settings.md#project-lines-in-commandsmd) at `.feature-flow/commands.md`. Replace the examples with the project's own non-interactive commands. Use `Lint` or path checks for complexity limits, unused code and other project quality requirements. On a direct edit or shared plan gate with a known change range, the engine passes the baseline revision as `FLOW_CHECK_BASE`. An analyzer can compare findings by rule and location against this revision. When the variable is absent, run the full configured check. The engine does not judge whether individual comments are useful.
+Commit [one project commands file](commands-and-settings.md#project-lines-in-commandsmd) at `.skywrights/commands.md`. Replace the examples with the project's own non-interactive commands. Use `Lint` or path checks for complexity limits, unused code and other project quality requirements. On a direct edit or shared plan gate with a known change range, the engine passes the baseline revision as `FLOW_CHECK_BASE`. An analyzer can compare findings by rule and location against this revision. When the variable is absent, run the full configured check. The engine does not judge whether individual comments are useful.
 
 ```markdown
 Test: make test
@@ -105,11 +105,11 @@ Check ui/: make test-ui
 
 Direct work needs a tracked Test fallback. A Quick pattern matching no files runs Test. Actual scope is checked against the original commit, including renamed files and a clean worktree requirement. A project requiring independent acceptance goes through planning. Shared files, unknown scope, reduced assertion counts and changes outside scope cannot pass as a successful quick edit. Verification cannot establish more than the configured checks cover. For visual work provide an appropriate project check.
 
-Story scheduling reserves all paths touched by the story. Use `feature-flow status <feature> --width` to see which ticket must wait and why. For Level 3 work, different filenames in the same top-level source folder do not prove independence. Review depth and lane count are separate decisions.
+Story scheduling reserves all paths touched by the story. Use `skywrights status <feature> --width` to see which ticket must wait and why. For Level 3 work, different filenames in the same top-level source folder do not prove independence. Review depth and lane count are separate decisions.
 
 When an independent story reviewer finds conflicting API requirements, use a numbered `major` or `blocker` finding beginning with `API-CONFLICT` and identify both requirements. After a prior rejection of that story the engine asks an architect once, before the next builder assignment, to compare the approved requirements and specify a combined regression. The builder and subsequent reviewers must check both behaviors. Scope changes still need a human decision and the original repair limit applies.
 
-A failed gate keeps the original baseline. Inspect the change, correct and commit it, then run `feature-flow run --resume button` to recheck the same scope. This never launches a second builder. For escalation, keep the commits and use a separate clean branch or worktree for the broader reviewed plan. If an agent was interrupted mid-edit, inspect the work and preserve it before recovery. Never discard state to force a green result.
+A failed gate keeps the original baseline. Inspect the change, correct and commit it, then run `skywrights run --resume button` to recheck the same scope. This never launches a second builder. For escalation, keep the commits and use a separate clean branch or worktree for the broader reviewed plan. If an agent was interrupted mid-edit, inspect the work and preserve it before recovery. Never discard state to force a green result.
 
 ## Questions and planning
 
@@ -122,9 +122,9 @@ If new assessment facts require a stronger route, revise the draft and request a
 For an existing committed plan, use the configured plan directory (`plans` by default). Existing plans retain their own commands. Explore must resolve to an implementation mode. Supplied Fix plans require a single test-first fix ticket with a reproduction check. Protected paths require Careful. Careful requires a base gate, full checks on each ticket, two reviewers and named acceptance criteria. The driver uses one lane even if the interactive plan allows parallel work. Leave `FLOW_LANES` unset or set it to 1. Keep `FLOW_DIR` and `FLOW_TICKETS` consistent between approval and resume. The ticket directory must be inside the plan and free of symbolic links. A plan and an active session cannot be overridden by a new task.
 
 ```sh
-feature-flow run --plan plans/export --launcher codex --ci --dry-run
-feature-flow run --plan plans/export --approve "$APPROVED_DIGEST" --launcher codex --ci
-feature-flow run --resume export --launcher codex --ci
+skywrights run --plan plans/export --launcher codex --ci --dry-run
+skywrights run --plan plans/export --approve "$APPROVED_DIGEST" --launcher codex --ci
+skywrights run --resume export --launcher codex --ci
 ```
 
 A preview binds the baseline, scope, verification requirements, execution policy and limits. To extend a delivery with new open tickets, use the [amendment procedure](ci.md#approve-additional-tickets).
@@ -134,9 +134,9 @@ A preview binds the baseline, scope, verification requirements, execution policy
 Set `--ci` to enable unattended driver behavior. In CI the router never polls stdin for approval. Pass issue text through a quoted environment variable. Route, assessment, scope, launcher and approval inputs must come from trusted pipeline settings. Use a separate checkout per concurrent job.
 
 ```sh
-feature-flow run --task "$TASK" --feature export --launcher codex --ci
+skywrights run --task "$TASK" --feature export --launcher codex --ci
 ```
 
 Read the JSON object on stdout. Successful execution and a successful preview both return 0. Check the [saved delivery decision and verified revision](ci.md#verify-and-optionally-open-a-draft) before publishing work. An approval or question returns 10, escalation 11, a missing planner, block or failed check 12. Driver limits, timeouts, handoff and launcher failures retain [the existing codes](ci.md#exit-codes). Invalid CLI syntax returns 2. A planned run points to the private driver result for details. Only publish the [sanitized retrospective](retro.md).
 
-Preserve the branch, full Git history, and private `.feature-flow/state/` between CI jobs. It can contain tokens, prompts and review data. Never upload the entire state directory as a public artifact. The default timeout per assessment, planner, direct builder or consultant is 900 seconds, adjustable with `FLOW_AGENT_TIMEOUT`. The existing driver and gate keep their own limits. A lock left by a killed process needs manual inspection before cleanup.
+Preserve the branch, full Git history, and private `.skywrights/state/` between CI jobs. It can contain tokens, prompts and review data. Never upload the entire state directory as a public artifact. The default timeout per assessment, planner, direct builder or consultant is 900 seconds, adjustable with `FLOW_AGENT_TIMEOUT`. The existing driver and gate keep their own limits. A lock left by a killed process needs manual inspection before cleanup.

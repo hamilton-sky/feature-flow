@@ -18,7 +18,7 @@ if sys.argv[1] in ("flow-scout", "flow-web") and not Path("plans/f").is_dir():
     print("Mapped existing widget checks for " + sys.argv[1])
     sys.exit()
 if sys.argv[1] == "feature-planner":
-    root = Path(".feature-flow/state/draft/f")
+    root = Path(".skywrights/state/draft/f")
     (root / "spec.md").write_text("# Spec\nMode: feature\n")
     (root / "map.md").write_text("# Map: f\n")
     (root / "learnings.md").write_text("# Learnings: f\n")
@@ -37,7 +37,7 @@ class HeadlessPlanning(unittest.TestCase):
         self.fx = Fixture(self)
         repo = self.fx.repo
         shutil.rmtree(repo.path("plans/f"))
-        repo.path(".feature-flow/commands.md").write_text(
+        repo.path(".skywrights/commands.md").write_text(
             f'Test: "{sys.executable}" t.py\n')
         self.fx.script.write_text(PREPARE + FAKE)
         repo.commit("project without feature plans")
@@ -45,7 +45,7 @@ class HeadlessPlanning(unittest.TestCase):
     def request(self, expected, *extra, route="feature"):
         env = self.fx.env()
         env.pop("FLOW_INVOKE", None)
-        done = subprocess.run([sys.executable, "-B", "-m", "feature_flow", "run", "--task", "Build a widget",
+        done = subprocess.run([sys.executable, "-B", "-m", "skywrights", "run", "--task", "Build a widget",
                                "--feature", "f", "--launcher", self.fx.fake(), "--route", route,
                                "--non-interactive", *extra], env=env, cwd=self.fx.repo.dir,
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180)
@@ -64,8 +64,8 @@ class HeadlessPlanning(unittest.TestCase):
         first = self.request(10)
         self.check_early_retro(first)
         repo = self.fx.repo
-        receipt = repo.path(".feature-flow/state/reviewed-f.json")
-        path = repo.path(".feature-flow/state/plan-review-f.txt")
+        receipt = repo.path(".skywrights/state/reviewed-f.json")
+        path = repo.path(".skywrights/state/plan-review-f.txt")
         path.write_text(
             'ENGINEERING: {"action":"block","summary":"Stale review","reason":"Old draft",'
             '"evidence":"Different context"}\nSTATUS: blocked\nEVIDENCE: See decision\n')
@@ -78,7 +78,7 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertEqual(final["status"], "completed")
         self.assertTrue(final["feature_accepted"])
         self.assertFalse(self.fx.repo.path("plans/f/commands.md").exists())
-        report = json.loads(self.fx.repo.path(".feature-flow/state/reports/f.json").read_text())
+        report = json.loads(self.fx.repo.path(".skywrights/state/reports/f.json").read_text())
         self.assertEqual([item["status"] for item in report["attempts"]],
                          ["approval_required", "approval_required", "completed"])
         self.assertEqual(first["planning_scouts"], 2)
@@ -91,8 +91,8 @@ class HeadlessPlanning(unittest.TestCase):
     def test_later_saved_skill_review_can_stop_acceptance_of_the_same_draft(self):
         self.request(10)
         repo = self.fx.repo
-        receipt = repo.path(".feature-flow/state/reviewed-f.json")
-        path = repo.path(".feature-flow/state/plan-review-f.txt")
+        receipt = repo.path(".skywrights/state/reviewed-f.json")
+        path = repo.path(".skywrights/state/plan-review-f.txt")
         path.write_text("Found a missing check.\nPLAN-REVIEW: FAIL\n", encoding="utf-8")
         later = receipt.stat().st_mtime_ns + 2_000_000_000
         os.utime(path, ns=(later, later))
@@ -113,10 +113,10 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertIn("Which result should the widget return?", retry["reason"])
         self.assertEqual(retry["consultations"], ["user"])
         self.assertEqual(retry["agent_calls"], 0)
-        self.assertFalse(self.fx.repo.path(".feature-flow/state/draft/f").exists())
+        self.assertFalse(self.fx.repo.path(".skywrights/state/draft/f").exists())
 
     def test_updated_assessment_blocks_approval_and_persists_across_retries(self):
-        with self.fx.repo.path(".feature-flow/commands.md").open("a") as out:
+        with self.fx.repo.path(".skywrights/commands.md").open("a") as out:
             out.write(f'Acceptance: "{sys.executable}" t.py\nAcceptance criteria: widget\n')
         self.fx.repo.commit("configure Careful acceptance")
         first = self.request(10)
@@ -137,7 +137,7 @@ class HeadlessPlanning(unittest.TestCase):
             self.assertEqual(self.request(11, *old_approval, "--assessment", str(facts))["next_route"], "careful")
         self.assertEqual(self.request(11, *old_approval)["next_route"], "careful")
         self.assertFalse(self.fx.repo.path("plans/f").exists())
-        revised = self.fx.repo.path(".feature-flow/state/draft/f/spec.md")
+        revised = self.fx.repo.path(".skywrights/state/draft/f/spec.md")
         revised.write_text("# Spec\nMode: careful\n")
         stale = self.request(12, *old_approval, route="auto")
         self.assertEqual(stale["status"], "planning_required")
@@ -146,7 +146,7 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertNotEqual(fresh["approval_digest"], first["approval_digest"])
 
     def test_conductor_cannot_publish_a_draft_pending_risk_escalation(self):
-        with self.fx.repo.path(".feature-flow/commands.md").open("a") as out:
+        with self.fx.repo.path(".skywrights/commands.md").open("a") as out:
             out.write(f'Acceptance: "{sys.executable}" t.py\nAcceptance criteria: widget\n')
         self.fx.repo.commit("configure Careful acceptance")
         first = self.request(10)
@@ -159,7 +159,7 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("required careful route", out)
         self.assertFalse(repo.path("plans/f").exists())
-        repo.path(".feature-flow/state/draft/f/spec.md").write_text("# Spec\nMode: careful\n")
+        repo.path(".skywrights/state/draft/f/spec.md").write_text("# Spec\nMode: careful\n")
         rc, out = repo.flow("plan-accept")
         self.assertEqual(rc, 1, out)
         self.assertIn("exact draft must pass independent review", out)
@@ -173,7 +173,7 @@ class HeadlessPlanning(unittest.TestCase):
         self.assertEqual((updated["next_route"], updated["scope"]), ("careful", [path]))
         self.assertEqual(self.request(11, *approval)["next_route"], "careful")
         self.assertFalse(self.fx.repo.path("plans/f").exists())
-        self.fx.repo.path(".feature-flow/state/routing-f.json").unlink()
+        self.fx.repo.path(".skywrights/state/routing-f.json").unlink()
         missing = self.request(12, *approval)
         self.assertIn("routing checkpoint", missing["reason"])
         self.assertEqual(missing["agent_calls"], 0)
@@ -188,7 +188,7 @@ class HeadlessPlanning(unittest.TestCase):
         rc, out = repo.flow("plan-accept")
         self.assertEqual(rc, 1, out)
         self.assertIn("required feature route", out)
-        repo.path(".feature-flow/state/draft/f/spec.md").write_text("# Spec\nMode: feature\n")
+        repo.path(".skywrights/state/draft/f/spec.md").write_text("# Spec\nMode: feature\n")
         with tempfile.TemporaryDirectory() as directory:
             facts = Path(directory) / "assessment.json"
             facts.write_text(json.dumps(dict(route="feature", risk="normal")))
@@ -208,7 +208,7 @@ class HeadlessPlanning(unittest.TestCase):
         if os.name != "nt":
             self.assertEqual(findings.stat().st_mode & 0o077, 0)
         self.assertEqual(self.request(12)["status"], "planning_required")
-        report = self.fx.repo.path(".feature-flow/state/reports/f.json").read_text()
+        report = self.fx.repo.path(".skywrights/state/reports/f.json").read_text()
         self.assertNotIn("PRIVATE", report)
         public = json.loads(report)
         self.assertEqual(public["terminal_reason"], "plan_review_failed")
@@ -228,7 +228,7 @@ if sys.argv[1] == "flow-architect":
         first = self.request(10)
         self.assertEqual(first["consultations"], ["architect"])
         self.assertEqual(first["status"], "approval_required")
-        self.fx.repo.path(".feature-flow/state/draft/f/spec.md").write_text("# Revised\nMode: feature\n")
+        self.fx.repo.path(".skywrights/state/draft/f/spec.md").write_text("# Revised\nMode: feature\n")
         changed = self.request(12, "--approve", first["approval_digest"])
         self.assertEqual(changed["status"], "planning_required")
 
@@ -262,7 +262,7 @@ if sys.argv[1] == "feature-planner":
 
     def test_careful_consults_architect_and_honors_disabled_scouts(self):
         self.fx.extra["FLOW_SCOUTS"] = "off"
-        with self.fx.repo.path(".feature-flow/commands.md").open("a") as out:
+        with self.fx.repo.path(".skywrights/commands.md").open("a") as out:
             out.write(f'Acceptance: "{sys.executable}" t.py\nAcceptance criteria: widget\n')
         self.fx.repo.commit("declare required checks")
         self.fx.script.write_text(PREPARE.replace("Mode: feature", "Mode: careful") + FAKE)
@@ -352,7 +352,7 @@ class RevisionTests(unittest.TestCase):
         result = self.request(12)
         self.assertIn("plan_revision", result)
         self.assertFalse(result.get("approval_digest"))
-        self.assertFalse(self.fx.repo.path(".feature-flow/state/reviewed-f.json").exists())
+        self.assertFalse(self.fx.repo.path(".skywrights/state/reviewed-f.json").exists())
 
     def test_draft_retry_requires_opt_in(self):
         self.draft_error()
@@ -366,7 +366,7 @@ class RevisionTests(unittest.TestCase):
     if "Missing PRIVATE" in sys.stdin.read():
         (root / "spec.md").write_text("# Revised spec\nMode: feature\n")
     print("PLAN: READY")''').replace('    print("PLAN-REVIEW: PASS")', '''
-    if "Revised" in Path(".feature-flow/state/draft/f/spec.md").read_text():
+    if "Revised" in Path(".skywrights/state/draft/f/spec.md").read_text():
         print("PLAN-REVIEW: %s")
     else:
         print("Missing PRIVATE\\nPLAN-REVIEW: FAIL")''' % second)
@@ -384,7 +384,7 @@ class RevisionTests(unittest.TestCase):
         self.assertNotIn("PRIVATE", json.dumps(result))
 
     def test_interleaved_negative_reaches_the_revision_gate(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         self.revision("PASS")
         notice = 'ENGINEERING: {"action":"inform","summary":"Replayed tests","reason":"Check red evidence"}'
         text = "\n".join(["Review", notice, "Missing PRIVATE", "STATUS: fail",
@@ -414,4 +414,4 @@ class RevisionTests(unittest.TestCase):
         result = self.request(12)
         self.assertNotIn("plan_revision", result)
         self.assertNotIn("PRIVATE", json.dumps(result))
-        self.assertIn("PRIVATE", self.fx.repo.path(".feature-flow/state/rejected-f.json").read_text())
+        self.assertIn("PRIVATE", self.fx.repo.path(".skywrights/state/rejected-f.json").read_text())

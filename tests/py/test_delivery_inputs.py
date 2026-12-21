@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 import test_gate_skip
-from feature_flow.plan import routing
+from skywrights.plan import routing
 
 
 class DeliveryInputs(unittest.TestCase):
@@ -68,7 +68,7 @@ class DeliveryInputs(unittest.TestCase):
         self.assertIn("GATE-RERUN inputs-changed", g.c.events)
 
     def test_quick_promotion_explains_acceptance(self):
-        config = Path(".feature-flow/commands.md")
+        config = Path(".skywrights/commands.md")
         config.parent.mkdir(exist_ok=True)
         config.write_text("Acceptance: verify\n")
         route, _, why = routing.choose("quick", {}, ["app.txt"], Path.cwd().resolve())

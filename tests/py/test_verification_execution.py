@@ -4,7 +4,7 @@ import unittest
 
 from helpers import ROOT
 sys.path.insert(0, str(ROOT))
-from feature_flow.verify import execution
+from skywrights.verify import execution
 
 
 class VerificationExecution(unittest.TestCase):

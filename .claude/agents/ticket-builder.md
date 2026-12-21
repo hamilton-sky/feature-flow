@@ -1,6 +1,6 @@
 ---
 name: ticket-builder
-description: Builds exactly one ticket of a planned feature by following the build guide in its prompt. Use it for a BUILD from /feature-flow, in a fresh, lean session with edit and shell tools.
+description: Builds exactly one ticket of a planned feature by following the build guide in its prompt. Use it for a BUILD from /skywrights, in a fresh, lean session with edit and shell tools.
 tools:
 - Read
 - Glob

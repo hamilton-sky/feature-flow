@@ -1,20 +1,20 @@
 name: release
 
-# Publishes feature-flow-cli to PyPI, two ways:
-# - on a merge to main that changes feature_flow/__init__.py, when no tag v<__version__> exists yet:
+# Publishes skywrights to PyPI, two ways:
+# - on a merge to main that changes skywrights/__init__.py, when no tag v<__version__> exists yet:
 #   it builds, publishes, then creates that tag on the merged commit;
 # - when a version tag (v0.1.1, v0.2.0, ...) is pushed by hand, as before.
 # A tag this workflow creates uses GITHUB_TOKEN, which starts no new run, so nothing is published twice.
 # Either way it publishes only after the tests workflow passed on that exact commit (.github/scripts/release_gate.py:
 # a missing, failed, cancelled or skipped run blocks it; it waits up to an hour for a run still going).
 # PyPI trusts this workflow through a trusted publisher (owner hamilton-sky, repository
-# feature-flow, workflow release.yml, environment pypi), so no token is stored anywhere.
+# skywrights, workflow release.yml, environment pypi), so no token is stored anywhere.
 
 on:
   push:
     tags: ["v*"]
     branches: [main]
-    paths: ["feature_flow/__init__.py"]
+    paths: ["skywrights/__init__.py"]
 
 permissions:
   contents: read
@@ -43,12 +43,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="$(python -c 'import feature_flow; print(feature_flow.__version__)')"
+          version="$(python -c 'import skywrights; print(skywrights.__version__)')"
           tag="v${version}"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             if [ "${GITHUB_REF_NAME}" != "${tag}" ]; then
-              echo "tag ${GITHUB_REF_NAME} does not match __version__ ${version} in feature_flow/__init__.py"
+              echo "tag ${GITHUB_REF_NAME} does not match __version__ ${version} in skywrights/__init__.py"
               exit 1
             fi
             echo "release=tag" >> "$GITHUB_OUTPUT"
@@ -109,7 +109,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: pypi
-      url: https://pypi.org/project/feature-flow-cli/
+      url: https://pypi.org/project/skywrights/
     permissions:
       id-token: write  # the trusted publisher login
     steps:
@@ -121,6 +121,34 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           skip-existing: true  # a version already on PyPI (published before its tag) still gets its tag below
+
+  publish-pointer:
+    name: publish the feature-flow-cli rename pointer
+    needs: [build, publish]
+    if: needs.build.outputs.release != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/feature-flow-cli/
+    permissions:
+      id-token: write  # the trusted publisher login (configured on PyPI for the feature-flow-cli project too)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Build the pointer distribution
+        run: |
+          python -m pip install build
+          python -m build --outdir pointer-dist packaging/feature-flow-cli-pointer
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: pointer-dist/
+          skip-existing: true  # a re-run is harmless
 
   tag:
     name: tag the released commit

@@ -9,10 +9,10 @@ import helpers
 from helpers import Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import install
+from skywrights.commands import install
 
 T1 = "plans/f/tasks/01-a.md"
-KEYS = ("HOME", "CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME")
+KEYS = ("HOME", "CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME")
 
 
 class HomeConductor(unittest.TestCase):
@@ -21,12 +21,12 @@ class HomeConductor(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name) / "home"
-        self.flow_home = self.home / ".feature-flow"
+        self.flow_home = self.home / ".skywrights"
         self.saved = dict((k, os.environ.get(k)) for k in KEYS)
         os.environ["HOME"] = str(self.home)
         os.environ["CLAUDE_HOME"] = str(self.home / ".claude")
         os.environ["AGENTS_HOME"] = str(self.home / ".agents")
-        os.environ["FEATURE_FLOW_HOME"] = str(self.flow_home)
+        os.environ["SKYWRIGHTS_HOME"] = str(self.flow_home)
         out, err = [], []
         self.assertEqual(install.run(["--user"], helpers.ROOT, out.append, err.append), 0, err)
         self.installed = self.files()
@@ -75,11 +75,11 @@ class HomeConductor(unittest.TestCase):
 
     def test_start_and_next_run_from_the_repo_and_write_nothing_in_the_home(self):
         self.begin()
-        self.assertTrue(self.repo.path(".feature-flow/state/flow-f.state").exists())
+        self.assertTrue(self.repo.path(".skywrights/state/flow-f.state").exists())
         self.assertEqual(self.files(), self.installed)
 
     def test_an_edit_to_the_home_floorguard_stops_the_run(self):
-        self.stops_after_editing("feature_flow/verify/floorguard.py")
+        self.stops_after_editing("skywrights/verify/floorguard.py")
 
     def test_an_edit_to_the_home_flow_script_stops_the_run(self):
         self.stops_after_editing("scripts/flow.py")
@@ -94,7 +94,7 @@ class RepoInstallBesideHome(HomeConductor):
 
     def test_edits_to_the_home_copy_do_not_affect_the_repo_run(self):
         self.begin()
-        self.edit("feature_flow/verify/floorguard.py")
+        self.edit("skywrights/verify/floorguard.py")
         self.edit("scripts/flow.py")
         rc, out = self.finish()
         self.assertEqual(rc, 0, out)

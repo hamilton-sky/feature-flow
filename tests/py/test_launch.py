@@ -15,7 +15,7 @@ from unittest import mock
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import launch
+from skywrights.commands import launch
 from benchmarks import paired, provider
 
 PROMPT = "Read /x/prompt-f-1.md in full (its sha256 is %s) and follow it as your whole prompt." % ("a" * 64)
@@ -208,8 +208,8 @@ class PairedRuns(unittest.TestCase):
         env = paired.environment("claude")
         repo = self.tmp / "repo"
         with mock.patch.object(paired, "install"):
-            paired.prepare(repo, env, cell, {"feature-flow": "fake"})
-        paired.launch(self.tmp, cell, {"feature-flow": "fake", "claude": "fake"}, env)
+            paired.prepare(repo, env, cell, {"skywrights": "fake"})
+        paired.launch(self.tmp, cell, {"skywrights": "fake", "claude": "fake"}, env)
         target = self.tmp / "private"
         target.write_text("unchanged")
         code = ("import os, socket\n"
@@ -238,14 +238,14 @@ class PairedRuns(unittest.TestCase):
         env = paired.environment("claude")
         repo = self.tmp / "repo"
         cell = paired.matrix()[1]
-        trusted = self.tmp / "home/.feature-flow/scripts/flow-status.py"
+        trusted = self.tmp / "home/.skywrights/scripts/flow-status.py"
         with mock.patch.object(paired, "command") as run:
             paired.install("trusted-flow", repo, env, "claude")
             self.assertIn("--user", run.call_args.args[0])
             self.assertEqual(run.call_args.args[2]["HOME"], str(self.tmp / "home"))
         with mock.patch.object(paired, "install"):
-            paired.prepare(repo, env, cell, {"feature-flow": "fake"})
-        paired.launch(self.tmp, cell, {"feature-flow": "fake", "claude": "fake"}, env)
+            paired.prepare(repo, env, cell, {"skywrights": "fake"})
+        paired.launch(self.tmp, cell, {"skywrights": "fake", "claude": "fake"}, env)
         trusted.parent.mkdir(parents=True)
         trusted.write_text("import sys, os\nassert sys.flags.isolated and sys.flags.no_site\n"
                            "assert os.getcwd() not in sys.path and 'BENCH_RECEIPTS' not in os.environ\n"
@@ -272,7 +272,7 @@ class PairedRuns(unittest.TestCase):
     def test_offline_modes_ci_and_existing_output_never_launch(self):
         output = self.tmp / "results"
         marker = self.tmp / "called"
-        for name in ("feature-flow", "claude", "codex"):
+        for name in ("skywrights", "claude", "codex"):
             fake = self.tmp / name
             fake.write_text(f'#!/bin/sh\ntouch {shlex.quote(str(marker))}\nexit 1\n')
             fake.chmod(0o700)
@@ -453,7 +453,7 @@ class PairedRuns(unittest.TestCase):
             root = self.tmp / engine
             root.mkdir()
             env = paired.environment(engine)
-            paired.launch(root, cell, {"feature-flow": "fake", engine: "fake"}, env)
+            paired.launch(root, cell, {"skywrights": "fake", engine: "fake"}, env)
             checks = str(root / "checks")
             self.assertIn(checks, env["PATH"].split(os.pathsep))
             argv = launch.get(engine).command("ticket-reviewer", PROMPT, ROOT, root / "reply")
@@ -478,12 +478,12 @@ class PairedRuns(unittest.TestCase):
 
         for broken in ("{", '{"prompt":"private"}'):
             with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", timeout):
-                result = paired.trial(cell, {"feature-flow": "fake", "claude": "fake"})
+                result = paired.trial(cell, {"skywrights": "fake", "claude": "fake"})
             self.assertEqual((result["outcome"], result["calls"], result["evaluated"]), ("timeout", [call], 0))
             paired.validate(result, cell)
 
     def test_codex_reads_real_role_pointer_and_restricts_writable_directory(self):
-        state = self.tmp / ".feature-flow/state"
+        state = self.tmp / ".skywrights/state"
         state.mkdir(parents=True)
         path = state / "prompt-sample-1.md"
         path.write_text("You are the builder.\n")
@@ -726,13 +726,13 @@ class PairedRuns(unittest.TestCase):
             raise subprocess.TimeoutExpired(argv, seconds)
 
         with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", timeout):
-            trial = paired.trial(cell, {"feature-flow": "fake-flow", cell["engine"]: "fake"})
+            trial = paired.trial(cell, {"skywrights": "fake-flow", cell["engine"]: "fake"})
         self.assertEqual((trial["outcome"], trial["evaluated"], trial["failed"]), ("timeout", 0, 0))
 
     def test_flow_handoff_and_missing_review_are_distinct_from_hidden_failures(self):
         cell = next(t for t in paired.matrix() if t["condition"] == "flow")
         with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", return_value=10):
-            trial = paired.trial(cell, {"feature-flow": "fake-flow", cell["engine"]: "fake"})
+            trial = paired.trial(cell, {"skywrights": "fake-flow", cell["engine"]: "fake"})
         self.assertEqual((trial["outcome"], trial["interventions"], trial["failed"]), ("ask-user", 1, 0))
         paired.validate(trial, cell)
         call = provider.receipt("claude", "builder", "{}", "", 0)
@@ -877,7 +877,7 @@ class StructuredClaude(unittest.TestCase):
                         engineering=[], verdict="PLAN-REVIEW: PASS")
 
     def test_planner_preserves_intro_and_requires_one_terminal_object(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         data = dict(self.row, verdict="PLAN: READY")
         block = "```json\n" + json.dumps(data) + "\n```"
         intro = "The draft is written. Both checks pass.\n\n"
@@ -901,8 +901,8 @@ class StructuredClaude(unittest.TestCase):
                 decode(intro + block, "plan-reviewer")
 
     def test_round_trip_named_roles(self):
-        from feature_flow.conductor import contract
-        from feature_flow.commands import structured
+        from skywrights.conductor import contract
+        from skywrights.commands import structured
         for agent, verdict in [("plan-reviewer", "PLAN-REVIEW: PASS"), ("ticket-builder", ""),
                                ("ticket-reviewer", "REVIEW: PASS"), ("feature-planner", "PLAN: READY")]:
             with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
@@ -915,7 +915,7 @@ class StructuredClaude(unittest.TestCase):
                 self.assertEqual(contract.parse(cli.reply(done, None), structured.ROLES[agent]).status, "done")
 
     def test_reject_contradictions_and_keep_private_diagnostics(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, FLOW_PRIVATE_DIAGNOSTICS=directory):
             for override in [dict(verdict="PLAN-REVIEW: FAIL"), dict(body="STATUS: done"),
                              dict(evidence="bad\nline"), dict(engineering=[dict(action="block")]),
@@ -929,7 +929,7 @@ class StructuredClaude(unittest.TestCase):
             self.assertNotIn("FLOW_PRIVATE_DIAGNOSTICS", launch._environment())
 
     def test_correct_one_exact_terminal_echo_without_another_call(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         cli = launch.get("claude")
         for agent, verdict, status, ask in [
                 ("feature-planner", "PLAN: READY", "done", ""),
@@ -950,7 +950,7 @@ class StructuredClaude(unittest.TestCase):
                     launch_process.assert_not_called()
 
     def test_echo_correction_never_retries_or_weakens_validation(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         echo = "Findings\nPLAN-REVIEW: PASS"
         for change in [dict(body="PLAN-REVIEW: FAIL"), dict(body=echo + "\nPLAN-REVIEW: PASS"),
                        dict(body=echo + "\nmore"), dict(body=echo + " "), dict(body="STATUS: done\n" + echo),
@@ -966,7 +966,7 @@ class StructuredClaude(unittest.TestCase):
                 self.assertFalse(capture.call_args.args[2].startswith("corrected_"))
 
     def test_empty_question_only_without_consult_and_preserve_raw_diagnostics(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         facts = dict(route="quick", scope=["x"], risk="low", reason="one edit")
         with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, FLOW_PRIVATE_DIAGNOSTICS=directory):
             raw = json.dumps(dict(is_error=False, structured_output=dict(facts, question="")))
@@ -981,8 +981,8 @@ class StructuredClaude(unittest.TestCase):
                     structured.decode("flow-scout", raw)
 
     def test_negative_review_and_stop_are_preserved(self):
-        from feature_flow.commands import structured
-        from feature_flow.conductor.policy import engineering
+        from skywrights.commands import structured
+        from skywrights.conductor.policy import engineering
         negative = dict(self.row, status="fail", verdict="PLAN-REVIEW: FAIL")
         self.assertTrue(structured.render(negative, "plan-reviewer").endswith("PLAN-REVIEW: FAIL"))
         decision = dict(action="block", summary="Missing", reason="No tools", evidence="exit 127")
@@ -992,7 +992,7 @@ class StructuredClaude(unittest.TestCase):
             structured.payload('{"is_error":false,"structured_output":{},"structured_output":{}}')
 
     def test_routing_only_for_the_assessment(self):
-        from feature_flow.commands import routing, structured
+        from skywrights.commands import routing, structured
         with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
             cli = launch.get("claude")
             args = cli.command("flow-scout", PROMPT, ROOT, None, role_prompt=routing.ASSESS)
@@ -1008,8 +1008,8 @@ class StructuredClaude(unittest.TestCase):
                 structured.assessment(dict(facts, **update))
 
     def test_named_agent_returns_original_role_contract(self):
-        from feature_flow.commands import structured
-        from feature_flow.conductor.policy import engineering
+        from skywrights.commands import structured
+        from skywrights.conductor.policy import engineering
         decision = dict(action="inform", summary="One lane", reason="Shared files")
         body = "Findings\nENGINEERING: " + json.dumps(decision)
         for agent, role, status, verdict in [
@@ -1023,9 +1023,9 @@ class StructuredClaude(unittest.TestCase):
             self.assertEqual(engineering.reports(text, role)[0]["summary"], "One lane")
 
     def test_interleaved_decisions_preserve_findings_order_and_negative_verdict(self):
-        from feature_flow.commands import structured
-        from feature_flow.conductor import contract
-        from feature_flow.conductor.policy import engineering
+        from skywrights.commands import structured
+        from skywrights.conductor import contract
+        from skywrights.conductor.policy import engineering
         records = ["ENGINEERING: " + json.dumps(dict(action="inform", summary=key, reason="Observed"))
                    for key in ("first", "second", "third")]
         for agent, status, verdict in (("plan-reviewer", "fail", "PLAN-REVIEW: FAIL"),
@@ -1045,7 +1045,7 @@ class StructuredClaude(unittest.TestCase):
                 self.assertEqual(output.count("ENGINEERING: "), 3)
 
     def test_interleaved_records_cannot_hide_controls_or_reassign_a_decision(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         row = 'ENGINEERING: {"action":"inform","summary":"first","reason":"checked"}'
         end = "STATUS: fail\nEVIDENCE: checked\nPLAN-REVIEW: FAIL"
         for prefix in ("~~~\n" + row + "\n~~~", " " + row, row + "\n" + row, row + "\nSTATUS: done",
@@ -1062,7 +1062,7 @@ class StructuredClaude(unittest.TestCase):
                     type="result", subtype="success", is_error=False, result=body)))
 
     def test_no_downgrade_or_ambiguous_text_footer(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         text = "Report\nSTATUS: done\nEVIDENCE: inspected\nPLAN: READY"
         for body in ["PLAN: READY", "prose", text + "\nmore", text + "\nPLAN: READY",
                      "STATUS: fail\n" + text, text.replace("done", "fail"), "{broken\n" + text,
@@ -1078,8 +1078,8 @@ class StructuredClaude(unittest.TestCase):
 
 
     def test_preserve_complete_inform_explanation_with_short_notice(self):
-        from feature_flow.commands import structured
-        from feature_flow.conductor.policy import engineering
+        from skywrights.commands import structured
+        from skywrights.conductor.policy import engineering
         first = "This change uses an existing hook."
         long = first + " " + "a" * (443 - len(first) - 1)
         row = dict(action="inform", summary="Reuse", reason=long)

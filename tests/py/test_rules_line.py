@@ -15,8 +15,8 @@ import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import prompts  # the package under test, from this checkout
-from feature_flow.plan import status, tickets
+from skywrights.conductor import prompts  # the package under test, from this checkout
+from skywrights.plan import status, tickets
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON

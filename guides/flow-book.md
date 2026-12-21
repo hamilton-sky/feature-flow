@@ -1,10 +1,10 @@
 # The book of blocks
 
-<!-- Generated from feature_flow/plan/block_data/v2/book.json and v3/book.json by `feature-flow blocks book --markdown`. Do not edit. -->
+<!-- Generated from skywrights/plan/block_data/v2/book.json and v3/book.json by `skywrights blocks book --markdown`. Do not edit. -->
 
 How to compose a Block Flow, chapter by chapter. Each page gives a block's parameters,
-a whole example flow that passes `feature-flow blocks validate`, the ratchet class of adding it
-and the evidence it leaves. The same pages are served by `feature-flow blocks book [PAGE]`
+a whole example flow that passes `skywrights blocks validate`, the ratchet class of adding it
+and the evidence it leaves. The same pages are served by `skywrights blocks book [PAGE]`
 and over the MCP as `blocks_book` and `blocks_page`.
 
 ## Reading a flow
@@ -15,7 +15,7 @@ What a flow document is, how steps order themselves with `needs`, and where `at`
 
 Page id: `flow-document`
 
-A version 2 flow names the built-in mode it extends in `flow`, sets `version` to 2 and lists the mode's own steps unchanged, then any appended steps. Start from `feature-flow blocks mode <mode>`, change `version` to 2 and append. Optional marks are `adopt` and `unsafe`.
+A version 2 flow names the built-in mode it extends in `flow`, sets `version` to 2 and lists the mode's own steps unchanged, then any appended steps. Start from `skywrights blocks mode <mode>`, change `version` to 2 and append. Optional marks are `adopt` and `unsafe`.
 
 Evidence: The approved `flow.json` is kept with the run; `blocks progress` shows its mode and revision.
 
@@ -6044,7 +6044,7 @@ Example:
 
 Page id: `blocks-propose`
 
-`feature-flow blocks propose <feature> <file>` sends `{reason, flow, tickets?}` to the run; the ratchet adopts, holds or refuses it. `--approve <digest>` commits a waiting change and `--discard <digest>` drops it. It needs the run's session and trust token.
+`skywrights blocks propose <feature> <file>` sends `{reason, flow, tickets?}` to the run; the ratchet adopts, holds or refuses it. `--approve <digest>` commits a waiting change and `--discard <digest>` drops it. It needs the run's session and trust token.
 
 Evidence: The diff, `CHANGE <class> <digest>` and the outcome are printed and recorded.
 

@@ -1,4 +1,4 @@
-"""Story 3: the launchers' commands, models and environments, read through feature_flow.commands.launch."""
+"""Story 3: the launchers' commands, models and environments, read through skywrights.commands.launch."""
 
 import contextlib
 import importlib
@@ -32,13 +32,13 @@ class Launchers(unittest.TestCase):
     def setUp(self):
         self.fx = Fixture(self)
         self.repo = self.fx.repo.dir
-        self.reply = self.repo / ".feature-flow" / "state" / "reply.txt"
+        self.reply = self.repo / ".skywrights" / "state" / "reply.txt"
 
     def launch(self):
         try:
-            return importlib.import_module("feature_flow.commands.launch")
+            return importlib.import_module("skywrights.commands.launch")
         except ImportError as problem:
-            self.fail("feature_flow.commands.launch is missing: %s" % problem)
+            self.fail("skywrights.commands.launch is missing: %s" % problem)
 
     @contextlib.contextmanager
     def inside(self, **env):

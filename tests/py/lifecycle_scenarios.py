@@ -1,6 +1,6 @@
 """Synthetic, offline lifecycle scenarios shared by test_lifecycle_trace.py and tests/trace_capture.py.
 
-Each scenario function runs the real engine once, through the public entry points (`python -m feature_flow ...`
+Each scenario function runs the real engine once, through the public entry points (`python -m skywrights ...`
 and scripts/flow.py), against a disposable git repository and a fake launcher (`fake:<script>`), and returns a
 plain-data record. No network, no model provider, no real project. The record holds, per CLI call, the argv, exit
 code, stdout and stderr; selected private state files; and the conductor event log. The tests assert on a record;
@@ -23,7 +23,7 @@ from helpers import Repo
 
 sys.path.insert(0, str(helpers.ROOT))
 
-STATE = ".feature-flow/state"
+STATE = ".skywrights/state"
 # Settings that would make a run depend on this machine: no health probe, no code-intelligence lookup.
 PINNED = {"FLOW_HEALTH": "off", "FLOW_CODEINTEL": "off"}
 
@@ -95,15 +95,15 @@ def events(log_text):
     return [line.split(",", 2)[2].split()[0] for line in log_text.splitlines() if line.count(",") >= 2]
 
 
-def feature_flow(rec, name, cwd, env, *args, timeout=600, stdin=subprocess.DEVNULL):
-    argv = [sys.executable, "-B", "-m", "feature_flow", *args]
+def skywrights(rec, name, cwd, env, *args, timeout=600, stdin=subprocess.DEVNULL):
+    argv = [sys.executable, "-B", "-m", "skywrights", *args]
     proc = subprocess.run(argv, cwd=str(cwd), env=env, stdin=stdin, capture_output=True, text=True,
                           encoding="utf-8", timeout=timeout)
     return rec.step(name, list(args), proc)
 
 
 def state_files(top):
-    """Sorted relative paths of every file under .feature-flow/state, as a stable inventory (no gate attempt logs)."""
+    """Sorted relative paths of every file under .skywrights/state, as a stable inventory (no gate attempt logs)."""
     base = Path(top) / STATE
     found = []
     for path in sorted(base.rglob("*")):
@@ -123,7 +123,7 @@ def direct_repo(scope, commands=None):
     repo = Repo(local=False)
     scope.addCleanup(repo.close)
     root = repo.dir
-    config = root / ".feature-flow/commands.md"
+    config = root / ".skywrights/commands.md"
     config.parent.mkdir()
     (root / "check.py").write_text("assert 1 + 1 == 2\nprint('TAP version 13\\nok 1\\n1..1')\n")
     config.write_text(commands or ('Test: "%s" check.py\nLint: echo lint\nSensitive: billing/\nShared: shared/\n'
@@ -135,7 +135,7 @@ def direct_repo(scope, commands=None):
 
 def run_direct(rec, name, repo, *args, mode="--non-interactive", launcher="", env=None):
     env = clean_env(FLOW_LAUNCHER=launcher, FLOW_MODELS="", **(env or {}))
-    return feature_flow(rec, name, repo.dir, env, "run", *args, mode)
+    return skywrights(rec, name, repo.dir, env, "run", *args, mode)
 
 
 def direct_quick(scope):
@@ -157,9 +157,9 @@ def direct_quick(scope):
         rec.snap("export/" + fname, exports / fname)
     rec.facts["state_files"] = state_files(repo.dir)
     rec.facts["porcelain_after_run"] = repo.porcelain()
-    feature_flow(rec, "retro_json", repo.dir, env, "retro", feature, "--strict", "--format", "json")
-    feature_flow(rec, "retro_markdown", repo.dir, env, "retro", feature, "--format", "markdown")
-    feature_flow(rec, "status_graph", repo.dir, env, "status", feature, "--json")
+    skywrights(rec, "retro_json", repo.dir, env, "retro", feature, "--strict", "--format", "json")
+    skywrights(rec, "retro_markdown", repo.dir, env, "retro", feature, "--format", "markdown")
+    skywrights(rec, "status_graph", repo.dir, env, "status", feature, "--json")
     # receipt: verify-only publish (no --draft), with the exact allowed file list
     producer = Path(tempfile.mkdtemp(prefix="producer-"))
     scope.addCleanup(shutil.rmtree, str(producer), True)
@@ -171,21 +171,21 @@ def direct_quick(scope):
             argv += ["--quick-file", name]
         return argv + list(extra)
 
-    feature_flow(rec, "publish_ok", repo.dir, env, *publish())
-    feature_flow(rec, "publish_with_producer", repo.dir, env, *publish(extra=("--result", str(producer / "stdout.json"),
+    skywrights(rec, "publish_ok", repo.dir, env, *publish())
+    skywrights(rec, "publish_with_producer", repo.dir, env, *publish(extra=("--result", str(producer / "stdout.json"),
                                                                               "--run-exit", "0")))
-    feature_flow(rec, "publish_producer_exit_nonzero", repo.dir, env,
+    skywrights(rec, "publish_producer_exit_nonzero", repo.dir, env,
                  *publish(extra=("--result", str(producer / "stdout.json"), "--run-exit", "12")))
-    feature_flow(rec, "publish_wrong_file", repo.dir, env, *publish(files=("outside",)))
-    feature_flow(rec, "publish_wrong_attempt", repo.dir, env, *publish(attempt=2))
-    feature_flow(rec, "publish_wrong_baseline", repo.dir, env, *publish(baseline=rec.facts["head"]))
+    skywrights(rec, "publish_wrong_file", repo.dir, env, *publish(files=("outside",)))
+    skywrights(rec, "publish_wrong_attempt", repo.dir, env, *publish(attempt=2))
+    skywrights(rec, "publish_wrong_baseline", repo.dir, env, *publish(baseline=rec.facts["head"]))
     # the work moves on after verification: the receipt and the retro both go stale
     (repo.dir / "ui/button label").write_text("changed after verification", encoding="utf-8")
     repo.commit("change after verification")
     rec.facts["head_after"] = repo.head()
-    feature_flow(rec, "publish_stale_revision", repo.dir, env, *publish())
-    feature_flow(rec, "publish_new_revision", repo.dir, env, *publish(revision=repo.head()))
-    feature_flow(rec, "retro_strict_stale", repo.dir, env, "retro", feature, "--strict", "--format", "json")
+    skywrights(rec, "publish_stale_revision", repo.dir, env, *publish())
+    skywrights(rec, "publish_new_revision", repo.dir, env, *publish(revision=repo.head()))
+    skywrights(rec, "retro_strict_stale", repo.dir, env, "retro", feature, "--strict", "--format", "json")
     return rec
 
 
@@ -225,7 +225,7 @@ def direct_pause_and_block(scope):
     blocks the Quick edit (12)."""
     rec = Record("direct_pause_and_block")
     repo = direct_repo(scope)
-    config = repo.dir / ".feature-flow/commands.md"
+    config = repo.dir / ".skywrights/commands.md"
     original = config.read_text(encoding="utf-8")
     config.write_text('Test: echo ok\nPreflight: "%s" -c "raise SystemExit(7)"\n' % sys.executable)
     repo.commit("project readiness probe fails")
@@ -267,7 +267,7 @@ def planned_fixture(scope, scenario=None, one_ticket=False, commands="", **env):
 
 def run_planned(rec, name, fx, *args, ci=True):
     mode = "--ci" if ci else "--non-interactive"
-    return feature_flow(rec, name, fx.repo.dir, fx.env(), "run", mode, "--launcher", fx.fake(), *args)
+    return skywrights(rec, name, fx.repo.dir, fx.env(), "run", mode, "--launcher", fx.fake(), *args)
 
 
 def roles(fx):
@@ -369,23 +369,23 @@ def planned_mode_run(scope, mode, extra="", name=None):
         snap_exports(rec, fx, "run", result)
     rec.facts["state_files"] = state_files(top)
     rec.facts["porcelain"] = fx.repo.porcelain()
-    feature_flow(rec, "status_graph", top, env, "status", "f", "--json")
-    feature_flow(rec, "retro_json", top, env, "retro", "f", "--strict", "--format", "json")
-    feature_flow(rec, "retro_markdown", top, env, "retro", "f", "--format", "markdown")
+    skywrights(rec, "status_graph", top, env, "status", "f", "--json")
+    skywrights(rec, "retro_json", top, env, "retro", "f", "--strict", "--format", "json")
+    skywrights(rec, "retro_markdown", top, env, "retro", "f", "--format", "markdown")
     if result.get("status") == "completed":
         producer = producer_file(scope, rec, "run")
         revision = fx.repo.head()
         result = dict(result, revision=revision)
-        feature_flow(rec, "publish_ok", top, env, *publish_argv(result, digest, tickets=("01",)))
-        feature_flow(rec, "publish_with_producer", top, env,
+        skywrights(rec, "publish_ok", top, env, *publish_argv(result, digest, tickets=("01",)))
+        skywrights(rec, "publish_with_producer", top, env,
                      *publish_argv(result, digest, tickets=("01",), producer=producer))
-        feature_flow(rec, "publish_wrong_approval", top, env,
+        skywrights(rec, "publish_wrong_approval", top, env,
                      *publish_argv(result, digest, tickets=("01",), approval="f" * 64))
-        feature_flow(rec, "publish_missing_ticket", top, env, *publish_argv(result, digest, tickets=("01", "02")))
+        skywrights(rec, "publish_missing_ticket", top, env, *publish_argv(result, digest, tickets=("01", "02")))
         fx.repo.path("later.txt").write_text("after verification\n", encoding="utf-8")
         fx.repo.commit("work after verification")
-        feature_flow(rec, "publish_stale", top, env, *publish_argv(result, digest, tickets=("01",)))
-        feature_flow(rec, "retro_strict_stale", top, env, "retro", "f", "--strict", "--format", "json")
+        skywrights(rec, "publish_stale", top, env, *publish_argv(result, digest, tickets=("01",)))
+        skywrights(rec, "retro_strict_stale", top, env, "retro", "f", "--strict", "--format", "json")
     return rec
 
 
@@ -417,37 +417,37 @@ def planned_pause_resume(scope):
     snap_planned(rec, fx, "attempt1")
     snap_exports(rec, fx, "attempt1", a1["json"])
     rec.facts["tickets_after_1"] = {n: fx.read(p) for n, p in (("01", T1), ("02", T2))}
-    feature_flow(rec, "status_after_1", top, env, "status", "f", "--json")
-    feature_flow(rec, "retro_after_1", top, env, "retro", "f", "--strict", "--format", "json")
+    skywrights(rec, "status_after_1", top, env, "status", "f", "--json")
+    skywrights(rec, "retro_after_1", top, env, "retro", "f", "--strict", "--format", "json")
     rec.facts["builders_after_1"] = fx.counts().get("ticket-builder", 0)
     a2 = run_planned(rec, "attempt2", fx, "--resume", "f")
     snap_planned(rec, fx, "attempt2")
     snap_exports(rec, fx, "attempt2", a2["json"])
     rec.facts["state_files"] = state_files(top)
     rec.facts["builders_after_2"] = fx.counts().get("ticket-builder", 0)
-    feature_flow(rec, "status_after_2", top, env, "status", "f", "--json")
-    feature_flow(rec, "retro_after_2", top, env, "retro", "f", "--strict", "--format", "json")
+    skywrights(rec, "status_after_2", top, env, "status", "f", "--json")
+    skywrights(rec, "retro_after_2", top, env, "retro", "f", "--strict", "--format", "json")
     r2 = dict(a2["json"], revision=fx.repo.head())
     stdout1, stdout2 = producer_file(scope, rec, "attempt1"), producer_file(scope, rec, "attempt2")
-    feature_flow(rec, "publish_attempt2", top, env, *publish_argv(r2, digest, producer=stdout2))
-    feature_flow(rec, "publish_attempt1_paused_producer", top, env,
+    skywrights(rec, "publish_attempt2", top, env, *publish_argv(r2, digest, producer=stdout2))
+    skywrights(rec, "publish_attempt1_paused_producer", top, env,
                  *publish_argv(r2, digest, attempt=1, producer=stdout1, exit_code=15))
-    feature_flow(rec, "publish_attempt2_with_attempt1_stdout", top, env,
+    skywrights(rec, "publish_attempt2_with_attempt1_stdout", top, env,
                  *publish_argv(r2, digest, producer=stdout1))
-    feature_flow(rec, "publish_wrong_approval", top, env, *publish_argv(r2, digest, approval="e" * 64))
-    feature_flow(rec, "publish_missing_ticket", top, env, *publish_argv(r2, digest, tickets=("01",)))
+    skywrights(rec, "publish_wrong_approval", top, env, *publish_argv(r2, digest, approval="e" * 64))
+    skywrights(rec, "publish_missing_ticket", top, env, *publish_argv(r2, digest, tickets=("01",)))
     # a third attempt re-checks the finished delivery and starts no worker; it supersedes the attempt-2 receipt
     a3 = run_planned(rec, "attempt3", fx, "--resume", "f")
     snap_planned(rec, fx, "attempt3")
     rec.facts["builders_after_3"] = fx.counts().get("ticket-builder", 0)
     stdout3 = producer_file(scope, rec, "attempt3")
     r3 = dict(a3["json"], revision=fx.repo.head())
-    feature_flow(rec, "publish_attempt3", top, env, *publish_argv(r3, digest, producer=stdout3))
-    feature_flow(rec, "publish_superseded_attempt2", top, env, *publish_argv(r2, digest, producer=stdout2))
+    skywrights(rec, "publish_attempt3", top, env, *publish_argv(r3, digest, producer=stdout3))
+    skywrights(rec, "publish_superseded_attempt2", top, env, *publish_argv(r2, digest, producer=stdout2))
     fx.repo.path("later.txt").write_text("after verification\n", encoding="utf-8")
     fx.repo.commit("work after verification")
-    feature_flow(rec, "publish_stale_attempt3", top, env, *publish_argv(r3, digest, producer=stdout3))
-    feature_flow(rec, "retro_strict_stale", top, env, "retro", "f", "--strict", "--format", "json")
+    skywrights(rec, "publish_stale_attempt3", top, env, *publish_argv(r3, digest, producer=stdout3))
+    skywrights(rec, "retro_strict_stale", top, env, "retro", "f", "--strict", "--format", "json")
     return rec
 
 
@@ -573,7 +573,7 @@ def story_ticket(num, title, story, blocked):
 
 
 def stories_cli(scope):
-    """The same shape through `feature-flow run --plan`: two stories, B after A, one review rejection with repair,
+    """The same shape through `skywrights run --plan`: two stories, B after A, one review rejection with repair,
     a ticket-limit pause (exit 15), resume to completion (exit 0)."""
     from test_drive import FAKE
 
@@ -595,7 +595,7 @@ def stories_cli(scope):
     digest = run_planned(rec, "preview", fx, "--plan", "plans/f", "--dry-run")["json"]["approval_digest"]
     a1 = run_planned(rec, "attempt1", fx, "--plan", "plans/f", "--approve", digest)
     snap_planned(rec, fx, "attempt1")
-    feature_flow(rec, "status_after_1", top, env, "status", "f", "--json")
+    skywrights(rec, "status_after_1", top, env, "status", "f", "--json")
     rec.facts["tickets_after_1"] = {i: fx.read("plans/f/tasks/%02d-t%d.md" % (i, i)) for i in range(1, 5)}
     attempt = a1["json"]["attempt"]
     code = a1["code"]
@@ -607,16 +607,16 @@ def stories_cli(scope):
         code = step["code"]
         attempt = index
     rec.facts["last_attempt"] = attempt
-    feature_flow(rec, "status_final", top, env, "status", "f", "--json")
-    feature_flow(rec, "retro_final", top, env, "retro", "f", "--strict", "--format", "json")
+    skywrights(rec, "status_final", top, env, "status", "f", "--json")
+    skywrights(rec, "retro_final", top, env, "retro", "f", "--strict", "--format", "json")
     rec.facts["tickets_final"] = {i: fx.read("plans/f/tasks/%02d-t%d.md" % (i, i)) for i in range(1, 5)}
     last = rec.steps[[s["name"] for s in rec.steps].index("attempt%d" % attempt)]
     final = dict(last["json"], revision=fx.repo.head())
     all_tickets = ("01", "02", "03", "04")
     stdout = producer_file(scope, rec, "attempt%d" % attempt)
-    feature_flow(rec, "publish_final", top, env, *publish_argv(final, digest, tickets=all_tickets, producer=stdout))
-    feature_flow(rec, "publish_missing_ticket", top, env, *publish_argv(final, digest, tickets=all_tickets[:3]))
-    feature_flow(rec, "publish_paused_attempt1", top, env,
+    skywrights(rec, "publish_final", top, env, *publish_argv(final, digest, tickets=all_tickets, producer=stdout))
+    skywrights(rec, "publish_missing_ticket", top, env, *publish_argv(final, digest, tickets=all_tickets[:3]))
+    skywrights(rec, "publish_paused_attempt1", top, env,
                  *publish_argv(final, digest, tickets=all_tickets, attempt=1,
                                producer=producer_file(scope, rec, "attempt1"), exit_code=15))
     return rec
@@ -632,14 +632,14 @@ def headless_planning(scope):
     settings = dict(PINNED)
     fx = Fixture(scope, None, **settings)
     shutil.rmtree(fx.repo.path("plans/f"))
-    fx.repo.path(".feature-flow/commands.md").write_text('Test: "%s" t.py\n' % sys.executable, encoding="utf-8")
+    fx.repo.path(".skywrights/commands.md").write_text('Test: "%s" t.py\n' % sys.executable, encoding="utf-8")
     fx.script.write_text(PREPARE + FAKE, encoding="utf-8")
     fx.repo.commit("project without feature plans")
     env = fx.env()
     env.pop("FLOW_INVOKE", None)
 
     def request(name, *extra):
-        return feature_flow(rec, name, fx.repo.dir, env, "run", "--task", "Build a widget", "--feature", "f",
+        return skywrights(rec, name, fx.repo.dir, env, "run", "--task", "Build a widget", "--feature", "f",
                             "--launcher", fx.fake(), "--route", "feature", "--non-interactive", *extra)
 
     first = request("draft")
@@ -650,7 +650,7 @@ def headless_planning(scope):
     final = request("approved", "--approve", first["json"]["approval_digest"])
     snap_planned(rec, fx, "final")
     rec.facts["final_roles"] = roles(fx)
-    feature_flow(rec, "retro_json", fx.repo.dir, clean_env(), "retro", "f", "--strict", "--format", "json")
+    skywrights(rec, "retro_json", fx.repo.dir, clean_env(), "retro", "f", "--strict", "--format", "json")
     rec.facts["final_status"] = final["json"]["status"]
     return rec
 

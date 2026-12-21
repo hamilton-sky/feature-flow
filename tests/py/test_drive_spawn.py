@@ -1,5 +1,5 @@
 """Ticket 06 of thin-orchestrator: with FLOW_LAUNCHER=subagent, drive hands each agent step back as `WAKE spawn`, and
-the next drive picks the saved replies up from .feature-flow/state/spawn-<feature>.json and carries the step on."""
+the next drive picks the saved replies up from .skywrights/state/spawn-<feature>.json and carries the step on."""
 
 import hashlib
 import json
@@ -11,7 +11,7 @@ import unittest
 
 from test_drive import T1, TRUST, Fixture, brief, wakes
 
-PENDING = ".feature-flow/state/spawn-f.json"
+PENDING = ".skywrights/state/spawn-f.json"
 PROMPT = re.compile(r"Read (\S+) in full \(its sha256 is ([0-9a-f]{64})\)")
 REPLY = re.compile(r"save its whole reply to (\S+)")
 NAMES = ("ticket-builder", "ticket-reviewer", "flow-scout", "flow-web", "flow-tester", "flow-advisor", "flow-po")
@@ -73,12 +73,12 @@ class Spawn(unittest.TestCase):
         found = self.spawn(done)
         self.assertEqual([r["agent"] for r in found], ["ticket-builder"])
         self.assertEqual(hashlib.sha256(self.fx.repo.path(found[0]["prompt"]).read_bytes()).hexdigest(), found[0]["sha"])
-        self.assertIn(".feature-flow/state/", found[0]["reply"])
+        self.assertIn(".skywrights/state/", found[0]["reply"])
         self.assertFalse(self.fx.repo.path(found[0]["reply"]).exists())
         self.assertEqual(self.fx.calls(), [])
-        result = json.loads(self.fx.read(".feature-flow/state/result-f.json"))
+        result = json.loads(self.fx.read(".skywrights/state/result-f.json"))
         self.assertEqual(result["driver_agent_calls"], 0)
-        self.assertIn(wakes(done)[0], self.fx.read(".feature-flow/state/handoff-f.md"))
+        self.assertIn(wakes(done)[0], self.fx.read(".skywrights/state/handoff-f.md"))
         pending = json.loads(self.fx.read(PENDING))
         self.assertEqual((pending["digest"], pending["step"]), (self.fx.digest, "build"))
         if os.name != "nt":  # Windows has no group or other mode bits
@@ -160,7 +160,7 @@ class Spawn(unittest.TestCase):
         first_reply.write_text(FAIL, encoding="utf-8")
         self.assertEqual([item["agent"] for item in self.spawn(self.drive())], ["ticket-builder"])
         self.assertNotEqual(json.loads(self.fx.read(PENDING))["agents"], pending["agents"])
-        evidence = self.fx.repo.path(".feature-flow/state/review-history/f")
+        evidence = self.fx.repo.path(".skywrights/state/review-history/f")
         self.assertTrue(any("major - compatibility regression" in path.read_text(encoding="utf-8")
                             for path in evidence.glob("*.md")))
 

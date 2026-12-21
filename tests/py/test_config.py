@@ -1,4 +1,4 @@
-"""feature-flow config: the mode and every setting a run will use, its value and where it came from. Read-only."""
+"""skywrights config: the mode and every setting a run will use, its value and where it came from. Read-only."""
 
 import io
 import os
@@ -12,8 +12,8 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow import command  # the package under test, from this checkout
-from feature_flow.commands import config
+from skywrights import command  # the package under test, from this checkout
+from skywrights.commands import config
 
 
 def run(argv, environ):
@@ -105,7 +105,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_the_command_is_listed(self):
         self.assertIn("config", command.COMMANDS)
-        self.assertIn("feature-flow config [<feature>] [--all]", command.USAGE)
+        self.assertIn("skywrights config [<feature>] [--all]", command.USAGE)
 
 
 if __name__ == "__main__":

@@ -13,10 +13,10 @@ import helpers
 from test_trust_runner import load_runner
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.plan import block_catalog as catalog
-from feature_flow.plan import block_rules_v3
-from feature_flow.plan.block_modes import mode_flow
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan import block_catalog as catalog
+from skywrights.plan import block_rules_v3
+from skywrights.plan.block_modes import mode_flow
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 NEW = ("brainstorm", "scout", "tester", "acceptance_run", "fix_tickets", "consult", "plan_repair", "handoff")
 MANY = ("brainstorm", "scout", "consult", "plan_repair", "handoff")
@@ -94,9 +94,9 @@ class V3Catalog(unittest.TestCase):
 
     def test_package_data_globs_cover_every_v3_file(self):
         text = (helpers.ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        line = next(l for l in text.splitlines() if l.startswith('"feature_flow.plan" ='))
+        line = next(l for l in text.splitlines() if l.startswith('"skywrights.plan" ='))
         globs = re.findall(r'"([^"]+)"', line.split("=", 1)[1])
-        base = helpers.ROOT / "feature_flow" / "plan"
+        base = helpers.ROOT / "skywrights" / "plan"
         files = sorted(p for p in (base / "block_data" / "v3").rglob("*.json"))
         self.assertTrue(files)
         for path in files:
@@ -109,7 +109,7 @@ class V3Catalog(unittest.TestCase):
             top = Path(tmp).resolve()
             here = top / "scripts"
             here.mkdir()
-            folder = top / "feature_flow" / "plan" / "block_data" / "v3"
+            folder = top / "skywrights" / "plan" / "block_data" / "v3"
             (folder / "blocks").mkdir(parents=True)
             (folder / "flow.schema.json").write_text("{}", encoding="utf-8")
             before = runner.digest(*runner.snapshot(here, top, "f"))
@@ -239,7 +239,7 @@ class V3Schemas(unittest.TestCase):
                 Draft202012Validator(schema).validate(example)
 
     def test_the_flow_schema_is_version_three(self):
-        schema = json.loads((helpers.ROOT / "feature_flow/plan/block_data/v3/flow.schema.json").read_text(encoding="utf-8"))
+        schema = json.loads((helpers.ROOT / "skywrights/plan/block_data/v3/flow.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(schema["properties"]["version"], {"const": 3})
         self.assertIn("/v3/", schema["$id"])
 

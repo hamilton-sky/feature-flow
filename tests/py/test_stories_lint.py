@@ -7,7 +7,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.plan import status, stories, tickets
+from skywrights.plan import status, stories, tickets
 
 CHECKED = "\n```check\n$ true\n```\n"
 

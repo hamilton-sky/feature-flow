@@ -1,6 +1,6 @@
 # What did an extra review cost?
 
-We ran two small Python tasks in ordinary Claude Code and Codex sessions and repeated the same tasks with Feature Flow 0.65.0 in `small` mode. This pilot measured work after task approval. It found **no measurable reduction in defects** on the completed tasks.
+We ran two small Python tasks in ordinary Claude Code and Codex sessions and repeated the same tasks with Skywrights 0.65.0 in `small` mode. This pilot measured work after task approval. It found **no measurable reduction in defects** on the completed tasks.
 
 - **Codex** finished both tasks in both conditions, with zero failures in 12 hidden checks per condition. Flow took 262.3 seconds versus 62.9 seconds direct, or **4.17×** as long. It used 521,238 versus 137,836 tokens, or **3.78×** as many. The separate review calls accounted for 200,341 tokens. The rest of the difference came from the builder sessions.
 - **Claude Code** completed one task directly. Neither Flow attempt reached review. Both stopped after the builder, with three permission denials in each. The direct labels attempt also ended without a scorable submission. The available records show denials but do not establish which command caused each stop. There is no completed pair for a Claude quality comparison.
@@ -37,7 +37,7 @@ On December 16, 2026, the operator ran the eight trials sequentially on one Mac.
 
 The hidden cases were outside the agents' repositories. Each completed submission faced six checks covering the expected result and preservation of the input. A defect here means a failed hidden behavior. An incomplete submission or launcher failure never enters that denominator.
 
-The direct condition used one noninteractive session. The Flow condition ran `feature-flow drive sample --start` with one lane, scouts off, the same provider and a separate review on successful builds. Both conditions used the same restricted headless permissions per provider. Claude Code 2.1.346 used Sonnet (`claude-sonnet-5-5` in receipts). Codex CLI 0.172.0 used its configured default with user configuration ignored. Its receipts did not identify the resolved model. Writers had a disposable workspace and Git access. Reviewers had read-only roles. The restriction on shell commands and the absence of interactive prompts may affect completion compared with everyday chat.
+The direct condition used one noninteractive session. The Flow condition ran `skywrights drive sample --start` with one lane, scouts off, the same provider and a separate review on successful builds. Both conditions used the same restricted headless permissions per provider. Claude Code 2.1.346 used Sonnet (`claude-sonnet-5-5` in receipts). Codex CLI 0.172.0 used its configured default with user configuration ignored. Its receipts did not identify the resolved model. Writers had a disposable workspace and Git access. Reviewers had read-only roles. The restriction on shell commands and the absence of interactive prompts may affect completion compared with everyday chat.
 
 Wall time includes CLI startup, tool calls, commits and Flow checks and review through exit. It excludes installation, plan preparation, fixture setup and independent scoring. The limit was 900 seconds per attempt. No attempt timed out. All 10 calls supplied usage. Codex totals add input and output once because input includes cached reads. Claude totals add input, cache creation, cache reads and output. Missing usage is reported as partial or unknown. Token accounting differs by provider. Compare conditions within a provider.
 
@@ -50,10 +50,10 @@ python3 benchmarks/paired.py --dry-run
 python3 benchmarks/paired.py --check-report benchmarks/results-0.65.0.json
 ```
 
-To collect a new set, use macOS with `sandbox-exec`, Git, Python 3.13, a local filesystem supporting hard links, Feature Flow 0.65.0 and both signed-in CLIs. This command consumes account usage and requires a new output file. Run it outside CI.
+To collect a new set, use macOS with `sandbox-exec`, Git, Python 3.13, a local filesystem supporting hard links, Skywrights 0.65.0 and both signed-in CLIs. This command consumes account usage and requires a new output file. Run it outside CI.
 
 ```sh
-python3 benchmarks/paired.py --run --output /tmp/feature-flow-new-results.json
+python3 benchmarks/paired.py --run --output /tmp/skywrights-new-results.json
 ```
 
 The original trials used the runner at commit `feb99e0`. Subsequent changes tightened receipt validation, isolated Git inspection, preserved whitespace and Unicode, and kept diagnostic prints out of scoring. The recorded table reconciles with the current runner. No trials were replaced. This is one observation per condition on two tasks, with no statistical significance claim. Setup cost, planning effort and defects beyond the hidden cases remain unmeasured.

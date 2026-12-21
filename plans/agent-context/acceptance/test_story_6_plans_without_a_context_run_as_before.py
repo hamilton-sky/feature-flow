@@ -63,7 +63,7 @@ class CatalogBookAndMcpShowTheField(unittest.TestCase):
             if "PATH" in os.environ:
                 env["PATH"] = os.environ["PATH"]
             with tempfile.TemporaryDirectory() as cwd, tempfile.TemporaryFile(mode="w+") as errlog:
-                params = StdioServerParameters(command=sys.executable, args=["-m", "feature_flow", "blocks", "mcp"],
+                params = StdioServerParameters(command=sys.executable, args=["-m", "skywrights", "blocks", "mcp"],
                                                env=env, cwd=cwd)
                 async with stdio_client(params, errlog=errlog) as (read, write):
                     async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=120)) as client:

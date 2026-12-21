@@ -46,9 +46,9 @@ USAGE = ("STOP usage: FLOW_TRUST=<last TRUST digest | new> FLOW_SESSION=<token> 
 NO_TRUST = "STOP pass FLOW_TRUST: the last TRUST digest, or new on this session's first call"
 CHANGED = "STOP flow files changed since the last step: %s"
 STALE = ("STOP the TRUST digest you passed looks like an older one: %s. pass the digest from the last TRUST line. if "
-         "that is lost, show the user the run state (.feature-flow/state/flow-<feature>.state), and only on their yes "
+         "that is lost, show the user the run state (.skywrights/state/flow-<feature>.state), and only on their yes "
          "run the same command again with FLOW_TRUST_ACCEPT=saved-state")
-UNKNOWN = ("STOP the TRUST digest does not match, and the evidence cannot say why: %s. run `feature-flow doctor %s` "
+UNKNOWN = ("STOP the TRUST digest does not match, and the evidence cannot say why: %s. run `skywrights doctor %s` "
            "and show the user; do not carry on until they have looked")
 ACCEPTED = "TRUST-ACCEPTED saved-state: the flow code is unchanged since the digest; accepted the run state %s"
 NEW_FEATURE = ("STOP no earlier conductor call for %s in this repo, so FLOW_TRUST cannot be its digest: a TRUST digest "
@@ -68,9 +68,9 @@ TEMPLATES = ("brainstorm.md", "commands.md", "learnings.md", "map.md", "spec.md"
 ROLES = ("ticket-builder.md", "ticket-reviewer.md", "feature-planner.md", "plan-reviewer.md", "flow-scout.md",
          "flow-web.md", "flow-advisor.md", "flow-architect.md", "flow-designer.md", "flow-po.md", "flow-skeptic.md", "flow-tester.md",
          "flow-lens.md")  # prompts.ROLES
-OWNED = (".feature-flow/feature_flow", ".feature-flow/guides", ".feature-flow/agents",
-         ".claude/skills/feature-flow", ".agents/skills/feature-flow", ".agents/flow-roles")
-STATE_DIR = Path(".feature-flow") / "state"
+OWNED = (".skywrights/skywrights", ".skywrights/guides", ".skywrights/agents",
+         ".claude/skills/skywrights", ".agents/skills/skywrights", ".agents/flow-roles")
+STATE_DIR = Path(".skywrights") / "state"
 STATE_KINDS = ("state", "findings")
 RECEIPT_LIMIT = 4 * 1024 * 1024
 STEP_RUNNING = "another trusted conductor step is still running for %s; wait and run --diagnose"
@@ -78,7 +78,7 @@ STEP_COMPLETED = ("the previous trusted step (%s) completed. show the user the r
                   "repeat the exact command with the same FLOW_TRUST and FLOW_SESSION and "
                   "FLOW_TRUST_ACCEPT=completed-step to retrieve its verified reply")
 STEP_UNKNOWN = ("the interrupted step has no verifiable reply for this checkout and checkpoint. run "
-                "`feature-flow doctor %s` and show the user the state, findings and Git changes before continuing")
+                "`skywrights doctor %s` and show the user the state, findings and Git changes before continuing")
 BOOTSTRAP = (
     "import hashlib,sys;"
     "b=open(sys.argv[1],'rb').read().replace(b'\\r\\n',b'\\n');"
@@ -156,7 +156,7 @@ def tree(folder, chain=frozenset()):
 def code_files(here, top):
     """The flow's code files, as spec.md § Design "What is hashed" lists them (missing ones are skipped later)."""
     parent = here.parent
-    found = [here / name for name in SCRIPTS] + tree(parent / "feature_flow")
+    found = [here / name for name in SCRIPTS] + tree(parent / "skywrights")
     found += [parent / "guides" / name for name in GUIDES + SKILL_GUIDES] + [parent / "agents" / name for name in ROLES]
     found += [parent / "guides" / "templates" / name for name in TEMPLATES]
     found += [parent / "guides" / "lenses" / name for name in LENSES]
@@ -166,9 +166,9 @@ def code_files(here, top):
         found += tree(top / rel)
     found += [top / ".claude" / "agents" / name for name in ROLES]
     claude = home("CLAUDE_HOME", ".claude")
-    found += tree(claude / "skills" / "feature-flow") + [claude / "agents" / name for name in ROLES]
-    found += tree(home("AGENTS_HOME", ".agents") / "skills" / "feature-flow")
-    found += tree(home("FEATURE_FLOW_HOME", ".feature-flow"))
+    found += tree(claude / "skills" / "skywrights") + [claude / "agents" / name for name in ROLES]
+    found += tree(home("AGENTS_HOME", ".agents") / "skills" / "skywrights")
+    found += tree(home("SKYWRIGHTS_HOME", ".skywrights"))
     return [path for path in found if not under(path, top / STATE_DIR)]
 
 
@@ -189,7 +189,7 @@ def roots(here):
     the same version installed again at another path (a fresh CI runner, another Python) hashes the same."""
     return [("<install>", here.parent), ("<claude-home>", home("CLAUDE_HOME", ".claude")),
             ("<agents-home>", home("AGENTS_HOME", ".agents")),
-            ("<feature-flow-home>", home("FEATURE_FLOW_HOME", ".feature-flow"))]
+            ("<skywrights-home>", home("SKYWRIGHTS_HOME", ".skywrights"))]
 
 
 def name(path, top, places=()):
@@ -481,7 +481,7 @@ def receipt_pin(top, feature, create=False):
         raise OSError("the runner needs a temporary directory outside the worktree")
     user = str(os.getuid()) if hasattr(os, "getuid") else hashlib.sha256(
         os.fsencode(Path.home())).hexdigest()[:16]
-    folder = parent / ("feature-flow-receipts-" + user)
+    folder = parent / ("skywrights-receipts-" + user)
     if create:
         folder.mkdir(mode=0o700, exist_ok=True)
     access = folder.lstat()

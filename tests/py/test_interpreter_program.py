@@ -10,14 +10,14 @@ from unittest import mock
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.conductor import interpreter
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.handlers import HANDLERS
-from feature_flow.conductor.handlers._result import Result
-from feature_flow.plan.block_catalog import validate_flow
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
-from feature_flow.plan.block_program import compile_program
-from feature_flow.plan.modes import ORDER
+from skywrights.conductor import interpreter
+from skywrights.conductor.errors import Stop
+from skywrights.conductor.handlers import HANDLERS
+from skywrights.conductor.handlers._result import Result
+from skywrights.plan.block_catalog import validate_flow
+from skywrights.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan.block_program import compile_program
+from skywrights.plan.modes import ORDER
 
 needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 BUILD = tuple(mode for mode in ORDER if mode != "explore")
@@ -157,7 +157,7 @@ class HandlersTest(unittest.TestCase):
         self.assertNotIn(("ticket", "parallel"), HANDLERS)
 
     def test_two_modules_claiming_one_key_is_an_import_error(self):
-        from feature_flow.conductor import handlers
+        from skywrights.conductor import handlers
 
         def fake_path(names):
             files = [SimpleNamespace(stem=name) for name in names]

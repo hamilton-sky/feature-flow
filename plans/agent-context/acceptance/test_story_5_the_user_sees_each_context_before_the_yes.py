@@ -48,7 +48,7 @@ def accept(test, flow):
     test.addCleanup(repo.close)
     for folder in ("agents", "guides"):
         shutil.copytree(c.ROOT / folder, repo.path(folder))
-    draft = repo.path(".feature-flow/state/draft/g")
+    draft = repo.path(".skywrights/state/draft/g")
     (draft / "tasks").mkdir(parents=True)
     (draft / "tasks" / "01-a.md").write_text(TICKET, encoding="utf-8")
     for name, text in plan_files(flow):
@@ -69,7 +69,7 @@ def section(text, start, end):
 
 
 class UserSeesEachContext(unittest.TestCase):
-    # - [ ] `feature-flow blocks explain` prints a step's `context` with the step.
+    # - [ ] `skywrights blocks explain` prints a step's `context` with the step.
     def test_blocks_explain_prints_the_context_with_its_step(self):
         flow = two_contexts()
         got = c.blocks_json(self, "explain", "-", stdin=json.dumps(flow))

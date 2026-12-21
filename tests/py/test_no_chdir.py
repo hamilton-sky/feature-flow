@@ -16,8 +16,8 @@ import helpers
 from helpers import Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow import cli  # the package under test, from this checkout
-from feature_flow.verify import proof
+from skywrights import cli  # the package under test, from this checkout
+from skywrights.verify import proof
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -71,7 +71,7 @@ class LaneRun(unittest.TestCase):
         return out.getvalue().strip()
 
     def lane_dir(self, lane):
-        return self.repo.path(".feature-flow/lanes/f/lane-%s" % lane)
+        return self.repo.path(".skywrights/lanes/f/lane-%s" % lane)
 
     def build(self, lane, path, folder):
         where = self.lane_dir(lane)
@@ -109,7 +109,7 @@ class LaneRun(unittest.TestCase):
                          ["BUILD 01", "BUILD 02", "REVIEW 01", "REVIEW 02"])
         self.assertTrue(self.repo.path("a/x.txt").is_file())
         self.assertTrue(self.repo.path("b/x.txt").is_file())
-        self.assertFalse(self.repo.path(".feature-flow/lanes/f").exists())
+        self.assertFalse(self.repo.path(".skywrights/lanes/f").exists())
 
     def test_a_lane_folder_that_is_gone_stops_before_any_helper_runs_there(self):
         self.env["FLOW_SESSION"] = self.call("start").split()[1]

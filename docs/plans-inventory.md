@@ -2,7 +2,7 @@
 
 [← Docs index](README.md)
 
-`plans/` in this repository is feature-flow's own development history: 20 plans (364 tracked files) written and built with feature-flow itself. It is not engine code (that is `feature_flow/plan/`) and not a consumer's plans or `.feature-flow/` state. Nothing was moved or deleted. This page says what each plan is, what refers to it, and why it stays where it is.
+`plans/` in this repository is skywrights's own development history: 20 plans (364 tracked files) written and built with skywrights itself. It is not engine code (that is `skywrights/plan/`) and not a consumer's plans or `.skywrights/` state. Nothing was moved or deleted. This page says what each plan is, what refers to it, and why it stays where it is.
 
 ## Why nothing moved
 
@@ -15,7 +15,7 @@ If the owner wants an archive, the sequence is: teach discovery to skip `plans/a
 
 ## What refers to each plan
 
-"Maintained code" means a file under `tests/`, `feature_flow/`, `scripts/`, `tools/`, `.github/` or `docs/`. All 20 plans are fully resolved except where noted.
+"Maintained code" means a file under `tests/`, `skywrights/`, `scripts/`, `tools/`, `.github/` or `docs/`. All 20 plans are fully resolved except where noted.
 
 | Plan | Subject | Tickets | Acceptance scripts | Referenced by maintained code | Decisions worth keeping | Archive candidate |
 |---|---|---|---|---|---|---|
@@ -29,8 +29,8 @@ If the owner wants an archive, the sequence is: teach discovery to skip `plans/a
 | flow-quality | acceptance-test masking, code health | 6 resolved | 4 | none | none | yes |
 | global-install | `install --user` | 7 resolved | 0 | none | none | yes |
 | guard-hardening | builder cannot edit its judge | 10 resolved | 0 | none | none | yes |
-| interactive-flow | interactive conductor | 13 resolved, 1 parked | 0 | `tests/run.sh`, `tests/py/test_fixture_drive.py`, `feature_flow/verify/checks.py` | the Codex probe ticket | no: `run.sh` reads a ticket |
-| interactive-flow-python | port the bash scripts to Python | 8 resolved | 0 | `tests/py/test_fixture_drive.py`, `feature_flow/verify/checks.py` | none | no: code cites it |
+| interactive-flow | interactive conductor | 13 resolved, 1 parked | 0 | `tests/run.sh`, `tests/py/test_fixture_drive.py`, `skywrights/verify/checks.py` | the Codex probe ticket | no: `run.sh` reads a ticket |
+| interactive-flow-python | port the bash scripts to Python | 8 resolved | 0 | `tests/py/test_fixture_drive.py`, `skywrights/verify/checks.py` | none | no: code cites it |
 | orchestrator-depth | review depth per story | 8 resolved | 8 | none | `decisions.md`, `eval-verdict.md` | yes |
 | portable-live-page | live page for Codex | 2 resolved, 3 open | 2 | none | open tickets | no: not complete |
 | proven-checks | checks not resting on the model's word | 9 resolved | 0 | none | none | yes |

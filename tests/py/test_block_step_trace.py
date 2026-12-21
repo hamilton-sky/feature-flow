@@ -12,14 +12,14 @@ from pathlib import Path
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.conductor import plan_steps
-from feature_flow.plan.block_modes import mode_flow
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
-from feature_flow.plan.block_program import compile_program
-from feature_flow.plan.modes import ORDER
+from skywrights.conductor import plan_steps
+from skywrights.plan.block_modes import mode_flow
+from skywrights.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan.block_program import compile_program
+from skywrights.plan.modes import ORDER
 
 GOLDEN = Path(__file__).resolve().parent / "golden" / "block_step_trace.txt"
-EXAMPLE = ROOT / "feature_flow" / "plan" / "block_data" / "v1" / "examples" / "export.flow.json"
+EXAMPLE = ROOT / "skywrights" / "plan" / "block_data" / "v1" / "examples" / "export.flow.json"
 
 
 def custom_flow():

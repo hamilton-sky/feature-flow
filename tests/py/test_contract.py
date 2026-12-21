@@ -9,7 +9,7 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-contract = importlib.import_module("feature_flow.conductor.contract")
+contract = importlib.import_module("skywrights.conductor.contract")
 
 # role key -> (statuses, a done reply's old last line or "")
 TABLE = {
@@ -148,14 +148,14 @@ class Lines(unittest.TestCase):
         self.assertEqual(contract.parse_each("nothing\n", "reviewer"), [])
 
     def test_section_after_stops_at_a_contract_line(self):
-        from feature_flow.conductor.replies import section_after
+        from skywrights.conductor.replies import section_after
         text = "## Question\n\nWhich one?\n\nSTATUS: ask\nEVIDENCE: e\nASK: po\nREVIEW: ASK po\n"
         self.assertEqual(section_after(text, "## Question"), "Which one?")
         for line in ("EVIDENCE: e", "ASK: po"):
             self.assertEqual(section_after("## Question\n\nQ\n" + line + "\nmore\n", "## Question"), "Q")
 
     def test_the_old_patterns_stay_importable_from_replies(self):
-        from feature_flow.conductor import replies
+        from skywrights.conductor import replies
         self.assertTrue(replies.VERDICT.match("REVIEW: PASS"))
         self.assertTrue(replies.ANSWER.match("ANSWER: USER"))
 
@@ -279,7 +279,7 @@ class RoundFour(unittest.TestCase):
         self.assertEqual([r.status for r in contract.parse_each(text, "reviewer")], ["done", "blocked"])
 
     def test_section_after_stops_only_at_a_real_contract_line(self):
-        from feature_flow.conductor.replies import section_after
+        from skywrights.conductor.replies import section_after
         text = "## Question\nQ\nASK: who owns this?\nSTATUS: unsure\nEVIDENCE note\nmore\nASK: po\nlast\n"
         self.assertEqual(section_after(text, "## Question"), "Q\nASK: who owns this?\nSTATUS: unsure\nEVIDENCE note\nmore")
 
@@ -308,7 +308,7 @@ class Ambiguity(unittest.TestCase):
         self.assertEqual(contract.parse(text, "planner", strict=True).status, "done")
 
     def test_the_shared_scanner_serves_the_checklist_and_the_contract(self):
-        from feature_flow.plan import tickets
+        from skywrights.plan import tickets
         self.assertIs(contract._live, tickets.live_lines)
 
 

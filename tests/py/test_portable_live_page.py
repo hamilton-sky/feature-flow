@@ -9,7 +9,7 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.pages import brainstorm_page
+from skywrights.pages import brainstorm_page
 
 
 def approve_plan(fb, folder, **settings):
@@ -27,7 +27,7 @@ class PortablePage(unittest.TestCase):
     def test_plan_without_brainstorm_can_launch_and_answer(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
-            draft = root / '.feature-flow/state/draft/demo'
+            draft = root / '.skywrights/state/draft/demo'
             (draft / 'tasks').mkdir(parents=True)
             (draft / 'commands.md').write_text('Profile: standard\n')
             (draft / 'tasks/01-test.md').write_text('# Test\n\nStatus: open\nBlocked by: none\n')
@@ -41,10 +41,10 @@ class PortablePage(unittest.TestCase):
             self.assertFalse((root / 'plans/demo/brainstorm.md').exists())
 
     def test_plan_picks_and_accepted_freeze_without_brainstorm(self):
-        from feature_flow.pages import studio
+        from skywrights.pages import studio
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
-            draft = root / '.feature-flow/state/draft/demo'
+            draft = root / '.skywrights/state/draft/demo'
             (draft / 'tasks').mkdir(parents=True)
             (draft / 'commands.md').write_text('Profile: standard\n')
             (draft / 'tasks/01-test.md').write_text('# Test\n\nStatus: open\nBlocked by: none\n')
@@ -71,7 +71,7 @@ class PortablePage(unittest.TestCase):
                 self.assertIn('no brainstorm source', err.getvalue())
 
     def test_answer_preserves_latest_state_without_source(self):
-        from feature_flow.pages import studio
+        from skywrights.pages import studio
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root) / 'live'
             folder.mkdir()
@@ -90,7 +90,7 @@ class PortablePage(unittest.TestCase):
         import importlib
         import subprocess
         import sys
-        from feature_flow.pages import studio
+        from skywrights.pages import studio
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
             source = root / 'plans/demo/brainstorm.md'
@@ -98,7 +98,7 @@ class PortablePage(unittest.TestCase):
             source.write_text('# Demo\n\n## Idea\n\nA review.\n')
             folder = root / 'live'
             env = dict(os.environ, PYTHONPATH=str(helpers.ROOT))
-            cmd = [sys.executable, '-m', 'feature_flow', 'brainstorm-page', 'demo']
+            cmd = [sys.executable, '-m', 'skywrights', 'brainstorm-page', 'demo']
             subprocess.run(cmd + ['--live', str(folder)], cwd=root, env=env, check=True, capture_output=True)
             studio.load()
             storage = importlib.import_module('forkboard.storage')
@@ -117,15 +117,15 @@ class PortablePage(unittest.TestCase):
             self.assertEqual([a['answer'] for a in state['asks']], ['Answer %d' % i for i in range(1, 9)])
 
     def test_refresh_tracks_each_phase_with_and_without_brainstorm(self):
-        from feature_flow.pages import studio
+        from skywrights.pages import studio
         for with_brainstorm in (False, True):
             with self.subTest(with_brainstorm=with_brainstorm), tempfile.TemporaryDirectory() as root:
                 root = Path(root)
                 if with_brainstorm:
-                    source = root / '.feature-flow/state/brainstorm-demo.md'
+                    source = root / '.skywrights/state/brainstorm-demo.md'
                     source.parent.mkdir(parents=True)
                     source.write_text('# Demo\n\n## Idea\n\nHello.\n')
-                draft = root / '.feature-flow/state/draft/demo'
+                draft = root / '.skywrights/state/draft/demo'
                 (draft / 'tasks').mkdir(parents=True)
                 (draft / 'commands.md').write_text('Profile: standard\n')
                 ticket = draft / 'tasks/01-test.md'
@@ -154,10 +154,10 @@ class PortablePage(unittest.TestCase):
                     self.assertEqual(source.exists() if with_brainstorm else (plan / 'brainstorm.md').exists(), with_brainstorm)
 
     def test_unchanged_crlf_asset_preserves_page_bytes_and_revision(self):
-        from feature_flow.pages import studio
+        from skywrights.pages import studio
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            source = root / '.feature-flow/state/brainstorm-demo.md'
+            source = root / '.skywrights/state/brainstorm-demo.md'
             source.parent.mkdir(parents=True)
             source.write_text('# Demo\n\n## Idea\nHello.\n', encoding='utf-8')
             fb = studio.load()
@@ -189,12 +189,12 @@ class PortablePage(unittest.TestCase):
         import urllib.error
         import urllib.request
         import importlib
-        from feature_flow.pages import studio
+        from skywrights.pages import studio
         fb = studio.load()
         importlib.import_module('forkboard.server')
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            draft = root / '.feature-flow/state/draft/demo'
+            draft = root / '.skywrights/state/draft/demo'
             (draft / 'tasks').mkdir(parents=True)
             (draft / 'commands.md').write_text('Profile: standard\n')
             (draft / 'tasks/01-test.md').write_text('# Test\n\nStatus: open\nBlocked by: none\n')
@@ -248,13 +248,13 @@ class PortablePage(unittest.TestCase):
         import urllib.error
         import urllib.request
         from types import SimpleNamespace
-        from feature_flow.pages import studio
-        from feature_flow.conductor import planning
+        from skywrights.pages import studio
+        from skywrights.conductor import planning
         fb = studio.load()
         importlib.import_module('forkboard.server')
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            draft = root / '.feature-flow/state/draft/demo'
+            draft = root / '.skywrights/state/draft/demo'
             (draft / 'tasks').mkdir(parents=True)
             (draft / 'commands.md').write_text('Profile: standard\n')
             (draft / 'tasks/01-test.md').write_text('# Test\n\nStatus: open\nBlocked by: none\n')
@@ -324,10 +324,10 @@ class PortablePage(unittest.TestCase):
                 self.assertEqual(brainstorm_page.main(['demo', '--serve', str(folder)], io.StringIO(), io.StringIO()), 0)
 
     def test_invalid_plan_pick_does_not_write(self):
-        from feature_flow.pages import studio
+        from skywrights.pages import studio
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
-            draft = root / '.feature-flow/state/draft/demo'
+            draft = root / '.skywrights/state/draft/demo'
             (draft / 'tasks').mkdir(parents=True)
             commands = draft / 'commands.md'
             commands.write_text('Profile: standard\n')
@@ -348,11 +348,11 @@ class PortablePage(unittest.TestCase):
     def test_picks_wait_for_acceptance_then_leave_both_plans_unchanged(self):
         import shutil
         import threading
-        from feature_flow.pages import studio
-        from feature_flow.infra import plan_lock
+        from skywrights.pages import studio
+        from skywrights.infra import plan_lock
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            draft = root / '.feature-flow/state/draft/demo'
+            draft = root / '.skywrights/state/draft/demo'
             (draft / 'tasks').mkdir(parents=True)
             commands = draft / 'commands.md'
             commands.write_text('Profile: standard\n')
@@ -391,11 +391,11 @@ class PortablePage(unittest.TestCase):
 
 class LiveReview(unittest.TestCase):
     def setUp(self):
-        from feature_flow.pages import studio
+        from skywrights.pages import studio
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.draft = self.root / '.feature-flow/state/draft/demo'
+        self.draft = self.root / '.skywrights/state/draft/demo'
         self.folder = self.root / 'live'
         self.state = self.folder / 'state.json'
         self.ticket = self.draft / 'tasks/01-test.md'
@@ -456,7 +456,7 @@ class LiveReview(unittest.TestCase):
     def test_reviewed_draft_is_checked_again_before_and_during_acceptance(self):
         import shutil
         from types import SimpleNamespace
-        from feature_flow.conductor import planning
+        from skywrights.conductor import planning
         approve_plan(self.fb, self.folder, profile='careful')
         self.page('--picks')
         self.page('--live')
@@ -497,7 +497,7 @@ class LiveReview(unittest.TestCase):
             self.assertEqual([s['name'] for s in state['_document']['steps']][-2:], ['Plan', 'Build'])
 
     def test_outer_lock_retries_only_transient_windows_errors(self):
-        from feature_flow.infra import plan_lock
+        from skywrights.infra import plan_lock
         original = Path.mkdir
         for winerror, timeout, succeeds in ((5, 2, True), (32, 2, True), (5, 0, False), (None, 2, False)):
             attempts = []

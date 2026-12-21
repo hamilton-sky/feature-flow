@@ -116,12 +116,12 @@ class ModeRules(unittest.TestCase):
 
         new = twins(self, scenario, tickets=(("01", "—", ("Level: 1", "Touches: t01/")),
                                              ("02", "—", ("Level: 1", "Touches: t02/"))))
-        log = (new.dir / ".feature-flow/state/flow-f.log").read_text(encoding="utf-8")
+        log = (new.dir / ".skywrights/state/flow-f.log").read_text(encoding="utf-8")
         self.assertEqual(log.count(",BATCH "), 1, log)  # only the last run, fast with the gate on and no relay
         self.assertIn(",BATCH ", log.rsplit(",RESET", 1)[1])
 
 
-PER_SESSION = "from feature_flow.conductor import Conductor\nprint(Conductor('f', 'scripts').per_session)"
+PER_SESSION = "from skywrights.conductor import Conductor\nprint(Conductor('f', 'scripts').per_session)"
 
 
 class PerSession(unittest.TestCase):
@@ -139,7 +139,7 @@ class PerSession(unittest.TestCase):
 
 
 PATCHED_NEXT = """from unittest import mock
-from feature_flow import conductor
+from skywrights import conductor
 with mock.patch.object(conductor.Conductor, "check_code", lambda self, *a, **k: None):
     try:
         print(conductor.Conductor('f', 'scripts').next())
@@ -154,7 +154,7 @@ class CheckCodeSeam(unittest.TestCase):
     # conductor.Conductor, "check_code", ...)` still turns it off.)
     def test_patching_check_code_on_the_class_turns_the_code_check_off(self):
         def change_flow_code(where):
-            with open(str(where / "feature_flow" / "infra" / "git.py"), "a", encoding="utf-8") as handle:
+            with open(str(where / "skywrights" / "infra" / "git.py"), "a", encoding="utf-8") as handle:
                 handle.write("# changed mid-ticket\n")
 
         def scenario(w):

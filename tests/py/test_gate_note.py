@@ -155,7 +155,7 @@ class GateNote(unittest.TestCase):
         head = self.repo.head()
         self.assertEqual(self.repo.state()["gate_at"], "full " + head)
         self.assertPassedAt(self.prompt(), head)
-        state = self.repo.path(".feature-flow/state/flow-f.state")
+        state = self.repo.path(".skywrights/state/flow-f.state")
         state.write_text(state.read_text(encoding="utf-8").replace("gate_at=full " + head, "gate_at=full " + "0" * 40),
                          encoding="utf-8")  # the gate passed at an earlier commit than the one under review
         self.assertNotPassedAt(self.prompt(), head)

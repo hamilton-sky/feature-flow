@@ -8,10 +8,10 @@ from importlib.util import find_spec
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.plan.block_catalog import validate_flow
-from feature_flow.plan.block_modes import mode_flow
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
-from feature_flow.plan.modes import ORDER
+from skywrights.plan.block_catalog import validate_flow
+from skywrights.plan.block_modes import mode_flow
+from skywrights.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan.modes import ORDER
 
 needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 BUILD = tuple(mode for mode in ORDER if mode != "explore")

@@ -8,9 +8,9 @@ from helpers import ROOT
 from test_readonly_hook import hook_code
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.plan.block_modes import mode_flow
-from feature_flow.plan import block_ratchet
-from feature_flow.plan.block_ratchet import CONSULT_ROLES, READ_ONLY_ROLES, base_steps, classify
+from skywrights.plan.block_modes import mode_flow
+from skywrights.plan import block_ratchet
+from skywrights.plan.block_ratchet import CONSULT_ROLES, READ_ONLY_ROLES, base_steps, classify
 
 
 def step(ident, kind, inputs, **more):

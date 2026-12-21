@@ -17,11 +17,11 @@ from pathlib import Path
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import install  # the package under test, from this checkout
+from skywrights.commands import install  # the package under test, from this checkout
 
 PYTHON = '"%s"' % sys.executable
 SLUGS = ("01-a", "02-b", "03-c")
-KEYS = ("HOME", "CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME")
+KEYS = ("HOME", "CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME")
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
 
 
@@ -40,7 +40,7 @@ class ModeMatrix(unittest.TestCase):
         home = Path(aux.name) / "home"
         if where == "home":
             for key, rel in (("HOME", ""), ("CLAUDE_HOME", ".claude"), ("AGENTS_HOME", ".agents"),
-                             ("FEATURE_FLOW_HOME", ".feature-flow")):
+                             ("SKYWRIGHTS_HOME", ".skywrights")):
                 os.environ[key] = str(home / rel) if rel else str(home)
             self.assertEqual(install.run(["--user"], ROOT, lambda t: None, lambda t: None), 0)
         self.addCleanup(self.restore, saved)
@@ -53,7 +53,7 @@ class ModeMatrix(unittest.TestCase):
         repo = Repo(tickets=(), local=(where == "repo"))
         self.addCleanup(repo.close)
         if where == "home":
-            repo.script = str(home / ".feature-flow" / "scripts" / "flow.py")
+            repo.script = str(home / ".skywrights" / "scripts" / "flow.py")
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         quick = "Quick: `%s \"%s\" quick \"%s\"`\n" % (PYTHON, logger, logfile) if gate == "quick" else ""

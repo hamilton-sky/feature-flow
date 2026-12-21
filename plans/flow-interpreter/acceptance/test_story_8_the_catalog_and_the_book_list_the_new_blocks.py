@@ -54,7 +54,7 @@ def page_of(test, name):
 
 
 class Catalog(unittest.TestCase):
-    # - [ ] `feature-flow blocks list --version 3` names `brainstorm`, `tester`, `acceptance_run`, `fix_tickets`,
+    # - [ ] `skywrights blocks list --version 3` names `brainstorm`, `tester`, `acceptance_run`, `fix_tickets`,
     #       `scout`, `consult`, `plan_repair` and `handoff` ...
     def test_list_version_3_names_the_eight_new_blocks(self):
         listed = {block["type"] for block in blocks_json(self, "list", "--version", "3")["blocks"]}
@@ -97,7 +97,7 @@ class Book(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as cwd, tempfile.TemporaryFile(mode="w+") as errlog:
             params = StdioServerParameters(
-                command=sys.executable, args=["-m", "feature_flow", "blocks", "mcp"], cwd=cwd,
+                command=sys.executable, args=["-m", "skywrights", "blocks", "mcp"], cwd=cwd,
                 env={"PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1", "FLOW_DIR": "plans"})
             pages = {}
             async with stdio_client(params, errlog=errlog) as (read, write):

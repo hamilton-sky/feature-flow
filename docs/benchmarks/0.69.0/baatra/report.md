@@ -1,4 +1,4 @@
-# Feature Flow 0.69.0 production readiness
+# Skywrights 0.69.0 production readiness
 
 **No-go for unattended production CI.** Keep a human review step for a pilot. The first run of each entry path required intervention. The engine stopped on unresolved work. It did not falsely report a successful delivery.
 
@@ -10,7 +10,7 @@ A fresh archive of ba4988a passed install, production build, typecheck, 11/11 un
 
 ## What was tested
 
-The published CLI ran locally on macOS with Codex and gpt-6.2-sol. Feature Flow source 5aa4804 passed 49 focused tests. The benchmark used Baatra stories 2.1 and 2.2 from c21453c, a Next.js starter, Hebrew RTL, local business fixtures and loopback HTTP. It excluded Supabase, deployment, live users and the remaining epics. This was a single-lane local benchmark. The live run did not exercise other operating systems or a hosted CI runner.
+The published CLI ran locally on macOS with Codex and gpt-6.2-sol. Skywrights source 5aa4804 passed 49 focused tests. The benchmark used Baatra stories 2.1 and 2.2 from c21453c, a Next.js starter, Hebrew RTL, local business fixtures and loopback HTTP. It excluded Supabase, deployment, live users and the remaining epics. This was a single-lane local benchmark. The live run did not exercise other operating systems or a hosted CI runner.
 
 ## What happened
 

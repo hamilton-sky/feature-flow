@@ -7,9 +7,9 @@ from importlib.util import find_spec
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.plan import block_catalog as catalog
-from feature_flow.plan.block_modes import mode_flow
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan import block_catalog as catalog
+from skywrights.plan.block_modes import mode_flow
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 BLOCKS = ("agent", "review", "scout", "tester", "consult")
 
@@ -101,7 +101,7 @@ class ContextInTheCatalog(unittest.TestCase):
                     self.assertNotIn("context", catalog.catalog_get(name, version)["input_schema"]["properties"])
 
     def test_with_context_never_changes_the_original(self):
-        from feature_flow.plan import block_context
+        from skywrights.plan import block_context
         original = {"properties": {"a": {}}}
         added = block_context.with_context(original)
         self.assertNotIn("context", original["properties"])

@@ -53,7 +53,7 @@ class PairedRecovery(unittest.TestCase):
         self.assertTrue(self.flow.next().startswith("BUILD " + fixtures.T1))
 
     def test_scope_and_acceptance_conflicts(self):
-        from feature_flow.conductor.policy.review import unmet
+        from skywrights.conductor.policy.review import unmet
 
         for line in ("- scope: OK", "- scope: OK.", "- Scope: OK. The range is a..b."):
             self.assertFalse(unmet(line), line)
@@ -96,7 +96,7 @@ class PairedRecovery(unittest.TestCase):
         code, reply = self.submit(NEGATIVE, PASS)
         self.assertEqual(code, 0, reply)
         self.assertTrue(reply.startswith("RETRY paired review reply"))
-        history = self.flow.repo.path(".feature-flow/state/review-history/f")
+        history = self.flow.repo.path(".skywrights/state/review-history/f")
         self.assertTrue(any("major - compatibility regression" in path.read_text(encoding="utf-8")
                             for path in history.glob("*.md")))
         self.assertEqual(self.flow.repo.head(), head)

@@ -9,9 +9,9 @@ import helpers
 from test_drive import Fixture, brief, wakes
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import drive_unattended
+from skywrights.commands import drive_unattended
 
-RESULT = ".feature-flow/state/result-f.json"
+RESULT = ".skywrights/state/result-f.json"
 T1 = "plans/f/tasks/01-a.md"
 # Wraps the test's fake agent: a flow-po asked for an unattended final call answers, and a feature-planner repairs
 # the plan (scenario "planner": "touches" adds a path to 01's Touches, "relax" drops the Smoke line) and lets the

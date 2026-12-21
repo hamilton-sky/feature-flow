@@ -1,6 +1,6 @@
 """Running drive with no session around it, on a machine that may be fresh: `drive --start`, the session file and
 `drive --from-state`, FLOW_DRIVE_MINUTES, `doctor --portable`, and flow-code fingerprints that do not depend on
-where feature-flow is installed."""
+where skywrights is installed."""
 
 import glob
 import os
@@ -17,10 +17,10 @@ import helpers
 from test_drive import Fixture, brief, wakes
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import drive, drive_session
-from feature_flow.conductor import codehash
+from skywrights.commands import drive, drive_session
+from skywrights.conductor import codehash
 
-SESSION = ".feature-flow/state/session-f"
+SESSION = ".skywrights/state/session-f"
 T2 = "plans/f/tasks/02-b.md"
 NO_SESSION = ("FLOW_TRUST", "FLOW_SESSION")
 
@@ -30,7 +30,7 @@ def git(top, *args):
 
 
 def doctor(fx):
-    return subprocess.run([sys.executable, "-m", "feature_flow", "doctor", "f", "--portable"], cwd=str(fx.repo.dir),
+    return subprocess.run([sys.executable, "-m", "skywrights", "doctor", "f", "--portable"], cwd=str(fx.repo.dir),
                           env=fx.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
                           timeout=120)
 
@@ -44,7 +44,7 @@ def wipe(path):
 
 
 def fresh_machine(fx, depth=None):
-    """Push the branch to a bare origin, keep .feature-flow/state/, then wipe the checkout and the runner's temp
+    """Push the branch to a bare origin, keep .skywrights/state/, then wipe the checkout and the runner's temp
     receipts, clone the branch again to the same path and restore the state folder."""
     top = fx.repo.dir
     outer = Path(tempfile.mkdtemp())
@@ -52,14 +52,14 @@ def fresh_machine(fx, depth=None):
     bare = outer / "origin.git"
     git(outer, "clone", "-q", "--bare", str(top), str(bare))
     saved = outer / "state"
-    shutil.copytree(str(top / ".feature-flow" / "state"), str(saved), symlinks=True)
-    for receipts in glob.glob(os.path.join(tempfile.gettempdir(), "feature-flow-receipts-*")):
+    shutil.copytree(str(top / ".skywrights" / "state"), str(saved), symlinks=True)
+    for receipts in glob.glob(os.path.join(tempfile.gettempdir(), "skywrights-receipts-*")):
         shutil.rmtree(receipts, ignore_errors=True)
     wipe(str(top))
     git(outer, "clone", "-q", *(["--depth", str(depth)] if depth else []), bare.as_uri(), str(top))
     git(top, "config", "user.email", "t@t")
     git(top, "config", "user.name", "t")
-    shutil.copytree(str(saved), str(top / ".feature-flow" / "state"), symlinks=True)
+    shutil.copytree(str(saved), str(top / ".skywrights" / "state"), symlinks=True)
 
 
 class StartAndFromState(unittest.TestCase):
@@ -69,8 +69,8 @@ class StartAndFromState(unittest.TestCase):
         self.assertEqual(first.returncode, 15, brief(first))
         folder = fx.repo.path(SESSION).parent
         saved = drive_session.read(folder, "f")
-        self.assertIn("feature-flow drive f --from-state", fx.read(".feature-flow/state/handoff-f.md"))
-        result = fx.read(".feature-flow/state/result-f.json")
+        self.assertIn("skywrights drive f --from-state", fx.read(".skywrights/state/handoff-f.md"))
+        result = fx.read(".skywrights/state/result-f.json")
         self.assertNotIn(saved["FLOW_TRUST"], result)
         self.assertNotIn(saved["FLOW_SESSION"], result)
         again = fx.drive("--launcher", fx.fake(), "--from-state", remove=NO_SESSION, FLOW_UNATTENDED="1")
@@ -85,13 +85,13 @@ class StartAndFromState(unittest.TestCase):
         self.assertEqual(done.returncode, 0, brief(done))
         self.assertTrue(wakes(done)[0].startswith("WAKE done: "), brief(done))
         self.assertIn("STARTED f driver agent", done.stdout)
-        self.assertIn("DRIVER-AGENT", fx.read(".feature-flow/state/flow-f.log"))
+        self.assertIn("DRIVER-AGENT", fx.read(".skywrights/state/flow-f.log"))
         path = fx.repo.path(SESSION)
         if os.name != "nt":
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         values = drive_session.read(path.parent, "f")
         self.assertIn("FLOW_TRUST=%s FLOW_SESSION=%s" % (values["FLOW_TRUST"], values["FLOW_SESSION"]),
-                      fx.read(".feature-flow/state/handoff-f.md"))
+                      fx.read(".skywrights/state/handoff-f.md"))
 
     def test_from_state_carries_on_after_a_fresh_checkout(self):
         fx = Fixture(self, {"builder_asks": {"02-b.md": "user"}, "po_last": "ANSWER: USER"})
@@ -124,7 +124,7 @@ class StartAndFromState(unittest.TestCase):
             self.skipTest("POSIX file modes")
         fx = Fixture(self)
         fx.start()
-        drive_session.write(fx.repo.path(".feature-flow/state"), "f", fx.digest, fx.token)
+        drive_session.write(fx.repo.path(".skywrights/state"), "f", fx.digest, fx.token)
         os.chmod(str(fx.repo.path(SESSION)), 0o644)
         done = fx.drive("--launcher", fx.fake(), "--from-state", remove=NO_SESSION)
         self.assertEqual(done.returncode, 2, brief(done))
@@ -178,8 +178,8 @@ class Fingerprint(unittest.TestCase):
         top = Path("/work/repo")
         places = [("<package>", Path("/opt/py3.12/site-packages")), ("<install>", Path("/opt/py3.12/site-packages/ff"))]
         self.assertEqual(codehash._name(Path("/work/repo/scripts/flow.py"), top, places), "scripts/flow.py")
-        self.assertEqual(codehash._name(Path("/opt/py3.12/site-packages/feature_flow/x.py"), top, places),
-                         "<package>/feature_flow/x.py")
+        self.assertEqual(codehash._name(Path("/opt/py3.12/site-packages/skywrights/x.py"), top, places),
+                         "<package>/skywrights/x.py")
         self.assertEqual(codehash._name(Path("/opt/py3.12/site-packages/ff/agents/a.md"), top, places),
                          "<install>/agents/a.md")
         self.assertEqual(codehash._name(Path("/elsewhere/b.md"), top, places), "/elsewhere/b.md")

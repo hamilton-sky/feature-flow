@@ -10,10 +10,10 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import lanes  # the package under test, from this checkout
-from feature_flow.conductor import store
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.store import RunState, TicketState
+from skywrights.conductor import lanes  # the package under test, from this checkout
+from skywrights.conductor import store
+from skywrights.conductor.errors import Stop
+from skywrights.conductor.store import RunState, TicketState
 
 # a state file as the old code wrote it: run keys, a ticket's keys, lane keys, an empty value, tabs and "="
 OLD = (b"owner=3f2a\nlimit=3\nruns=2\nnum=05\nphase=build\nbase=f9d716ac\nnotes=a\tb\nempty=\n"
@@ -172,7 +172,7 @@ class DamagedStateFile(Folder):
         self.assertEqual(run["phase"], "build")
 
     def test_the_known_phases_are_the_transition_table(self):
-        from feature_flow.conductor.phases import TRANSITIONS
+        from skywrights.conductor.phases import TRANSITIONS
         self.assertEqual(set(store.PHASES), set(TRANSITIONS))
 
     def test_no_file_is_a_valid_empty_state(self):

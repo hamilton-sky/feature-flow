@@ -503,7 +503,7 @@
     });
     tool('copy').addEventListener('click', function () {
       var changed = JSON.stringify(clean(g)) !== first;
-      var text = (changed ? mermaid(g) : src.replace(/\s+$/, '')) + '\n%% layout (feature-flow brainstorm page): ' +
+      var text = (changed ? mermaid(g) : src.replace(/\s+$/, '')) + '\n%% layout (skywrights brainstorm page): ' +
         g.nodes.map(function (n) { return n.id + ' ' + Math.round(pos[n.id].x) + ',' + Math.round(pos[n.id].y); }).join('; ') + '\n';
       var done = function () { toast(changed ? 'Copied the edited diagram as mermaid' : 'Copied as mermaid'); };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { fallback(text); });

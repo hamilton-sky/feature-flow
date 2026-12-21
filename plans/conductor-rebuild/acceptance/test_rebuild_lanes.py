@@ -34,7 +34,7 @@ class Lanes(unittest.TestCase):
         def scenario(w):
             w.start()
             w.last = w.drive()
-            w.lanes_left = (w.dir / ".feature-flow" / "lanes" / "f").exists()
+            w.lanes_left = (w.dir / ".skywrights" / "lanes" / "f").exists()
 
         new = twins(self, scenario, tickets=SIDE_BY_SIDE, acceptance=True, env=LANES)
         self.assertTrue(new.last.startswith("DONE f is complete: 3 ticket(s)"), new.last)

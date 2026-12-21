@@ -5,4 +5,4 @@ The real commands for this project, read from its own config: CI runs `bash test
 The unattended loop runs Smoke before every ticket and Test after every ticket, so each must run without asking anything and exit non zero on failure.
 
 Test: `bash tests/run.sh`
-Smoke: `bash -c 'for f in scripts/*.sh install.sh tests/*.sh examples/*.sh; do [ -e "$f" ] || continue; bash -n "$f" || exit 1; done; python3 -c "import ast,pathlib; [ast.parse(p.read_text(), str(p)) for d in (\"feature_flow\", \"scripts\") if pathlib.Path(d).is_dir() for p in pathlib.Path(d).rglob(\"*.py\")]"'`
+Smoke: `bash -c 'for f in scripts/*.sh install.sh tests/*.sh examples/*.sh; do [ -e "$f" ] || continue; bash -n "$f" || exit 1; done; python3 -c "import ast,pathlib; [ast.parse(p.read_text(), str(p)) for d in (\"skywrights\", \"scripts\") if pathlib.Path(d).is_dir() for p in pathlib.Path(d).rglob(\"*.py\")]"'`

@@ -10,9 +10,9 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands.block_mcp_schemas import OUTPUT_SCHEMAS
-from feature_flow.plan import block_catalog, lint
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.commands.block_mcp_schemas import OUTPUT_SCHEMAS
+from skywrights.plan import block_catalog, lint
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 SHORT = "Use the retry helper."
 LONG = "Use the retry helper in util/net.py.\nIt is imported by the http client. " * 6

@@ -7,9 +7,9 @@ from pathlib import Path
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from feature_flow.plan import status, tickets
+from skywrights.plan import status, tickets
 
-TASKS = (("benchmarks/run.py", ""), ("feature_flow/gate.py", ""), ("feature_flow/view.py", ""),
+TASKS = (("benchmarks/run.py", ""), ("skywrights/gate.py", ""), ("skywrights/view.py", ""),
          ("ui/watch.js", "03"), ("README.md", "01"), ("verification/", "01, 02, 03, 04, 05"))
 CASES = (("1", True), ("auto", True), ("auto", False), ("4", False))
 

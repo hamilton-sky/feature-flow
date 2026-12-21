@@ -100,7 +100,7 @@ def recording(test, mode, flow):
     name = mode
     s = Session(test, plan, commands="Mode: %s\n%s" % (name, commands), spec=spec, **env)
     if flow:
-        from feature_flow.plan.block_modes_v3 import mode_flow_v3
+        from skywrights.plan.block_modes_v3 import mode_flow_v3
         s.write("plans/f/flow.json", json.dumps(mode_flow_v3(name), indent=2) + "\n")
         s.repo.commit("plan(f): approve flow")
     scenario(s)

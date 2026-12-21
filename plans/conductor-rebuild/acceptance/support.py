@@ -1,8 +1,8 @@
 """Shared fixtures of the conductor-rebuild acceptance tests (spec.md § Acceptance tests).
 
 They drive the CLI, `python3 scripts/flow.py f <command>` with FLOW_TRUSTED=1, in throwaway git repos made with
-tests/py/helpers.py's Repo. "The old code" is the `feature_flow/` tree and `scripts/flow.py` at the first parent of
-the commit that removed `feature_flow/conductor.py`; a twin run drives the same session on the old code and on the
+tests/py/helpers.py's Repo. "The old code" is the `skywrights/` tree and `scripts/flow.py` at the first parent of
+the commit that removed `skywrights/conductor.py`; a twin run drives the same session on the old code and on the
 current code and compares what a user sees. Not a test module: the runner only loads it through the tests.
 """
 
@@ -41,21 +41,21 @@ def git_root(*args):
 
 
 def old_code():
-    """The folder holding the old code (feature_flow/ and scripts/flow.py), exported once per process.
-    Fails, saying why, while feature_flow/conductor.py exists or no commit removed it."""
+    """The folder holding the old code (skywrights/ and scripts/flow.py), exported once per process.
+    Fails, saying why, while skywrights/conductor.py exists or no commit removed it."""
     if "dir" in _OLD:
         return _OLD["dir"]
-    if (ROOT / "feature_flow" / "conductor.py").exists():
-        raise NoOldCode("feature_flow/conductor.py still exists, so there is no old code to compare with: the "
-                        "rebuild replaces it with the package feature_flow/conductor/")
-    # the newest commit behind HEAD that still has feature_flow/conductor.py: the commit before the one that removed
+    if (ROOT / "skywrights" / "conductor.py").exists():
+        raise NoOldCode("skywrights/conductor.py still exists, so there is no old code to compare with: the "
+                        "rebuild replaces it with the package skywrights/conductor/")
+    # the newest commit behind HEAD that still has skywrights/conductor.py: the commit before the one that removed
     # it, or, once the default branch is merged in, that branch's head, so its own changes are on both sides
     sha = next((c for c in git_root("rev-list", "HEAD").split()
-                if subprocess.run(["git", "cat-file", "-e", "%s:feature_flow/conductor.py" % c], cwd=str(ROOT),
+                if subprocess.run(["git", "cat-file", "-e", "%s:skywrights/conductor.py" % c], cwd=str(ROOT),
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode == 0), "")
     if not sha:
-        raise NoOldCode("no commit behind HEAD has feature_flow/conductor.py")
-    tar = subprocess.run(["git", "archive", sha, "feature_flow", "scripts/flow.py"], cwd=str(ROOT),
+        raise NoOldCode("no commit behind HEAD has skywrights/conductor.py")
+    tar = subprocess.run(["git", "archive", sha, "skywrights", "scripts/flow.py"], cwd=str(ROOT),
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if tar.returncode != 0:
         raise NoOldCode("git archive %s failed: %s" % (sha, tar.stderr.decode("utf-8", "replace")))
@@ -66,8 +66,8 @@ def old_code():
             archive.extractall(tmp.name, filter="data")
         else:
             archive.extractall(tmp.name)
-    if not (Path(tmp.name) / "feature_flow" / "conductor.py").is_file():
-        raise NoOldCode("the tree of %s has no feature_flow/conductor.py" % sha)
+    if not (Path(tmp.name) / "skywrights" / "conductor.py").is_file():
+        raise NoOldCode("the tree of %s has no skywrights/conductor.py" % sha)
     _OLD["dir"] = Path(tmp.name)
     return _OLD["dir"]
 
@@ -77,11 +77,11 @@ def current_code():
 
 
 def put_code(where, code):
-    """Replace feature_flow/ and scripts/flow.py in the folder where with those of code."""
+    """Replace skywrights/ and scripts/flow.py in the folder where with those of code."""
     where = Path(where)
-    if (where / "feature_flow").exists():
-        shutil.rmtree(str(where / "feature_flow"))
-    shutil.copytree(str(Path(code) / "feature_flow"), str(where / "feature_flow"),
+    if (where / "skywrights").exists():
+        shutil.rmtree(str(where / "skywrights"))
+    shutil.copytree(str(Path(code) / "skywrights"), str(where / "skywrights"),
                     ignore=shutil.ignore_patterns("__pycache__"))
     (where / "scripts").mkdir(exist_ok=True)
     shutil.copy(str(Path(code) / "scripts" / "flow.py"), str(where / "scripts" / "flow.py"))
@@ -101,8 +101,8 @@ def accept_test(nums):
 
 def conductor_files_as_one(value):
     """A code_files value with the conductor's own file names folded into one entry: the old code names
-    feature_flow/conductor.py, the current code the files of the package feature_flow/conductor/ (spec.md lines 11,
-    17 and 180: codehash hashes every file under feature_flow/, so the names follow the move). The key, its JSON
+    skywrights/conductor.py, the current code the files of the package skywrights/conductor/ (spec.md lines 11,
+    17 and 180: codehash hashes every file under skywrights/, so the names follow the move). The key, its JSON
     format and every other file name stay as they are."""
     try:
         each = json.loads(value)
@@ -112,9 +112,9 @@ def conductor_files_as_one(value):
         return value
     folded = {}
     for name, digest in each.items():
-        found = re.match(r"^(.*?)feature_flow/conductor(?:\.py$|/)", name.replace("\\", "/"))
+        found = re.match(r"^(.*?)skywrights/conductor(?:\.py$|/)", name.replace("\\", "/"))
         if found and (found.group(1) == "" or found.group(1).endswith("/")):
-            folded[found.group(1) + "feature_flow/conductor<the conductor's files>"] = "<SHA>"
+            folded[found.group(1) + "skywrights/conductor<the conductor's files>"] = "<SHA>"
         else:
             folded[name] = digest
     return json.dumps(folded, sort_keys=True)
@@ -181,7 +181,7 @@ class World:
         return rc, out
 
     def python(self, code, **env):
-        """Run a Python snippet in the repo (cwd at its top, its feature_flow importable)."""
+        """Run a Python snippet in the repo (cwd at its top, its skywrights importable)."""
         full = dict(os.environ)
         for key in list(full):
             if key.startswith("FLOW_"):
@@ -221,7 +221,7 @@ class World:
         return str(path)
 
     def lane_dir(self, lane):
-        return self.dir / ".feature-flow" / "lanes" / "f" / ("lane-%s" % lane)
+        return self.dir / ".skywrights" / "lanes" / "f" / ("lane-%s" % lane)
 
     def resolve(self, ticket, where=None, extra=None, commit=True):
         """A builder's work on ticket (its path in the plan): a file under t<num>/, Status resolved, one commit."""
@@ -316,7 +316,7 @@ class World:
     def snapshot(self):
         """What a user can see the run left: the state file's key=value lines (sorted, clock values masked), the
         log's events in order, the other state files, every file of the plan, and the commit subjects."""
-        state_dir = self.dir / ".feature-flow" / "state"
+        state_dir = self.dir / ".skywrights" / "state"
         out = []
         state_file = state_dir / "flow-f.state"
         if state_file.is_file():

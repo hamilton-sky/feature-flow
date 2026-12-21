@@ -5,11 +5,11 @@ usage: python tools/build_engine.py [--outdir DIR] [--stage DIR] [--isolation]
 The engine is the same source with the optional front ends left out: Forkboard and the pages, the installer,
 uninstaller, importers, evaluation and report, Block Flow authoring and its MCP host, the provider clients and
 the privileged publisher. It keeps the prompts, role files, schemas and templates it needs offline, and lays its
-own runner out on first use (feature_flow.infra.paths.runtime_scripts), so no `install --user` step exists.
+own runner out on first use (skywrights.infra.paths.runtime_scripts), so no `install --user` step exists.
 
 It is a second build of the SAME distribution name, import package, scripts and version (read from
-feature_flow/__init__.py): an alternative install, never one beside the full one. `pip install` of either wheel
-replaces the other; `pip uninstall feature-flow-cli` removes whichever is there.
+skywrights/__init__.py): an alternative install, never one beside the full one. `pip install` of either wheel
+replaces the other; `pip uninstall skywrights` removes whichever is there.
 
 The tree is staged in a temporary folder and built there with `python -m build`; the checkout is not touched.
 Without --isolation the build uses the setuptools already installed (no network), which an offline run needs.
@@ -25,16 +25,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# modules (a dotted module or package) the engine wheel leaves out. The first group is feature_flow.commands'
+# modules (a dotted module or package) the engine wheel leaves out. The first group is skywrights.commands'
 # optional front ends (tests/py/test_engine_imports.py OPTIONAL); the second is what only those use.
 EXCLUDED = (
-    "feature_flow.pages", "feature_flow._forkboard",
-    "feature_flow.commands.install", "feature_flow.commands.uninstall", "feature_flow.commands.importer",
-    "feature_flow.commands.evaluate", "feature_flow.commands.report", "feature_flow.commands.blocks",
-    "feature_flow.commands.block_api", "feature_flow.commands.block_mcp", "feature_flow.commands.block_mcp_write",
-    "feature_flow.commands.publish", "feature_flow.commands.launch_providers",
-    "feature_flow.commands.block_mcp_schemas", "feature_flow.commands.eval_blocks", "feature_flow.commands.released",
-    "feature_flow.plan.block_book", "feature_flow.plan.block_history",
+    "skywrights.pages", "skywrights._forkboard",
+    "skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.importer",
+    "skywrights.commands.evaluate", "skywrights.commands.report", "skywrights.commands.blocks",
+    "skywrights.commands.block_api", "skywrights.commands.block_mcp", "skywrights.commands.block_mcp_write",
+    "skywrights.commands.publish", "skywrights.commands.launch_providers",
+    "skywrights.commands.block_mcp_schemas", "skywrights.commands.eval_blocks", "skywrights.commands.released",
+    "skywrights.plan.block_book", "skywrights.plan.block_history",
 )
 KEPT_SECTIONS = ("build-system", "project", "project.urls", "project.scripts", "tool.setuptools.dynamic")
 SCRIPT_FILES = ("flow.py", "flow-status.py", "gate.py", "floor-guard.py", "flow-trust.py")
@@ -48,22 +48,22 @@ packages = [
 include-package-data = false
 
 [tool.setuptools.package-dir]
-"feature_flow._bundle.guides" = "guides"
-"feature_flow._bundle.agents" = "agents"
-"feature_flow._bundle.scripts" = "scripts"
+"skywrights._bundle.guides" = "guides"
+"skywrights._bundle.agents" = "agents"
+"skywrights._bundle.scripts" = "scripts"
 
 [tool.setuptools.package-data]
-"feature_flow" = ["ENGINE"]
-"feature_flow.plan" = ["block_data/v1/*.json", "block_data/v1/blocks/*.json", "block_data/v1/examples/*.json", "block_data/v2/*.json", "block_data/v2/blocks/*.json", "block_data/v3/*.json", "block_data/v3/blocks/*.json"]
-"feature_flow._bundle.guides" = ["**/*"]
-"feature_flow._bundle.agents" = ["*.md"]
-"feature_flow._bundle.scripts" = ["*.py"]
+"skywrights" = ["ENGINE"]
+"skywrights.plan" = ["block_data/v1/*.json", "block_data/v1/blocks/*.json", "block_data/v1/examples/*.json", "block_data/v2/*.json", "block_data/v2/blocks/*.json", "block_data/v3/*.json", "block_data/v3/blocks/*.json"]
+"skywrights._bundle.guides" = ["**/*"]
+"skywrights._bundle.agents" = ["*.md"]
+"skywrights._bundle.scripts" = ["*.py"]
 """
 MANIFEST = """graft guides
 graft agents
 include scripts/*.py
-recursive-include feature_flow/plan/block_data *.json
-include LICENSE README.md feature_flow/ENGINE
+recursive-include skywrights/plan/block_data *.json
+include LICENSE README.md skywrights/ENGINE
 global-exclude .DS_Store *.pyc
 """
 
@@ -95,16 +95,16 @@ def trailing_comments(text):
 
 def stage_files(stage):
     """Copy the engine's files from the checkout into stage."""
-    package = stage / "feature_flow"
-    for source in sorted((ROOT / "feature_flow").rglob("*")):
-        rel = source.relative_to(ROOT / "feature_flow")
+    package = stage / "skywrights"
+    for source in sorted((ROOT / "skywrights").rglob("*")):
+        rel = source.relative_to(ROOT / "skywrights")
         parts = rel.parts
         if source.is_dir() or "__pycache__" in parts or source.suffix == ".pyc" or parts[0] == "_bundle":
             continue
-        module = ".".join(("feature_flow",) + tuple(parts[:-1]) + (() if source.name == "__init__.py" else (source.stem,)))
+        module = ".".join(("skywrights",) + tuple(parts[:-1]) + (() if source.name == "__init__.py" else (source.stem,)))
         if source.suffix == ".py" and excluded(module):
             continue
-        if source.suffix != ".py" and excluded(".".join(("feature_flow",) + tuple(parts[:-1]))):
+        if source.suffix != ".py" and excluded(".".join(("skywrights",) + tuple(parts[:-1]))):
             continue
         (package / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(str(source), str(package / rel))
@@ -124,10 +124,10 @@ def write_pyproject(stage):
     missing = [name for name in KEPT_SECTIONS if name not in kept]
     if missing:
         raise SystemExit("pyproject.toml has no [%s]" % "], [".join(missing))
-    packages = ["feature_flow"] + sorted(
-        ".".join(path.relative_to(stage).parts[:-1]) for path in (stage / "feature_flow").rglob("__init__.py")
-        if path.parent != stage / "feature_flow")
-    packages += ["feature_flow._bundle.guides", "feature_flow._bundle.agents", "feature_flow._bundle.scripts"]
+    packages = ["skywrights"] + sorted(
+        ".".join(path.relative_to(stage).parts[:-1]) for path in (stage / "skywrights").rglob("__init__.py")
+        if path.parent != stage / "skywrights")
+    packages += ["skywrights._bundle.guides", "skywrights._bundle.agents", "skywrights._bundle.scripts"]
     text = "\n".join(trailing_comments("\n".join(kept[name])) + "\n" for name in KEPT_SECTIONS)
     text += PYPROJECT_TAIL % {"packages": "\n".join('    "%s",' % name for name in packages)}
     (stage / "pyproject.toml").write_text(text, encoding="utf-8")

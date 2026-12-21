@@ -6,8 +6,8 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import report  # the package under test, from this checkout
-from feature_flow.infra import state
+from skywrights.commands import report  # the package under test, from this checkout
+from skywrights.infra import state
 
 LOG = """10:00:00,-,START
 10:00:01,01,BUILD
@@ -74,7 +74,7 @@ class ReportCommandTests(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def test_no_log_is_a_usage_style_error_with_a_hint(self):
-        folder = self.repo.dir / ".feature-flow" / "state"
+        folder = self.repo.dir / ".skywrights" / "state"
         folder.mkdir(parents=True)
         (folder / "flow-feature.log").write_text(LOG, encoding="utf-8")
         code, _, err = self.run_report("featur")
@@ -83,7 +83,7 @@ class ReportCommandTests(unittest.TestCase):
         self.assertIn("did you mean: feature?", err)
 
     def test_reads_the_log_in_the_state_folder(self):
-        folder = self.repo.dir / ".feature-flow" / "state"
+        folder = self.repo.dir / ".skywrights" / "state"
         folder.mkdir(parents=True)
         (folder / "flow-f.log").write_text(LOG, encoding="utf-8")
         code, out, _ = self.run_report("f")
@@ -95,9 +95,9 @@ class ReportCommandTests(unittest.TestCase):
         self.assertEqual(self.run_report("--bad")[0], 2)
 
     def test_the_command_is_wired_in(self):
-        from feature_flow import command
+        from skywrights import command
         self.assertIn("report", command.COMMANDS)
-        self.assertIn("feature-flow report <feature>", command.USAGE)
+        self.assertIn("skywrights report <feature>", command.USAGE)
 
 
 if __name__ == "__main__":

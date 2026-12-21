@@ -10,20 +10,20 @@ from unittest.mock import patch
 
 from helpers import ROOT
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import delivery, delivery_report
+from skywrights.commands import delivery, delivery_report
 from test_drive import Fixture, T2
 import test_run_completion
 
 SCRIPT = """
 import os, sys
 from pathlib import Path
-from feature_flow.commands import run, drive_result
+from skywrights.commands import run, drive_result
 fail, trace = int(os.environ["FF_FAIL_AT"]), Path(os.environ["FF_TRACE"])
 count = [0]
 names = ("result-f.json", "delivery-f.json", "f.json", "outcome.json", "retro.json", "retro.md", "status.json", "report.txt")
 real = drive_result.write_text
 def write(path, data):
-    if path.name in names and ".feature-flow" in path.parts and (count[0] or path.name == "result-f.json"):
+    if path.name in names and ".skywrights" in path.parts and (count[0] or path.name == "result-f.json"):
         count[0] += 1
         with trace.open("a") as out:
             out.write("%s\\n" % path.name)
@@ -62,7 +62,7 @@ class DecisionSequence(unittest.TestCase):
         return (*plan, "--approve", preview["approval_digest"])
 
     def state(self, fx, name):
-        return fx.repo.path(".feature-flow/state/" + name)
+        return fx.repo.path(".skywrights/state/" + name)
 
     def consistent(self, fx, outcome):
         """The saved attempt, the private result and the printed outcome tell one story."""
@@ -101,7 +101,7 @@ class DecisionSequence(unittest.TestCase):
                 self.assertEqual(len(accepted), 1, saved["attempts"])
                 self.assertEqual([a["attempt"] for a in saved["attempts"]], list(range(1, len(saved["attempts"]) + 1)))
                 self.assertEqual(fx.counts()["ticket-builder"], 1)
-                self.assertEqual(fx.read(".feature-flow/state/flow-f.log").count(",DONE "), 1)
+                self.assertEqual(fx.read(".skywrights/state/flow-f.log").count(",DONE "), 1)
                 self.assertEqual(resumed["agent_calls"], 0)
 
     def test_a_failed_corrective_record_cannot_leave_an_accepted_attempt_unannounced(self):

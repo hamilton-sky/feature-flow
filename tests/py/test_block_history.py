@@ -16,12 +16,12 @@ class ConsultationHistory(unittest.TestCase):
     def test_manifest_checked_history_omits_private_state_fields(self):
         sys.path.insert(0, str(ROOT))
         self.addCleanup(sys.path.remove, str(ROOT))
-        from feature_flow.plan.block_history import consultations
+        from skywrights.plan.block_history import consultations
 
         with tempfile.TemporaryDirectory() as directory:
             top = Path(directory)
             self.assertEqual(consultations(top, "f")["status"], "unavailable")
-            path = top / ".feature-flow/state/flow-f.state"
+            path = top / ".skywrights/state/flow-f.state"
             path.parent.mkdir(parents=True)
             entry = {"id": 1, "from": "review", "role": "tester", "lane": 0,
                      "ticket": "01", "question": "Which fixture?", "why": "See the spec",
@@ -62,7 +62,7 @@ class Replay(unittest.TestCase):
 
         def read():
             out = subprocess.check_output(
-                [sys.executable, "-m", "feature_flow", "blocks", "replay", "f"],
+                [sys.executable, "-m", "skywrights", "blocks", "replay", "f"],
                 cwd=flow.repo.dir, env=dict(os.environ, PYTHONPATH=str(ROOT)), text=True)
             return json.loads(out)
 

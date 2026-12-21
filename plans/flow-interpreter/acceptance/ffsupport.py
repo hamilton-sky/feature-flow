@@ -29,9 +29,9 @@ ALWAYS_PASSES = "import sys\nsys.exit(0)\n"
 
 def mode_flow_v3(test, mode):
     try:
-        from feature_flow.plan.block_modes_v3 import mode_flow_v3 as make
+        from skywrights.plan.block_modes_v3 import mode_flow_v3 as make
     except ImportError as err:
-        test.fail("feature_flow.plan.block_modes_v3.mode_flow_v3 does not exist yet: %s" % err)
+        test.fail("skywrights.plan.block_modes_v3.mode_flow_v3 does not exist yet: %s" % err)
     return make(mode)
 
 
@@ -61,10 +61,10 @@ def drop_step(flow, ident):
 
 
 def blocks(*args, stdin=b""):
-    """feature-flow blocks ... run from outside, like a user: (exit code, stdout text, stderr text)."""
+    """skywrights blocks ... run from outside, like a user: (exit code, stdout text, stderr text)."""
     env = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
     with tempfile.TemporaryDirectory(prefix="ff-accept-") as cwd:
-        run = subprocess.run([sys.executable, "-m", "feature_flow", "blocks", *args], cwd=cwd, env=env,
+        run = subprocess.run([sys.executable, "-m", "skywrights", "blocks", *args], cwd=cwd, env=env,
                              input=stdin, capture_output=True, timeout=120)
     return run.returncode, run.stdout.decode("utf-8"), run.stderr.decode("utf-8")
 

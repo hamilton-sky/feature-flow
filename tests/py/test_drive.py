@@ -1,4 +1,4 @@
-"""Ticket 02 of thin-orchestrator: `feature-flow drive` runs the routine loop itself and wakes the
+"""Ticket 02 of thin-orchestrator: `skywrights drive` runs the routine loop itself and wakes the
 orchestrator with one WAKE line. A fixture repo as test_trust_drive.py builds one, a run started through
 the pinned loader, then drive with a fake launcher script that acts per agent name."""
 
@@ -19,12 +19,12 @@ import helpers
 from helpers import Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import blocks
+from skywrights.commands import blocks
 
 T1 = "plans/f/tasks/01-a.md"
 T2 = "plans/f/tasks/02-b.md"
-HANDOFF = ".feature-flow/state/handoff-f.md"
-LOG = ".feature-flow/state/flow-f.log"
+HANDOFF = ".skywrights/state/handoff-f.md"
+LOG = ".skywrights/state/flow-f.log"
 TRUST = re.compile(r"^TRUST ([0-9a-f]{16}\.[0-9a-f]{16})$")
 PYTHON = '"%s"' % sys.executable
 COMMANDS = ("# Commands: f\n\n"
@@ -92,7 +92,7 @@ class Failures(unittest.TestCase):
     """Review findings of round 2: any failure still ends in one WAKE line and a handoff, and every wait is bounded."""
 
     def driver(self, top, **kw):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         return drive.Driver("f", top, kw.get("runner"), kw.get("launcher"), {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"})
 
@@ -147,7 +147,7 @@ class Failures(unittest.TestCase):
             self.assertIn("handoff not written", lines[-1])
 
     def test_a_short_scout_line_is_an_unknown_wake(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
             driver = self.driver(Path(outer).resolve())
@@ -157,7 +157,7 @@ class Failures(unittest.TestCase):
             self.assertEqual(caught.exception.reason, "unknown")
 
     def test_a_scout_target_outside_the_repo_is_refused(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve() / "top"
@@ -172,7 +172,7 @@ class Failures(unittest.TestCase):
             self.assertFalse(target.exists())
 
     def test_a_hung_conductor_call_ends_in_a_stop_wake(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
@@ -186,7 +186,7 @@ class Failures(unittest.TestCase):
             self.assertEqual(caught.exception.reason, "stop")
 
     def test_a_call_slower_than_the_old_1800_seconds_share_waits_inside_the_gate_timeout(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
@@ -212,7 +212,7 @@ class Failures(unittest.TestCase):
             self.assertIn("did not answer in 2100 seconds", caught.exception.text)
 
     def test_call_timeout_is_three_gate_timeouts_and_five_minutes(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         self.assertEqual(drive.call_timeout({}), 5700)
         self.assertEqual(drive.call_timeout({"FLOW_GATE_TIMEOUT": "10"}), 2100)
@@ -222,7 +222,7 @@ class Failures(unittest.TestCase):
                 drive.call_timeout({"FLOW_GATE_TIMEOUT": bad})
 
     def run_main(self, argv, **env):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         out, err = io.StringIO(), io.StringIO()
         with unittest.mock.patch.dict(os.environ, env, clear=False), contextlib.redirect_stdout(out), \
@@ -241,7 +241,7 @@ class Failures(unittest.TestCase):
         self.assertIn("FLOW_GATE_TIMEOUT", err)
 
     def test_depth_option_is_repeatable_and_needs_a_value(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         parsed = drive._parse(["f", "--depth", "s1 lighten one", "--depth", "s2 add second-reviewer two"])
         self.assertEqual(parsed[2], ["s1 lighten one", "s2 add second-reviewer two"])
@@ -250,7 +250,7 @@ class Failures(unittest.TestCase):
                 drive._parse(bad)
 
     def test_each_depth_option_makes_a_depth_call_before_the_loop_and_a_refusal_does_not_end_the_run(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
             driver = drive.Driver("f", Path(outer).resolve(), None, None, {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"},
@@ -268,7 +268,7 @@ class Failures(unittest.TestCase):
             self.assertEqual(len([l for l in lines if l.startswith("WAKE done")]), 1)
 
     def test_a_stop_from_a_depth_call_is_a_wake(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
             driver = drive.Driver("f", Path(outer).resolve(), None, None, {"FLOW_TRUST": "a.b", "FLOW_SESSION": "s"},
@@ -280,7 +280,7 @@ class Failures(unittest.TestCase):
             self.assertTrue([l for l in lines if l.startswith("WAKE stop:")], lines)
 
     def test_agents_of_one_step_share_one_deadline(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         class Slow:
             name = "slow"
@@ -300,7 +300,7 @@ class Failures(unittest.TestCase):
                 drive.AGENT_TIMEOUT = old
 
     def test_the_loop_has_a_ceiling_on_conductor_calls(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
             driver = self.driver(Path(outer).resolve())
@@ -324,21 +324,21 @@ class Fixture:
         self.runner = self.repo.path("scripts/flow-trust.py")
         shutil.copy(str(helpers.ROOT / "scripts" / "flow-trust.py"), str(self.runner))
         for folder in ("guides", "agents"):
-            shutil.copytree(str(helpers.ROOT / folder), str(self.repo.path(".feature-flow/" + folder)))
+            shutil.copytree(str(helpers.ROOT / folder), str(self.repo.path(".skywrights/" + folder)))
         self.repo.path(".claude/agents").mkdir(parents=True)
         for role in sorted((helpers.ROOT / "agents").glob("*.md")):
             shutil.copy(str(role), str(self.repo.path(".claude/agents/" + role.name)))
-        shutil.copytree(str(helpers.ROOT / "skills" / "feature-flow"), str(self.repo.path(".claude/skills/feature-flow")))
+        shutil.copytree(str(helpers.ROOT / "skills" / "skywrights"), str(self.repo.path(".claude/skills/skywrights")))
         self.repo.path("plans/f/commands.md").write_text(COMMANDS, encoding="utf-8")
         self.repo.path("t.py").write_text("assert 1 + 1 == 2\nprint('TAP version 13\\nok 1\\n1..1')\n", encoding="utf-8")
-        self.repo.path(".gitignore").write_text(".feature-flow/state/\n__pycache__/\n", encoding="utf-8")
+        self.repo.path(".gitignore").write_text(".skywrights/state/\n__pycache__/\n", encoding="utf-8")
         self.fake_dir = Path(tempfile.mkdtemp(prefix="fake-agent-"))
         test.addCleanup(shutil.rmtree, str(self.fake_dir), True)
         self.script = self.fake_dir / "fake_agent.py"
         self.script.write_text(FAKE, encoding="utf-8")
         self.scenario(**(scenario or {}))
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             folder = tempfile.TemporaryDirectory()
             test.addCleanup(folder.cleanup)
             self.homes[name] = folder.name
@@ -360,7 +360,7 @@ class Fixture:
     def env(self, **extra):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
         env.update(self.homes)
-        env["FLOW_INVOKE"] = "/feature-flow"
+        env["FLOW_INVOKE"] = "/skywrights"
         env.update(self.extra)
         env.update(extra)
         return env
@@ -380,7 +380,7 @@ class Fixture:
         full = self.env(FLOW_TRUST=self.digest, FLOW_SESSION=self.token, **env)
         for key in remove:
             full.pop(key, None)
-        return subprocess.run([sys.executable, "-m", "feature_flow", "drive", "f"] + list(args),
+        return subprocess.run([sys.executable, "-m", "skywrights", "drive", "f"] + list(args),
                               cwd=str(self.repo.dir), env=full, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, timeout=300)
 
@@ -417,7 +417,7 @@ class Runs(unittest.TestCase):
         self.assertIsNotNone(match, lines[-3:])
         text = fx.read(HANDOFF)
         self.assertIn(found[0], text)
-        self.assertIn("FLOW_TRUST=%s FLOW_SESSION=%s feature-flow drive f" % (match.group(1), fx.token), text)
+        self.assertIn("FLOW_TRUST=%s FLOW_SESSION=%s skywrights drive f" % (match.group(1), fx.token), text)
         return found[0]
 
     def test_done_gives_one_wake_and_resolves_both_tickets(self):
@@ -427,7 +427,7 @@ class Runs(unittest.TestCase):
             self.assertIn("Status: resolved", fx.read(ticket))
         self.assertEqual(fx.counts().get("ticket-builder"), 2, fx.counts())
         self.assertGreaterEqual(fx.counts().get("ticket-reviewer", 0), 2, fx.counts())
-        reply = fx.repo.path(".feature-flow/state/flow-review-f.txt")
+        reply = fx.repo.path(".skywrights/state/flow-review-f.txt")
         self.assertIn("REVIEW: PASS", reply.read_text(encoding="utf-8"))
         if os.name != "nt":
             self.assertEqual(reply.stat().st_mode & 0o077, 0)
@@ -489,7 +489,7 @@ class Hardening(unittest.TestCase):
         self.assertEqual(found["isolated"], 1)
 
     def test_followups_outside_the_repo_are_not_read(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer) / "top"
@@ -503,7 +503,7 @@ class Hardening(unittest.TestCase):
                 self.assertEqual(drive.Driver("f", top.resolve(), None, None, env).followups(), "none", environ)
 
     def test_a_damaged_resume_section_is_rebuilt(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
@@ -513,10 +513,10 @@ class Hardening(unittest.TestCase):
             driver.handoff.write_text("# Handoff: f\n\nedited by hand\n", encoding="utf-8")
             driver.digest = "new"
             driver.write_resume()
-            self.assertIn("FLOW_TRUST=new FLOW_SESSION=s feature-flow drive f", driver.handoff.read_text(encoding="utf-8"))
+            self.assertIn("FLOW_TRUST=new FLOW_SESSION=s skywrights drive f", driver.handoff.read_text(encoding="utf-8"))
 
     def test_a_hung_agent_ends_in_a_launcher_wake_and_is_killed(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         class Hung:
             name = "hung"
@@ -591,23 +591,23 @@ class UsageErrors(unittest.TestCase):
 
     def test_a_feature_that_is_not_plain_exits_2(self):
         env = self.fx.env(FLOW_TRUST=self.fx.digest, FLOW_SESSION=self.fx.token)
-        done = subprocess.run([sys.executable, "-m", "feature_flow", "drive", "../x", "--launcher", self.fx.fake()],
+        done = subprocess.run([sys.executable, "-m", "skywrights", "drive", "../x", "--launcher", self.fx.fake()],
                               cwd=str(self.fx.repo.dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, timeout=60)
         self.refused(done, ["../x"])
 
     def test_help_lists_the_command(self):
-        done = subprocess.run([sys.executable, "-m", "feature_flow", "--help"], cwd=str(self.fx.repo.dir),
+        done = subprocess.run([sys.executable, "-m", "skywrights", "--help"], cwd=str(self.fx.repo.dir),
                               env=self.fx.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, timeout=60)
-        self.assertIn("feature-flow drive <feature>", done.stdout)
+        self.assertIn("skywrights drive <feature>", done.stdout)
 
 
 class Classify(unittest.TestCase):
     """The function that turns a conductor line into a wake reason, or None for a routine step."""
 
     def reason(self, line):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
         found = drive.wake_for(line, "f")
         return found[0] if found else None
@@ -620,7 +620,7 @@ class Classify(unittest.TestCase):
 
     def test_done_handoff_and_ask_human(self):
         self.assertEqual(self.reason("DONE f is complete: 2 ticket(s)"), "done")
-        self.assertEqual(self.reason("HANDOFF /feature-flow f 1234.5678"), "handoff")
+        self.assertEqual(self.reason("HANDOFF /skywrights f 1234.5678"), "handoff")
         self.assertEqual(self.reason("ASK-HUMAN plans/f/tasks/01-a.md s1"), "ask-user")
 
     def test_stops_by_their_text(self):

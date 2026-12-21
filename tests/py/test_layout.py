@@ -1,8 +1,8 @@
-"""Where code lives in feature_flow/, and which way imports may point (CONTRIBUTING.md, "Where code lives").
+"""Where code lives in skywrights/, and which way imports may point (CONTRIBUTING.md, "Where code lives").
 
 The layers, top to bottom: entry (command, cli, __main__) > commands > pages > conductor > verify > plan > infra.
 A module may import its own layer or any layer below it, never one above; infra imports only infra. A module's
-layer is its folder (feature_flow/plan/x.py is plan); only the entry modules sit at the top of the package.
+layer is its folder (skywrights/plan/x.py is plan); only the entry modules sit at the top of the package.
 UPWARD lists the upward imports that are allowed, and the test fails when one of them is gone, so the list only
 shrinks. Every import counts, including one inside a function.
 
@@ -17,28 +17,28 @@ import unittest
 
 from helpers import ROOT
 
-PACKAGE = ROOT / "feature_flow"
+PACKAGE = ROOT / "skywrights"
 ORDER = ("infra", "plan", "verify", "conductor", "pages", "commands", "entry")
 RANK = {name: rank for rank, name in enumerate(ORDER)}
 ENTRY = {"__init__", "__main__", "command", "cli"}
 
 # the upward imports allowed, (importer, imported)
 UPWARD = {
-    ("feature_flow.plan.status", "feature_flow.conductor.lanes"),  # --width, lazily
+    ("skywrights.plan.status", "skywrights.conductor.lanes"),  # --width, lazily
 }
 
 # modules allowed to import each other at module level: the build, review and ask phases hand a ticket to
 # one another
 CYCLES = {
-    frozenset({"feature_flow.conductor.phases.ask", "feature_flow.conductor.phases.build",
-               "feature_flow.conductor.phases.review"}),
+    frozenset({"skywrights.conductor.phases.ask", "skywrights.conductor.phases.build",
+               "skywrights.conductor.phases.review"}),
 }
 
 LIMIT = 700  # lines, for a module outside the conductor (the conductor keeps its own, tighter limits)
 
 
 def modules():
-    """{dotted name: path} for every module under feature_flow/."""
+    """{dotted name: path} for every module under skywrights/."""
     out = {}
     for path in sorted(PACKAGE.rglob("*.py")):
         if "__pycache__" in path.parts:
@@ -60,7 +60,7 @@ def layer(name):
 
 
 def imports(name, path, known, top_only=False):
-    """The feature_flow modules that name imports; top_only keeps only the imports run when it is loaded."""
+    """The skywrights modules that name imports; top_only keeps only the imports run when it is loaded."""
     tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
     package = name if path.name == "__init__.py" else name.rpartition(".")[0]
     nodes = tree.body if top_only else list(ast.walk(tree))
@@ -86,7 +86,7 @@ def imports(name, path, known, top_only=False):
         for target in targets:
             while target and target not in known:
                 target = target.rpartition(".")[0]
-            if target and target != name and target != "feature_flow":
+            if target and target != name and target != "skywrights":
                 out.add(target)
     return out
 
@@ -157,7 +157,7 @@ class Layout(unittest.TestCase):
 
     def test_no_module_outside_the_conductor_grows_past_the_limit(self):
         for name, path in self.modules.items():
-            if layer(name) == "conductor" and name.startswith("feature_flow.conductor"):
+            if layer(name) == "conductor" and name.startswith("skywrights.conductor"):
                 continue  # test_conductor_package.py keeps the conductor's own limits
             with self.subTest(module=name):
                 lines = len(path.read_text(encoding="utf-8").splitlines())

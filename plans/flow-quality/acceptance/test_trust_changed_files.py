@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests/py"))
 import test_gate_skip as gate
 import test_health as audit
-from feature_flow.conductor import health
+from skywrights.conductor import health
 
 
 class FullPass(unittest.TestCase):

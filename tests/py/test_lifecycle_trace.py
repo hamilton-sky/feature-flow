@@ -1,7 +1,7 @@
 """Lifecycle trace: evidence for each of the 17 delivery checkpoints, per route, on the unmodified engine.
 
 Why this exists. A later refactor must keep today's behavior. This module pins it from the outside: it drives the
-real entry points (`python -m feature_flow run|status|retro|publish ...` and scripts/flow.py) in disposable git
+real entry points (`python -m skywrights run|status|retro|publish ...` and scripts/flow.py) in disposable git
 repositories with a fake launcher (`fake:<script>`), then asserts what each checkpoint of docs/managed-delivery.md
 ("The 17 phases") left behind: JSON on stdout, the process exit, private state, exports, the conductor log and the
 agent roles the fake launcher was started as. Nothing here touches the network, a model provider or a real project.
@@ -82,8 +82,8 @@ import helpers
 import lifecycle_scenarios as lab
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import drive, drive_result  # noqa: E402
-from feature_flow.conductor import plan_steps  # noqa: E402
+from skywrights.commands import drive, drive_result  # noqa: E402
+from skywrights.conductor import plan_steps  # noqa: E402
 
 RUN, SKIP = "run", "skip"
 CHECKPOINTS = {1: "intake", 2: "preflight and recovery", 3: "route", 4: "work path", 5: "plan and plan review",
@@ -452,7 +452,7 @@ class Checkpoints(unittest.TestCase):
         stories = rec("stories_cli")
         self.assertEqual([stories.get(n)["code"] for n in ("attempt1", "attempt2")], [15, 0])
         engine = rec("stories_engine")
-        self.assertEqual(engine.get("next_pause")["stdout"], "HANDOFF /feature-flow f")
+        self.assertEqual(engine.get("next_pause")["stdout"], "HANDOFF /skywrights f")
         self.assertEqual(engine.get("resume_next_0")["stdout"].split()[:2], ["BUILD", "plans/f/tasks/03-t3.md"])
         # the time limit (exit 14, WAKE time) is covered at the Driver seam
         with tempfile.TemporaryDirectory() as outer:
@@ -464,7 +464,7 @@ class Checkpoints(unittest.TestCase):
                 driver.out_of_time()
             self.assertEqual(caught.exception.reason, "time")
             self.assertEqual(drive_result.exit_code("time"), 14)
-            self.assertFalse((helpers.ROOT / ".feature-flow").exists())
+            self.assertFalse((helpers.ROOT / ".skywrights").exists())
 
     # 14 ------------------------------------------------------------------------------------------------------
     def test_14_decision_reads_exit_status_outcome_and_revision_together(self):
@@ -526,7 +526,7 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(planned.get("retro_after_2")["code"], 0)
         self.assertEqual((retro["status"], retro["attempt"], len(retro["attempts"])), ("completed", 2, 2))
         self.assertTrue(retro["feature_accepted"])
-        # status format 1, the graph: `feature-flow status f --json`
+        # status format 1, the graph: `skywrights status f --json`
         graph = final(planned, "status_after_2")
         self.assertEqual((graph["counts"]["resolved"], graph["counts"]["total"]), (2, 2))
         self.assertEqual((graph["delivery_id"], graph["outstanding"]), (retro["delivery_id"], []))
@@ -541,7 +541,7 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(direct.get("retro_json")["code"], 0)
         self.assertEqual(sorted(k for k in direct.files if k.startswith("export/")),
                          ["export/outcome.json", "export/retro.json", "export/retro.md"])
-        self.assertIn("### Feature Flow retrospective", direct.get("retro_markdown")["stdout"])
+        self.assertIn("### Skywrights retrospective", direct.get("retro_markdown")["stdout"])
         # --strict exits 2 once the checkout moved on, and still prints the current picture
         for record, step in ((planned, "retro_strict_stale"), (direct, "retro_strict_stale")):
             stale = record.get(step)

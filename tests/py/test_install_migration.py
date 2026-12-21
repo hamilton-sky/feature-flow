@@ -13,18 +13,18 @@ from unittest.mock import patch
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-import feature_flow
-from feature_flow.commands import install, install_manifest, uninstall
+import skywrights
+from skywrights.commands import install, install_manifest, uninstall
 
 
 def make_src(root, version, files):
     """A source tree whose version is `version`: files maps a path in it to its text."""
-    base = {"skills/feature-flow/SKILL.md": "---\nname: feature-flow\n---\nskill %s\n" % version,
+    base = {"skills/skywrights/SKILL.md": "---\nname: skywrights\n---\nskill %s\n" % version,
             "agents/ticket-builder.md": "role %s\n" % version,
             "scripts/flow.py": "print(%r)\n" % version,
             "guides/build.md": "guide\n",
-            "adapters/codex/feature-flow/SKILL.md": "codex skill %s\n" % version,
-            "feature_flow/__init__.py": "__version__ = %r\n" % version}
+            "adapters/codex/skywrights/SKILL.md": "codex skill %s\n" % version,
+            "skywrights/__init__.py": "__version__ = %r\n" % version}
     base.update(files)
     root = Path(root)
     for rel, text in base.items():
@@ -52,22 +52,22 @@ class MigrationTests(unittest.TestCase):
         self.repo.mkdir()
         self.home = base / "home"
         env = {"HOME": str(self.home), "CLAUDE_HOME": str(self.home / ".claude"),
-               "AGENTS_HOME": str(self.home / ".agents"), "FEATURE_FLOW_HOME": str(self.home / ".feature-flow")}
+               "AGENTS_HOME": str(self.home / ".agents"), "SKYWRIGHTS_HOME": str(self.home / ".skywrights")}
         patcher = patch.dict(os.environ, env)
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.v1 = make_src(base / "v1", "1.0", {"feature_flow/old.py": "old = 1\n"})
-        self.v2 = make_src(base / "v2", "2.0", {"feature_flow/new.py": "new = 1\n"})
+        self.v1 = make_src(base / "v1", "1.0", {"skywrights/old.py": "old = 1\n"})
+        self.v2 = make_src(base / "v2", "2.0", {"skywrights/new.py": "new = 1\n"})
 
     def install(self, src, *args, version=None):
         out, err = [], []
-        with patch.object(feature_flow, "__version__", version or Path(src).name):
+        with patch.object(skywrights, "__version__", version or Path(src).name):
             code = install.run([str(self.repo)] + list(args), src, out.append, err.append)
         return code, "\n".join(out), "\n".join(err)
 
     def user(self, src, *args):
         out = []
-        with patch.object(feature_flow, "__version__", Path(src).name):
+        with patch.object(skywrights, "__version__", Path(src).name):
             code = install.run(["--user"] + list(args), src, out.append, out.append)
         return code, "\n".join(out)
 
@@ -75,17 +75,17 @@ class MigrationTests(unittest.TestCase):
         return json.loads((self.repo / install_manifest.MANIFEST_REL).read_text(encoding="utf-8"))
 
     def pkg(self, name):
-        return self.repo / ".feature-flow" / "feature_flow" / name
+        return self.repo / ".skywrights" / "skywrights" / name
 
     def test_a_fresh_install_writes_a_versioned_manifest_of_what_it_wrote(self):
         code, out, _ = self.install(self.v1)
         self.assertEqual(code, 0)
         data = self.manifest()
         self.assertEqual((data["manifest"], data["version"]), (1, "v1"))
-        entry = next(f for f in data["files"] if f["path"] == ".feature-flow/feature_flow/old.py")
+        entry = next(f for f in data["files"] if f["path"] == ".skywrights/skywrights/old.py")
         self.assertEqual(entry["sha256"], install._sha256(b"old = 1\n"))
         self.assertEqual((entry["root"], entry["profile"]), ("repo", "full"))
-        listed = (self.repo / ".feature-flow" / "installed.txt").read_text(encoding="utf-8").split()
+        listed = (self.repo / ".skywrights" / "installed.txt").read_text(encoding="utf-8").split()
         self.assertIn(install_manifest.MANIFEST_REL, listed)
         self.assertIn("added", out)
 
@@ -98,7 +98,7 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("  remove  %s" % self.pkg("old.py"), out)
         self.assertIn("  update  %s" % (self.repo / "scripts" / "flow.py"), out)
         paths = [f["path"] for f in self.manifest()["files"]]
-        self.assertNotIn(".feature-flow/feature_flow/old.py", paths)
+        self.assertNotIn(".skywrights/skywrights/old.py", paths)
         self.assertEqual(self.manifest()["version"], "v2")
 
     def test_a_retired_file_that_was_edited_is_kept_and_named(self):
@@ -118,7 +118,7 @@ class MigrationTests(unittest.TestCase):
 
     def test_an_unknown_file_next_to_the_install_is_never_touched(self):
         self.install(self.v1)
-        mine = self.repo / ".feature-flow" / "feature_flow" / "mine.py"
+        mine = self.repo / ".skywrights" / "skywrights" / "mine.py"
         mine.write_text("x = 1\n", encoding="utf-8")
         _, out, _ = self.install(self.v2)
         self.assertEqual(mine.read_text(encoding="utf-8"), "x = 1\n")
@@ -143,21 +143,21 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("kept    %s (no longer shipped" % self.pkg("old.py"), out)
         self.assertTrue((self.repo / install_manifest.MANIFEST_REL).exists())
         # no record of the file at all: not ours, so never removed
-        (self.repo / ".feature-flow" / "feature_flow" / "stray.py").write_text("s\n", encoding="utf-8")
+        (self.repo / ".skywrights" / "skywrights" / "stray.py").write_text("s\n", encoding="utf-8")
         self.install(self.v1)
-        self.assertTrue((self.repo / ".feature-flow" / "feature_flow" / "stray.py").exists())
+        self.assertTrue((self.repo / ".skywrights" / "skywrights" / "stray.py").exists())
 
     def test_a_manifest_from_a_newer_format_is_reported_and_nothing_is_removed_for_it(self):
         self.install(self.v1)
         path = self.repo / install_manifest.MANIFEST_REL
         path.write_text(json.dumps({"manifest": 9, "files": []}), encoding="utf-8")
         _, out, _ = self.install(self.v2)
-        self.assertIn("written by a newer feature-flow", out)
+        self.assertIn("written by a newer skywrights", out)
         self.assertTrue(self.pkg("old.py").exists())
 
     def test_a_narrower_agent_run_does_not_retire_the_other_agents_files(self):
         self.install(self.v1, "--agent", "all")
-        codex = self.repo / ".agents" / "skills" / "feature-flow"
+        codex = self.repo / ".agents" / "skills" / "skywrights"
         self.assertTrue(codex.exists())
         before = snapshot(str(self.repo / ".agents"))
         self.install(self.v1, "--agent", "claude")
@@ -166,11 +166,11 @@ class MigrationTests(unittest.TestCase):
     def test_user_and_repo_installs_keep_separate_manifests(self):
         self.user(self.v1, "--agent", "all")
         self.install(self.v1)
-        user_manifest = self.home / ".feature-flow" / install_manifest.MANIFEST_NAME
+        user_manifest = self.home / ".skywrights" / install_manifest.MANIFEST_NAME
         roots = set(f["root"] for f in json.loads(user_manifest.read_text(encoding="utf-8"))["files"])
         self.assertEqual(roots, {"flow", "claude", "agents"})
         self.user(self.v2, "--agent", "all")
-        self.assertFalse((self.home / ".feature-flow" / "feature_flow" / "old.py").exists())
+        self.assertFalse((self.home / ".skywrights" / "skywrights" / "old.py").exists())
         self.assertTrue(self.pkg("old.py").exists())  # the repo's own copy is its own install
         self.install(self.v2)
         self.assertFalse(self.pkg("old.py").exists())
@@ -243,7 +243,7 @@ class MigrationTests(unittest.TestCase):
             if len(Path(dst).parts) and str(dst).endswith("flow.py"):
                 raise OSError("disk full")
             return real(src, dst)
-        with patch.object(os, "replace", flaky), patch.object(feature_flow, "__version__", "v1"):
+        with patch.object(os, "replace", flaky), patch.object(skywrights, "__version__", "v1"):
             code = install.main(self.v1, [str(self.repo)])
         self.assertEqual(code, 1)
         self.assertFalse((self.repo / "scripts").exists())

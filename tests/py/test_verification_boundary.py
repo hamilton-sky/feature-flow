@@ -11,10 +11,10 @@ import test_direct_verify as direct_fixture
 import test_run_planning as planner_fixture
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.verify import acceptance, checks, proof
-from feature_flow.conductor.schedulers.end import EndOfRun
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor import completion, gatenote
+from skywrights.verify import acceptance, checks, proof
+from skywrights.conductor.schedulers.end import EndOfRun
+from skywrights.conductor.errors import Stop
+from skywrights.conductor import completion, gatenote
 
 class AcceptanceAudit(unittest.TestCase):
 
@@ -263,11 +263,11 @@ class ReviewPolicy(unittest.TestCase):
                 try:
                     obj.request(10 if expected else 12)
                 finally:
-                    self.assertEqual(obj.fx.repo.path('.feature-flow/state/reviewed-f.json').exists(), expected)
+                    self.assertEqual(obj.fx.repo.path('.skywrights/state/reviewed-f.json').exists(), expected)
 
 class RoutingConflict(unittest.TestCase):
     def test_conflicting_assessments(self):
-        from feature_flow.commands.routing import assessment
+        from skywrights.commands.routing import assessment
         low = '{"route":"quick","risk":"low"}'
         for text in [low + '\n{"route":"careful"}', '{"route":"quick","risk":"high","risk":"low"}']:
             with self.assertRaises(ValueError):

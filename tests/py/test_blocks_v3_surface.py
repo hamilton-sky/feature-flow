@@ -15,8 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.plan import block_book
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan import block_book
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 HAS_VALIDATOR = importlib.util.find_spec("jsonschema") is not None
 HAS_MCP = importlib.util.find_spec("mcp") is not None
@@ -27,7 +27,7 @@ CLASSES = ("none", "stricter", "scope", "looser", "forbidden")
 
 def cli(*args, stdin=b""):
     return subprocess.run(
-        [sys.executable, "-m", "feature_flow", "blocks", *args], cwd=ROOT, capture_output=True, input=stdin,
+        [sys.executable, "-m", "skywrights", "blocks", *args], cwd=ROOT, capture_output=True, input=stdin,
         env=dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", FLOW_DIR="plans"), timeout=90,
     )
 
@@ -120,7 +120,7 @@ class BookVersionTests(unittest.TestCase):
                 else:
                     self.assertIsNone(item["block"])
                 if HAS_VALIDATOR:
-                    from feature_flow.plan import block_catalog
+                    from skywrights.plan import block_catalog
 
                     result = block_catalog.validate_flow(item["example"])
                     self.assertTrue(result["valid"], (ident, result["issues"]))
@@ -150,7 +150,7 @@ class McpVersionTests(unittest.IsolatedAsyncioTestCase):
 
         with tempfile.TemporaryDirectory(prefix="flow-v3-mcp-") as cwd, tempfile.TemporaryFile(mode="w+") as err:
             params = StdioServerParameters(
-                command=sys.executable, args=["-m", "feature_flow", "blocks", "mcp"], cwd=cwd,
+                command=sys.executable, args=["-m", "skywrights", "blocks", "mcp"], cwd=cwd,
                 env={"PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1", "FLOW_DIR": "plans"})
             async with stdio_client(params, errlog=err) as (read, write):
                 async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=120)) as client:

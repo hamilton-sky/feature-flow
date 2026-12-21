@@ -18,8 +18,8 @@ test("the graph and Build tab lead with the same question and preserve replay", 
   const record = data => python("-c", `
 from pathlib import Path
 import json
-from feature_flow.infra import state
-from feature_flow.infra.block_evidence import digest
+from skywrights.infra import state
+from skywrights.infra.block_evidence import digest
 p = state.state_path(state.state_dir(Path.cwd()), "demo")
 import sys
 state.save(p, json.loads(sys.argv[1]))
@@ -28,7 +28,7 @@ p.with_suffix(".trust").write_text(json.dumps({p.relative_to(Path.cwd()).as_posi
   record({"L1.phase":"build", "L1.num":"05", "L1.block_wait_user":"1",
           "L2.phase":"review", "L2.num":"07", "owner":"hidden-owner"});
   python(resolve("scripts/flow-view.py"), "demo", "--out", ".git/graph.html", "--no-open");
-  python("-m", "feature_flow", "brainstorm-page", "demo", "--out", ".git/build.html");
+  python("-m", "skywrights", "brainstorm-page", "demo", "--out", ".git/build.html");
   const browser = await chromium.launch();
   t.after(() => browser.close());
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
@@ -72,7 +72,7 @@ p.with_suffix(".trust").write_text(json.dumps({p.relative_to(Path.cwd()).as_posi
   }
 
   // Exercise the real revision poll. A status change must not replace the editor or the unsent form.
-  const server = spawn("python3", ["-u", "-m", "feature_flow", "brainstorm-page", "demo",
+  const server = spawn("python3", ["-u", "-m", "skywrights", "brainstorm-page", "demo",
                                   "--serve", ".git/live", "--port", "0"], { cwd, env });
   try {
     const base = await new Promise((resolve, reject) => {

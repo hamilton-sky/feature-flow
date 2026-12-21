@@ -14,7 +14,7 @@ class PythonInterfaces(unittest.TestCase):
     # `validate_flow(flow)`: version 1 unchanged; version 2 adds `"floor"` to `checks`, and a floor issue has code
     # `floor` and a message that starts with `floor: `.
     def test_validate_flow_floor_issue_shape(self):
-        from feature_flow.plan.block_catalog import validate_flow
+        from skywrights.plan.block_catalog import validate_flow
 
         flow = s.mode_flow("careful")
         flow["steps"] = [step for step in flow["steps"] if step["id"] != "floor-guard"]
@@ -30,7 +30,7 @@ class PythonInterfaces(unittest.TestCase):
 
     # `catalog_list(version=2)` gives the version 2 set (the twelve blocks plus `decide`).
     def test_the_version_2_catalog_has_decide(self):
-        from feature_flow.plan.block_catalog import catalog_get, catalog_list
+        from skywrights.plan.block_catalog import catalog_get, catalog_list
 
         types = {block["type"] for block in catalog_list(version=2)["blocks"]}
         self.assertIn("decide", types)
@@ -40,7 +40,7 @@ class PythonInterfaces(unittest.TestCase):
 
     # `block_floor.check(flow)` -> a list of floor issues.
     def test_floor_check_lists_issues(self):
-        from feature_flow.plan import block_floor
+        from skywrights.plan import block_floor
 
         self.assertEqual(block_floor.check(s.mode_flow("careful")), [])
         flow = s.example_flow()
@@ -50,7 +50,7 @@ class PythonInterfaces(unittest.TestCase):
     # `block_ratchet.classify(old, new, *, checks=None, tickets=())`: the classes of the ratchet table, and the
     # overall class is the most severe change's.
     def test_classify_follows_the_ratchet_table(self):
-        from feature_flow.plan.block_ratchet import CONSULT_ROLES, READ_ONLY_ROLES, classify
+        from skywrights.plan.block_ratchet import CONSULT_ROLES, READ_ONLY_ROLES, classify
 
         self.assertTrue({"ticket-reviewer", "flow-architect", "flow-designer", "flow-po", "flow-skeptic"}
                         <= set(READ_ONLY_ROLES))
@@ -79,7 +79,7 @@ class PythonInterfaces(unittest.TestCase):
 
     # `block_book.chapters()`, `page(page_id)`, `render_markdown()`: one source, rendered as `guides/flow-book.md`.
     def test_the_book_module_serves_and_renders_one_source(self):
-        from feature_flow.plan import block_book
+        from skywrights.plan import block_book
 
         chapters = block_book.chapters()
         self.assertEqual([chapter["id"] for chapter in chapters][:2], ["reading-a-flow", "doing-work"])

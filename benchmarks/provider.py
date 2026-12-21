@@ -60,7 +60,7 @@ def role(engine, argv, prompt):
     found = re.match(r"Read (.+) in full \(its sha256 is [a-f0-9]{64}\)", first)
     if found:
         path = Path(found[1])
-        if path.parent.resolve() == Path.cwd() / ".feature-flow/state" and not path.is_symlink():
+        if path.parent.resolve() == Path.cwd() / ".skywrights/state" and not path.is_symlink():
             with path.open(encoding="utf-8") as handle:
                 first = handle.readline()
     if first.startswith("Read the approved spec"):

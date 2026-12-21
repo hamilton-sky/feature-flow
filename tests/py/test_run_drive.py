@@ -8,15 +8,15 @@ import unittest
 from test_drive import Fixture, T1, T2
 from test_drive_session import doctor
 
-from feature_flow.commands import drive_session
+from skywrights.commands import drive_session
 
 
 class RunDrive(unittest.TestCase):
     def invoke(self, fx, expected, *args):
-        done = subprocess.run([sys.executable, "-m", "feature_flow", "run", "--non-interactive",
+        done = subprocess.run([sys.executable, "-m", "skywrights", "run", "--non-interactive",
                                "--launcher", fx.fake(), *args], env=fx.env(), cwd=fx.repo.dir,
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
-        folder = fx.repo.path(".feature-flow/state")
+        folder = fx.repo.path(".skywrights/state")
         if drive_session.path(folder, "f").is_file():
             secrets = drive_session.read(folder, "f")
             for key in ("FLOW_TRUST", "FLOW_SESSION"):
@@ -37,7 +37,7 @@ class RunDrive(unittest.TestCase):
         self.assertFalse(result["feature_accepted"])
         self.assertEqual(result["agent_calls"], 0)
         self.assertIn("spawn-f.json", result["next_action"]["evidence"])
-        pending = fx.repo.path(".feature-flow/state/spawn-f.json")
+        pending = fx.repo.path(".skywrights/state/spawn-f.json")
         original = pending.read_bytes()
         saved = pending.with_name("delivery-f.json")
         delivery_bytes = saved.read_bytes()
@@ -56,7 +56,7 @@ class RunDrive(unittest.TestCase):
                 self.assertFalse(blocked["feature_accepted"])
                 self.assertEqual(blocked["terminal_reason"], "stale_evidence")
                 self.assertEqual(blocked["next_action"]["owner"], "maintainer")
-                self.assertEqual(blocked["next_action"]["evidence"], ".feature-flow/state/delivery-f.json")
+                self.assertEqual(blocked["next_action"]["evidence"], ".skywrights/state/delivery-f.json")
                 self.assertEqual(saved.read_bytes(), delivery_bytes)
                 self.assertEqual(blocked["agent_calls"], 0)
         pending.write_bytes(original)
@@ -89,7 +89,7 @@ class RunDrive(unittest.TestCase):
         with fx.repo.path("plans/f/commands.md").open("a") as handle:
             handle.write(f'\nLanes: 2\nPreflight: "{sys.executable}" -c "import os; assert not os.getenv(\'BAD_RUNNER\')"\n')
         fx.repo.commit("interactive lanes, serial driver")
-        folder = fx.repo.path(".feature-flow/state")
+        folder = fx.repo.path(".skywrights/state")
         plan = ("--plan", "plans/f")
         preview = self.invoke(fx, 0, *plan, "--dry-run")
         self.assertEqual(preview["status"], "preview")
@@ -110,7 +110,7 @@ class RunDrive(unittest.TestCase):
         self.assertEqual(bare.returncode, 2)
         self.assertIn("run --resume", bare.stderr)
         self.assertEqual(receipt.read_bytes(), handoff)
-        wrong = subprocess.run([sys.executable, "-m", "feature_flow", "run", "--resume", "f", "--dry-run"],
+        wrong = subprocess.run([sys.executable, "-m", "skywrights", "run", "--resume", "f", "--dry-run"],
                                cwd=fx.repo.dir, env=fx.env(), stdin=subprocess.DEVNULL, capture_output=True, text=True)
         self.assertEqual(wrong.returncode, 12, wrong.stdout)
         self.assertIn("original execution mode", json.loads(wrong.stdout)["reason"])
@@ -180,7 +180,7 @@ class RunDrive(unittest.TestCase):
         self.assertEqual(result["terminal_reason"], "answer_only_proof")
         self.assertEqual(result["plan_issues"][0]["ticket"], "tasks/01-a.md")
         self.assertIn("independently runnable", result["plan_issues"][0]["correction"])
-        self.assertFalse(fx.repo.path(".feature-flow/state/session-f").exists())
+        self.assertFalse(fx.repo.path(".skywrights/state/session-f").exists())
         self.assertEqual(fx.calls(), [])
         ticket.write_text(hidden.replace("Answer contains the observed gate evidence.",
                                          "The approved Test command exits 0."))
@@ -189,18 +189,18 @@ class RunDrive(unittest.TestCase):
 
     def test_project_command_change_invalidates_plan_approval(self):
         fx = Fixture(self)
-        fx.repo.path("plans/f/commands.md").rename(fx.repo.path(".feature-flow/commands.md"))
+        fx.repo.path("plans/f/commands.md").rename(fx.repo.path(".skywrights/commands.md"))
         fx.repo.commit("project commands")
         plan = ("--plan", "plans/f")
         preview = self.invoke(fx, 0, *plan, "--dry-run")
-        with fx.repo.path(".feature-flow/commands.md").open("a", encoding="utf-8") as out:
+        with fx.repo.path(".skywrights/commands.md").open("a", encoding="utf-8") as out:
             out.write("\n# changed after review\n")
         fx.repo.commit("new configuration")
         stale = self.invoke(fx, 10, *plan, "--approve", preview["approval_digest"])
         self.assertEqual(stale["status"], "approval_required")
         self.assertNotEqual(stale["approval_digest"], preview["approval_digest"])
         self.assertEqual(fx.calls(), [])
-        self.assertFalse(fx.repo.path(".feature-flow/state/session-f").exists())
+        self.assertFalse(fx.repo.path(".skywrights/state/session-f").exists())
 
     def test_plan_authority_includes_ticket_directory_and_gate(self):
         import shutil

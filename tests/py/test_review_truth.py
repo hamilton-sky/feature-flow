@@ -13,9 +13,9 @@ from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.conductor import buildchecks, contract, paired
-from feature_flow.conductor.phases import review
-from feature_flow.verify import checks, gate
+from skywrights.conductor import buildchecks, contract, paired
+from skywrights.conductor.phases import review
+from skywrights.verify import checks, gate
 
 
 def reviewer(case, text, kind, level=2):

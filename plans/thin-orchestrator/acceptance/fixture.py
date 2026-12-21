@@ -17,11 +17,11 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests" / "py"))
 
 import helpers  # noqa: E402  (the project's own test helper: a throwaway git repo)
-from feature_flow.commands import blocks  # noqa: E402
+from skywrights.commands import blocks  # noqa: E402
 
 T1 = "plans/f/tasks/01-a.md"
 T2 = "plans/f/tasks/02-b.md"
-STATE = ".feature-flow/state"
+STATE = ".skywrights/state"
 HANDOFF = STATE + "/handoff-f.md"
 PROGRESS_LOG = STATE + "/progress-f.log"
 TRUST_RE = re.compile(r"^TRUST ([0-9a-f]{16}\.[0-9a-f]{16})$")
@@ -78,7 +78,7 @@ if agent == "ticket-builder":
     if scenario.get("builder_noop"):
         print("did nothing\nSTATUS: done\nEVIDENCE: nothing")
     elif scenario.get("builder_tamper"):
-        with open(".feature-flow/guides/build.md", "a") as handle:
+        with open(".skywrights/guides/build.md", "a") as handle:
             handle.write("\n# edited by the builder\n")
         resolve(p)
         print("built\nSTATUS: done\nEVIDENCE: wrote the work")
@@ -121,14 +121,14 @@ class Fixture:
         self.runner = self.repo.path("scripts/flow-trust.py")
         shutil.copy(str(ROOT / "scripts" / "flow-trust.py"), str(self.runner))
         for folder in ("guides", "agents"):
-            shutil.copytree(str(ROOT / folder), str(self.repo.path(".feature-flow/" + folder)))
+            shutil.copytree(str(ROOT / folder), str(self.repo.path(".skywrights/" + folder)))
         self.repo.path(".claude/agents").mkdir(parents=True)
         for role in sorted((ROOT / "agents").glob("*.md")):
             shutil.copy(str(role), str(self.repo.path(".claude/agents/" + role.name)))
-        shutil.copytree(str(ROOT / "skills" / "feature-flow"), str(self.repo.path(".claude/skills/feature-flow")))
+        shutil.copytree(str(ROOT / "skills" / "skywrights"), str(self.repo.path(".claude/skills/skywrights")))
         self.repo.path("plans/f/commands.md").write_text(COMMANDS, encoding="utf-8")
         self.repo.path("t.py").write_text("print('fine')\n", encoding="utf-8")
-        self.repo.path(".gitignore").write_text(".feature-flow/state/\n__pycache__/\n", encoding="utf-8")
+        self.repo.path(".gitignore").write_text(".skywrights/state/\n__pycache__/\n", encoding="utf-8")
         self.fake_dir = Path(tempfile.mkdtemp(prefix="fake-agent-"))
         test.addCleanup(shutil.rmtree, str(self.fake_dir), True)
         self.script = self.fake_dir / "fake_agent.py"
@@ -144,7 +144,7 @@ class Fixture:
                             "print('{\"result\": \"shim\"}')\n" % (sys.executable, str(self.cli_log)), encoding="utf-8")
             shim.chmod(0o755)
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             folder = tempfile.TemporaryDirectory()
             test.addCleanup(folder.cleanup)
             self.homes[name] = folder.name
@@ -177,7 +177,7 @@ class Fixture:
     def env(self, **extra):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
         env.update(self.homes)
-        env["FLOW_INVOKE"] = "/feature-flow"
+        env["FLOW_INVOKE"] = "/skywrights"
         env["PATH"] = str(self.shims) + os.pathsep + env.get("PATH", "")
         env.update(self.extra)
         env.update(extra)
@@ -202,13 +202,13 @@ class Fixture:
         self.token = lines[0].split()[1]
 
     def drive(self, *args, remove=(), **env):
-        """feature-flow drive f ...; the digest and token of the last call, as the skill passes them."""
+        """skywrights drive f ...; the digest and token of the last call, as the skill passes them."""
         full = self.env(FLOW_TRUST=self.digest, **env)
         if self.token:
             full.setdefault("FLOW_SESSION", self.token)
         for key in remove:
             full.pop(key, None)
-        return subprocess.run([sys.executable, "-m", "feature_flow", "drive", "f"] + list(args),
+        return subprocess.run([sys.executable, "-m", "skywrights", "drive", "f"] + list(args),
                               cwd=str(self.repo.dir), env=full, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, timeout=300)
 

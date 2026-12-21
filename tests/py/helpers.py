@@ -25,7 +25,7 @@ def run_loader(line, runner, args, cwd, env):
     as runner. Returns the finished process, output as text."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    from feature_flow.verify import gate  # the package under test, from this checkout
+    from skywrights.verify import gate  # the package under test, from this checkout
 
     if not line.startswith("python3 "):
         raise AssertionError("the loader line does not start with python3: %s" % line)
@@ -49,7 +49,7 @@ class Repo:
         if local:
             (self.dir / "scripts").mkdir()
             shutil.copy(ROOT / "scripts" / "flow.py", self.dir / "scripts")
-            shutil.copytree(ROOT / "feature_flow", self.dir / "feature_flow",
+            shutil.copytree(ROOT / "skywrights", self.dir / "skywrights",
                             ignore=shutil.ignore_patterns("__pycache__"))
         tasks = self.dir / "plans" / "f" / "tasks"
         tasks.mkdir(parents=True)
@@ -124,15 +124,15 @@ class Repo:
     def paired_replies(self, first, second):
         """Save one reply per job using the two paths issued by the current review."""
         _, a, b = self.state()["review_jobs"].split()
-        paths = [self.path(".feature-flow/state/prompt-f-%s.reply" % token) for token in (a, b)]
+        paths = [self.path(".skywrights/state/prompt-f-%s.reply" % token) for token in (a, b)]
         for path, reply in zip(paths, (first, second)):
             path.write_text(reply, encoding="utf-8")
         return str(paths[0])
 
     def state(self):
-        text = self.path(".feature-flow/state/flow-f.state").read_text(encoding="utf-8")
+        text = self.path(".skywrights/state/flow-f.state").read_text(encoding="utf-8")
         return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
 
     def log(self):
-        path = self.path(".feature-flow/state/flow-f.log")
+        path = self.path(".skywrights/state/flow-f.log")
         return path.read_text(encoding="utf-8") if path.exists() else ""

@@ -16,7 +16,7 @@ import helpers
 import test_block_progress as progress
 import test_block_views_v2 as v2
 from test_view import data_of
-from feature_flow.infra.block_evidence import KEY, encode
+from skywrights.infra.block_evidence import KEY, encode
 
 GRAPH = [sys.executable, ROOT / "scripts/flow-view.py", "f", "--no-open"]
 COMPLETE = r"(?i)\b(feature|run|build) (?:is )?(?:complete[! .]?|done|successful)\b"
@@ -50,7 +50,7 @@ class Activity(unittest.TestCase):
         self.addCleanup(self.repo.close)
         self.saved = progress.BlockProgress()
         self.saved.repo = self.repo
-        self.saved.path = self.repo.path(".feature-flow/state/flow-f.state")
+        self.saved.path = self.repo.path(".skywrights/state/flow-f.state")
         self.graph = self.repo.path("graph.html")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
         self.env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", FLOW_WATCH_SECONDS="0.5")
@@ -111,7 +111,7 @@ class Activity(unittest.TestCase):
         self.saved.record({KEY: encode(self.checkpoint("passed")), "phase": "review", "num": "02"})
         output = self.repo.path("served")
         document = output / "index.html"
-        command = [sys.executable, "-m", "feature_flow", "brainstorm-page", "f", "--serve", output, "--port", "0"]
+        command = [sys.executable, "-m", "skywrights", "brainstorm-page", "f", "--serve", output, "--port", "0"]
         with subprocess.Popen(command, cwd=self.repo.dir, env=self.env, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, text=True) as server:
             try:

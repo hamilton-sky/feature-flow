@@ -187,16 +187,16 @@ class Portable(unittest.TestCase):
         self.assertEqual(self.state()[0], before)
         repo, _ = self.feature()
         self.live = self.dir / 'apply-live'
-        rendered = self.cli('brainstorm-page', 'sample', '--live', self.live, '--provider', 'local', module='feature_flow', cwd=repo)
+        rendered = self.cli('brainstorm-page', 'sample', '--live', self.live, '--provider', 'local', module='skywrights', cwd=repo)
         self.assertEqual(rendered.returncode, 0, rendered.stderr)
         self.serve()
         self.browser('save')
         state, _ = self.state()
         version = next(iter(state['figures']['1']['versions']))
-        source = repo / '.feature-flow/state/brainstorm-sample.md'
+        source = repo / '.skywrights/state/brainstorm-sample.md'
         source.write_text(source.read_text().replace('A --> B', 'A --> C'))
         unchanged = source.read_bytes()
-        apply = self.cli('brainstorm-page', 'sample', '--apply', self.live, '1', version, module='feature_flow', cwd=repo)
+        apply = self.cli('brainstorm-page', 'sample', '--apply', self.live, '1', version, module='skywrights', cwd=repo)
         self.assertNotEqual(apply.returncode, 0)
         self.assertRegex(apply.stderr.lower(), r'changed|fingerprint|stale|source')
         self.assertEqual(source.read_bytes(), unchanged)
@@ -218,10 +218,10 @@ class Portable(unittest.TestCase):
         repo, folder = self.feature()
         self.live = self.dir / 'feature-live'
         snapshot = {p.relative_to(folder): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
-        self.serve(module='feature_flow', cwd=repo)
+        self.serve(module='skywrights', cwd=repo)
         self.browser('plan-pick')
         self.assertEqual({p.relative_to(folder): p.read_bytes() for p in folder.rglob('*') if p.is_file()}, snapshot)
-        applied = self.cli('brainstorm-page', 'sample', '--picks', self.live, module='feature_flow', cwd=repo)
+        applied = self.cli('brainstorm-page', 'sample', '--picks', self.live, module='skywrights', cwd=repo)
         self.assertEqual(applied.returncode, 0, applied.stderr)
         self.assertIn('careful', (folder / 'commands.md').read_text())
         self.assertFalse((repo / 'plans/sample').exists(), 'Applying proposals cannot approve a plan')
@@ -229,21 +229,21 @@ class Portable(unittest.TestCase):
     def feature(self, brainstorm=True, draft=True):
         repo = self.dir / 'repo'; repo.mkdir()
         subprocess.run(['git', 'init', '-q', str(repo)], check=True)
-        folder = repo / ('.feature-flow/state/draft/sample' if draft else 'plans/sample')
+        folder = repo / ('.skywrights/state/draft/sample' if draft else 'plans/sample')
         (folder / 'tasks').mkdir(parents=True)
         (folder / 'spec.md').write_text('# Example\n\n## Goal\n\nAcceptance feature.\n')
         (folder / 'map.md').write_text('# Map\n\n## Destination\n\nAcceptance feature.\n')
         (folder / 'commands.md').write_text('Test: `true`\nProfile: `standard`\nLanes: `auto`\n')
         (folder / 'tasks/01-example.md').write_text('# 01: Acceptance ticket\n\nStatus: open\nDepends on: none\nLevel: 1\nTouches: app.py\n\n## Ask\n\nAcceptance task.\n')
         if brainstorm:
-            state = repo / '.feature-flow/state'; state.mkdir(parents=True, exist_ok=True)
+            state = repo / '.skywrights/state'; state.mkdir(parents=True, exist_ok=True)
             (state / 'brainstorm-sample.md').write_text('# Brainstorm: sample\n\nType: standard\n\n## Idea\n\nExample.\n\n## Options\n\n### A. First\n\n```mermaid\nflowchart LR\nA --> B\n```\n\n## Chosen\n\nA. First\n')
         return repo, folder
 
     # Brainstorm shows existing Setup and Options controls and later Plan/Build steps. Draft plans show tickets, dependencies, build controls and checks. Accepted plans show frozen choices and active ticket statuses; completion shows all tickets done.
     def test_same_page_advances_draft_active_and_completed_build(self):
         repo, folder = self.feature()
-        self.serve(module='feature_flow', cwd=repo)
+        self.serve(module='skywrights', cwd=repo)
         self.browser('draft')
         accepted = repo / 'plans/sample'; accepted.parent.mkdir(); shutil.move(str(folder), accepted)
         ticket = accepted / 'tasks/01-example.md'
@@ -257,16 +257,16 @@ class Portable(unittest.TestCase):
     # A feature with draft or accepted tasks but no brainstorm.md can launch, render and process questions/plan picks. Setup/Options explicitly say they were not used; no synthetic brainstorm file is written. Brainstorm diagram apply reports unavailable when there is no source.
     def test_plan_without_brainstorm_launches_and_processes_state(self):
         repo, folder = self.feature(brainstorm=False)
-        self.serve(module='feature_flow', cwd=repo)
+        self.serve(module='skywrights', cwd=repo)
         self.browser('no-brainstorm'); self.browser('ask')
-        result = self.cli('brainstorm-page', 'sample', '--asks', self.live, module='feature_flow', cwd=repo)
+        result = self.cli('brainstorm-page', 'sample', '--asks', self.live, module='skywrights', cwd=repo)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Acceptance question', result.stdout)
         self.browser('plan-pick')
-        result = self.cli('brainstorm-page', 'sample', '--picks', self.live, module='feature_flow', cwd=repo)
+        result = self.cli('brainstorm-page', 'sample', '--picks', self.live, module='skywrights', cwd=repo)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('careful', (folder / 'commands.md').read_text())
-        result = self.cli('brainstorm-page', 'sample', '--apply', self.live, '1', 'original', module='feature_flow', cwd=repo)
+        result = self.cli('brainstorm-page', 'sample', '--apply', self.live, '1', 'original', module='skywrights', cwd=repo)
         self.assertNotEqual(result.returncode, 0)
         self.assertRegex(result.stderr.lower(), r'no .*brainstorm|unavailable|no .*source')
         self.assertFalse(list(repo.rglob('brainstorm*.md')))
@@ -290,7 +290,7 @@ class Portable(unittest.TestCase):
         self.assertNotEqual(busy.returncode, 0)
         self.assertRegex(busy.stderr.lower(), r'busy|in use|bind')
         repo = self.dir / 'missing'; repo.mkdir(); subprocess.run(['git', 'init', '-q', str(repo)], check=True)
-        absent = self.cli('brainstorm-page', 'absent', '--serve', self.dir / 'absent-live', module='feature_flow', cwd=repo)
+        absent = self.cli('brainstorm-page', 'absent', '--serve', self.dir / 'absent-live', module='skywrights', cwd=repo)
         self.assertNotEqual(absent.returncode, 0)
         self.assertNotIn('http://', absent.stdout)
         self.assertRegex(absent.stderr.lower(), r'absent|not found|no .*feature|no .*plan')

@@ -1,8 +1,8 @@
-"""Run the standalone integration-contract runner against `python -m feature_flow` from this checkout.
+"""Run the standalone integration-contract runner against `python -m skywrights` from this checkout.
 
 The runner (tests/contract/run_contract.py) only starts the CLI as a subprocess, so it is also the proof for
 an installed wheel or a renamed executable. Here a fast subset runs in the unit suite; set
-FEATURE_FLOW_CONTRACT_FULL=1 to run every scenario that needs no driver, or run the runner directly with
+SKYWRIGHTS_CONTRACT_FULL=1 to run every scenario that needs no driver, or run the runner directly with
 --cli for the driver-backed ones."""
 
 import os
@@ -20,9 +20,9 @@ FAST = ("preflight,preview-dry-run,approval-required,stale-digest,clarification-
 
 class IntegrationContract(unittest.TestCase):
     def test_public_cli_contract(self):
-        command = [sys.executable, "-B", str(RUNNER), "--cli", "%s -B -m feature_flow" % shlex.quote(sys.executable),
+        command = [sys.executable, "-B", str(RUNNER), "--cli", "%s -B -m skywrights" % shlex.quote(sys.executable),
                    "--env", "PYTHONPATH=%s" % helpers.ROOT]
-        if os.environ.get("FEATURE_FLOW_CONTRACT_FULL") == "1":
+        if os.environ.get("SKYWRIGHTS_CONTRACT_FULL") == "1":
             command.append("--quick")
         else:
             command += ["--only", FAST]

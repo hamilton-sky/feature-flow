@@ -8,9 +8,9 @@ from importlib.util import find_spec
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.plan import block_catalog as catalog
-from feature_flow.plan import block_floor
-from feature_flow.plan.block_modes import mode_flow
+from skywrights.plan import block_catalog as catalog
+from skywrights.plan import block_floor
+from skywrights.plan.block_modes import mode_flow
 
 MODES = ("fix", "small", "feature", "careful", "explore")
 

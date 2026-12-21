@@ -11,9 +11,9 @@ import test_trust_runner as ttr  # the project's own trust-runner fixtures
 
 BASE_COMMIT = "40ae146063113281a070e11cb8c644015f633eab"
 CHANGED = "flow files changed since the last step"
-PINNED = ("skills/feature-flow/SKILL.md", "adapters/codex/feature-flow/SKILL.md",
-          ".claude/skills/feature-flow/SKILL.md", ".agents/skills/feature-flow/SKILL.md",
-          "feature_flow/commands/blocks.py")
+PINNED = ("skills/skywrights/SKILL.md", "adapters/codex/skywrights/SKILL.md",
+          ".claude/skills/skywrights/SKILL.md", ".agents/skills/skywrights/SKILL.md",
+          "skywrights/commands/blocks.py")
 
 
 class AfterBuildStops(ttr.FlowEditBase):

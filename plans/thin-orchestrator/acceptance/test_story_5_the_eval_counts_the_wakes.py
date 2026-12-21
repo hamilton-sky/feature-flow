@@ -1,4 +1,4 @@
-"""Story 5: `feature-flow eval f` counts the WAKE lines of the progress log."""
+"""Story 5: `skywrights eval f` counts the WAKE lines of the progress log."""
 
 import json
 import subprocess
@@ -17,14 +17,14 @@ class EvalWakes(unittest.TestCase):
         self.addCleanup(self.home.cleanup)
 
     def eval(self):
-        done = subprocess.run([sys.executable, "-m", "feature_flow", "eval", "f", "--claude-home", self.home.name],
+        done = subprocess.run([sys.executable, "-m", "skywrights", "eval", "f", "--claude-home", self.home.name],
                               cwd=str(self.fx.repo.dir), env=self.fx.env(), stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, universal_newlines=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr[:500])
         return json.loads(self.fx.read("plans/f/eval.json"))
 
     # - [ ] After a `drive` run that woke the orchestrator twice (an `ask-user` and a `done`),
-    #   `feature-flow eval <feature>` writes `plans/<feature>/eval.json` with
+    #   `skywrights eval <feature>` writes `plans/<feature>/eval.json` with
     #   `"wakes": {"total": 2, "by_reason": {"ask-user": 1, "done": 1}}`.
     def test_two_wakes_are_counted_by_reason(self):
         log = self.fx.repo.path(PROGRESS_LOG)

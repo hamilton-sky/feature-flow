@@ -12,7 +12,7 @@ def floor_issues(result):
 
 @s.requires_blocks
 class FloorRefused(unittest.TestCase):
-    # `feature-flow blocks validate` of a version 2 flow made from `blocks mode careful` with the `floor-guard`
+    # `skywrights blocks validate` of a version 2 flow made from `blocks mode careful` with the `floor-guard`
     # step removed (its id removed from `tickets.inputs.steps`, and `footprint` made to need `ticket-gate`) exits 1
     # and prints JSON with `"valid": false` and an issue whose message starts with `floor:` and names `floor-guard`.
     def test_a_flow_without_the_floor_guard_is_refused(self):

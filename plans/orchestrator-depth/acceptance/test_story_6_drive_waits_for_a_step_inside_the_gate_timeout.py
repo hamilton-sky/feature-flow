@@ -23,12 +23,12 @@ class DriveWaitsForAStepInsideTheGateTimeout(unittest.TestCase):
         repo = Repo()
         self.addCleanup(repo.close)
         shutil.copy(str(ROOT / "scripts" / "flow-trust.py"), str(repo.path("scripts")))
-        done = subprocess.run([sys.executable, "-m", "feature_flow", "drive", "f", "--print-timeout"],
+        done = subprocess.run([sys.executable, "-m", "skywrights", "drive", "f", "--print-timeout"],
                               cwd=str(repo.dir), env=environ(FLOW_TRUST="new", FLOW_SESSION="x", **extra),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=120)
         return done
 
-    # `feature-flow drive <feature> --print-timeout` prints `CALL-TIMEOUT <seconds>`, the per-call timeout, and
+    # `skywrights drive <feature> --print-timeout` prints `CALL-TIMEOUT <seconds>`, the per-call timeout, and
     # exits 0 without a call: `5700` by default (`(3 x 30 + 5)` minutes = 95) ...
     def test_print_timeout_prints_5700_by_default_and_exits_0(self):
         done = self.print_timeout()
@@ -49,9 +49,9 @@ class DriveWaitsForAStepInsideTheGateTimeout(unittest.TestCase):
 
     # The same number is `drive.call_timeout(environ)`.
     def test_call_timeout_gives_the_same_numbers(self):
-        from feature_flow.commands import drive
+        from skywrights.commands import drive
 
-        self.assertTrue(hasattr(drive, "call_timeout"), "feature_flow.commands.drive.call_timeout is missing")
+        self.assertTrue(hasattr(drive, "call_timeout"), "skywrights.commands.drive.call_timeout is missing")
         self.assertEqual(drive.call_timeout({}), 5700)
         self.assertEqual(drive.call_timeout({"FLOW_GATE_TIMEOUT": "10"}), 2100)
         self.assertEqual(drive.call_timeout({"FLOW_GATE_TIMEOUT": "0"}), 5700)
@@ -59,7 +59,7 @@ class DriveWaitsForAStepInsideTheGateTimeout(unittest.TestCase):
     # The skill tells the orchestrator to relay the latest `PROGRESS` line to the user at least every 3 minutes for
     # the whole run.
     def test_the_skill_tells_the_orchestrator_to_relay_progress_every_3_minutes(self):
-        text = (ROOT / "skills" / "feature-flow" / "SKILL.md").read_text(encoding="utf-8")
+        text = (ROOT / "skills" / "skywrights" / "SKILL.md").read_text(encoding="utf-8")
         lines = [l for l in text.splitlines() if "PROGRESS" in l and "relay" in l.lower()]
         self.assertTrue(lines, "no line of the skill tells the orchestrator to relay the PROGRESS line")
         self.assertTrue(any("3 minutes" in l for l in lines), lines)

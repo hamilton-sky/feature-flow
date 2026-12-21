@@ -1,5 +1,5 @@
 digraph flow {
-  graph [bgcolor="#f8fafc",pad="0.28",nodesep="0.34",ranksep="0.42",fontname="Helvetica",fontsize=18,fontcolor="#112b46",labelloc="t",label="Feature Flow   /   From request to completion\n"]
+  graph [bgcolor="#f8fafc",pad="0.28",nodesep="0.34",ranksep="0.42",fontname="Helvetica",fontsize=18,fontcolor="#112b46",labelloc="t",label="Skywrights   /   From request to completion\n"]
   node [shape=box,style="filled,rounded",fontname="Helvetica",fontsize=12,color="#aac3d7",fontcolor="#112b46",fillcolor="white",margin="0.18,0.11"]
   edge [arrowsize=0.65,color="#607d92",fontcolor="#39566f",fontsize=10,fontname="Helvetica"]
   input [label="Task, ticket or plan",fillcolor="#174465",fontcolor="white"]

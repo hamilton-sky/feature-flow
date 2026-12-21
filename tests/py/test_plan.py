@@ -8,14 +8,14 @@ import unittest
 
 from helpers import ROOT, Repo, ticket_text
 
-DRAFT = ".feature-flow/state/draft/g"
+DRAFT = ".skywrights/state/draft/g"
 
 
 class Planning(unittest.TestCase):
     def setUp(self):
         self.repo = Repo()
         for folder in ("guides", "agents"):
-            shutil.copytree(str(ROOT / folder), str(self.repo.path(".feature-flow/" + folder)))
+            shutil.copytree(str(ROOT / folder), str(self.repo.path(".skywrights/" + folder)))
         self.repo.path("brief.md").write_text("Feature: g\nWhat: a thing\nThe bar: `true` exits 0\n", encoding="utf-8")
         self.repo.commit("guides and a brief")
 
@@ -52,7 +52,7 @@ class Planning(unittest.TestCase):
         self.assertIn("`%s/`" % DRAFT, out)
         self.assertNotIn("<draft>", out)
         self.assertTrue(out.endswith("The bar: `true` exits 0"), out[-80:])
-        self.assertEqual(self.repo.path(".feature-flow/state/brief-g.md").read_text(encoding="utf-8"),
+        self.assertEqual(self.repo.path(".skywrights/state/brief-g.md").read_text(encoding="utf-8"),
                          "Feature: g\nWhat: a thing\nThe bar: `true` exits 0\n")
         self.assertTrue(self.repo.path(DRAFT + "/tasks").is_dir())
         self.assertEqual(self.repo.porcelain(), "")
@@ -81,10 +81,10 @@ class Planning(unittest.TestCase):
 
     # ---- the brainstorm ------------------------------------------------
 
-    def brainstorm(self, line="Brainstorm: .feature-flow/state/brainstorm-g.md\n"):
+    def brainstorm(self, line="Brainstorm: .skywrights/state/brainstorm-g.md\n"):
         self.repo.path("brief.md").write_text("Feature: g\nWhat: a thing\nThe bar: `true` exits 0\n" + line,
                                               encoding="utf-8")
-        notes = self.repo.path(".feature-flow/state/brainstorm-g.md")
+        notes = self.repo.path(".skywrights/state/brainstorm-g.md")
         notes.parent.mkdir(parents=True, exist_ok=True)
         notes.write_text("# Brainstorm: g\n\nPicked by: person\n\n## Chosen\n\nA\n", encoding="utf-8")
         return notes
@@ -113,7 +113,7 @@ class Planning(unittest.TestCase):
         self.assertIn("Picked by: person", self.repo.path(DRAFT + "/brainstorm.md").read_text(encoding="utf-8"))
 
     def test_a_brief_without_a_brainstorm_line_ignores_an_old_brainstorm(self):
-        self.brainstorm(line="Brainstorm: <.feature-flow/state/brainstorm-<feature>.md, only when Step 0 ran>\n")
+        self.brainstorm(line="Brainstorm: <.skywrights/state/brainstorm-<feature>.md, only when Step 0 ran>\n")
         rc, out, _ = self.flow("plan-prompt", "brief.md")
         self.assertEqual(rc, 0, out)
         self.assertNotIn("## The brainstorm", out)
@@ -123,11 +123,11 @@ class Planning(unittest.TestCase):
         self.brainstorm(line="Brainstorm: notes.md\n")
         rc, out, _ = self.flow("plan-prompt", "brief.md")
         self.assertEqual((rc, out), (1, "STOP the brief's Brainstorm: line must name "
-                                        ".feature-flow/state/brainstorm-g.md, not notes.md"))
+                                        ".skywrights/state/brainstorm-g.md, not notes.md"))
         self.brainstorm().unlink()
         rc, out, _ = self.flow("plan-prompt", "brief.md")
         self.assertEqual(rc, 1)
-        self.assertTrue(out.startswith("STOP the brief names the brainstorm .feature-flow/state/brainstorm-g.md, "
+        self.assertTrue(out.startswith("STOP the brief names the brainstorm .skywrights/state/brainstorm-g.md, "
                                        "which does not exist"), out)
 
     def ask(self, text="How does the code export rows today?\n"):
@@ -146,7 +146,7 @@ class Planning(unittest.TestCase):
             self.assertIn("How does the code export rows today?", out)
             self.assertTrue(out.endswith(end), out[-80:])
         self.assertIn("ROLE: planner", self.flow("brainstorm-prompt", "web", q)[1])
-        log = self.repo.path(".feature-flow/state/flow-g.log").read_text(encoding="utf-8")
+        log = self.repo.path(".skywrights/state/flow-g.log").read_text(encoding="utf-8")
         for event in ("BRAINSTORM-SCOUT", "BRAINSTORM-ARCHITECT", "BRAINSTORM-SKEPTIC", "BRAINSTORM-WEB"):
             self.assertIn(event, log)
         self.assertEqual(self.repo.porcelain(), "?? q.md")
@@ -164,7 +164,7 @@ class Planning(unittest.TestCase):
         for helper in ("architect", "po"):
             self.assertEqual(self.flow("brainstorm-prompt", helper, q)[0], 0)
         self.assertEqual(self.flow("brainstorm-prompt", "designer", q)[0], 1)  # the consultants share 2
-        self.repo.path(".feature-flow/state/brainstorm-g.helpers").unlink()
+        self.repo.path(".skywrights/state/brainstorm-g.helpers").unlink()
         self.assertEqual(self.flow("brainstorm-prompt", "designer", q)[0], 0)
 
     def test_a_lens_gets_the_lens_role_and_its_own_guide(self):
@@ -177,7 +177,7 @@ class Planning(unittest.TestCase):
         self.assertNotIn("# The security lens", out)
         self.assertIn("A. Stream it.", out)
         self.assertTrue(out.endswith("`LENS: DONE`."), out[-60:])
-        self.assertIn("BRAINSTORM-UX", self.repo.path(".feature-flow/state/flow-g.log").read_text(encoding="utf-8"))
+        self.assertIn("BRAINSTORM-UX", self.repo.path(".skywrights/state/flow-g.log").read_text(encoding="utf-8"))
 
     def test_the_lenses_share_one_limit(self):
         q = self.ask()
@@ -233,7 +233,7 @@ class Planning(unittest.TestCase):
         for name in ("spec.md", "map.md", "learnings.md", "commands.md", "tasks/01-a.md", "tasks/02-b.md"):
             self.assertTrue(self.repo.path("plans/g/" + name).is_file(), name)
         self.assertIn("plans/g/", self.repo.porcelain())
-        self.assertIn("PLAN-ACCEPT", self.repo.path(".feature-flow/state/flow-g.log").read_text(encoding="utf-8"))
+        self.assertIn("PLAN-ACCEPT", self.repo.path(".skywrights/state/flow-g.log").read_text(encoding="utf-8"))
 
     def test_plan_accept_stops_on_saved_engineering_decisions(self):
         self.flow("plan-prompt", "brief.md")
@@ -244,7 +244,7 @@ class Planning(unittest.TestCase):
         block = ('ENGINEERING: {"action":"block","summary":"Missing dependency",'
                  '"reason":"Cannot proceed","evidence":"Required tool missing"}\n')
         for role in ("plan-reply", "plan-review"):
-            path = self.repo.path(".feature-flow/state/" + role + "-g.txt")
+            path = self.repo.path(".skywrights/state/" + role + "-g.txt")
             for line, expected in ((ask, "Engineering approval required"),
                                    (block, "Engineering prerequisite missing"),
                                    ("ENGINEERING: invalid\n", "Invalid engineering report")):
@@ -260,7 +260,7 @@ class Planning(unittest.TestCase):
     def test_plan_accept_requires_a_passing_saved_review_when_the_mode_calls_for_one(self):
         self.flow("plan-prompt", "brief.md")
         self.write_draft()
-        path = self.repo.path(".feature-flow/state/plan-review-g.txt")
+        path = self.repo.path(".skywrights/state/plan-review-g.txt")
         path.write_text("The bar does not cover the new API.\nPLAN-REVIEW: FAIL\n", encoding="utf-8")
         rc, out, _ = self.flow("plan-accept")
         self.assertEqual(rc, 1, out)

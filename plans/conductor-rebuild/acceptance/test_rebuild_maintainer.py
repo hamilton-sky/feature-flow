@@ -35,34 +35,34 @@ def find(test, package, name):
 
 
 class Layout(unittest.TestCase):
-    # - [ ] Each phase (build, review, ask, test, final) is a class in `feature_flow/conductor/phases/` (new), found
+    # - [ ] Each phase (build, review, ask, test, final) is a class in `skywrights/conductor/phases/` (new), found
     #   through one registry; `next`, `prompt`, `verdict`, `scouts`, `pending_phase` and `phase_key` route through it.
     def test_each_phase_is_a_class_in_phases_found_through_one_registry(self):
-        registry = find(self, "feature_flow.conductor.phases", "REGISTRY")
+        registry = find(self, "skywrights.conductor.phases", "REGISTRY")
         for word in ("build", "review", "ask", "test", "final"):
             self.assertIn(word, registry)
             self.assertTrue(inspect.isclass(registry[word]), "%s is not a class" % word)
-            self.assertTrue(registry[word].__module__.startswith("feature_flow.conductor.phases"),
+            self.assertTrue(registry[word].__module__.startswith("skywrights.conductor.phases"),
                             registry[word].__module__)
-        self.assertTrue(find(self, "feature_flow.conductor.phases", "TRANSITIONS"))
+        self.assertTrue(find(self, "skywrights.conductor.phases", "TRANSITIONS"))
 
-    # - [ ] Serial, batch and lane runs are scheduler classes in `feature_flow/conductor/schedulers/` (new), chosen once
+    # - [ ] Serial, batch and lane runs are scheduler classes in `skywrights/conductor/schedulers/` (new), chosen once
     #   per call; the end of a run (acceptance tests due, the acceptance run, the feature review, `DONE`) is one shared
     #   step.
     def test_serial_batch_and_lane_runs_are_scheduler_classes_with_one_end_of_run(self):
         for name in ("SerialScheduler", "BatchScheduler", "LaneScheduler", "EndOfRun"):
-            found = find(self, "feature_flow.conductor.schedulers", name)
+            found = find(self, "skywrights.conductor.schedulers", name)
             self.assertTrue(inspect.isclass(found), "%s is not a class" % name)
         for name in ("SerialScheduler", "BatchScheduler", "LaneScheduler"):
-            cls = find(self, "feature_flow.conductor.schedulers", name)
+            cls = find(self, "skywrights.conductor.schedulers", name)
             for method in ("next", "on_passed", "resume"):
                 self.assertTrue(callable(getattr(cls, method, None)), "%s has no %s" % (name, method))
 
-    # - [ ] Which modes may run together is one table in `feature_flow/conductor/settings.py` (new), with a test per row.
+    # - [ ] Which modes may run together is one table in `skywrights/conductor/settings.py` (new), with a test per row.
     #   (Interfaces: `Settings`, a frozen dataclass; `MODE_RULES`, one table of mode rules: lanes vs relay, batch
     #   preconditions, lanes need the repo top, the `FLOW_LANES` range, `FLOW_DRIVER` and `FLOW_FAST` values.)
     def test_settings_is_a_frozen_dataclass_and_mode_rules_one_table(self):
-        settings = load(self, "feature_flow.conductor.settings")
+        settings = load(self, "skywrights.conductor.settings")
         self.assertTrue(dataclasses.is_dataclass(settings.Settings))
         fields = dataclasses.fields(settings.Settings)
         self.assertTrue(fields)
@@ -74,7 +74,7 @@ class Layout(unittest.TestCase):
     # Interfaces: `planning.py`: `Planner` with `plan_prompt`, `plan_review_prompt`, `plan_accept`, `plan_scouts`,
     # `plan_scout_prompt`, `consult_prompt`, `brainstorm_prompt`; the facade forwards each.
     def test_planner_holds_the_planning_commands(self):
-        planning = load(self, "feature_flow.conductor.planning")
+        planning = load(self, "skywrights.conductor.planning")
         for name in ("plan_prompt", "plan_review_prompt", "plan_accept", "plan_scouts", "plan_scout_prompt",
                      "consult_prompt", "brainstorm_prompt"):
             self.assertTrue(callable(getattr(planning.Planner, name, None)), "Planner has no %s" % name)
@@ -89,7 +89,7 @@ class Levels(unittest.TestCase):
     table test."""
 
     def levels(self):
-        return load(self, "feature_flow.conductor.policy.levels")
+        return load(self, "skywrights.conductor.policy.levels")
 
     def test_declared_returns_todays_level_and_reason(self):
         declared = self.levels().declared
@@ -163,7 +163,7 @@ class Review(unittest.TestCase):
     methods for every row of a table test."""
 
     def test_after_checks_decides_and_writes_todays_notes(self):
-        after_checks = load(self, "feature_flow.conductor.policy.review").after_checks
+        after_checks = load(self, "skywrights.conductor.policy.review").after_checks
         note = "this ticket is level 2 (standard)"
         # (level, fast, gate_on, checks_ran, small_note, review_mode, spec_ok, round_no, level_note) -> want
         rows = (
@@ -185,7 +185,7 @@ class Review(unittest.TestCase):
             self.assertEqual((got[0], got[1], list(got[2]), list(got[3])), want, args)
 
     def test_after_checks_defers_below_level_3_in_fast_mode_with_the_gate_on(self):
-        after_checks = load(self, "feature_flow.conductor.policy.review").after_checks
+        after_checks = load(self, "skywrights.conductor.policy.review").after_checks
         self.assertEqual(after_checks(2, True, True, True, "", "auto", "", 0, "n")[0], "defer")
         self.assertEqual(after_checks(0, True, True, True, "", "auto", "", 0, "")[0], "defer")
         self.assertEqual(after_checks(3, True, True, True, "", "auto", "", 0, "n")[0], "review")
@@ -194,7 +194,7 @@ class Review(unittest.TestCase):
 
     # Edge case: A level 2 ticket past `FULL_ROUNDS` with only majors -> Passes with follow-ups, as `judge_review` does.
     def test_on_fail_passes_a_level_2_ticket_past_its_full_rounds_with_only_majors(self):
-        on_fail = load(self, "feature_flow.conductor.policy.review").on_fail
+        on_fail = load(self, "skywrights.conductor.policy.review").on_fail
         majors = "1. major: a thing\n2. minor: a nit\nREVIEW: FAIL\n"
         blocker = "1. blocker: broken\n2. major: a thing\nREVIEW: FAIL\n"
         rows = (
@@ -212,7 +212,7 @@ class Review(unittest.TestCase):
             self.assertEqual(on_fail(*args), want, args)
 
     def test_round_cap_gives_todays_rounds(self):
-        round_cap = load(self, "feature_flow.conductor.policy.limits").round_cap
+        round_cap = load(self, "skywrights.conductor.policy.limits").round_cap
         for args, want in (((1, 3), 1), ((1, 0), 0), ((0, 3), 3), ((2, 3), 3), ((3, 5), 5), ((2, 1), 1)):
             self.assertEqual(round_cap(*args), want, args)
 

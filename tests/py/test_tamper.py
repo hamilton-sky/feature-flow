@@ -7,7 +7,7 @@ import helpers
 from helpers import Repo
 
 T1 = "plans/f/tasks/01-a.md"
-EDITS = ("feature_flow/verify/floorguard.py", "scripts/flow.py")
+EDITS = ("skywrights/verify/floorguard.py", "scripts/flow.py")
 
 
 class Tamper:
@@ -33,7 +33,7 @@ class Tamper:
         pass
 
     def edited(self):
-        return (self.prefix + "feature_flow/verify/floorguard.py", "scripts/flow.py")
+        return (self.prefix + "skywrights/verify/floorguard.py", "scripts/flow.py")
 
     def begin(self):
         rc, out = self.repo.flow("start")
@@ -75,11 +75,11 @@ class SourceCheckout(Tamper, unittest.TestCase):
 
 
 class InstallTamper(Tamper):
-    prefix = ".feature-flow/"
+    prefix = ".skywrights/"
     private = False
 
     def layout(self):
-        shutil.rmtree(str(self.repo.path("feature_flow")))
+        shutil.rmtree(str(self.repo.path("skywrights")))
         shutil.rmtree(str(self.repo.path("scripts")))
         self.repo.commit("remove the source copy")
         args = [sys.executable, str(helpers.ROOT / "install.py"), str(self.repo.dir)]

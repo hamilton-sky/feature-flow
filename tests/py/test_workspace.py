@@ -13,11 +13,11 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import codehash, lanes, prompts  # the package under test, from this checkout
-from feature_flow.conductor import Stop
-from feature_flow.conductor.phases.ask import Ask
-from feature_flow.conductor.schedulers import LaneScheduler
-from feature_flow.conductor.workspace import INTEGRATION, LANE, MAIN, Workspace
+from skywrights.conductor import codehash, lanes, prompts  # the package under test, from this checkout
+from skywrights.conductor import Stop
+from skywrights.conductor.phases.ask import Ask
+from skywrights.conductor.schedulers import LaneScheduler
+from skywrights.conductor.workspace import INTEGRATION, LANE, MAIN, Workspace
 from test_schedulers import Run
 
 T = "plans/f/tasks/01-a.md"
@@ -117,7 +117,7 @@ class Lanes(unittest.TestCase):
         path = lanes.lane_path(run.c.top, "f", 1)
         lanes.ensure(run.c.top, path)
         for where, text in ((run.c.top, "THE MAIN ROLE"), (path, "THE LANE COPY")):
-            agents = where / ".feature-flow" / "agents"
+            agents = where / ".skywrights" / "agents"
             agents.mkdir(parents=True, exist_ok=True)
             (agents / prompts.ROLES["ask-architect"]).write_text(text + "\n", encoding="utf-8")
         ws = LaneScheduler(run.c).workspace(1)
@@ -143,18 +143,18 @@ class PromptTop(unittest.TestCase):
         self.lane = self.root / "lane"
         for where in (self.top, self.lane):
             for folder, name in (("guides", "build.md"), ("agents", "ticket-builder.md"), ("guides", "debug.md")):
-                (where / ".feature-flow" / folder).mkdir(parents=True, exist_ok=True)
-                (where / ".feature-flow" / folder / name).write_text(
+                (where / ".skywrights" / folder).mkdir(parents=True, exist_ok=True)
+                (where / ".skywrights" / folder / name).write_text(
                     "%s %s\n" % (folder, where.name), encoding="utf-8")
         os.chdir(str(self.lane))
 
     def test_find_file_reads_from_the_top_it_is_given(self):
         self.assertEqual(prompts.find_file(self.scripts, "guides", "build.md", top=str(self.top)),
-                         self.top / ".feature-flow" / "guides" / "build.md")
+                         self.top / ".skywrights" / "guides" / "build.md")
 
     def test_find_file_keeps_its_three_argument_form(self):
         self.assertEqual(prompts.find_file(self.scripts, "guides", "build.md").resolve(),
-                         self.lane / ".feature-flow" / "guides" / "build.md")
+                         self.lane / ".skywrights" / "guides" / "build.md")
 
     def test_build_reads_the_guide_and_the_role_from_the_top(self):
         text = prompts.build("build", self.scripts, "f", T, "01", "abc", retry=True, top=str(self.top))
@@ -174,7 +174,7 @@ class CodeFingerprint(unittest.TestCase):
     """While a lane works, the flow-code fingerprint covers the roles and guides the prompts read: the main
     worktree's, never the lane's copies."""
 
-    ROLE = Path(".feature-flow") / "agents" / prompts.ROLES["review"]
+    ROLE = Path(".skywrights") / "agents" / prompts.ROLES["review"]
 
     def setUp(self):
         self.run = run = Run(self, {"01-a": ()})

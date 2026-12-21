@@ -9,9 +9,9 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import eval_counts, evaluate, stop_kinds  # the package under test, from this checkout
-from feature_flow.conductor import codeintel
-from feature_flow.infra import state
+from skywrights.commands import eval_counts, evaluate, stop_kinds  # the package under test, from this checkout
+from skywrights.conductor import codeintel
+from skywrights.infra import state
 
 LOG = """2026-10-23T10:00:00Z,-,START
 2026-10-23T10:00:10Z,01,BUILD
@@ -141,8 +141,8 @@ class CountsTests(unittest.TestCase):
 
 class StopKindTests(unittest.TestCase):
     F4_FLOW = ["01's failing test commit abc is before where this build started (def), so the test-first check cannot",
-               "the installed skill copy is out of date: run feature-flow install",
-               "flow files changed since the last step: skills/feature-flow/SKILL.md"]
+               "the installed skill copy is out of date: run skywrights install",
+               "flow files changed since the last step: skills/skywrights/SKILL.md"]
 
     def test_each_kind(self):
         cases = {"01 still fails the gate (full) after 3 round(s)": "work",

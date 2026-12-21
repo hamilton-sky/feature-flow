@@ -1,4 +1,4 @@
-"""One door for draft edits (feature_flow/plan/draft_edit.py): the lock, the freeze rule, stale writes and approvals,
+"""One door for draft edits (skywrights/plan/draft_edit.py): the lock, the freeze rule, stale writes and approvals,
 reached through the core, the page's picks, the MCP save_draft and mode-fit set."""
 
 import json
@@ -15,12 +15,12 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import block_api, block_mcp_write
-from feature_flow.conductor import modefit
-from feature_flow.infra import plan_approval, plan_lock
-from feature_flow.pages import flow_plan
-from feature_flow.plan import draft_edit
-from feature_flow.plan.block_modes import mode_flow
+from skywrights.commands import block_api, block_mcp_write
+from skywrights.conductor import modefit
+from skywrights.infra import plan_approval, plan_lock
+from skywrights.pages import flow_plan
+from skywrights.plan import draft_edit
+from skywrights.plan.block_modes import mode_flow
 from test_lanes_width import CSV, write_plan
 
 
@@ -33,7 +33,7 @@ class Draft(unittest.TestCase):
         self.cwd = os.getcwd()
         self.addCleanup(os.chdir, self.cwd)
         os.chdir(str(self.dir))
-        state = self.dir / ".feature-flow" / "state"
+        state = self.dir / ".skywrights" / "state"
         write_plan(state / "draft-root", CSV)
         (state / "draft").mkdir()
         shutil.move(str(state / "draft-root" / "plans" / "csv"), str(state / "draft" / "csv"))
@@ -93,7 +93,7 @@ class Core(Draft):
         self.assertTrue((self.draft / (winner + ".txt")).exists())
         self.assertFalse((self.draft / (loser + ".txt")).exists())
         self.assertEqual([p.name for p in self.draft.glob("*.tmp")], [])
-        self.assertFalse(list((self.dir / ".feature-flow/state").glob("plan-accept-*.lock")))
+        self.assertFalse(list((self.dir / ".skywrights/state").glob("plan-accept-*.lock")))
 
     def test_an_accepted_plan_freezes_its_draft(self):
         self.accept()

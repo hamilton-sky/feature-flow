@@ -572,15 +572,15 @@ test('delayed approval preserves newer staged list choices', async () => {
   } finally { await context.close(); }
 });
 
-test('FeatureFlow refreshes draft to completed build while retaining a dirty editor', async () => {
+test('Skywrights refreshes draft to completed build while retaining a dirty editor', async () => {
   const root = fs.mkdtempSync(path.join(dir, 'feature-'));
-  const draft = path.join(root, '.feature-flow', 'state', 'draft', 'demo');
+  const draft = path.join(root, '.skywrights', 'state', 'draft', 'demo');
   fs.mkdirSync(path.join(draft, 'tasks'), {recursive: true});
   fs.writeFileSync(path.join(draft, 'commands.md'), 'Profile: standard\n');
   fs.writeFileSync(path.join(draft, 'tasks', '01-test.md'), '# Test\n\nStatus: open\nBlocked by: none\n');
   const folder = path.join(root, 'live');
   const repo = path.resolve(PACKAGE, '..', '..');
-  const proc = spawn(PYTHON, ['-u', '-m', 'feature_flow', 'brainstorm-page', 'demo', '--serve', folder],
+  const proc = spawn(PYTHON, ['-u', '-m', 'skywrights', 'brainstorm-page', 'demo', '--serve', folder],
     {cwd: root, env: {...process.env, PYTHONPATH: repo}});
   try {
     const url = await new Promise((resolve, reject) => {
@@ -593,7 +593,7 @@ test('FeatureFlow refreshes draft to completed build while retaining a dirty edi
     await page.locator('#talk textarea').fill('Why this ticket?');
     await page.locator('#talk button.go').click();
     await page.waitForFunction(() => document.querySelector('#talk').textContent.includes('Why this ticket?'));
-    execFileSync(PYTHON, ['-m', 'feature_flow', 'brainstorm-page', 'demo', '--answer', folder, '1', 'Because it is needed'],
+    execFileSync(PYTHON, ['-m', 'skywrights', 'brainstorm-page', 'demo', '--answer', folder, '1', 'Because it is needed'],
       {cwd: root, env: {...process.env, PYTHONPATH: repo}});
     await page.waitForFunction(() => document.querySelector('#talk').textContent.includes('Because it is needed'));
     await page.locator('#tab-4').click();

@@ -1,4 +1,4 @@
-"""A small synchronous client for `feature-flow blocks mcp`, for the drive_status tests. Not a test file."""
+"""A small synchronous client for `skywrights blocks mcp`, for the drive_status tests. Not a test file."""
 
 import asyncio
 import importlib.util
@@ -18,7 +18,7 @@ async def _session(cwd, options, work):
     from mcp.client.stdio import stdio_client
 
     params = StdioServerParameters(
-        command=sys.executable, args=["-m", "feature_flow", "blocks", "mcp", *options],
+        command=sys.executable, args=["-m", "skywrights", "blocks", "mcp", *options],
         env={"PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1", "FLOW_DIR": "plans"}, cwd=str(cwd))
     with tempfile.TemporaryFile(mode="w+") as stderr:
         async with stdio_client(params, errlog=stderr) as (read, write):

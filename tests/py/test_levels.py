@@ -9,11 +9,11 @@ import unittest
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow import conductor  # the package under test, from this checkout
-from feature_flow.commands import report
-from feature_flow.plan import status
-from feature_flow.plan import tickets
-from feature_flow.infra import state
+from skywrights import conductor  # the package under test, from this checkout
+from skywrights.commands import report
+from skywrights.plan import status
+from skywrights.plan import tickets
+from skywrights.infra import state
 
 PYTHON = '"%s"' % sys.executable
 T1 = "plans/f/tasks/01-a.md"

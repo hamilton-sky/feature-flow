@@ -10,7 +10,7 @@ from unittest import mock
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.verify import draft_checks
+from skywrights.verify import draft_checks
 
 
 COMMANDS = """Build: `tool build`
@@ -121,7 +121,7 @@ class DraftChecks(unittest.TestCase):
     def test_shared_commands_and_nondefault_ticket_folder(self):
         self.spec.write_text("A real server with Open Now. Never assert one filtered result.")
         self.write(1, "Release the delayed response. Wait for requestfailed before two animation frames.", FULL)
-        shared = self.top / ".feature-flow"
+        shared = self.top / ".skywrights"
         shared.mkdir()
         self.config.rename(shared / "commands.md")
         self.tasks.rename(self.draft / "tickets")

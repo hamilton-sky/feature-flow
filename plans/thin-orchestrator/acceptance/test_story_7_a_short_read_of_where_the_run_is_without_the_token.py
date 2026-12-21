@@ -1,4 +1,4 @@
-"""Story 7: the read-only `drive_status` tool on `feature-flow blocks mcp`."""
+"""Story 7: the read-only `drive_status` tool on `skywrights blocks mcp`."""
 
 import hashlib
 import json
@@ -23,7 +23,7 @@ Updated: 2026-12-13T10:04:10Z
 
 ## Resume
 
-FLOW_TRUST=0123456789abcdef.0123456789abcdef FLOW_SESSION=%s feature-flow drive f
+FLOW_TRUST=0123456789abcdef.0123456789abcdef FLOW_SESSION=%s skywrights drive f
 
 ## Last wake
 
@@ -63,7 +63,7 @@ class DriveStatus(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.repo = Path(scratch.name)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True, timeout=30)
-        self.state = self.repo / ".feature-flow" / "state"
+        self.state = self.repo / ".skywrights" / "state"
         self.state.mkdir(parents=True)
 
     def write_run(self):
@@ -73,7 +73,7 @@ class DriveStatus(unittest.TestCase):
     def status(self, feature="f", *options):
         return mcp_support.call(self.repo, "drive_status", {"feature": feature}, *options)
 
-    # - [ ] `feature-flow blocks mcp` (with or without `--write`) lists a tool named `drive_status`, with input
+    # - [ ] `skywrights blocks mcp` (with or without `--write`) lists a tool named `drive_status`, with input
     #   `{"feature": <string>}` (required, no other property), an output schema, and `readOnlyHint` true.
     def test_the_tool_is_listed_with_and_without_write_as_a_read_only_tool(self):
         for options in ((), ("--write",)):
@@ -133,7 +133,7 @@ class DriveStatus(unittest.TestCase):
             text = mcp_support.result_text(result)
             self.assertNotIn(TOKEN, text)
             self.assertNotIn("FLOW_SESSION=", text)
-            self.assertNotIn("feature-flow drive f", text)  # the Resume section itself is never returned
+            self.assertNotIn("skywrights drive f", text)  # the Resume section itself is never returned
             self.assertIn("<session>", text)  # the token elsewhere is masked
 
     # - [ ] For a feature with no progress log and no handoff file, `drive_status` returns `progress` `[]`,
@@ -147,9 +147,9 @@ class DriveStatus(unittest.TestCase):
         self.assertIsNone(data["handoff"])
 
     # - [ ] A feature name that is not a plain folder name (`../x`, `a/b`) is an error result with the code
-    #   `invalid_feature`; no file outside `.feature-flow/state/` is read.
+    #   `invalid_feature`; no file outside `.skywrights/state/` is read.
     def test_a_feature_name_that_is_not_plain_is_an_invalid_feature_error(self):
-        (self.repo / ".feature-flow" / "progress-x.log").write_text("2026-12-13T10:00:00Z WAKE done: x\n", encoding="utf-8")
+        (self.repo / ".skywrights" / "progress-x.log").write_text("2026-12-13T10:00:00Z WAKE done: x\n", encoding="utf-8")
         for name in ("../x", "a/b"):
             with self.subTest(name=name):
                 result = self.status(name)

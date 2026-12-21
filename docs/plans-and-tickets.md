@@ -22,7 +22,7 @@ plans/
         └── 03-acceptance.md
 ```
 
-Set a feature-wide role specialty in `commands.md`, for example `Tester default: accessibility`. Set a ticket override in the ticket header, such as `Reviewer: security`. Check the available role and profile combinations with `feature-flow blocks profiles <feature>`. A named check is bound in `commands.md` and scheduled in `flow.json`. The conductor reads approved selections from Git, including when a ticket is retried or reviewed at a checkpoint. [Plan and dispatch example](block-flow-lifecycle.md)
+Set a feature-wide role specialty in `commands.md`, for example `Tester default: accessibility`. Set a ticket override in the ticket header, such as `Reviewer: security`. Check the available role and profile combinations with `skywrights blocks profiles <feature>`. A named check is bound in `commands.md` and scheduled in `flow.json`. The conductor reads approved selections from Git, including when a ticket is retried or reviewed at a checkpoint. [Plan and dispatch example](block-flow-lifecycle.md)
 
 
 `commands.md` and `learnings.md` are separate from the map because they follow different rules. Commands are approved by a human and read by the scripts, so they are frozen. Learnings grow with every ticket, so they are append only and a human prunes them (`--check` warns past 40 lines). The map stays short.
@@ -84,11 +84,11 @@ prints OK
 
 ## Starting from Spec Kit or OpenSpec
 
-If you already plan with [GitHub Spec Kit](https://github.com/github/spec-kit) or [OpenSpec](https://github.com/Fission-AI/OpenSpec), feature-flow can build what they planned:
+If you already plan with [GitHub Spec Kit](https://github.com/github/spec-kit) or [OpenSpec](https://github.com/Fission-AI/OpenSpec), skywrights can build what they planned:
 
 ```bash
-feature-flow import specs/001-photo-albums albums              # a Spec Kit feature folder (or its tasks.md)
-feature-flow import openspec/changes/add-auth auth             # an OpenSpec change folder
+skywrights import specs/001-photo-albums albums              # a Spec Kit feature folder (or its tasks.md)
+skywrights import openspec/changes/add-auth auth             # an OpenSpec change folder
 python3 scripts/flow-status.py albums --import specs/001-photo-albums   # the same, from a repo install
 ```
 
@@ -100,4 +100,4 @@ Or ask the session to plan `albums` from `specs/001-photo-albums`. Either way it
 - **spec.md** carries the source's `spec.md` and `plan.md` (Spec Kit) or `proposal.md` and `design.md` (OpenSpec).
 - **What you add:** the commands (`commands.md` is the template), a `check` block per ticket and the levels. `flow-status.py <feature> --lint` says what is missing. The skill does this with you, then asks for a yes before it commits the plan.
 
-**Ticket text that runs the conductor (0.53.0).** `--lint` rejects a ticket whose text, above `## Answer`, sets a conductor state (`parked`, `wontfix`, `needs-triage`, `needs-info`, `ready-for-human`, `waiting`) or tells a builder to run a conductor command (`feature-flow resume`, `flow.py next` and the like). It reports one error per line. The header's `Status:` line and the Answer are not read. Only the orchestrator does those things: a ticket records its results and resolves. So a ticket that "proves the bar" runs its commands, records the results in its Answer and resolves even when one fails, because the conductor runs the acceptance tests itself once every ticket is resolved.
+**Ticket text that runs the conductor (0.53.0).** `--lint` rejects a ticket whose text, above `## Answer`, sets a conductor state (`parked`, `wontfix`, `needs-triage`, `needs-info`, `ready-for-human`, `waiting`) or tells a builder to run a conductor command (`skywrights resume`, `flow.py next` and the like). It reports one error per line. The header's `Status:` line and the Answer are not read. Only the orchestrator does those things: a ticket records its results and resolves. So a ticket that "proves the bar" runs its commands, records the results in its Answer and resolves even when one fails, because the conductor runs the acceptance tests itself once every ticket is resolved.

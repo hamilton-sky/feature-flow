@@ -13,7 +13,7 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.plan.block_modes import mode_flow
+from skywrights.plan.block_modes import mode_flow
 
 FLOW = "plans/f/flow.json"
 COMMANDS = "plans/f/commands.md"
@@ -48,7 +48,7 @@ class RouteTargets(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             holder = tempfile.TemporaryDirectory()
             self.addCleanup(holder.cleanup)
             self.homes[name] = holder.name

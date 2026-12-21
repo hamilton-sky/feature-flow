@@ -48,7 +48,7 @@ class Readable(FlowEditBase):
         rc, lines, err = self.after_build(base)
         self.assertEqual(rc, 0, (lines, err))
         self.assertRegex(lines[0], TRUST)
-        self.assertEqual(lines[1], "FLOW-EDIT feature_flow/verify/floorguard.py")
+        self.assertEqual(lines[1], "FLOW-EDIT skywrights/verify/floorguard.py")
 
 
 class ReadableWithoutFloor(FlowEditBase):

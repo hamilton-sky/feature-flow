@@ -115,7 +115,7 @@ class ReviewPasses(unittest.TestCase):
         self.assertEqual(self.repo.porcelain(), "")
         self.assertEqual(self.repo.path("plans/f/spec.md").read_text(encoding="utf-8"), readme)
         self.assertEqual(self.repo.state()["review_pass"], "spec")  # the edited review's PASS was thrown away
-        patch = self.repo.path(".feature-flow/state/edit-f-01.patch").read_text(encoding="utf-8")
+        patch = self.repo.path(".skywrights/state/edit-f-01.patch").read_text(encoding="utf-8")
         self.assertIn("+tampered", patch)
         self.assertIn("EDIT-UNDONE", self.repo.log())
         prompt = self.repo.flow("prompt")[1]

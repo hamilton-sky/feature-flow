@@ -12,8 +12,8 @@ from pathlib import Path
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow import cli
-from feature_flow.conductor import escalate, modefit
+from skywrights import cli
+from skywrights.conductor import escalate, modefit
 
 
 def ticket(num, *headers, touches="src/app.py"):
@@ -30,7 +30,7 @@ class Plan(unittest.TestCase):
         self.cwd = os.getcwd()
         os.chdir(self.tmp.name)
         self.addCleanup(os.chdir, self.cwd)
-        self.draft = Path(".feature-flow/state/draft/f")
+        self.draft = Path(".skywrights/state/draft/f")
 
     def write(self, mode, tickets, sensitive="src/auth/", folder=None):
         folder = folder or self.draft
@@ -167,8 +167,8 @@ class Cli(Plan):
         self.assertTrue(out.startswith("MODE-FIT ok small: "), out)
         self.assertIn("drop the line", out)
 
-    def test_the_feature_flow_command_runs_it_too(self):
-        from feature_flow import command
+    def test_the_skywrights_command_runs_it_too(self):
+        from skywrights import command
         self.write("small", [ticket(1, "Level: 3")])
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -239,7 +239,7 @@ class StartKeepsTheEscalation(unittest.TestCase):
         rc, out = repo.flow("start", FLOW_FAST="1")
         self.assertEqual((rc, out.split()[0]), (0, "OK"), out)
         self.assertEqual(repo.state().get("fast"), "1")
-        path = repo.path(".feature-flow/state/flow-f.state")
+        path = repo.path(".skywrights/state/flow-f.state")
         text = "".join(line for line in path.read_text(encoding="utf-8").splitlines(True)
                        if not line.startswith("fast="))
         path.write_text(text + "fast=\nescalated=1\n", encoding="utf-8")

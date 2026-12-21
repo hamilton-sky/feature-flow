@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Offline integration-contract runner for the Feature Flow / Skywrights CLI.
+"""Offline integration-contract runner for the Skywrights / Skywrights CLI.
 
 It drives an executable ONLY through subprocess calls (argv, stdin, stdout, stderr, exit code, files in
 the repository it creates). It never imports the engine, so the same file proves any build of the public
-CLI: a venv's `feature-flow`, `python -m feature_flow`, or a later renamed executable.
+CLI: a venv's `skywrights`, `python -m skywrights`, or a later renamed executable.
 
 usage: run_contract.py --cli "COMMAND [ARGS...]" [--examples DIR] [--only NAME[,NAME]] [--quick]
                        [--log-dir DIR] [--keep] [--list]
 
   --cli       the command that starts the CLI, split like a shell line, e.g.
-              `/venv/bin/feature-flow` or `/venv/bin/python -m feature_flow`
+              `/venv/bin/skywrights` or `/venv/bin/python -m skywrights`
   --examples  the synthetic examples folder (default: <repo>/examples/contract)
   --only      run only the named scenarios (see --list)
   --quick     skip scenarios marked slow (the multi-ticket ones)
@@ -166,7 +166,7 @@ class Harness:
         self.git("config", "gc.auto", "0")
         self.git("config", "maintenance.auto", "false")
         self.git("checkout", "-q", "-b", "work")
-        (self.repo / ".gitignore").write_text(".feature-flow/state/\n__pycache__/\n", encoding="utf-8")
+        (self.repo / ".gitignore").write_text(".skywrights/state/\n__pycache__/\n", encoding="utf-8")
 
     def python(self):
         return '"%s"' % sys.executable
@@ -184,9 +184,9 @@ class Harness:
 
     def quick_repo(self):
         self.init_repo()
-        (self.repo / ".feature-flow").mkdir()
+        (self.repo / ".skywrights").mkdir()
         shutil.copy(str(self.examples / "check.py"), str(self.repo / "check.py"))
-        (self.repo / ".feature-flow" / "commands.md").write_text(
+        (self.repo / ".skywrights" / "commands.md").write_text(
             "Test: %s check.py\nLint: echo lint\n" % self.python(), encoding="utf-8")
         self.commit("project defaults")
 
@@ -200,7 +200,7 @@ class Harness:
         return result
 
     def state(self):
-        return self.repo / ".feature-flow" / "state"
+        return self.repo / ".skywrights" / "state"
 
     def close(self):
         if not self.keep:
@@ -238,8 +238,8 @@ def install_profile(h):
         return h.installed
     done = h.cli_run("install", "--user", name="00-install")
     check(done.code == 0, "install --user failed\n" + done.brief())
-    check((h.home / ".feature-flow" / "scripts" / "flow-trust.py").is_file(),
-          "install --user did not place the runner scripts under HOME/.feature-flow/scripts")
+    check((h.home / ".skywrights" / "scripts" / "flow-trust.py").is_file(),
+          "install --user did not place the runner scripts under HOME/.skywrights/scripts")
     h.installed = True
     return True
 
@@ -535,7 +535,7 @@ def missing_reports(ctx):
 def quick_blocked(ctx):
     h = ctx.harness()
     h.quick_repo()
-    (h.repo / ".feature-flow" / "commands.md").write_text("Test: echo success\n", encoding="utf-8")  # no test evidence
+    (h.repo / ".skywrights" / "commands.md").write_text("Test: echo success\n", encoding="utf-8")  # no test evidence
     h.commit("a test command that proves nothing")
     base = h.head()
     run = h.one_json(quick_task(h, "blocked1"), 12)
@@ -687,7 +687,7 @@ def other_exit_codes(ctx):
     14 (time handoff, needs FLOW_DRIVE_MINUTES of wall clock) and 18 (an active worker) are not exercised."""
     q = ctx.harness()
     q.quick_repo()
-    (q.repo / ".feature-flow" / "commands.md").write_text("Test: %s check.py\nSensitive: billing/\n" % q.python(), encoding="utf-8")
+    (q.repo / ".skywrights" / "commands.md").write_text("Test: %s check.py\nSensitive: billing/\n" % q.python(), encoding="utf-8")
     q.commit("protected path")
     esc = q.one_json(q.run("--task", "change", "--feature", "s1", "--route", "quick", "--scope", "billing/a"), 11)
     check(esc["status"] == "escalation_required" and esc["selected_route"] == "careful" and esc["agent_calls"] == 0, "escalation shape")

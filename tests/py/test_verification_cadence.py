@@ -7,7 +7,7 @@ import unittest
 from helpers import ROOT
 from test_golden import CHECK, Session
 sys.path.insert(0, str(ROOT))
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 
 class VerificationCadence(unittest.TestCase):

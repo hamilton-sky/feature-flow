@@ -15,9 +15,9 @@ from unittest.mock import patch
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.conductor import fix_floor
-from feature_flow.conductor.phases.test import _attempt_log
-from feature_flow.verify import floorguard
+from skywrights.conductor import fix_floor
+from skywrights.conductor.phases.test import _attempt_log
+from skywrights.verify import floorguard
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -37,7 +37,7 @@ class AttemptLog(unittest.TestCase):
             (root / "child").mkdir()
             with patch("os.getcwd", return_value=str(root / "child" / "..")):
                 link = _attempt_log("diagnostics")
-            self.assertTrue(link.startswith(".feature-flow/state/acceptance-attempts/"), link)
+            self.assertTrue(link.startswith(".skywrights/state/acceptance-attempts/"), link)
             self.assertEqual((root / link).read_text(encoding="utf-8"), "diagnostics")
 
     def test_redirected_state_does_not_receive_output(self):
@@ -46,7 +46,7 @@ class AttemptLog(unittest.TestCase):
             outside = root / "outside"
             outside.mkdir()
             try:
-                (root / ".feature-flow").symlink_to(outside, target_is_directory=True)
+                (root / ".skywrights").symlink_to(outside, target_is_directory=True)
             except OSError as error:
                 self.skipTest(str(error))
             with patch("os.getcwd", return_value=str(root)):
@@ -201,10 +201,10 @@ raise SystemExit(0 if built else 1)
         self.assertTrue(self.flow("next")[1].startswith("TEST plans/f "))
         prompt = self.flow("prompt")[1]
         self.assertIn("harness timed out during application startup", prompt)
-        self.assertIn("Read the private command output in .feature-flow/state/acceptance-attempts/", prompt)
+        self.assertIn("Read the private command output in .skywrights/state/acceptance-attempts/", prompt)
         self.assertNotIn("private diagnostics", prompt)
         self.assertNotIn("private diagnostics", repo.log())
-        logs = list(repo.path(".feature-flow/state/acceptance-attempts").glob("*.log"))
+        logs = list(repo.path(".skywrights/state/acceptance-attempts").glob("*.log"))
         self.assertEqual(len(logs), 1)
         self.assertIn("private diagnostics", logs[0].read_text(encoding="utf-8"))
 
@@ -266,7 +266,7 @@ raise SystemExit(0 if built else 1)
         self.assertIn("ACCEPT-REPAIR-PROOF 02 " + repo.head(), repo.log())
 
     def test_a_fix_ticket_takes_only_flow_edit_from_the_plan(self):
-        repo = self.setup(floor="flow-edit, skip")  # the plan lets this feature change feature-flow's own code
+        repo = self.setup(floor="flow-edit, skip")  # the plan lets this feature change skywrights's own code
         self.flow("next")
         self.write_tests()
         self.flow("next")

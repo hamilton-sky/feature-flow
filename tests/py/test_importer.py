@@ -6,8 +6,8 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import importer  # the package under test, from this checkout
-from feature_flow.plan import status
+from skywrights.commands import importer  # the package under test, from this checkout
+from skywrights.plan import status
 
 SPECKIT = """# Tasks: Photo albums
 

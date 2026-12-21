@@ -285,7 +285,7 @@ class PlanningPrompts(PromptCase):
     # - `plan-review-prompt`
     def test_the_plan_review_prompt(self):
         self.draft()
-        draft = ".feature-flow/state/draft/g"
+        draft = ".skywrights/state/draft/g"
         self.write(draft + "/tasks/01-a.md", ticket("A", "—", ["Level: 2"]))
         for name in ("spec", "map", "learnings", "commands"):
             self.write("%s/%s.md" % (draft, name), "# %s\n" % name)
@@ -368,12 +368,12 @@ except ImportError:
 class BlockFlowPrompts(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(ROOT))
-        from feature_flow.plan.block_modes import mode_flow
+        from skywrights.plan.block_modes import mode_flow
         self.mode_flow = mode_flow
         self.repo = Repo(tickets=(("01-a", "Sign in", "—"),))
         self.addCleanup(self.repo.close)
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             holder = tempfile.TemporaryDirectory()
             self.addCleanup(holder.cleanup)
             self.homes[name] = holder.name
@@ -456,13 +456,13 @@ class BlockFlowPrompts(unittest.TestCase):
 
 
 class SourceFiles(unittest.TestCase):
-    # - No source file under `feature_flow/` other than the contract module holds the words `final reply must end`:
+    # - No source file under `skywrights/` other than the contract module holds the words `final reply must end`:
     #   every ending sentence comes from the contract.
     def test_only_the_contract_module_holds_the_ending_sentence(self):
-        contract = ROOT / "feature_flow" / "conductor" / "contract.py"
-        self.assertTrue(contract.is_file(), "feature_flow/conductor/contract.py does not exist")
+        contract = ROOT / "skywrights" / "conductor" / "contract.py"
+        self.assertTrue(contract.is_file(), "skywrights/conductor/contract.py does not exist")
         holders = []
-        for path in sorted((ROOT / "feature_flow").rglob("*")):
+        for path in sorted((ROOT / "skywrights").rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts and path != contract and path.suffix != ".pyc":
                 if "final reply must end" in path.read_text(encoding="utf-8", errors="replace"):
                     holders.append(path.relative_to(ROOT).as_posix())

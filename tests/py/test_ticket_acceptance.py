@@ -11,9 +11,9 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import report
-from feature_flow.infra import state
-from feature_flow.verify import proof  # noqa: E402
+from skywrights.commands import report
+from skywrights.infra import state
+from skywrights.verify import proof  # noqa: E402
 from test_phases import ACCEPT, PASSES_WHEN_BUILT, PYTHON, T1, Session, ticket  # noqa: E402
 
 COMMANDS = ("Smoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\nAcceptance: `%s %s`\n"
@@ -119,7 +119,7 @@ class Gate(unittest.TestCase):
 
     @staticmethod
     def log(repo):
-        found = sorted(repo.dir.glob(".feature-flow/state/*.log")) + sorted(repo.dir.glob(".feature-flow/**/*.log"))
+        found = sorted(repo.dir.glob(".skywrights/state/*.log")) + sorted(repo.dir.glob(".skywrights/**/*.log"))
         return "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in found)
 
 

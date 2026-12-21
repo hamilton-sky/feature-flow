@@ -23,5 +23,5 @@ fi
 if [ "${OPEN_DRAFT:-0}" = 1 ]; then
     set -- "$@" --draft --repo "${REPO:?}" --head "${HEAD_BRANCH:?}" --base "${BASE_BRANCH:?}"
 fi
-exec feature-flow publish "$FEATURE" --delivery-id "$DELIVERY_ID" --attempt "$ATTEMPT" \
+exec skywrights publish "$FEATURE" --delivery-id "$DELIVERY_ID" --attempt "$ATTEMPT" \
     --result "$CI_RESULT_FILE" --run-exit "$RUN_EXIT" --revision "$CI_COMMIT_SHA" --baseline "$BASELINE" "$@"

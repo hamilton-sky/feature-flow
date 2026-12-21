@@ -12,8 +12,8 @@ import helpers
 from test_golden import ACCEPT, PASS, PASSES_WHEN_BUILT, PYTHON, SPEC, Session
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import step_context
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.conductor import step_context
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 HEADING = step_context.HEADING
 T1 = "plans/f/tasks/01-a.md"
@@ -144,7 +144,7 @@ class AskPrompt(unittest.TestCase):
             self.assertTrue(line_of(s).startswith("ASK"))
             s.verdict("## Answer\n\nKeep it.\n\nANSWER: GIVEN\n")
             self.assertTrue(line_of(s).startswith("BUILD"))
-        path = s.repo.path(".feature-flow/state/flow-f.state")
+        path = s.repo.path(".skywrights/state/flow-f.state")
         # the stale id as save() would leave it: one ask_step record (a second, appended one is a damaged file)
         kept = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("ask_step=")]
         path.write_text("\n".join(kept + ["ask_step=consult-before-review"]) + "\n", encoding="utf-8")

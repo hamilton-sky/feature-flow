@@ -11,7 +11,7 @@ import unittest
 import helpers
 from helpers import Repo
 
-SKILLS = ("skills/feature-flow/SKILL.md", "adapters/codex/feature-flow/SKILL.md")
+SKILLS = ("skills/skywrights/SKILL.md", "adapters/codex/skywrights/SKILL.md")
 # spec.md § Interfaces, up to the pinned sha
 LOADER = (r'''python3 -I -c "import hashlib,sys;b=open(sys.argv[1],'rb').read().replace(b'\r\n',b'\n');'''
           r'''sys.exit(exec(compile(b,'flow-trust','exec')) if hashlib.sha256(b).hexdigest()==sys.argv[2] '''
@@ -54,7 +54,7 @@ class SkillLoaderText(unittest.TestCase):
             self.assertEqual(loader_line(rel)[1], runner_sha(), rel)
 
     def test_add_check_pins_the_same_trusted_runner_as_the_skills(self):
-        from feature_flow.commands.blocks import _RUNNER_PIN
+        from skywrights.commands.blocks import _RUNNER_PIN
 
         self.assertEqual(_RUNNER_PIN, runner_sha())
 
@@ -81,7 +81,7 @@ class LoaderRun(unittest.TestCase):
         self.runner = self.repo.path("scripts/flow-trust.py")
         shutil.copy(str(helpers.ROOT / "scripts" / "flow-trust.py"), str(self.runner))
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             folder = tempfile.TemporaryDirectory()
             self.addCleanup(folder.cleanup)
             self.homes[name] = folder.name

@@ -8,7 +8,7 @@ import unittest
 
 from helpers import Repo
 
-STATE = ".feature-flow/state/flow-f.state"
+STATE = ".skywrights/state/flow-f.state"
 
 
 class DamagedState(unittest.TestCase):

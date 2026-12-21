@@ -10,11 +10,11 @@ from unittest import mock
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.conductor import buildchecks, guards, interpreter
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.handlers import HANDLERS
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
-from feature_flow.plan.block_program import compile_program
+from skywrights.conductor import buildchecks, guards, interpreter
+from skywrights.conductor.errors import Stop
+from skywrights.conductor.handlers import HANDLERS
+from skywrights.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan.block_program import compile_program
 
 EVENTS = {"gate": ("GATE-FULL", "GATE-PASS"), "floor-guard": ("GUARD-PASS",), "footprint": ("CHANGED",),
           "done-when": ("DONEWHEN-PASS",), "ticket-acceptance": ("ACCEPT-TICKET-PASS",), "test-first": ()}

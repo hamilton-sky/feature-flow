@@ -31,7 +31,7 @@ class McpCase(unittest.IsolatedAsyncioTestCase):
         if "PATH" in os.environ:
             server_env.setdefault("PATH", os.environ["PATH"])
         params = StdioServerParameters(command=sys.executable,
-                                       args=["-m", "feature_flow", "blocks", "mcp", *options],
+                                       args=["-m", "skywrights", "blocks", "mcp", *options],
                                        env=server_env, cwd=str(cwd))
         with tempfile.TemporaryFile(mode="w+") as stderr:
             async with stdio_client(params, errlog=stderr) as (read, write):

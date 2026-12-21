@@ -30,7 +30,7 @@ FRESH = {"PYTHONDONTWRITEBYTECODE": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
 
 
 def clean_env(**extra):
-    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "FEATURE_FLOW_HOME")}
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "SKYWRIGHTS_HOME")}
     env.update(FRESH)
     env.update(extra)
     return env
@@ -43,7 +43,7 @@ def run(argv, **kw):
 
 
 def prefix(module):
-    return "feature_flow/" + module.split(".", 1)[1].replace(".", "/") if "." in module else module
+    return "skywrights/" + module.split(".", 1)[1].replace(".", "/") if "." in module else module
 
 
 def listing(folder):
@@ -66,7 +66,7 @@ class EnginePackage(unittest.TestCase):
         cls.engine_wheel, cls.engine_sdist = build_engine.build(root / "engine-dist", root / "stage")
         source = root / "full-src"
         shutil.copytree(str(ROOT), str(source), ignore=shutil.ignore_patterns(
-            ".git", "build", "dist", "dist-engine", "*.egg-info", "node_modules", "__pycache__", ".feature-flow"))
+            ".git", "build", "dist", "dist-engine", "*.egg-info", "node_modules", "__pycache__", ".skywrights"))
         done = run([sys.executable, "-m", "build", "--no-isolation", "--outdir", root / "full-dist", source],
                    env=dict(os.environ, **FRESH))
         if done.returncode:
@@ -99,7 +99,7 @@ class EnginePackage(unittest.TestCase):
 
     @classmethod
     def uninstall(cls, folder):
-        done = run([cls.python(folder), "-m", "pip", "uninstall", "-q", "-y", "feature-flow-cli"])
+        done = run([cls.python(folder), "-m", "pip", "uninstall", "-q", "-y", "skywrights"])
         assert done.returncode == 0, done.stderr
 
     @classmethod
@@ -108,7 +108,7 @@ class EnginePackage(unittest.TestCase):
         return Path(done.stdout.strip())
 
     def cli(self, folder):
-        return Path(folder) / ("Scripts" if os.name == "nt" else "bin") / ("feature-flow.exe" if os.name == "nt" else "feature-flow")
+        return Path(folder) / ("Scripts" if os.name == "nt" else "bin") / ("skywrights.exe" if os.name == "nt" else "skywrights")
 
     # ------------------------------------------------------------------ archives
     def names(self, archive):
@@ -123,7 +123,7 @@ class EnginePackage(unittest.TestCase):
 
     def test_the_engine_archives_carry_no_excluded_path(self):
         banned = [prefix(m) for m in build_engine.EXCLUDED] + [
-            "feature_flow/_bundle/skills", "feature_flow/_bundle/adapters", "feature_flow/_bundle/scripts/flow-view",
+            "skywrights/_bundle/skills", "skywrights/_bundle/adapters", "skywrights/_bundle/scripts/flow-view",
             "skills/", "adapters/", "scripts/flow-view", "packages/"]
         for archive in (self.engine_wheel, self.engine_sdist):
             names = self.names(archive)
@@ -136,22 +136,22 @@ class EnginePackage(unittest.TestCase):
                 self.assertEqual([n for n in names if n.endswith((".html", ".js", ".css"))], [])
 
     def test_the_engine_keeps_what_runs_offline(self):
-        needed = ["feature_flow/ENGINE", "feature_flow/command.py", "feature_flow/cli.py", "feature_flow/commands/run.py",
-                  "feature_flow/commands/drive.py", "feature_flow/commands/retro.py", "feature_flow/commands/delivery_verify.py",
-                  "feature_flow/commands/doctor_portable.py", "feature_flow/plan/block_data/v1/flow.schema.json",
-                  "feature_flow/plan/block_data/v3/flow.schema.json", "feature_flow/_bundle/guides/build.md",
-                  "feature_flow/_bundle/guides/templates/ticket.md", "feature_flow/_bundle/agents/ticket-builder.md",
-                  "feature_flow/_bundle/agents/ticket-reviewer.md", "feature_flow/_bundle/scripts/flow.py",
-                  "feature_flow/_bundle/scripts/flow-trust.py", "feature_flow/_bundle/scripts/flow-status.py"]
+        needed = ["skywrights/ENGINE", "skywrights/command.py", "skywrights/cli.py", "skywrights/commands/run.py",
+                  "skywrights/commands/drive.py", "skywrights/commands/retro.py", "skywrights/commands/delivery_verify.py",
+                  "skywrights/commands/doctor_portable.py", "skywrights/plan/block_data/v1/flow.schema.json",
+                  "skywrights/plan/block_data/v3/flow.schema.json", "skywrights/_bundle/guides/build.md",
+                  "skywrights/_bundle/guides/templates/ticket.md", "skywrights/_bundle/agents/ticket-builder.md",
+                  "skywrights/_bundle/agents/ticket-reviewer.md", "skywrights/_bundle/scripts/flow.py",
+                  "skywrights/_bundle/scripts/flow-trust.py", "skywrights/_bundle/scripts/flow-status.py"]
         names = self.names(self.engine_wheel)
         for path in needed:
             with self.subTest(path=path):
                 self.assertIn(path, names)
         with zipfile.ZipFile(str(self.engine_wheel)) as wheel:
-            self.assertEqual(wheel.read("feature_flow/_bundle/scripts/flow-trust.py"),
+            self.assertEqual(wheel.read("skywrights/_bundle/scripts/flow-trust.py"),
                              (ROOT / "scripts" / "flow-trust.py").read_bytes(), "the runner is the pinned file, byte for byte")
-        self.assertNotIn("feature_flow/ENGINE", self.names(self.full_wheel))
-        self.assertIn("feature_flow/pages/view.py", self.names(self.full_wheel))
+        self.assertNotIn("skywrights/ENGINE", self.names(self.full_wheel))
+        self.assertIn("skywrights/pages/view.py", self.names(self.full_wheel))
 
     def test_the_two_wheels_are_one_distribution(self):
         def read(wheel):
@@ -164,15 +164,15 @@ class EnginePackage(unittest.TestCase):
         engine, full = read(self.engine_wheel), read(self.full_wheel)
         self.assertEqual(engine[0], full[0])
         self.assertEqual(engine[1], full[1])
-        self.assertEqual(engine[0]["Version"], __import__("feature_flow").__version__)
+        self.assertEqual(engine[0]["Version"], __import__("skywrights").__version__)
 
     # ------------------------------------------------------------------ installed engine
     def test_an_installed_engine_has_no_optional_module_and_its_entries_import(self):
         folder = self.venv("engine", self.engine_wheel)
         python = self.python(folder)
         probe = ("import importlib.util, sys\nbad = [m for m in %r if importlib.util.find_spec(m) is not None]\n"
-                 "assert not bad, bad\n[__import__(m) for m in %r]\nimport feature_flow.cli, feature_flow.commands.flow_status\n"
-                 "import feature_flow.verify.gate, feature_flow.verify.floorguard\n") % (OPTIONAL, ENTRIES)
+                 "assert not bad, bad\n[__import__(m) for m in %r]\nimport skywrights.cli, skywrights.commands.flow_status\n"
+                 "import skywrights.verify.gate, skywrights.verify.floorguard\n") % (OPTIONAL, ENTRIES)
         done = run([python, "-I", "-c", probe], cwd=str(self.root))
         self.assertEqual(done.returncode, 0, done.stderr)
         full = self.venv("full", self.full_wheel)
@@ -187,27 +187,27 @@ class EnginePackage(unittest.TestCase):
         env = clean_env(HOME=str(home))
         version = run([self.cli(folder), "--version"], cwd=str(self.root), env=env)
         self.assertEqual((version.returncode, version.stdout.strip()),
-                         (0, "feature-flow " + __import__("feature_flow").__version__), version.stderr)
+                         (0, "skywrights " + __import__("skywrights").__version__), version.stderr)
         for argv in (["install", "--dry-run"], ["uninstall"], ["view", "f"], ["eval", "f"], ["report", "f"],
                      ["import", "tasks.md", "f"]):
             with self.subTest(command=argv[0]):
                 done = run([self.cli(folder)] + argv, cwd=str(self.root), env=env)
                 self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
-                self.assertIn("needs the full Feature Flow install", done.stderr)
+                self.assertIn("needs the full Skywrights install", done.stderr)
         self.assertEqual(listing(home), [], "a command that does not exist writes nothing")
 
     def test_the_engine_lays_out_a_runner_the_trusted_loader_accepts(self):
         folder = self.venv("engine", self.engine_wheel)
         home = self.root / "home-runtime"
         home.mkdir(exist_ok=True)
-        probe = ("import hashlib, json, sys\nfrom pathlib import Path\nfrom feature_flow.infra import paths, runner\n"
+        probe = ("import hashlib, json, sys\nfrom pathlib import Path\nfrom skywrights.infra import paths, runner\n"
                  "top = Path(sys.argv[1])\nfirst = paths.scripts_folder(top, require_package=True)\n"
                  "again = paths.scripts_folder(top)\nroot = first.parent\n"
                  "print(json.dumps(dict(same=str(first) == str(again), root=str(root),\n"
                  "  pin=hashlib.sha256((first / 'flow-trust.py').read_bytes().replace(b'\\r\\n', b'\\n')).hexdigest() == runner.PIN,\n"
-                 "  layout=[(root / p).exists() for p in ('feature_flow/__init__.py', 'feature_flow/commands/run.py', "
+                 "  layout=[(root / p).exists() for p in ('skywrights/__init__.py', 'skywrights/commands/run.py', "
                  "'guides/templates/ticket.md', 'agents/ticket-builder.md', 'scripts/flow.py')],\n"
-                 "  bundle=(root / 'feature_flow' / '_bundle').exists(), engine=(root / 'feature_flow' / 'pages').exists())))\n")
+                 "  bundle=(root / 'skywrights' / '_bundle').exists(), engine=(root / 'skywrights' / 'pages').exists())))\n")
         env = clean_env(HOME=str(home))
         repo = self.root / "repo-runtime"
         repo.mkdir(exist_ok=True)
@@ -217,8 +217,8 @@ class EnginePackage(unittest.TestCase):
         self.assertTrue(got["same"] and got["pin"], got)
         self.assertEqual(got["layout"], [True] * 5)
         self.assertFalse(got["bundle"] or got["engine"])
-        self.assertTrue(Path(got["root"]).is_relative_to(home / ".feature-flow" / "engine"), got["root"])
-        self.assertEqual([p.name for p in (home / ".feature-flow").iterdir()], ["engine"])
+        self.assertTrue(Path(got["root"]).is_relative_to(home / ".skywrights" / "engine"), got["root"])
+        self.assertEqual([p.name for p in (home / ".skywrights").iterdir()], ["engine"])
         # the same call on a second run finds it and writes nothing new
         before = listing(home)
         again = run([self.python(folder), "-I", "-c", probe, repo], cwd=str(self.root), env=env)
@@ -227,9 +227,9 @@ class EnginePackage(unittest.TestCase):
         locked = self.root / "locked-file"
         locked.write_text("not a folder\n", encoding="utf-8")
         refused = run([self.python(folder), "-I", "-c",
-                       "from pathlib import Path\nfrom feature_flow.infra import paths\n"
+                       "from pathlib import Path\nfrom skywrights.infra import paths\n"
                        "p = paths.scripts_folder(Path('.'), require_package=True)\nprint(p.is_dir())\n"],
-                      cwd=str(self.root), env=clean_env(HOME=str(self.root), FEATURE_FLOW_HOME=str(locked)))
+                      cwd=str(self.root), env=clean_env(HOME=str(self.root), SKYWRIGHTS_HOME=str(locked)))
         self.assertEqual((refused.returncode, refused.stdout.strip()), (0, "False"), refused.stderr)
 
     # ------------------------------------------------------------------ deliveries
@@ -242,7 +242,7 @@ class EnginePackage(unittest.TestCase):
         h = contract.Harness(cli, contract.DEFAULT_EXAMPLES, False, None, {}, install=install)
         try:
             version = h.cli_run("--version")
-            contract.check(version.code == 0 and version.out.startswith("feature-flow "), "--version\n" + version.brief())
+            contract.check(version.code == 0 and version.out.startswith("skywrights "), "--version\n" + version.brief())
             contract.install_profile(h)
             plan = h.planned_repo("one-ticket")
             base = h.head()
@@ -270,16 +270,16 @@ class EnginePackage(unittest.TestCase):
         folder = self.venv("engine", self.engine_wheel)
         home = self.deliver(folder, install=False)
         seen = listing(home)
-        self.assertTrue(any(n.startswith(".feature-flow/engine/") and n.endswith("scripts/flow-trust.py") for n in seen), seen)
+        self.assertTrue(any(n.startswith(".skywrights/engine/") and n.endswith("scripts/flow-trust.py") for n in seen), seen)
         self.assertFalse(any(n.startswith((".claude", ".agents")) for n in seen), seen)
-        self.assertEqual({n.split("/")[1] for n in seen if n.startswith(".feature-flow/")} - {"engine"}, set())
+        self.assertEqual({n.split("/")[1] for n in seen if n.startswith(".skywrights/")} - {"engine"}, set())
 
     def test_the_full_wheel_still_delivers_after_its_install_step(self):
         folder = self.venv("full", self.full_wheel)
         home = self.deliver(folder, install=True)
         seen = listing(home)
-        self.assertIn(".feature-flow/scripts/flow-trust.py", seen)
-        self.assertFalse(any(n.startswith(".feature-flow/engine") for n in seen), seen)
+        self.assertIn(".skywrights/scripts/flow-trust.py", seen)
+        self.assertFalse(any(n.startswith(".skywrights/engine") for n in seen), seen)
 
     # ------------------------------------------------------------------ swapping
     def test_swapping_one_wheel_for_the_other_leaves_no_residue(self):
@@ -297,17 +297,17 @@ class EnginePackage(unittest.TestCase):
         # installing one over the other (no uninstall between) replaces every file of the first
         self.install(folder, self.full_wheel)
         self.install(folder, self.engine_wheel)
-        self.assertTrue((site / "feature_flow" / "pages").exists(), "without --force-reinstall pip keeps what is there")
+        self.assertTrue((site / "skywrights" / "pages").exists(), "without --force-reinstall pip keeps what is there")
         self.install(folder, self.engine_wheel, replace=True)
-        self.assertFalse((site / "feature_flow" / "pages").exists())
-        self.assertFalse((site / "feature_flow" / "_forkboard").exists())
-        self.assertFalse((site / "feature_flow" / "_bundle" / "skills").exists())
+        self.assertFalse((site / "skywrights" / "pages").exists())
+        self.assertFalse((site / "skywrights" / "_forkboard").exists())
+        self.assertFalse((site / "skywrights" / "_bundle" / "skills").exists())
         self.uninstall(folder)
         self.assertEqual((listing(site), listing(bin_dir)), base)
         self.install(folder, self.engine_wheel)
         self.install(folder, self.full_wheel, replace=True)
-        self.assertFalse((site / "feature_flow" / "ENGINE").exists())
-        self.assertTrue((site / "feature_flow" / "pages" / "view.py").is_file())
+        self.assertFalse((site / "skywrights" / "ENGINE").exists())
+        self.assertTrue((site / "skywrights" / "pages" / "view.py").is_file())
         self.uninstall(folder)
         self.assertEqual((listing(site), listing(bin_dir)), base)
 

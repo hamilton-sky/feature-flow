@@ -1,4 +1,4 @@
-"""Story 2: one parser, `feature_flow.conductor.contract.parse(text, role)`, reads every agent's reply, and `verdict`
+"""Story 2: one parser, `skywrights.conductor.contract.parse(text, role)`, reads every agent's reply, and `verdict`
 (reviews and consults) records what it reads.
 
 The Python tests call the public parser the spec names. The drive tests save a reply to a file and run `verdict`
@@ -29,7 +29,7 @@ class Parse(unittest.TestCase):
     def setUp(self):
         self.contract = load_contract(self)
 
-    # - `feature_flow.conductor.contract.parse(text, role)` returns the status, evidence, ask target, old last line
+    # - `skywrights.conductor.contract.parse(text, role)` returns the status, evidence, ask target, old last line
     #   and any problem for a reply of each role key in `contract.ROLES`.
     def test_roles_holds_each_role_key(self):
         self.assertEqual(set(self.contract.ROLES), ROLE_KEYS)

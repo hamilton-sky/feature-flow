@@ -50,7 +50,7 @@ def tearDownModule():
 
 @s.requires_blocks
 class RoutesAndChangesAreVisible(unittest.TestCase):
-    # For a run with version 2 evidence, `feature-flow blocks progress <feature>` includes `routes`, `changes`,
+    # For a run with version 2 evidence, `skywrights blocks progress <feature>` includes `routes`, `changes`,
     # `pending` and `current_step`; ...
     def test_progress_has_routes_changes_pending_and_the_current_step(self):
         data = scenario(self).progress()
@@ -66,7 +66,7 @@ class RoutesAndChangesAreVisible(unittest.TestCase):
         self.assertEqual([d["step"] for d in data["pending"]["decisions"]], ["next-move"])
         self.assertEqual(data["current_step"], "next-move")
 
-    # ... `feature-flow blocks replay <feature>` lists route and change events in sequence order with the plan's
+    # ... `skywrights blocks replay <feature>` lists route and change events in sequence order with the plan's
     # other events.
     def test_replay_lists_route_and_change_events_in_sequence_order(self):
         run = scenario(self)
@@ -85,7 +85,7 @@ class RoutesAndChangesAreVisible(unittest.TestCase):
         self.assertEqual(sequences, sorted(sequences))
         self.assertTrue([e for e in events if e["kind"] not in ("route", "change")], "the plan's other events")
 
-    # `feature-flow report <feature>` prints a `Block Flow` part with one line per route (step, selected, by,
+    # `skywrights report <feature>` prints a `Block Flow` part with one line per route (step, selected, by,
     # ticket) and one per change (class, digest prefix, outcome).
     def test_report_has_a_block_flow_part(self):
         run = scenario(self)
@@ -113,7 +113,7 @@ class RoutesAndChangesAreVisible(unittest.TestCase):
         self.assertEqual(flow["changes"]["by_outcome"], {"adopted": 1})
         self.assertEqual(flow["changes"]["by_class"], {"stricter": 1})
 
-    # `feature_flow.pages.flow_plan.flow_markdown(...)` (the text of the Build step's Flow section; `build_section`
+    # `skywrights.pages.flow_plan.flow_markdown(...)` (the text of the Build step's Flow section; `build_section`
     # marks the step current) prints labelled literal blocks. For a run with version 2 evidence: `Current step`
     # (...), per pending decision `Decision`, `Ticket`, `Answered by`, `Options` and `Default`; per change `Change`,
     # `Class`, `Outcome`, `Digest` ...; per route `Route`, `Selected`, `By` and `Reason`.
@@ -151,8 +151,8 @@ class RoutesAndChangesAreVisible(unittest.TestCase):
         self.assertIn("Class  scope", text)
         self.assertIn("Outcome  pending", text)
         self.assertIn("Digest  %s" % digest, text)
-        self.assertIn("feature-flow blocks propose f --approve %s" % digest, text)
-        self.assertIn("feature-flow blocks propose f --discard %s" % digest, text)
+        self.assertIn("skywrights blocks propose f --approve %s" % digest, text)
+        self.assertIn("skywrights blocks propose f --discard %s" % digest, text)
 
     # A run with version 1 evidence shows exactly what 0.49.0 showed.
     def test_version_1_evidence_shows_none_of_the_new_labels(self):
@@ -169,7 +169,7 @@ class RoutesAndChangesAreVisible(unittest.TestCase):
 
 def flow_section(run):
     sys.path.insert(0, str(s.ROOT))
-    from feature_flow.pages import flow_plan
+    from skywrights.pages import flow_plan
 
     state, summary, sections = flow_plan.build_section(run.dir / "plans" / "f", run.dir, "f")
     return next(section["markdown"] for section in sections if section["title"] == "Flow")

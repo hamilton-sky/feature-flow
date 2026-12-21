@@ -10,8 +10,8 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.infra import state
-from feature_flow.pages import view  # the package under test, from this checkout
+from skywrights.infra import state
+from skywrights.pages import view  # the package under test, from this checkout
 
 SCRIPTS = str(helpers.ROOT / "scripts")
 
@@ -197,7 +197,7 @@ class RunTests(unittest.TestCase):
     def test_watch_waits_for_review_and_uses_the_same_snapshot_for_the_last_frame(self):
         for ticket in ("01-a", "02-b"):
             self.repo.resolve("plans/f/tasks/" + ticket + ".md")
-        path = self.repo.path(".feature-flow/state/flow-f.state")
+        path = self.repo.path(".skywrights/state/flow-f.state")
         path.parent.mkdir(parents=True, exist_ok=True)
         state.save(path, {"phase": "final", "owner": "secret-owner"})
         seen = []

@@ -58,7 +58,7 @@ Review cadence follows the approved mode and ticket risk. A failed verification 
 
 ## Routes, decisions and changes in a run
 
-A run with a version 2 flow records, beside its check attempts, each route it took (the step, the boundary, the ticket, what was selected and by whom: the script, a fresh role, the user, the default or the limit), each change proposed to the flow (its class, digest and outcome: adopted, approved, pending, refused or discarded) and the decisions waiting for an answer. `feature-flow blocks progress` adds `routes`, `changes`, `pending` and `current_step`, and `blocks replay` interleaves routes and changes with check attempts by sequence. `feature-flow report` and the evaluation summarize them. The Build tab's Flow section shows the same record, with a waiting change's digest and the commands to approve or discard it. A run whose flow is version 1, or has none, shows none of this. See [routing a run and changing it](block-flow.md#route-a-run).
+A run with a version 2 flow records, beside its check attempts, each route it took (the step, the boundary, the ticket, what was selected and by whom: the script, a fresh role, the user, the default or the limit), each change proposed to the flow (its class, digest and outcome: adopted, approved, pending, refused or discarded) and the decisions waiting for an answer. `skywrights blocks progress` adds `routes`, `changes`, `pending` and `current_step`, and `blocks replay` interleaves routes and changes with check attempts by sequence. `skywrights report` and the evaluation summarize them. The Build tab's Flow section shows the same record, with a waiting change's digest and the commands to approve or discard it. A run whose flow is version 1, or has none, shows none of this. See [routing a run and changing it](block-flow.md#route-a-run).
 
 ## BLOCK-STEP in the log
 
@@ -84,7 +84,7 @@ The feature acceptance tester gets the spec and the accessibility focus. The bui
 
 A ticket field takes priority over its role's feature default. An omitted field inherits. An explicit `none` clears the specialty for that role on that ticket. Ticket-level tester selections apply to testing advice on that ticket. The feature-wide acceptance tester uses the feature default. The Plan page lets an operator select these profiles before approving the plan.
 
-Use `feature-flow blocks profiles` to list the built-in role and profile combinations. To add a project-specific specialty for a feature, commit `plans/<feature>/specialties.json` alongside its plan. For example:
+Use `skywrights blocks profiles` to list the built-in role and profile combinations. To add a project-specific specialty for a feature, commit `plans/<feature>/specialties.json` alongside its plan. For example:
 
 ```json
 {
@@ -98,6 +98,6 @@ Use `feature-flow blocks profiles` to list the built-in role and profile combina
 }
 ```
 
-Select it with `Reviewer: payments`. Inspect the available profiles for that plan with `feature-flow blocks profiles <feature>` or the read-only MCP tool `blocks_profiles`. The catalog describes the plan being authored. During execution, the conductor uses the approved revision.
+Select it with `Reviewer: payments`. Inspect the available profiles for that plan with `skywrights blocks profiles <feature>` or the read-only MCP tool `blocks_profiles`. The catalog describes the plan being authored. During execution, the conductor uses the approved revision.
 
-Use `feature-flow blocks progress <feature>` or open the Build tab to see the specialty actually handed out, its source, the prompt digest and the judged outcome when recorded. A requested prompt alone proves dispatch. The conductor records a verdict, verification result or consultation reference separately when it judges the work. [Consultations and MCP](block-integrations.md)
+Use `skywrights blocks progress <feature>` or open the Build tab to see the specialty actually handed out, its source, the prompt digest and the judged outcome when recorded. A requested prompt alone proves dispatch. The conductor records a verdict, verification result or consultation reference separately when it judges the work. [Consultations and MCP](block-integrations.md)

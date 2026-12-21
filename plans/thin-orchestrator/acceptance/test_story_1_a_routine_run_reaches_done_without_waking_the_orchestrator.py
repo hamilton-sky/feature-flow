@@ -1,4 +1,4 @@
-"""Story 1: `feature-flow drive f --launcher fake:<script>` runs every routine step itself."""
+"""Story 1: `skywrights drive f --launcher fake:<script>` runs every routine step itself."""
 
 import unittest
 
@@ -22,7 +22,7 @@ class RoutineRun(unittest.TestCase):
         self.assertEqual(done.stdout.rstrip("\n").splitlines()[-1], wakes[0], brief(done))
 
     # - [ ] On a fixture plan of two tickets where the fake builder resolves each ticket and the fake reviewer
-    #   passes each review, `feature-flow drive f --launcher fake:<script>` exits 0. Its output has exactly one
+    #   passes each review, `skywrights drive f --launcher fake:<script>` exits 0. Its output has exactly one
     #   `WAKE` line, `WAKE done: ...`, and it is the last line. Both tickets are `Status: resolved`.
     def test_two_tickets_reach_done_with_one_wake_line_last_and_both_resolved(self):
         fx, done = self.run_drive()
@@ -49,7 +49,7 @@ class RoutineRun(unittest.TestCase):
         for call in roles:
             self.assertTrue(call["prompt_file_ok"], call)
             self.assertLess(len(call["prompt"]), 600, call["agent"])
-            self.assertIn(".feature-flow/state/", call["prompt"], call["agent"])
+            self.assertIn(".skywrights/state/", call["prompt"], call["agent"])
 
     # - [ ] When the fake reviewer answers FAIL on the first review of ticket 01, the fake builder is started a
     #   second time for ticket 01, and the run still reaches `WAKE done` with exactly one `WAKE` line.

@@ -1,4 +1,4 @@
-"""The Plan and Build steps of the guided flow's page (feature_flow/pages/flow_plan.py): the drafted plan, its build flow
+"""The Plan and Build steps of the guided flow's page (skywrights/pages/flow_plan.py): the drafted plan, its build flow
 and its width on the page, and the plan-yes card's picks written into the draft so one yes freezes them with it."""
 
 import io
@@ -14,8 +14,8 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.pages import brainstorm_page, flow_page, flow_plan, studio  # the modules under test, from this checkout
-from feature_flow.plan import specialties
+from skywrights.pages import brainstorm_page, flow_page, flow_plan, studio  # the modules under test, from this checkout
+from skywrights.plan import specialties
 from test_brainstorm_page import BRAINSTORM
 from test_lanes_width import CSV, write_plan
 
@@ -29,7 +29,7 @@ class Draft(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.dir)], check=True)
         self.cwd = os.getcwd()
         os.chdir(str(self.dir))
-        state = self.dir / ".feature-flow" / "state"
+        state = self.dir / ".skywrights" / "state"
         state.mkdir(parents=True)
         (state / "brainstorm-csv.md").write_text(BRAINSTORM, encoding="utf-8")
         write_plan(state / "draft-root", CSV)  # plans/csv under it: move it to where the planner drafts
@@ -182,7 +182,7 @@ class Draft(unittest.TestCase):
         self.assertIn("Lanes: 3", out)
         self.assertIn("into the draft %s\n" % self.draft.as_posix(), out)
         self.assertIn("Lanes: `3`", (self.draft / "commands.md").read_text(encoding="utf-8"))
-        self.assertNotIn("Type: map", (self.dir / ".feature-flow/state/brainstorm-csv.md").read_text(encoding="utf-8"))
+        self.assertNotIn("Type: map", (self.dir / ".skywrights/state/brainstorm-csv.md").read_text(encoding="utf-8"))
         plan = self.dir / "plans" / "csv"
         shutil.copytree(str(self.draft), str(plan))  # plan-accept
         (plan / "brainstorm.md").write_text(BRAINSTORM, encoding="utf-8")

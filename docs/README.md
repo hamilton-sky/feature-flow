@@ -1,12 +1,12 @@
-# feature-flow docs
+# skywrights docs
 
 [← README](../README.md)
 
-The README covers what feature-flow is and how to start. These pages hold the rest.
+The README covers what skywrights is and how to start. These pages hold the rest.
 
 | | Page | Read it when |
 |---|---|---|
-| **Use** | [Installing feature-flow](install.md) | you want the plugin, a clone, a private install, to uninstall, or to upgrade |
+| **Use** | [Installing skywrights](install.md) | you want the plugin, a clone, a private install, to uninstall, or to upgrade |
 | | [A guided run](guided-flow.md) | you want to see each of the three stops, with a picture of the page |
 | | [Fixing a bug](fix.md) | something is broken: find the cause, then fix it as one checked ticket |
 | | [Brainstorming a feature](brainstorm.md) | an idea is still fuzzy, or you want the review page, Forkboard, or the local live page for Codex |

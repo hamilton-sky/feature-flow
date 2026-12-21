@@ -2,7 +2,7 @@
 
 [← README](../../README.md) · [Docs index](../README.md)
 
-Research from 2026-11-24, written against feature-flow 0.46.0 (3674409). This is the original design proposal. The [current lifecycle diagram](../block-flow-lifecycle.md) shows what shipped, including approved mode execution, specialist profiles, and the supported mid-run repair.
+Research from 2026-11-24, written against skywrights 0.46.0 (3674409). This is the original design proposal. The [current lifecycle diagram](../block-flow-lifecycle.md) shows what shipped, including approved mode execution, specialist profiles, and the supported mid-run repair.
 
 The question: each repo needs its own flow. Could an agent build that flow from typed blocks (in the spirit of Blockly, without its UI), served by an API it can query, guided by a "book" that teaches how to compose them, show the flow to you, and have a runner execute the file?
 
@@ -23,7 +23,7 @@ Each repo needs its own flow. Today that comes from a mode plus about nine setti
 
 The author's automation-stepper repo (private) already does this for browser tests, and most of its design carries over:
 
-| Stepper piece | What it does | Carries over to feature-flow as |
+| Stepper piece | What it does | Carries over to skywrights as |
 | --- | --- | --- |
 | `workflows/*.json` | A list of steps, each `{action, description, element, extra}` | The flow file |
 | `actions/factory.py` | Maps an action name to a strategy class | Block type to handler (today's conductor phases) |
@@ -45,16 +45,16 @@ So keep the three ideas (typed inputs, statement versus value blocks, a check on
 | --- | --- | --- |
 | Blockly JSON | Typed inputs, statement versus value blocks, connection checks | Layout fields and deeply nested saves; it is an editor, not a runner |
 | GitHub Actions YAML | Flat steps with `id`, `needs:` for order, `if:`, matrix, reusable workflows | Built for CI jobs on machines, with no agent, review or human-stop steps |
-| [Serverless Workflow](https://github.com/serverlessworkflow/specification) (CNCF) | A published JSON/YAML workflow language with a schema: call, fork, try, wait for event | Large spec aimed at service calls; adopting it adds far more than feature-flow uses |
-| Temporal, Argo | Durable, resumable execution | Separate servers to run; feature-flow is stdlib Python with git as its state |
+| [Serverless Workflow](https://github.com/serverlessworkflow/specification) (CNCF) | A published JSON/YAML workflow language with a schema: call, fork, try, wait for event | Large spec aimed at service calls; adopting it adds far more than skywrights uses |
+| Temporal, Argo | Durable, resumable execution | Separate servers to run; skywrights is stdlib Python with git as its state |
 | n8n | Node graph with a visual editor | Hosted app with its own runtime; not a file in the repo |
 | LangGraph | Agent graphs with state and loops | Flows are Python code, not data an agent can safely write and you can review |
 
-Recommendation: a feature-flow schema shaped like GitHub Actions (flat steps, ids, `needs`, `when`), with Blockly-style typed inputs, and stepper's small `when` language. It reads like the CI files you will already have next to it.
+Recommendation: a skywrights schema shaped like GitHub Actions (flat steps, ids, `needs`, `when`), with Blockly-style typed inputs, and stepper's small `when` language. It reads like the CI files you will already have next to it.
 
 ## Block set
 
-Twelve blocks cover everything the five modes do today. Each maps to code feature-flow already has, so the first version wraps existing pieces instead of writing new ones.
+Twelve blocks cover everything the five modes do today. Each maps to code skywrights already has, so the first version wraps existing pieces instead of writing new ones.
 
 | Block | Inputs | Today's code it wraps |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ flowchart LR
 
 The agent only writes the file. The validator and you decide whether it runs, and the conductor runs it.
 
-**The block API.** An MCP server that ships with feature-flow, with the same calls on the CLI for scripts and CI. It runs locally, so there is no server to host.
+**The block API.** An MCP server that ships with skywrights, with the same calls on the CLI for scripts and CI. It runs locally, so there is no server to host.
 
 | Call | Returns |
 | --- | --- |
@@ -136,7 +136,7 @@ The agent only writes the file. The validator and you decide whether it runs, an
 
 ## Risks and a phased plan
 
-The biggest risk is size: this touches the conductor's core, and feature-flow already has 12 roles and 9 settings. Each phase below ships on its own and the first two change no behaviour.
+The biggest risk is size: this touches the conductor's core, and skywrights already has 12 roles and 9 settings. Each phase below ships on its own and the first two change no behaviour.
 
 | Risk | What keeps it small |
 | --- | --- |
@@ -149,15 +149,15 @@ The biggest risk is size: this touches the conductor's core, and feature-flow al
 1. **Phase 1, describe (no behaviour change).** Block schemas, the validator, `explain_flow`, and the five modes written as flow files. A golden test proves each flow expands to the same steps the conductor takes today.
 2. **Phase 2, run.** The conductor reads the flow file. Phases become block handlers and the four schedulers become `for_each_ticket` strategies. The existing golden tests must stay green.
 3. **Phase 3, the agent builds it.** The book, the MCP block API, the planner proposes a tailored flow at plan time, and the Flow tab with the diff. Freeze on plan yes.
-4. **Phase 4, grow.** New blocks people ask for (a custom command step, extra lenses, MCP tools), and the same flow file driving feature-flow inside GitHub Actions, where `ask_human` becomes a PR comment to approve.
+4. **Phase 4, grow.** New blocks people ask for (a custom command step, extra lenses, MCP tools), and the same flow file driving skywrights inside GitHub Actions, where `ask_human` becomes a PR comment to approve.
 5. **Later, only if wanted.** A drag-and-drop editor with Blockly definitions generated from the schemas.
 
-Open question: should a repo keep one flow for all features (a `.feature-flow/flow.json`), or should each feature get its own frozen copy? The suggestion is both: a repo default that the agent tailors, frozen per feature.
+Open question: should a repo keep one flow for all features (a `.skywrights/flow.json`), or should each feature get its own frozen copy? The suggestion is both: a repo default that the agent tailors, frozen per feature.
 
 ## Sources
 
 - automation-stepper (private): `stepper/stepper/runner/`, `planner/`, `sites/*/workflows/`
-- feature-flow at 3674409 (0.46.0): [how it works](../how-it-works.md), [modes](../modes.md), `feature_flow/conductor/`
+- skywrights at 3674409 (0.46.0): [how it works](../how-it-works.md), [modes](../modes.md), `skywrights/conductor/`
 - [Blockly: block structure in JSON](https://developers.google.com/blockly/guides/create-custom-blocks/define/structure-json)
 - [Serverless Workflow specification](https://github.com/serverlessworkflow/specification)
 - GitHub Actions, Temporal, Argo, n8n and LangGraph are described from general knowledge, not from pages opened for this write-up.
