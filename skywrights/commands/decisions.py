@@ -3,6 +3,8 @@
 from enum import Enum
 import sys
 
+from skywrights.infra import exits
+
 
 class Mode(str, Enum):
     INTERACTIVE = "interactive"
@@ -19,7 +21,7 @@ class Mode(str, Enum):
 
 
 class Stop(Exception):
-    def __init__(self, status, reason, code=12):
+    def __init__(self, status, reason, code=exits.STOP):
         super().__init__(reason)
         self.status, self.code = status, code
 
@@ -40,11 +42,11 @@ def approve(mode, supplied, digest, folder, route):
                      "run project commands and commit changes.")
         if answer.lower() == "yes":
             return
-    raise Stop("approval_required", "review the plan and project commands, then supply their digest with --approve", 10)
+    raise Stop("approval_required", "review the plan and project commands, then supply their digest with --approve", exits.ASK_USER)
 
 
 def clarify(mode, question):
     answer = ask(mode, question, "The task leaves this decision open. Answer to continue or press Enter to pause.")
     if not answer:
-        raise Stop("clarification_required", question, 10)
+        raise Stop("clarification_required", question, exits.ASK_USER)
     return answer

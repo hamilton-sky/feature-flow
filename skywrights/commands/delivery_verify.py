@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from skywrights.commands import delivery
-from skywrights.infra import git, plan_lock, state
+from skywrights.infra import exits, git, plan_lock, state
 
 
 def verify(top, args):
@@ -79,4 +79,4 @@ def main(argv, drafter=None, doc=None):
         return 0
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.TimeoutExpired) as err:
         print("skywrights publish: %s" % err, file=sys.stderr)
-        return 12
+        return exits.STOP

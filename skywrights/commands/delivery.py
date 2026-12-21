@@ -11,7 +11,7 @@ from skywrights.commands import drive_result, drive_spawn, retro_events
 from skywrights.conductor import review_history, settings
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.policy import engineering
-from skywrights.infra import envvars, git, redaction, state
+from skywrights.infra import envvars, exits, git, redaction, state
 from skywrights.plan import tickets
 from skywrights.verify import direct as direct_checks
 
@@ -377,7 +377,7 @@ def decide(top, result, code):
             verified = bool(head and result.get("head") == head and result.get("verification", {}).get("passed"))
         clean = direct_checks.clean(top) if direct else git.is_clean(cwd=top)
         if code or not verified or not clean:
-            status, code, verified = "blocked", 12, False
+            status, code, verified = "blocked", exits.STOP, False
             result.update(status=status, reason="Missing or stale delivery evidence", terminal_reason="stale_evidence")
     reason = result.get("terminal_reason", status)
     review = "not_applicable"

@@ -13,15 +13,14 @@ import tempfile
 from pathlib import Path
 
 import skywrights
-from skywrights.infra import envvars, redaction
+from skywrights.infra import envvars, exits, redaction
 from skywrights.plan import tickets as plan_tickets
 from skywrights.conductor.policy import engineering
 from skywrights.infra import state
 
 SCHEMA = 1
-EXIT_CODES = {"done": 0, "ask-user": 10, "replan": 11, "stop": 12, "limit": 13, "time": 14, "handoff": 15,
-              "launcher": 16, "waiting": 18}
-OTHER = 17  # lanes, spawn, unknown: whatever else hands the run back
+EXIT_CODES = exits.BY_REASON
+OTHER = exits.OTHER
 # The `run` status each driver reason reports; any other exit is "blocked". Exit codes live only in EXIT_CODES.
 STATUS = {"done": "completed", "ask-user": "clarification_required", "replan": "escalation_required",
           "limit": "paused", "time": "paused", "handoff": "paused", "waiting": "waiting"}
@@ -136,7 +135,7 @@ def write(state_dir, feature, result):
     if standard and retro.wrapped():
         # This is an internal handoff until run has durably committed the decision.
         result = dict(result, pending_delivery=True, driver_exit_code=result["exit_code"],
-                      exit_code=result["exit_code"] or EXIT_CODES["stop"], feature_accepted=False)
+                      exit_code=result["exit_code"] or exits.STOP, feature_accepted=False)
         if result["reason"] == "done":
             result.update(reason="pending", driver_reason="done")
         write_json(target, result)

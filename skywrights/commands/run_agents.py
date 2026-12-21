@@ -14,7 +14,7 @@ from skywrights.plan import routing as plan_routing
 from skywrights.commands.decisions import Stop, clarify
 from skywrights.conductor import contract
 from skywrights.conductor.policy import engineering
-from skywrights.infra import envvars, git, proc, runner, state
+from skywrights.infra import envvars, exits, git, proc, runner, state
 from skywrights.verify import direct
 
 ASK = """If a decision is needed, stop before editing and return STATUS: ask,
@@ -27,7 +27,7 @@ def check_pending(result):
     row = engineering.pending(result.get(engineering.KEY, []))
     if row:
         if row["action"] == "ask":
-            raise Stop("approval_required", engineering.APPROVAL, 10)
+            raise Stop("approval_required", engineering.APPROVAL, exits.ASK_USER)
         raise Stop("blocked", engineering.BLOCKED)
 
 
@@ -85,7 +85,7 @@ class Agents:
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          encoding="utf-8", errors="replace", start_new_session=sys.platform != "win32")
             except OSError:
-                raise Stop("blocked", "agent launcher unavailable", 16)
+                raise Stop("blocked", "agent launcher unavailable", exits.LAUNCHER)
             self.result["direct_agent_calls"] += 1
             try:
                 stdout, stderr = child.communicate(prompt, timeout=self.timeout)
@@ -93,12 +93,12 @@ class Agents:
                 proc.kill_tree(child)
                 child.communicate()
                 if isinstance(error, subprocess.TimeoutExpired):
-                    raise Stop("paused", "agent timed out, inspect the workspace before continuing", 14)
+                    raise Stop("paused", "agent timed out, inspect the workspace before continuing", exits.TIME)
                 raise
             done = subprocess.CompletedProcess(argv, child.returncode, stdout, stderr)
             model_metrics.finish(call, agent, role, done, self.top, self.result["feature"], "run")
             if runner.failed(agent, done):
-                raise Stop("blocked", "agent launcher failed", 16)
+                raise Stop("blocked", "agent launcher failed", exits.LAUNCHER)
             text = agent.reply(done, reply)
         if readonly and (git.head(self.top) != before or not direct.clean(self.top)):
             raise Stop("blocked", "workspace changed during read-only assessment or consultation")
@@ -111,7 +111,7 @@ class Agents:
             raise ValueError("unknown consultation role")
         key = (role, " ".join(question.lower().split()))
         if key in self.seen or len(self.seen) >= 3:
-            raise Stop("clarification_required", "consultation limit reached: " + question, 10)
+            raise Stop("clarification_required", "consultation limit reached: " + question, exits.ASK_USER)
         self.seen.add(key)
         self.result["consultations"].append(role)
         if role == "user":

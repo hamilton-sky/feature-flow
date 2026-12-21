@@ -7,7 +7,7 @@ from skywrights.commands import drive, drive_result, fixer, plan_checklist, plan
 from skywrights.commands.run_agents import Stop
 from skywrights.conductor import contract, modefit, plan_steps, scouts
 from skywrights.conductor.policy import engineering
-from skywrights.infra import envvars, git, plan_approval, plan_lock
+from skywrights.infra import envvars, exits, git, plan_approval, plan_lock
 from skywrights.infra.paths import guides_home, scripts_folder
 from skywrights.plan import commands, draft_edit, proof, stories, tickets
 from skywrights.verify import direct, draft_checks
@@ -32,10 +32,10 @@ Observed failure and supporting details
     agents.report(text, "planner")
     diagnosis = fixer.parse(text)
     if isinstance(diagnosis, str) or not diagnosis["evidence"] or "ANSWER: USER" in text:
-        raise Stop("clarification_required", "provide a reproducible failure and evidence of one cause", 10)
+        raise Stop("clarification_required", "provide a reproducible failure and evidence of one cause", exits.ASK_USER)
     built = fixer.build(text, feature, top, envvars.get("dir") or "plans", guides_home(top))
     if isinstance(built, str):
-        raise Stop("clarification_required", built, 10)
+        raise Stop("clarification_required", built, exits.ASK_USER)
     files, _ = built
     with plan_lock.lock(top, feature):  # a creation: an existing draft is never overwritten
         if draft.exists():

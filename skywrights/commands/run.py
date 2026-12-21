@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import time
 
-from skywrights.infra import envvars, redaction
+from skywrights.infra import envvars, exits, redaction
 from skywrights.commands import delivery, delivery_report, drive_spawn
 from skywrights.commands import decisions, drive, drive_result, drive_session, drive_unattended, model_metrics, model_policy, preflight, retro, routing, run_planning
 from skywrights.commands.run_agents import Agents, Stop, check_pending
@@ -74,7 +74,7 @@ def verify_change(top, result, *, repair=False):
         return checked.out[-3000:]
     if checked.code == 3:
         result.update(next_route="careful", escalations=1)
-        raise Stop("escalation_required", checked.out[:500], 11)
+        raise Stop("escalation_required", checked.out[:500], exits.REPLAN)
     if checked.code == 1:
         result["gate_failures"] = result.get("gate_failures", 0) + 1
         raise Stop("failed", "verification failed, inspect the gate log")
@@ -166,7 +166,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
         if stored["model_binding"] != router.fingerprint():
             raise Stop("blocked", "restore the approved model policy, launcher and model assignments to resume")
         if stored["execution_policy"] != policy:
-            raise Stop("approval_required", "Restore the approved execution policy before resuming.", 10)
+            raise Stop("approval_required", "Restore the approved execution policy before resuming.", exits.ASK_USER)
         if any(stored.get(key) != value for key, value in layout.items()):
             raise Stop("blocked", "restore the approved plans and tickets folders to resume")
         result.update({key: stored[key] for key in ("approved_scope", "approval_digest", "obligations",
@@ -175,7 +175,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
             parent = delivery.amendment(top, folder, result, stored)
         elif stored["approved_inputs"] != engineering.plan_key(folder):
             raise Stop("approval_required", "Approved inputs changed. Restore them or preview additions with "
-                       "--resume " + feature + " --amend --dry-run", 10)
+                       "--resume " + feature + " --amend --dry-run", exits.ASK_USER)
     problems = proof.plan_issues(folder)
     if problems:
         result.update(terminal_reason="answer_only_proof", plan_issues=problems)
@@ -209,7 +209,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
         fit, suggested, why = modefit.fit(folder)
         if fit == "raise":
             result["next_route"] = suggested
-            raise Stop("escalation_required", why, 11)
+            raise Stop("escalation_required", why, exits.REPLAN)
         preflight.plan_obligations(top, folder, doc, mode, result)
         approval = delivery.preview(result, folder, doc, revision, digest, parent if args.amend else None)
         if args.dry_run:
@@ -218,12 +218,12 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
             explain(result)
         decisions.approve(result["execution_mode"], args.approve, approval["approval_digest"], folder, mode)
         if digest != routing.digest(folder, feature) or not direct.clean(top):
-            raise Stop("approval_required", "checkout changed during approval", 10)
+            raise Stop("approval_required", "checkout changed during approval", exits.ASK_USER)
         config = commands.resolve(folder)
         if "preflight" not in result or config != commands.project(top):
             preflight.check(top, config, launcher, result, approved=doc)
         if digest != routing.digest(folder, feature):
-            raise Stop("approval_required", "plan or commands changed during preflight", 10)
+            raise Stop("approval_required", "plan or commands changed during preflight", exits.ASK_USER)
         if draft:
             accepted = drive_result.plan_folder(top, feature, os.environ)
             reply = run_planning.conductor(top, feature, None)("plan-accept")
@@ -236,7 +236,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
                     git.changed_paths(revision, "HEAD", top, exclude=folder.relative_to(top).as_posix())):
                 raise Stop("blocked", "checkout changed while committing the approved plan")
         if (not draft and git.head(top) != revision) or routing.digest(folder, feature, revision=revision) != digest:
-            raise Stop("approval_required", "plan or commands changed after review", 10)
+            raise Stop("approval_required", "plan or commands changed after review", exits.ASK_USER)
     elif args.dry_run:
         return finish(result, "preview", "continue the saved session")
     else:
@@ -247,7 +247,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     if not resume or args.amend:
         if (approval["approved_inputs"] != engineering.plan_key(folder)
                 or approval["approved_acceptance"] != engineering.acceptance_key(folder)):
-            raise Stop("approval_required", "the approved inputs changed during plan publication", 10)
+            raise Stop("approval_required", "the approved inputs changed during plan publication", exits.ASK_USER)
         delivery.approve(top, result, approval, layout)
     flags = [feature, "--from-state" if resume else "--start", "--exit-codes", "--launcher", launcher]
     result["driver"] = "drive"
@@ -257,7 +257,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
         code = drive.main(flags)
     status = drive_result.status(code)
     if code == 2 or not path.is_file() or path.is_symlink() or path.stat() == previous:
-        return finish(result, "blocked", "driver did not produce a result, check launcher and project setup", code or 12)
+        return finish(result, "blocked", "driver did not produce a result, check launcher and project setup", code or exits.STOP)
     result["driver_result"] = str(path)
     wake = json.loads(path.read_text(encoding="utf-8"))
     if (not isinstance(wake, dict) or wake.get("pending_delivery") is not True
@@ -271,14 +271,14 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     for key in ("revision", "event_digest", "event_cutoff"):
         if key in wake:
             result[key] = wake[key]
-    if code == drive_result.OTHER and wake.get("reason") == "spawn":
+    if code == exits.OTHER and wake.get("reason") == "spawn":
         status = "paused"
     result.update(retro.drive_summary(top, feature, wake))
     result.setdefault("model_usage", []).extend(model_metrics.safe(wake.get("model_usage")))
     engineering.merge(result, wake.get(engineering.KEY, []))
     check_pending(result)
     message = result.get("next_action", {}).get("action", "see driver_result for the decision and next action")
-    if code == drive_result.EXIT_CODES["ask-user"]:
+    if code == exits.ASK_USER:
         if wake.get("text", "").startswith(engineering.APPROVAL):
             status = "approval_required"
         message = wake.get("text", "Decision required")
@@ -307,7 +307,7 @@ def recheck(top, args, marker, result):
         raise delivery.CheckpointError("restore the original Quick baseline, scope and plan root")
     selected, _, why = plan_routing.choose("quick", {}, scope, top)
     if selected != "quick":
-        raise Stop("escalation_required", why, 11)
+        raise Stop("escalation_required", why, exits.REPLAN)
     result.update(base=base, scope=scope, selected_route="quick", strategy="direct", source="session")
     if args.dry_run:
         return finish(result, "preview", "recheck direct change from its original baseline")
@@ -359,7 +359,7 @@ def existing_draft(top, args, task, draft, result):
         checkpoint.save(facts, required, scope, top)
     result.update(scope=scope, routing_reason=reason)
     if facts.get("consult") or required == "explore":
-        raise Stop("clarification_required", facts.get("question") or "resolve the assessment before approving", 10)
+        raise Stop("clarification_required", facts.get("question") or "resolve the assessment before approving", exits.ASK_USER)
     if reviewed.get("stopped") == routing.digest(draft, feature, revision="draft"):
         engineering.merge(result, reviewed.get(engineering.KEY, []))
         check_pending(result)
@@ -369,7 +369,7 @@ def existing_draft(top, args, task, draft, result):
         raise Stop("planning_required", "draft mode differs from selected route")
     if not plan_routing.covers(mode, required):
         result.update(selected_route=mode, next_route=required)
-        raise Stop("escalation_required", f"revise the draft for the required {required} route and obtain a new review", 11)
+        raise Stop("escalation_required", f"revise the draft for the required {required} route and obtain a new review", exits.REPLAN)
     if (not args.approve and not args.dry_run and args.launcher and
             reviewed.get("digest") != routing.digest(draft, feature)):
         preflight.check(top, commands.project(top), args.launcher, result)
@@ -407,13 +407,13 @@ def new_task(top, args, task, draft, result):
         remember(facts)
         if facts.get("consult"):
             if not agents:
-                raise Stop("clarification_required", facts["question"], 10)
+                raise Stop("clarification_required", facts["question"], exits.ASK_USER)
             if not direct.clean(top):
                 raise Stop("blocked", "consultation requires a clean working tree")
             facts = agents.assess(facts, remember)
     elif previous.get("consult") or args.route == "auto" or (args.route == "quick" and not args.scope):
         if previous.get("consult") and not agents:
-            raise Stop("clarification_required", previous["question"], 10)
+            raise Stop("clarification_required", previous["question"], exits.ASK_USER)
         if not agents:
             if not previous:
                 raise Stop("planning_required", "supply --assessment, a launcher or an explicit route and scope")
@@ -438,17 +438,17 @@ def new_task(top, args, task, draft, result):
     if result["strategy"] == "direct":
         return quick(top, args, result, agents, scope)
     if selected != args.route and args.route != "auto":
-        raise Stop("escalation_required", reason, 11)
+        raise Stop("escalation_required", reason, exits.REPLAN)
     if args.dry_run:
         return finish(result, "preview", reason)
     if result["strategy"] == "discovery":
         if not agents:
-            raise Stop("clarification_required", "choose an approach before planning", 10)
+            raise Stop("clarification_required", "choose an approach before planning", exits.ASK_USER)
         if not direct.clean(top):
             raise Stop("blocked", "discovery requires a clean working tree")
         agents.consult("po", "Identify options, tradeoffs and the decision needed before this request can proceed.")
         result["discovery"] = agents.answers[-1]["answer"][:1500]
-        raise Stop("clarification_required", "choose an approach before planning", 10)
+        raise Stop("clarification_required", "choose an approach before planning", exits.ASK_USER)
     run_planning.prepare(top, feature, draft, agents, result)
     return planned(top, args, result, draft, draft=True, task=task)
 
@@ -511,11 +511,11 @@ def execute(top, args, task, plan, result, start):
         result.update(feature_accepted=False, terminal_reason="stale_evidence", next_action=dict(
             owner="maintainer", action="Restore the complete checkpoint from the same job.",
             evidence=delivery.path(top, result["feature"]).relative_to(top).as_posix()))
-        return finish(result, "blocked", str(err), drive_result.EXIT_CODES["stop"])
+        return finish(result, "blocked", str(err), exits.STOP)
     except Stop as err:
         code = finish(result, err.status, str(err), err.code)
     except (OSError, ValueError, RuntimeError, drive.Wake, drive_session.Refused) as err:
-        code = finish(result, "blocked", str(err)[:500], drive_result.EXIT_CODES["stop"])
+        code = finish(result, "blocked", str(err)[:500], exits.STOP)
     if args.dry_run:
         return code
     wake = result.pop("_driver_wake", None)
@@ -527,12 +527,12 @@ def execute(top, args, task, plan, result, start):
             result.pop(key, None)
         if result.get("strategy") == "planned":
             result["feature_accepted"] = False
-        return finish(result, "blocked", "could not save delivery result: %s" % err, drive_result.EXIT_CODES["stop"])
+        return finish(result, "blocked", "could not save delivery result: %s" % err, exits.STOP)
     if wake is not None:
         try:
             drive_result.publish(top, result, wake)
         except (OSError, ValueError, RuntimeError) as err:
-            stop = drive_result.EXIT_CODES["stop"]
+            stop = exits.STOP
             result["feature_accepted"] = False
             result["outcome"].update(status="blocked", delivery_accepted=False, exit_code=stop,
                                      reason="publication_failed")
@@ -608,7 +608,7 @@ def main(argv):
     except Stop as err:
         code = finish(result, err.status, str(err), err.code)
     except (OSError, ValueError, RuntimeError, drive.Wake, drive_session.Refused) as err:
-        code = finish(result, "blocked", str(err)[:500], drive_result.EXIT_CODES["stop"])
+        code = finish(result, "blocked", str(err)[:500], exits.STOP)
     finally:
         for key, value in old.items():
             if value is None:

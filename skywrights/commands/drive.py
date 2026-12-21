@@ -16,8 +16,7 @@ usage: SKYWRIGHTS_INTERNAL='{"trust": "<digest>", "session": "<token>"}' skywrig
 WAKE time, between steps, once n minutes have passed.
 
 Every WAKE also writes .skywrights/state/result-<feature>.json (drive_result.py). With --exit-codes or
-SKYWRIGHTS_UNATTENDED=1 the exit code names the reason: 0 done, 10 ask-user, 11 replan, 12 stop, 13 limit, 14 time,
-15 handoff, 16 launcher, 17 any other; without them drive exits 0 after a WAKE, as before.
+SKYWRIGHTS_UNATTENDED=1 the exit code names the reason (skywrights/infra/exits.py); without them drive exits 0 after a WAKE, as before.
 """
 
 import json
@@ -31,7 +30,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from skywrights.infra import envvars, git, proc as processes, redaction, runner as trusted, state
+from skywrights.infra import envvars, exits, git, proc as processes, redaction, runner as trusted, state
 from skywrights.commands import drive_result, drive_session, drive_spawn, drive_unattended, launch, model_metrics, model_policy
 from skywrights.infra.paths import scripts_folder
 from skywrights.conductor import paired
@@ -596,7 +595,7 @@ class Driver:
             drive_result.write(self.state, self.feature, dict(result, driver_agent_calls=self.driver_agent_calls))
         except (Exception, KeyboardInterrupt) as err:
             line += " (result file not written: %s)" % " ".join(str(err).split())
-            code = code or drive_result.exit_code("stop")
+            code = code or exits.STOP
         if self.trusted:
             print("TRUST %s" % self.digest)
         _say(line)
