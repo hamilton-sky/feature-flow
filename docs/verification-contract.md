@@ -12,6 +12,8 @@ Look for `GATE-RERUN` in the private conductor log. The reason distinguishes a d
 
 ## Acceptance
 
+For browser tests, prefer a direct count assertion after the page and triggering action are ready. A pre-build named suite may report an indented UI appearance wait immediately below a failed criterion. Recognition requires the same control type in the case title and a corroborating zero-versus-one count assertion for that type in a declared failing case. The structured product failure and all expected criterion IDs must agree. Standalone timeouts, other interruptions, incomplete output, repair runs and final verification receive no such exception.
+
 An acceptance command can emit one line beginning with `FLOW-VERIFICATION ` followed by a JSON object. This lets a runner or wrapper report results without relying on its console summary.
 
 Before implementation, exit 1 and report the failures caused by missing product behavior.

@@ -94,9 +94,37 @@ def _final_problem(text, explicit):
                 or re.search(r"^(?:FLOW-ACCEPTANCE: PASS|[ \t]*[1-9]\d* passing\b.*)$", text, re.M))
 
 
-def _verification(text, *, before):
+def _appearance_assertions(text, criteria):
+    """Identify only corroborated assertion details in named pre-build case output."""
+    lines = text.splitlines()
+    missing, waits = set(), {}
+    for index, line in enumerate(lines[:-1]):
+        case = re.fullmatch(r"FAILED[ \t]+(\S+)[ \t]+\|[ \t]+(.+)", line)
+        if not case or case[1] not in criteria:
+            continue
+        detail = lines[index + 1]
+        if not detail.startswith((" ", "\t")):
+            continue
+        wait = re.fullmatch(r"timed out waiting for (?:the |a )?(control|button|checkbox|link|textbox) to appear",
+                            detail.strip())
+        if wait and wait[1] in re.findall(r"\w+", case[2]):
+            waits[index + 1] = wait[1]
+        else:
+            # Node assertion output puts the actual and expected counts after an optional blank.
+            pos = index + 2
+            if pos < len(lines) and not lines[pos].strip():
+                pos += 1
+            if pos < len(lines) and re.fullmatch(r"[ \t]+0 !== 1", lines[pos]):
+                missing.update(re.findall(r"\b(control|button|checkbox|link|textbox)\b", detail))
+    return {index for index, kind in waits.items() if kind in missing}
+
+
+def _verification(text, *, before, criteria=()):
     """Read one generic result and require complete, internally consistent evidence."""
-    report, problem = execution.report(text, before=before)
+    assertions = _appearance_assertions(text, criteria) if before and criteria else ()
+    report, problem = execution.report(text, before=before, assertion_lines=assertions)
+    if assertions and report is None and not problem:
+        return None, "appearance assertions require a structured product failure"
     if report is None:
         return None, problem
     if report["errors"] or report["skipped"]:
@@ -188,7 +216,7 @@ def report_problem(result, commands, *, before, repair=False):
     tap, incomplete = execution.tap_outcomes(text)
     if incomplete or (tap is not None and before != bool(tap[1])):
         return "acceptance TAP result is incomplete or conflicts with the run phase"
-    verification, problem = _verification(text, before=before)
+    verification, problem = _verification(text, before=before, criteria=required if not repair and result.code == 1 else ())
     if problem:
         return problem
     if children and verification is None:

@@ -4,6 +4,10 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.75.11 — Distinguish missing controls from runner interruptions
+
+- Teach testers to verify readiness and assert observed UI counts. Recognize corroborated appearance assertions in named pre-build acceptance reports while preserving interruption checks for commands and final verification.
+
 ## 0.75.10 — Correct source links before final plan review
 
 - Allow one opt-in citation correction after the regular revision when only check 10 fails. Preserve the rejected plan privately and require a complete independent review before human approval. See [supervised planning](planning-contract.md).
