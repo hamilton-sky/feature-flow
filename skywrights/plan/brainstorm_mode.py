@@ -1,7 +1,7 @@
 """Brainstorm types and scout levels: chosen once, written into the brainstorm, and followed by the run.
 
 A type says who the brainstorm is for, and sets how far the code and web scouts look and which helpers the
-brainstorm may use. Both are header lines of the brainstorm file, beside `Style:` and `Picked by:`:
+brainstorm may use. Both are header lines of the brainstorm file, beside `Picked by:`:
 
     Mode: careful
     Type: learn
@@ -25,7 +25,7 @@ KINDS = ("code", "web")  # code: flow-scout, web: flow-web
 AGENTS = {"flow-scout": "code", "flow-web": "web"}
 LENSES = ("positive", "researcher", "open-minded", "artistic", "ux", "security")  # guides/lenses/<name>.md
 HELPER_NAMES = ("scout", "web", "architect", "designer", "po", "skeptic") + LENSES
-STOPS = ("setup", "options", "plan")  # the guided flow's three stops: the start card, the brainstorm page, the plan yes
+STOPS = ("setup", "options", "plan")  # the guided flow's three stops: the start card, the brainstorm options, the plan yes
 TAG = re.compile(r"\[(%s)\](?!\()" % "|".join(re.escape(n) for n in HELPER_NAMES))
 
 TYPES = {

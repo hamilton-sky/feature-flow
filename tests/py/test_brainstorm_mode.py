@@ -19,7 +19,7 @@ from test_scouts_drive import SCOUT
 
 class Header(unittest.TestCase):
     def test_it_reads_the_type_and_the_scout_levels_from_the_header_only(self):
-        text = ("# Brainstorm: g\n\nPicked by: person\nStyle: route\nType: Learn\nScouts: web=off code=deep\n\n"
+        text = ("# Brainstorm: g\n\nPicked by: person\nType: Learn\nScouts: web=off code=deep\n\n"
                 "## Idea\n\nType: map\n")
         self.assertEqual(brainstorm_mode.parse(text), {"type": "learn", "code": "deep", "web": "off"})
         self.assertEqual(brainstorm_mode.parse("# B\n\nType: <standard|learn|map|quick|explore>\n"
