@@ -9,7 +9,7 @@ BUILD plans/f/tasks/01-a.md 01 <sha>
 # built plans/f/tasks/01-a.md
 $ next
 exit 0
-HANDOFF /feature-flow f
+HANDOFF /skywrights f
 $ start
 exit 0
 OK <token>
@@ -22,7 +22,7 @@ exit 0
 OK
 $ next
 exit 0
-HANDOFF /feature-flow f
+HANDOFF /skywrights f
 $ start
 exit 0
 OK <token>

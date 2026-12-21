@@ -1,13 +1,13 @@
-# Assessment: the advisor-style agent vs feature-flow
+# Assessment: the advisor-style agent vs skywrights
 
 Notes written 2026-11-22, alongside the captured build prompt in
 `12-build-your-own-advisor-prompt.md` (transcribed from photos of the original
 "Walled Garden advisor" document).
 
-## Does feature-flow have this sort of agent?
+## Does skywrights have this sort of agent?
 
-No. Checked against the live repo (2026-11-22). What feature-flow has is an
-**ask mechanism** in the conductor (`feature_flow/conductor/phases/ask.py`):
+No. Checked against the live repo (2026-11-22). What skywrights has is an
+**ask mechanism** in the conductor (`skywrights/conductor/phases/ask.py`):
 
 - A builder's `## Ask: <role>` section or a reviewer's `REVIEW: ASK <role>`
   pauses the job; the conductor hands the question to a consultant role; the
@@ -53,7 +53,7 @@ Costs and limits:
   `safe_for_destructive`), never-raise.
 - **sky-brain** is the corpus-governance half: typed knowledge, agents propose,
   humans approve, decisions end only when superseded.
-- **feature-flow** is the execution arm. Its "corpus" — a living codebase plus
+- **skywrights** is the execution arm. Its "corpus" — a living codebase plus
   a plan that exists to be changed — violates the advisor's first precondition
   (a stable authoritative body), so bolting a walled garden into it would
   duplicate codeintel's and sky-brain's jobs.

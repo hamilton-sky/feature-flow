@@ -11,9 +11,9 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import evaluate  # the package under test, from this checkout
-from feature_flow.conductor import codeintel, prompts, scouts
-from feature_flow.infra import state
+from skywrights.commands import evaluate  # the package under test, from this checkout
+from skywrights.conductor import codeintel, prompts, scouts
+from skywrights.infra import state
 
 DOCTOR = {"engines": {"graph": {"status": "ok"}, "semantic": {"status": "ok"}, "lsp": {"status": "warn"}}}
 FAKE = """import json, sys

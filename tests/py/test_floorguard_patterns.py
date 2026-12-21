@@ -13,8 +13,8 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.plan import floor_patterns, status  # the package under test, from this checkout
-from feature_flow.verify import floorguard
+from skywrights.plan import floor_patterns, status  # the package under test, from this checkout
+from skywrights.verify import floorguard
 
 DOTNET = {
     "SKIP": [r"\[(Ignore|Explicit)\b", r'\bSkip\s*=\s*"', r"\bAssert\.(Ignore|Inconclusive)\("],
@@ -146,7 +146,7 @@ class RunTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def setup_plan(self, patterns_file=".feature-flow/floorguard.json", patterns=DOTNET):
+    def setup_plan(self, patterns_file=".skywrights/floorguard.json", patterns=DOTNET):
         line = "Floorguard: `%s`\n" % patterns_file if patterns_file else ""
         self.write("plans/f/commands.md", "# Commands: f\n\nTest: `dotnet test`\n%s" % line)
         if patterns_file and patterns is not None:
@@ -203,13 +203,13 @@ class RunTests(unittest.TestCase):
 
     def test_the_patterns_are_read_at_the_plan_commit_and_editing_them_is_config(self):
         base = self.setup_plan()
-        self.write(".feature-flow/floorguard.json", "{}")
+        self.write(".skywrights/floorguard.json", "{}")
         self.write(TEST_FILE, CALC_TESTS.replace("    [Test]", "    [Test]\n    [Explicit]"))
         self.repo.commit("empty the patterns")
         code, out = self.guard(base)
         self.assertEqual(code, 1, out)
         self.assertIn("skip: %s: [Explicit]\n" % TEST_FILE, out)
-        self.assertIn("config: .feature-flow/floorguard.json\n", out)
+        self.assertIn("config: .skywrights/floorguard.json\n", out)
 
     def test_a_floor_allow_line_still_lets_a_category_through(self):
         base = self.setup_plan()
@@ -232,7 +232,7 @@ class RunTests(unittest.TestCase):
     def test_a_malformed_or_missing_file_stops_the_guard(self):
         base = self.setup_plan(patterns='{"SKIP": "not a list"}')
         code, out = self.guard(base)
-        self.assertEqual((code, out), (1, "floor guard: commands.md's Floorguard: line: .feature-flow/floorguard.json: "
+        self.assertEqual((code, out), (1, "floor guard: commands.md's Floorguard: line: .skywrights/floorguard.json: "
                                           "SKIP must be a list of non-empty strings (regular expressions)\n"))
         base = self.setup_plan(patterns_file="missing.json", patterns=None)
         self.assertEqual(self.guard(base), (1, "floor guard: commands.md's Floorguard: line names missing.json, "

@@ -7,7 +7,7 @@ import unittest
 from story_support import ROOT, PlanDir
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.plan import tickets  # the package under test, from this checkout
+from skywrights.plan import tickets  # the package under test, from this checkout
 
 BASE = "Smoke: `python3 -c pass`\nTest: `python3 -c pass`\n"
 

@@ -11,11 +11,11 @@ from helpers import ROOT
 import sys
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import drive_result
-from feature_flow.commands.drive import Wake
-from feature_flow.conductor.policy import engineering
-from feature_flow.conductor.workspace import Workspace
-from feature_flow.plan import tickets
+from skywrights.commands import drive_result
+from skywrights.commands.drive import Wake
+from skywrights.conductor.policy import engineering
+from skywrights.conductor.workspace import Workspace
+from skywrights.plan import tickets
 
 MESSAGE = """file.py failed Authorization: Bearer synthetic-bearer_123
 password="synthetic password tail" 'api_key': 'synthetic quoted value'
@@ -52,6 +52,6 @@ class PublicDiagnostics(unittest.TestCase):
             tickets.append_findings(path / "ticket.md", 1, "review", MESSAGE)
             self.safe((path / "ticket.md").read_text(encoding="utf-8"))
             ws = SimpleNamespace(at=lambda p: p, plan=path, feature="f", folder=tmp)
-            with patch("feature_flow.conductor.workspace.git.commit_file", return_value=True):
+            with patch("skywrights.conductor.workspace.git.commit_file", return_value=True):
                 Workspace.write_followups(ws, "review", [MESSAGE], "follow-ups")
             self.safe((path / "followups.md").read_text(encoding="utf-8"))

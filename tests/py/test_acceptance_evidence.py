@@ -10,8 +10,8 @@ from zipfile import ZipFile
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.verify import acceptance, checks, execution
-from feature_flow.conductor.phases import test as tester
+from skywrights.verify import acceptance, checks, execution
+from skywrights.conductor.phases import test as tester
 
 
 class AcceptanceProof(unittest.TestCase):

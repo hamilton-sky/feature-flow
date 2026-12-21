@@ -77,7 +77,7 @@ class Commands(unittest.TestCase):
             w.start(FLOW_TAKEOVER="1")
             w.flow("next", FLOW_MAX_RETRIES="1")  # BUILD 02
             w.flow("next", FLOW_MAX_RETRIES="1")  # still unresolved
-            (w.dir / ".feature-flow/state/flow-f.state").write_bytes(b"phase=\xff\xfe\n")
+            (w.dir / ".skywrights/state/flow-f.state").write_bytes(b"phase=\xff\xfe\n")
             w.flow("next")  # damaged
 
         new = twins(self, scenario)
@@ -133,7 +133,7 @@ class HappyPath(unittest.TestCase):
         new = twins(self, scenario, env={"FLOW_TICKETS_PER_SESSION": "99"},
                     tickets=(("01", "—", ("Level: 1", "Touches: t01/")), ("02", "—", ("Level: 1", "Touches: t02/")),
                              ("03", "—", ("Level: 2", "Touches: t03/"))))
-        self.assertIn("BATCH", (new.dir / ".feature-flow/state/flow-f.log").read_text(encoding="utf-8"))
+        self.assertIn("BATCH", (new.dir / ".skywrights/state/flow-f.log").read_text(encoding="utf-8"))
         self.assertTrue(new.last.startswith("DONE f is complete: 3 ticket(s)"), new.last)
 
     # Edge case: `FLOW_RELAY=1` -> `HANDOFF` after each phase, checked before any judging, as `next` does now.

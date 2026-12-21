@@ -4,11 +4,11 @@ Read from .github/workflows/tests.yml, tests/run.sh, both pyproject.toml files a
 
 Build: `python3 -m build --outdir dist`
 Test: `bash tests/run.sh && python3 -m unittest discover -s packages/forkboard/tests -v && npm --prefix packages/forkboard/tests/browser test`
-Lint: `python3 -c 'import ast,sys; [ast.parse(open(f).read(), f, feature_version=(3, 9)) for f in sys.argv[1:]]' feature_flow/*.py feature_flow/conductor/*.py feature_flow/conductor/*/*.py packages/forkboard/forkboard/*.py scripts/flow.py`
+Lint: `python3 -c 'import ast,sys; [ast.parse(open(f).read(), f, feature_version=(3, 9)) for f in sys.argv[1:]]' skywrights/*.py skywrights/conductor/*.py skywrights/conductor/*/*.py packages/forkboard/forkboard/*.py scripts/flow.py`
 Smoke: `python3 -m unittest discover -s packages/forkboard/tests -v`
 Setup: `python3 -m pip install build && npm --prefix packages/forkboard/tests/browser install --no-audit --no-fund && npm --prefix packages/forkboard/tests/browser exec -- playwright install chromium`
-Sensitive: `feature_flow/, packages/forkboard/forkboard/server.py, packages/forkboard/forkboard/storage.py, packages/forkboard/forkboard/live.py, packages/forkboard/forkboard/cli.py, packages/forkboard/forkboard/assets/live.js, packages/forkboard/forkboard/assets/providers.js, scripts/, guides/, skills/, adapters/`
-Shared: `tests/run.sh, packages/forkboard/forkboard/cli.py, feature_flow/brainstorm_page.py`
+Sensitive: `skywrights/, packages/forkboard/forkboard/server.py, packages/forkboard/forkboard/storage.py, packages/forkboard/forkboard/live.py, packages/forkboard/forkboard/cli.py, packages/forkboard/forkboard/assets/live.js, packages/forkboard/forkboard/assets/providers.js, scripts/, guides/, skills/, adapters/`
+Shared: `tests/run.sh, packages/forkboard/forkboard/cli.py, skywrights/brainstorm_page.py`
 Profile: `standard`
 Lanes: `1`
 Acceptance: `python3 -m unittest discover -s plans/portable-live-page/acceptance -v`

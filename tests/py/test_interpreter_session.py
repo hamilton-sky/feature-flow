@@ -14,10 +14,10 @@ import helpers
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.conductor import guards, interpreter, repair
-from feature_flow.conductor.errors import Stop
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
-from feature_flow.plan.block_program import compile_program
+from skywrights.conductor import guards, interpreter, repair
+from skywrights.conductor.errors import Stop
+from skywrights.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan.block_program import compile_program
 
 NO_REPAIR = "Block Flow has no plan_repair step"
 

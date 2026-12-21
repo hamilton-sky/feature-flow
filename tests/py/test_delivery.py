@@ -9,9 +9,9 @@ from unittest.mock import Mock, patch
 
 from helpers import ROOT, ticket_text
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import delivery, delivery_report
-from feature_flow.conductor import budget
-from feature_flow.conductor.errors import Stop
+from skywrights.commands import delivery, delivery_report
+from skywrights.conductor import budget
+from skywrights.conductor.errors import Stop
 from test_drive import Fixture, T2
 from test_drive_session import doctor
 import test_run_completion
@@ -77,7 +77,7 @@ class Delivery(unittest.TestCase):
 
     def setUp(self):
         self.fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1", FLOW_SCOUTS="off")
-        self.folder = self.fx.repo.path(".feature-flow/state")
+        self.folder = self.fx.repo.path(".skywrights/state")
         self.plan = ("--plan", "plans/f")
 
     def start(self):
@@ -164,7 +164,7 @@ class Delivery(unittest.TestCase):
         self.assertIn("review", handoff["outstanding"])
         self.assertEqual(status["missing_tickets"], [])
         self.assertEqual(json.loads((exports / "retro.json").read_text())["outcome"], final["outcome"])
-        cmd = [sys.executable, "-m", "feature_flow", "publish", "f", "--delivery-id", first["delivery_id"],
+        cmd = [sys.executable, "-m", "skywrights", "publish", "f", "--delivery-id", first["delivery_id"],
                "--revision", repo.head(), "--baseline", first["reviewed_revision"], "--attempt", str(final["attempt"]),
                "--approval", preview["approval_digest"], "--ticket", "01", "--ticket", "02", "--ticket", "03"]
         for argv, expected in ((cmd, 0), (cmd[:-2], 12), (cmd + ["--revision", first["reviewed_revision"]], 12)):
@@ -180,13 +180,13 @@ class Delivery(unittest.TestCase):
         # The canonical receipt and compatibility view must agree on the reviewed revision.
         wake["revision"] = first["reviewed_revision"]
         (self.folder / "result-f.json").write_text(json.dumps(wake))
-        for argv, expected in ((with_result, 12), ([sys.executable, "-m", "feature_flow", "retro", "f",
+        for argv, expected in ((with_result, 12), ([sys.executable, "-m", "skywrights", "retro", "f",
                                                     "--format", "json", "--strict"], 2)):
             proc = subprocess.run(argv, cwd=repo.dir, env=self.fx.env(), capture_output=True, text=True, timeout=30)
             self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
         for name in ("delivery-f.json", "result-f.json", "reports/f.json"):
             (self.folder / name).unlink()
-        proc = subprocess.run([sys.executable, "-m", "feature_flow", "retro", "f", "--format", "json", "--strict"],
+        proc = subprocess.run([sys.executable, "-m", "skywrights", "retro", "f", "--format", "json", "--strict"],
                               cwd=repo.dir, env=self.fx.env(), capture_output=True, text=True, timeout=30)
         self.assertEqual(proc.returncode, 2, proc.stdout)
         self.assertFalse(json.loads(proc.stdout).get("feature_accepted"))
@@ -228,7 +228,7 @@ if agent == "ticket-reviewer" and prompt.startswith("Read "):
         preview = self.invoke(self.fx, *self.plan, "--dry-run")
         script = """
 import sys
-from feature_flow.commands import run, drive_result
+from skywrights.commands import run, drive_result
 write = drive_result.write_json
 def fail_final(path, data):
     if path.name == 'result-f.json' and data.get('feature_accepted'):

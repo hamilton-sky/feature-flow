@@ -29,7 +29,7 @@ hooks:
                 if not (target.startswith("&") or target in ("/dev/null", "/dev/stdout", "/dev/stderr") or target.startswith("/tmp/")):
                     why = why or "it writes a file"
             if why:
-                sys.stderr.write("feature-flow: this role is read only, so it may not run this: %s. Run only read only commands and the Done when commands, and report what you would change as a finding.\n" % why)
+                sys.stderr.write("skywrights: this role is read only, so it may not run this: %s. Run only read only commands and the Done when commands, and report what you would change as a finding.\n" % why)
                 sys.exit(2)
             '
 ---

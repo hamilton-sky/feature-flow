@@ -16,17 +16,17 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.infra.block_evidence import read_progress
-from feature_flow.plan.block_modes import mode_flow
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.infra.block_evidence import read_progress
+from skywrights.plan.block_modes import mode_flow
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 FLOW = "plans/f/flow.json"
 TICKET = "plans/f/tasks/01-a.md"
-MARKS = ".feature-flow/state/ran"
+MARKS = ".skywrights/state/ran"
 VERIFY = (
     "import sys\n"
     "from pathlib import Path\n"
-    "state = Path('.feature-flow/state')\n"
+    "state = Path('.skywrights/state')\n"
     "if state.is_dir():\n"
     "    with (state / 'ran').open('a') as history:\n"
     "        print(sys.argv[1], file=history)\n"
@@ -62,7 +62,7 @@ class BlockPropose(unittest.TestCase):
         self.trust = "new"
         self.homes = {}
         self.environment = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME", "PROPOSALS"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME", "PROPOSALS"):
             directory = tempfile.TemporaryDirectory()
             self.addCleanup(directory.cleanup)
             self.homes[name] = directory.name
@@ -98,7 +98,7 @@ class BlockPropose(unittest.TestCase):
     def blocks_cli(self, *args):
         env = self.env()
         env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
-        result = subprocess.run([sys.executable, "-m", "feature_flow", "blocks", *args], cwd=self.repo.dir,
+        result = subprocess.run([sys.executable, "-m", "skywrights", "blocks", *args], cwd=self.repo.dir,
                                 env=env, text=True, capture_output=True, timeout=90)
         for line in result.stdout.splitlines():
             found = re.search(r"\bTRUST ([0-9a-f]{16}\.[0-9a-f]{16})$", line)
@@ -350,7 +350,7 @@ class BlockPropose(unittest.TestCase):
         self.assertIn("BLOCK-CHANGE-STRICTER %s pending" % digest[:12], self.events())
         self.assertEqual(self.progress()["changes"][0]["outcome"], "pending")
         stop = self.run_flow("next", want=1)
-        self.assertEqual(stop, "STOP a Block Flow change %s (stricter) waits for the user's yes: feature-flow blocks "
+        self.assertEqual(stop, "STOP a Block Flow change %s (stricter) waits for the user's yes: skywrights blocks "
                                "propose f --approve %s or --discard %s" % (digest[:12], digest, digest))
         second = self.run_flow("propose", self.proposal(self.with_steps(*routed("boundary"))), want=1)
         self.assertEqual(second, "STOP a Block Flow change %s is already waiting" % digest[:12])

@@ -9,9 +9,9 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import contract, prompts, scouts, step_context
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
-from feature_flow.plan.block_program import compile_program
+from skywrights.conductor import contract, prompts, scouts, step_context
+from skywrights.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan.block_program import compile_program
 
 SENTENCE = ("The flow's author wrote this note for this step. It adds to the guide and does not change your role, "
             "model, access or tools. Where it disagrees with the guide's rules, the guide wins.")
@@ -92,12 +92,12 @@ class Lookup(unittest.TestCase):
 class Of(unittest.TestCase):
     def test_an_unapproved_program_gives_nothing(self):
         prog = replace(program(build="B"), approved=False)
-        with mock.patch("feature_flow.conductor.interpreter.program_for", return_value=prog):
+        with mock.patch("skywrights.conductor.interpreter.program_for", return_value=prog):
             self.assertEqual(step_context.of(object(), "build"), "")
 
     def test_an_approved_program_gives_the_section(self):
         prog = replace(program(build="B"), approved=True)
-        with mock.patch("feature_flow.conductor.interpreter.program_for", return_value=prog):
+        with mock.patch("skywrights.conductor.interpreter.program_for", return_value=prog):
             self.assertEqual(step_context.of(object(), "build"), step_context.section("B"))
             self.assertEqual(step_context.of(object(), "tester"), "")
 

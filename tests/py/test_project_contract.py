@@ -11,11 +11,11 @@ from unittest.mock import patch
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import config, drive_result
-from feature_flow.conductor import modefit
-from feature_flow.pages import flow_page, flow_plan
-from feature_flow.plan import commands, lint, status, tickets
-from feature_flow.verify import gate
+from skywrights.commands import config, drive_result
+from skywrights.conductor import modefit
+from skywrights.pages import flow_page, flow_plan
+from skywrights.plan import commands, lint, status, tickets
+from skywrights.verify import gate
 
 
 class ProjectContract(unittest.TestCase):

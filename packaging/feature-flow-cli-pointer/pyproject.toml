@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "feature-flow-cli"
+version = "0.76.0"
+description = "Renamed to Skywrights: pip install skywrights"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+dependencies = ["skywrights>=0.76.0"]
+classifiers = ["Development Status :: 7 - Inactive"]
+
+[project.urls]
+Homepage = "https://github.com/hamilton-sky/skywrights"
+
+[project.scripts]
+feature-flow = "feature_flow_pointer:main"
+
+[tool.setuptools]
+py-modules = ["feature_flow_pointer"]

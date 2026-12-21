@@ -6,7 +6,7 @@ import unittest
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.plan.block_conditions import evaluate
+from skywrights.plan.block_conditions import evaluate
 
 FACTS = {
     "mode": "careful", "level": 2, "touches": ["src/auth/login.py", "docs/a.md"],

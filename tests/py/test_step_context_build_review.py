@@ -11,8 +11,8 @@ import helpers
 from test_golden import ACCEPT, PASS, PASSES_WHEN_BUILT, PYTHON, SPEC, Session
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import step_context
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.conductor import step_context
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 HEADING = step_context.HEADING
 T1, T2 = "plans/f/tasks/01-a.md", "plans/f/tasks/02-b.md"
@@ -134,7 +134,7 @@ class ReviewPrompt(unittest.TestCase):
 
     def test_an_extra_review_uses_its_own_context(self):
         from unittest.mock import patch
-        from feature_flow.conductor import interpreter
+        from skywrights.conductor import interpreter
 
         security = dict(SECURITY, inputs=dict(SECURITY["inputs"], context=EXTRA))
         flow = flow_of(extra=(AUTH_TOUCH, security), **{"ticket-review": REVIEW})

@@ -1,7 +1,7 @@
 """Shared helpers of the agent-context acceptance tests. Not a test file.
 
 Everything here calls the system from outside: a scripted conductor session (the project's own `Session` of
-tests/py/test_golden.py, which runs scripts/flow.py as the skill does), `python -m feature_flow blocks ...` for the
+tests/py/test_golden.py, which runs scripts/flow.py as the skill does), `python -m skywrights blocks ...` for the
 CLI, and `scripts/flow-status.py <feature> --lint`. No model runs: the builder's files and the reviewer's replies
 are written by the tests.
 """
@@ -39,12 +39,12 @@ GROUPS = {
 
 
 def mode_flow_v3(mode="careful"):
-    from feature_flow.plan.block_modes_v3 import mode_flow_v3 as make
+    from skywrights.plan.block_modes_v3 import mode_flow_v3 as make
     return make(mode)
 
 
 def mode_flow_v2(mode="careful"):
-    from feature_flow.plan.block_modes import mode_flow
+    from skywrights.plan.block_modes import mode_flow
     flow = mode_flow(mode)
     flow["version"] = 2
     return flow
@@ -113,11 +113,11 @@ def named(new, ident, **inputs):
 # ---- the CLI --------------------------------------------------------------------------------------------------
 
 def cli(*args, stdin=None, cwd=None):
-    """`python -m feature_flow <args>`: (exit code, stdout text, stderr text)."""
+    """`python -m skywrights <args>`: (exit code, stdout text, stderr text)."""
     env = dict((k, v) for k, v in os.environ.items() if not k.startswith("FLOW_"))
     env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
     with tempfile.TemporaryDirectory(prefix="ff-ctx-") as tmp:
-        run = subprocess.run([sys.executable, "-m", "feature_flow", *args], cwd=str(cwd or tmp), env=env,
+        run = subprocess.run([sys.executable, "-m", "skywrights", *args], cwd=str(cwd or tmp), env=env,
                              input=stdin, capture_output=True, text=True, timeout=120)
     return run.returncode, run.stdout, run.stderr
 
@@ -158,7 +158,7 @@ def assert_refused(test, flow, ident, why=""):
 
 
 def classify(old, new):
-    from feature_flow.plan.block_ratchet import classify as run
+    from skywrights.plan.block_ratchet import classify as run
     return run(old, new)
 
 

@@ -118,7 +118,7 @@ DEPTH_LOG = LOG.replace("2026-10-23T10:05:00Z,02,BUILD\n", (
 class TheEvalShowsWhatTheOrchestratorDid(unittest.TestCase):
     def setUp(self):
         import helpers
-        from feature_flow.infra import state
+        from skywrights.infra import state
 
         self.repo = helpers.Repo(local=False)
         self.cwd = os.getcwd()
@@ -133,7 +133,7 @@ class TheEvalShowsWhatTheOrchestratorDid(unittest.TestCase):
         self.repo.close()
 
     def evaluate(self, log):
-        from feature_flow.commands import evaluate
+        from skywrights.commands import evaluate
 
         (self.folder / "flow-f.log").write_text(log, encoding="utf-8")
         out, err = io.StringIO(), io.StringIO()

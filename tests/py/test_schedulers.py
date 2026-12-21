@@ -14,13 +14,13 @@ import helpers
 from helpers import Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import lanes  # the package under test, from this checkout
-from feature_flow.conductor import Conductor
-from feature_flow.conductor.phases.final import Final
-from feature_flow.conductor.phases.test import Test
-from feature_flow.conductor.phases import REGISTRY
-from feature_flow.conductor.schedulers import BatchScheduler, EndOfRun, LaneScheduler, SerialScheduler
-from feature_flow.conductor.store import TicketState
+from skywrights.conductor import lanes  # the package under test, from this checkout
+from skywrights.conductor import Conductor
+from skywrights.conductor.phases.final import Final
+from skywrights.conductor.phases.test import Test
+from skywrights.conductor.phases import REGISTRY
+from skywrights.conductor.schedulers import BatchScheduler, EndOfRun, LaneScheduler, SerialScheduler
+from skywrights.conductor.store import TicketState
 
 T = "plans/f/tasks/%s.md"
 

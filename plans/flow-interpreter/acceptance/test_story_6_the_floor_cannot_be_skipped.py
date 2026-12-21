@@ -11,7 +11,7 @@ ONE = (("01-a", "A", "—", ["Level: 2"]),)
 
 def ratchet(test, new, mode="careful"):
     try:
-        from feature_flow.plan.block_ratchet import classify
+        from skywrights.plan.block_ratchet import classify
     except ImportError as err:  # pragma: no cover
         test.fail(str(err))
     return classify(mode_flow_v3(test, mode), new)
@@ -26,7 +26,7 @@ class FloorValidation(unittest.TestCase):
         self.assertTrue(floor, result)
         self.assertIn(name, json.dumps(floor))
 
-    # - [ ] `feature-flow blocks validate` exits 1 for a version 3 flow that removes `floor-guard` ... naming the step.
+    # - [ ] `skywrights blocks validate` exits 1 for a version 3 flow that removes `floor-guard` ... naming the step.
     def test_validate_refuses_a_flow_that_removes_the_floor_guard(self):
         self.refused(drop_step(mode_flow_v3(self, "careful"), "floor-guard"), "floor-guard")
 

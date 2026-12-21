@@ -13,8 +13,8 @@ from unittest.mock import patch
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import lanes  # the modules under test, from this checkout
-from feature_flow.plan import status
+from skywrights.conductor import lanes  # the modules under test, from this checkout
+from skywrights.plan import status
 
 TICKET = "# %(n)s %(title)s\n\nStatus: %(status)s\nLevel: %(level)s\n%(touches)s%(blocked)s\n## Done when\n\n- it works\n"
 
@@ -73,7 +73,7 @@ class Width(unittest.TestCase):
 
     def test_only_distinct_test_modules_may_share_the_top_level_test_folder(self):
         a = (["benchmarks/", "tests/py/test_launch.py"], 3)
-        b = (["feature_flow/", "tests/py/test_health.py", "tests/dashboard.test.js"], 3)
+        b = (["skywrights/", "tests/py/test_health.py", "tests/dashboard.test.js"], 3)
         self.assertTrue(lanes.side_by_side(a, [b], []))
         self.assertEqual(lanes.why_apart(a, b, []), "")
         self.assertEqual(lanes.plan_width([(1, *a, [], False), (2, *b, [], False)]), (2, []))
@@ -150,8 +150,8 @@ class Command(unittest.TestCase):
             self.assertIn("1 starting: 01 (relay mode)", preview(FLOW_RELAY="1"))
             self.assertIn("1 starting: 01 (FLOW_LANES=1)", preview(FLOW_LANES="1"))
             self.assertIn("0 starting: none (cannot start:", preview(FLOW_LANES="9"))
-            self.assertFalse((Path(tmp) / ".feature-flow").exists())
-            saved = Path(tmp) / ".feature-flow/state/flow-csv.state"
+            self.assertFalse((Path(tmp) / ".skywrights").exists())
+            saved = Path(tmp) / ".skywrights/state/flow-csv.state"
             saved.parent.mkdir(parents=True)
             held = "lanes=2\nL1.phase=review\nL1.num=01\n"
             saved.write_text(held)

@@ -13,10 +13,10 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.infra.block_evidence import read_progress
-from feature_flow.plan import lint
-from feature_flow.plan.block_modes import mode_flow
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.infra.block_evidence import read_progress
+from skywrights.plan import lint
+from skywrights.plan.block_modes import mode_flow
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 FLOW = "plans/f/flow.json"
 COMMANDS = "plans/f/commands.md"
@@ -77,7 +77,7 @@ class AdmitVersionThree(unittest.TestCase):
         self.addCleanup(self.repo.close)
         self.trust = "new"
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             directory = tempfile.TemporaryDirectory()
             self.addCleanup(directory.cleanup)
             self.homes[name] = directory.name

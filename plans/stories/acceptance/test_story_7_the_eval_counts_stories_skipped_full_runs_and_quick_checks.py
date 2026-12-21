@@ -1,4 +1,4 @@
-"""Story 7: `feature-flow eval` counts stories, skipped full runs and quick checks."""
+"""Story 7: `skywrights eval` counts stories, skipped full runs and quick checks."""
 
 import io
 import json
@@ -11,8 +11,8 @@ from pathlib import Path
 from story_support import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import evaluate  # the package under test, from this checkout
-from feature_flow.infra import state
+from skywrights.commands import evaluate  # the package under test, from this checkout
+from skywrights.infra import state
 
 BASE = """2026-10-23T10:00:00Z,-,START
 2026-10-23T10:00:10Z,01,BUILD

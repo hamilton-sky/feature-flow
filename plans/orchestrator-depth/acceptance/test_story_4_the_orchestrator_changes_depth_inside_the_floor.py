@@ -139,7 +139,7 @@ class TheOrchestratorChangesDepthInsideTheFloor(StoryCase):
 
 
 class DriveDepthOption(unittest.TestCase):
-    # `feature-flow drive <feature> --depth "<story> <action> ... <reason>"` makes the same call before its loop
+    # `skywrights drive <feature> --depth "<story> <action> ... <reason>"` makes the same call before its loop
     # starts (repeatable), prints its line and carries on.
     def test_drive_makes_each_depth_call_before_its_loop_prints_the_lines_and_carries_on(self):
         import test_drive as td
@@ -162,7 +162,7 @@ class DriveDepthOption(unittest.TestCase):
         lines = done.stdout.splitlines()
         self.assertIn("DEPTH s1 strict->light first reason", lines, td.brief(done))
         self.assertIn("DEPTH s2 strict->light second reason", lines, td.brief(done))
-        log = fx.read(".feature-flow/state/flow-f.log").splitlines()
+        log = fx.read(".skywrights/state/flow-f.log").splitlines()
         events = [l.split(",", 2)[2] for l in log if l.count(",") >= 2]
         depth_at = [i for i, e in enumerate(events) if e.startswith("DEPTH ")]
         build_at = [i for i, e in enumerate(events) if e.split()[0] in ("BUILD", "STORY-BUILD")]

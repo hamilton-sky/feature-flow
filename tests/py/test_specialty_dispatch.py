@@ -92,7 +92,7 @@ class SpecialtyDispatch(unittest.TestCase):
                    "PO default: accessibility\nReviewer default: api-compatibility\n",
                    FLOW_LANES="2")
         self.next("BUILD")
-        lane = self.repo.path(".feature-flow/lanes/f/lane-1")
+        lane = self.repo.path(".skywrights/lanes/f/lane-1")
         with (lane / T1).open("a", encoding="utf-8") as handle:
             handle.write("\n## Ask: tester\n\nWhich outcome must the test assert?\n")
         subprocess.run(["git", "add", T1], cwd=lane, check=True)

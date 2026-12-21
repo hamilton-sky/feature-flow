@@ -9,7 +9,7 @@ from importlib.util import find_spec
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 from test_golden import ACCEPT, PASS, PASSES_WHEN_BUILT, PYTHON, SPEC, Session
 
 needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")

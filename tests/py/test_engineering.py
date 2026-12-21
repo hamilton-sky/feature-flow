@@ -11,11 +11,11 @@ import test_run_drive
 import test_run_entry
 from test_drive import FAKE, Fixture, T1
 
-from feature_flow.commands import decisions, drive_unattended, run_agents
-from feature_flow.conductor import contract
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.phases import review
-from feature_flow.conductor.policy import engineering as policy
+from skywrights.commands import decisions, drive_unattended, run_agents
+from skywrights.conductor import contract
+from skywrights.conductor.errors import Stop
+from skywrights.conductor.phases import review
+from skywrights.conductor.policy import engineering as policy
 
 
 def line(action, **extra):
@@ -55,7 +55,7 @@ class Reports(unittest.TestCase):
         agents.result = {}
         agents.call = Mock(return_value=ASK + STOP)
         agents.consult = Mock(side_effect=AssertionError("consulted"))
-        with patch("feature_flow.commands.run_agents.git.head", return_value="base"), \
+        with patch("skywrights.commands.run_agents.git.head", return_value="base"), \
                 patch.object(decisions.sys, "stdin", Mock(isatty=Mock(side_effect=AssertionError("stdin")))):
             agents.top = Path(".")
             with self.assertRaises(decisions.Stop) as caught:

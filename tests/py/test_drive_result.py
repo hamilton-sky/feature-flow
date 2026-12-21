@@ -11,9 +11,9 @@ import helpers
 from test_drive import Fixture, brief, wakes
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import drive_result, launch
+from skywrights.commands import drive_result, launch
 
-RESULT = ".feature-flow/state/result-f.json"
+RESULT = ".skywrights/state/result-f.json"
 # The first ticket-builder call stops the way `claude -p` does on a usage limit, then the normal fake agent runs.
 LIMITED = r'''
 import json, runpy, sys
@@ -76,7 +76,7 @@ class ResultFile(unittest.TestCase):
         done = ok.drive("--launcher", ok.fake(), FLOW_UNATTENDED="1")
         self.assertEqual(done.returncode, 0, brief(done))
         found = result(ok)
-        self.assertEqual(found["eval"], ".feature-flow/state/eval/f/eval.json", found)
+        self.assertEqual(found["eval"], ".skywrights/state/eval/f/eval.json", found)
         self.assertTrue(ok.repo.path(found["eval"]).is_file(), found)
         self.assertEqual(ok.repo.porcelain(), "")
 
@@ -103,12 +103,12 @@ class Limit(unittest.TestCase):
         self.assertEqual(fx.counts().get("build:01-a.md"), 1, fx.counts())
 
 
-HANDOFF = ".feature-flow/state/handoff-f.md"
+HANDOFF = ".skywrights/state/handoff-f.md"
 
 
 class Units(unittest.TestCase):
     def test_shared_error_result_redacts_resume_values(self):
-        from feature_flow.commands.drive import Wake
+        from skywrights.commands.drive import Wake
 
         digest = "0123456789abcdef.0123456789abcdef"
         token = "secret-token"

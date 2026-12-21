@@ -8,7 +8,7 @@ The [managed delivery diagram](managed-delivery.md) connects the skill and condu
 
 ## What is in the box
 
-The feature-flow skill drives one Python conductor on Linux, macOS and Windows. The base installation uses the standard library. The optional `blocks` extra supplies JSON Schema validation, and the `mcp` extra supplies the read-only stdio server.
+The skywrights skill drives one Python conductor on Linux, macOS and Windows. The base installation uses the standard library. The optional `blocks` extra supplies JSON Schema validation, and the `mcp` extra supplies the read-only stdio server.
 
 ### How the layers fit together
 
@@ -28,7 +28,7 @@ An agent may propose a plan or request advice mid-run. The conductor checks an e
 
 The same command plans when `plans/csv-export/` does not exist yet and builds when it does. Approval commits only the new plan folder and starts the build. You can ask to stop after planning.
 
-**A clear request needs one plan approval.** Feature Flow prepares a brief from your conversation, then a fresh `feature-planner` reads the code and drafts the plan. A separate reviewer checks the draft unless the selected mode skips plan review. You see the scope, assumptions, checks, review result and any risks together in chat. Approve, edit or cancel. For a bug or an unsettled design, expect a diagnosis or design decision first.
+**A clear request needs one plan approval.** Skywrights prepares a brief from your conversation, then a fresh `feature-planner` reads the code and drafts the plan. A separate reviewer checks the draft unless the selected mode skips plan review. You see the scope, assumptions, checks, review result and any risks together in chat. Approve, edit or cancel. For a bug or an unsettled design, expect a diagnosis or design decision first.
 
 ## How a ticket flows
 
@@ -92,7 +92,7 @@ See [completion, verification and resume](completion.md) for the checks before s
 | Reviews | one combined review | one combined review, spec checklist first | one combined review that also probes every input as a hostile caller |
 | Rework rounds | 1, then the run stops for you | 2; from round 3 only a `blocker` sends it back, majors go to `plans/<feature>/followups.md` and the ticket passes | `FLOW_MAX_REVIEW_ROUNDS` (3), then the run stops for you |
 
-The gate does not depend on the level: it still runs Quick mid-plan and the full Test on the last ticket and before a handoff. Nobody but you can lower a level. The conductor reads `Level:` from the ticket as it was at the base commit, so a builder's edit does nothing (and the floor guard fails it). It raises the level from what it measures, never lowers it: `Review: full` and `Type: convert` make a ticket level 3, so does a diff that touches a path on the optional `Sensitive:` line of `commands.md` (frozen by the floor guard; `Floor: allow flow-edit` still allows the edit but no longer raises the level, so put the flow's own files on `Sensitive:`), and a level 1 diff over the small limits becomes level 2. A reviewer can raise it with a line `LEVEL: 3` above the verdict; a raise to 3 during a combined review adds a quality review. The log records `LEVEL-1`, `LEVEL-2` or `LEVEL-3` for each review round, and `feature-flow report` shows it.
+The gate does not depend on the level: it still runs Quick mid-plan and the full Test on the last ticket and before a handoff. Nobody but you can lower a level. The conductor reads `Level:` from the ticket as it was at the base commit, so a builder's edit does nothing (and the floor guard fails it). It raises the level from what it measures, never lowers it: `Review: full` and `Type: convert` make a ticket level 3, so does a diff that touches a path on the optional `Sensitive:` line of `commands.md` (frozen by the floor guard; `Floor: allow flow-edit` still allows the edit but no longer raises the level, so put the flow's own files on `Sensitive:`), and a level 1 diff over the small limits becomes level 2. A reviewer can raise it with a line `LEVEL: 3` above the verdict; a raise to 3 during a combined review adds a quality review. The log records `LEVEL-1`, `LEVEL-2` or `LEVEL-3` for each review round, and `skywrights report` shows it.
 
 **Paired reviews.** For levels 1 and 2 a pair may defer major and minor findings from the first round. Blockers, unmet requirements, scope violations and missing required test evidence still require rework.
 
@@ -104,9 +104,9 @@ The gate does not depend on the level: it still runs Quick mid-plan and the full
 
 | Skill | What it does |
 |---|---|
-| `feature-flow` | Turns the request into a brief, coordinates planning and review, then asks you to approve the plan. After approval it commits the plan, coordinates builders and reviewers, runs checks and reports the result. |
+| `skywrights` | Turns the request into a brief, coordinates planning and review, then asks you to approve the plan. After approval it commits the plan, coordinates builders and reviewers, runs checks and reports the result. |
 | `architect-review` | Architecture review of a file, diff or feature, with severity rated findings. Reads `CLAUDE.md` or `AGENTS.md` for the project's own rules. |
-| `automation-design` | Blueprint for an automation pipeline. Hands off to `feature-flow` for the plan. |
+| `automation-design` | Blueprint for an automation pipeline. Hands off to `skywrights` for the plan. |
 
 | Role | Tools | Job |
 |---|---|---|
@@ -137,33 +137,33 @@ Every agent step ends its reply the same way, so the conductor reads one shape w
 | `flow-lens`, `flow-skeptic` | `done`, `blocked` | `LENS: DONE`, `SKEPTIC: DONE` |
 | decider (`decide`) | `done`, `blocked` | `DECIDE: <option id> <reason>` |
 
-`verdict`, the consult answer and `decide` read a reply through one parser, `feature_flow/conductor/contract.py`. The last line of each kind counts, and lines that are indented or inside a closed code fence are examples, not endings. A reply with only the old last line still works: it stands for the status in the table (`REVIEW: PASS` is `done`, `ANSWER: USER` is `ask` with `ASK: user`). When both are there and they disagree, or `STATUS: ask` has no `ASK:` line, or the status is not one of the role's, the reply counts as a problem and the step is handed out again as `RETRY <problem>`. `STATUS: blocked` also gives no verdict: the problem carries your `EVIDENCE:` text as the reason.
+`verdict`, the consult answer and `decide` read a reply through one parser, `skywrights/conductor/contract.py`. The last line of each kind counts, and lines that are indented or inside a closed code fence are examples, not endings. A reply with only the old last line still works: it stands for the status in the table (`REVIEW: PASS` is `done`, `ANSWER: USER` is `ask` with `ASK: user`). When both are there and they disagree, or `STATUS: ask` has no `ASK:` line, or the status is not one of the role's, the reply counts as a problem and the step is handed out again as `RETRY <problem>`. `STATUS: blocked` also gives no verdict: the problem carries your `EVIDENCE:` text as the reason.
 
 Every prompt carries a `## Do and don't` section (built by `contract.block(role)`) with the contract lines to end with, a rule to put what you ran on the `EVIDENCE:` line, and what the role must not do: run a conductor command (`start`, `next`, `verdict`, `resume`, `scripts/flow.py` and the rest), or set a ticket's `Status:` to anything but `open` or `resolved`. Only the orchestrator, the session that started the step, runs conductor commands. Read only roles are also told not to edit a file or commit.
 
-**Read only roles.** The reviewers, the consultants (`flow-architect`, `flow-designer`, `flow-po`, `flow-advisor`), the brainstorm helpers (`flow-skeptic`, `flow-lens`) and `flow-scout` have no Edit or Write tool, and in Claude Code a `PreToolUse` hook in their role file blocks shell commands that change files or the repository: git commands that write (`commit`, `add`, `stash`, `checkout`, `reset` and the like), `sed -i`, `rm`, `mv`, `cp`, `touch`, `tee` and output redirected into a file other than `/dev/null` or `/tmp/`. The hook reads the command's text, so a program that writes files itself (a test runner updating snapshots, a script) still gets through, and Claude Code ignores hooks in a plugin's agents. A Codex subagent cannot be limited at all: Codex gives every child its parent's sandbox. So the conductor is the backstop everywhere: when a reviewer or consultant leaves a tracked file changed, it saves the change as `.feature-flow/state/edit-<feature>-<NN>.patch`, puts the files back, throws that answer away and hands the same review to a fresh reviewer, with a note saying why (`EDIT-UNDONE` in the log). A second edit in a row stops the run, and so does a commit, which it cannot undo safely. A planner's draft reaches `plans/` only through `plan-accept`. On Codex the planner can research the web only if web search is on; otherwise it plans from the code and says so. The Codex planning path has not been run by hand.
+**Read only roles.** The reviewers, the consultants (`flow-architect`, `flow-designer`, `flow-po`, `flow-advisor`), the brainstorm helpers (`flow-skeptic`, `flow-lens`) and `flow-scout` have no Edit or Write tool, and in Claude Code a `PreToolUse` hook in their role file blocks shell commands that change files or the repository: git commands that write (`commit`, `add`, `stash`, `checkout`, `reset` and the like), `sed -i`, `rm`, `mv`, `cp`, `touch`, `tee` and output redirected into a file other than `/dev/null` or `/tmp/`. The hook reads the command's text, so a program that writes files itself (a test runner updating snapshots, a script) still gets through, and Claude Code ignores hooks in a plugin's agents. A Codex subagent cannot be limited at all: Codex gives every child its parent's sandbox. So the conductor is the backstop everywhere: when a reviewer or consultant leaves a tracked file changed, it saves the change as `.skywrights/state/edit-<feature>-<NN>.patch`, puts the files back, throws that answer away and hands the same review to a fresh reviewer, with a note saying why (`EDIT-UNDONE` in the log). A second edit in a row stops the run, and so does a commit, which it cannot undo safely. A planner's draft reaches `plans/` only through `plan-accept`. On Codex the planner can research the web only if web search is on; otherwise it plans from the code and says so. The Codex planning path has not been run by hand.
 
 ### The drive script
 
-`feature-flow drive <feature>` runs the routine loop so the orchestrating session does not spend its context on it. It is a client of the conductor, as `feature-flow blocks propose` is: every call goes through `flow-trust.py`, and the digest of one call is passed to the next. Start it with the session's token and the latest digest:
+`skywrights drive <feature>` runs the routine loop so the orchestrating session does not spend its context on it. It is a client of the conductor, as `skywrights blocks propose` is: every call goes through `flow-trust.py`, and the digest of one call is passed to the next. Start it with the session's token and the latest digest:
 
 ```sh
-FLOW_TRUST=<digest> FLOW_SESSION=<token> FLOW_INVOKE=/feature-flow feature-flow drive <feature>
+FLOW_TRUST=<digest> FLOW_SESSION=<token> FLOW_INVOKE=/skywrights skywrights drive <feature>
 ```
 
 It runs `scouts`, `prompt`, the agents, `verdict` and `next` in turn, and ends with two lines: `TRUST <digest>` (keep it) and `WAKE <reason>: <what to do>`.
 
 - **Launchers.** `claude` (the default) starts each role as a headless `claude -p` process with the role file's own tools (`--allowedTools`) and, for a read only role, its `PreToolUse` hook, so it keeps the limits it has as a subagent. `codex` runs `codex exec`: a role with Edit or Write gets `--sandbox workspace-write` and the repository's git folder, any other role `--sandbox read-only`. `subagent` starts nothing (below). Neither agent process sees the session token or the digest. [Model routing](model-routing.md) selects a capability tier by role and resolves it through the provider adapter.
 - **Wakes.** `done` (the feature is complete), `handoff` (the session's tickets are used up), `waiting` (an assigned worker is still active), `stop` (the conductor stopped the run), `replan` (a re-plan or repair is needed: it still needs your yes), `ask-user` (a question only the user can answer), `lanes` (the run has lanes: `drive` runs one lane at a time, so build them by hand), `launcher` (an agent could not be run or timed out) and `unknown` (a conductor line `drive` does not know). Any other failure ends in one `WAKE stop`. The skill says what the session does for each.
-- **The subagent fallback.** With `FLOW_LAUNCHER=subagent`, `drive` writes each role's prompt to a file and its reply file's name, records the half-done step in `.feature-flow/state/spawn-<feature>.json` and wakes with `WAKE spawn`. The session spawns each named role as its own subagent, saves every reply into its reply file and runs `drive` again; `drive` reads the spawn file first, checks it, carries the step on and removes the file after its next `TRUST`.
-- **The handoff file.** `.feature-flow/state/handoff-<feature>.md` holds the line to run `drive` again (with the session token: the file is owner-only in the git-ignored state folder), the last wake, the flow files edited, where the run stands and the open follow-ups. A session that cleared its context reads it to carry on.
-- **The progress log.** While `drive` waits it prints `PROGRESS <feature> ticket <NN> <step> <n> min` every `FLOW_PROGRESS` seconds of the run (180 by default; a new step does not restart the count) and appends it, and every `WAKE`, to `.feature-flow/state/progress-<feature>.log`. The eval counts the wakes from it, and the `drive_status` MCP tool reads it ([MCP](block-integrations.md)).
-- **The call timeout.** `drive` waits for each conductor call for (3 x `FLOW_GATE_TIMEOUT` + 5) minutes, 95 by default (30 is used when `FLOW_GATE_TIMEOUT` is `0`), so a long `next` is not given up on. `feature-flow drive <feature> --print-timeout` prints `CALL-TIMEOUT <seconds>` and exits. The skill has the orchestrator relay the latest `PROGRESS` line every 3 minutes.
+- **The subagent fallback.** With `FLOW_LAUNCHER=subagent`, `drive` writes each role's prompt to a file and its reply file's name, records the half-done step in `.skywrights/state/spawn-<feature>.json` and wakes with `WAKE spawn`. The session spawns each named role as its own subagent, saves every reply into its reply file and runs `drive` again; `drive` reads the spawn file first, checks it, carries the step on and removes the file after its next `TRUST`.
+- **The handoff file.** `.skywrights/state/handoff-<feature>.md` holds the line to run `drive` again (with the session token: the file is owner-only in the git-ignored state folder), the last wake, the flow files edited, where the run stands and the open follow-ups. A session that cleared its context reads it to carry on.
+- **The progress log.** While `drive` waits it prints `PROGRESS <feature> ticket <NN> <step> <n> min` every `FLOW_PROGRESS` seconds of the run (180 by default; a new step does not restart the count) and appends it, and every `WAKE`, to `.skywrights/state/progress-<feature>.log`. The eval counts the wakes from it, and the `drive_status` MCP tool reads it ([MCP](block-integrations.md)).
+- **The call timeout.** `drive` waits for each conductor call for (3 x `FLOW_GATE_TIMEOUT` + 5) minutes, 95 by default (30 is used when `FLOW_GATE_TIMEOUT` is `0`), so a long `next` is not given up on. `skywrights drive <feature> --print-timeout` prints `CALL-TIMEOUT <seconds>` and exits. The skill has the orchestrator relay the latest `PROGRESS` line every 3 minutes.
 - **`--depth`.** `drive <feature> --depth "<story> <action> ... <reason>"` makes one `depth` call before the loop ([orchestrator depth](speed.md#orchestrator-depth)); a refusal prints its line and the run carries on.
 
 A run that does not use `drive` runs the conductor step by step, as before.
 
-The guides in `guides/` (installed to `.feature-flow/guides/`) hold the protocol: how to build, review, write the brief, plan, review a plan and show. The skill holds only what differs per agent.
+The guides in `guides/` (installed to `.skywrights/guides/`) hold the protocol: how to build, review, write the brief, plan, review a plan and show. The skill holds only what differs per agent.
 
 ## See the graph
 
@@ -172,7 +172,7 @@ The guides in `guides/` (installed to `.feature-flow/guides/`) hold the protocol
 *The page `flow-view` writes, shown for the demo plan from `examples/demo.sh`: resolved tickets in green, ready ones in amber, the one being worked in blue, the rest waiting. Press Replay to watch the run back from git history.*
 
 ```bash
-python3 scripts/flow-view.py csv-export            write the page and open it (or: feature-flow view csv-export)
+python3 scripts/flow-view.py csv-export            write the page and open it (or: skywrights view csv-export)
 python3 scripts/flow-view.py csv-export --watch    keep it updating while tickets are built
 bash examples/demo.sh --open                    try it on a made up project, no setup needed
 ```

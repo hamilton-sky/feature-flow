@@ -35,9 +35,9 @@ class Story4Fill(unittest.TestCase):
 
     def fill(self, command, changed):
         try:
-            module = importlib.import_module("feature_flow.verify.quick")
+            module = importlib.import_module("skywrights.verify.quick")
         except ImportError as err:
-            self.fail("feature_flow.verify.quick is missing: %s" % err)
+            self.fail("skywrights.verify.quick is missing: %s" % err)
         return module.fill(command, changed)
 
     # A `Quick:` value may hold `{changed}` (every file the ticket changed outside its plan folder) ... The

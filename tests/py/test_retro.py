@@ -12,10 +12,10 @@ from unittest.mock import patch
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import doctor, drive_result, retro
-from feature_flow.conductor import review_history
-from feature_flow.conductor.policy import engineering
-from feature_flow.infra import state
+from skywrights.commands import doctor, drive_result, retro
+from skywrights.conductor import review_history
+from skywrights.conductor.policy import engineering
+from skywrights.infra import state
 
 
 class Retrospective(unittest.TestCase):
@@ -140,8 +140,8 @@ class Retrospective(unittest.TestCase):
         self.assertNotIn("abc-private-session", paths[0].read_text())
 
     def test_review_block_is_retained_even_without_a_verdict(self):
-        from feature_flow.conductor.errors import Stop
-        from feature_flow.conductor.phases.review import record_verdict
+        from skywrights.conductor.errors import Stop
+        from skywrights.conductor.phases.review import record_verdict
 
         run = {"story_review": "web light", "story_round.web": 2, "review_sha": "reviewed"}
         ws = SimpleNamespace(state_file=state.state_path(self.folder, "f"), feature="f", folder=self.top,
@@ -173,8 +173,8 @@ class Retrospective(unittest.TestCase):
         self.assertEqual(data["terminal_reason"], "review_limit")
         self.assertEqual(data["review_round_limit"], 5)
         self.assertEqual(data["affected_ticket"], "02")
-        self.assertEqual(data["next_action"]["evidence"], ".feature-flow/state/flow-review-<feature>.txt")
-        self.assertIn(".feature-flow/state/flow-review-f.txt", self.cli("f"))
+        self.assertEqual(data["next_action"]["evidence"], ".skywrights/state/flow-review-<feature>.txt")
+        self.assertIn(".skywrights/state/flow-review-f.txt", self.cli("f"))
         self.assertIn("review findings", data["next_action"]["action"])
         self.assertNotIn("garden-cafe", self.cli("f", "--format", "json"))
         self.assertNotIn("affected_ticket", retro.drive_summary(self.top, "f", {**result, "tickets": []}))

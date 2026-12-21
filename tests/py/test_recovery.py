@@ -29,13 +29,13 @@ import test_trust_runner
 from test_proof import T1
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow import cli
-from feature_flow.commands import doctor as doctor_command
-from feature_flow.commands import evaluate  # the package under test, from this checkout
-from feature_flow.conductor import repair
+from skywrights import cli
+from skywrights.commands import doctor as doctor_command
+from skywrights.commands import evaluate  # the package under test, from this checkout
+from skywrights.conductor import repair
 
 STATE = test_trust_runner.STATE
-LIST = ".feature-flow/state/flow-f.trust"
+LIST = ".skywrights/state/flow-f.trust"
 
 
 class Trust(test_trust_runner.Base):
@@ -121,19 +121,19 @@ class Trust(test_trust_runner.Base):
 
     def test_files_that_really_changed_are_named_and_never_accepted(self):
         older, latest = self.stale()
-        self.append(self.repo.path("feature_flow/conductor/facade.py"))
+        self.append(self.repo.path("skywrights/conductor/facade.py"))
         for digest in (latest, older):  # the code half of both is the saved list's: the names are proven
             rc, out, err = self.trust("f", "next", FLOW_TRUST=digest, FLOW_SESSION=self.token,
                                       FLOW_TRUST_ACCEPT="saved-state")
             self.assertEqual(rc, 1, (digest, out, err))
             first = out.splitlines()[0]
             self.assertTrue(first.startswith(test_trust_runner.CHANGED), first)
-            self.assertEqual(first, test_trust_runner.CHANGED + " feature_flow/conductor/facade.py")
+            self.assertEqual(first, test_trust_runner.CHANGED + " skywrights/conductor/facade.py")
             self.assertNotIn("TRUST-ACCEPTED", out)
 
     def test_a_digest_from_before_a_code_change_cannot_determine(self):
         older, latest = self.stale()
-        self.append(self.repo.path("feature_flow/conductor/facade.py"))
+        self.append(self.repo.path("skywrights/conductor/facade.py"))
         rc, out, err = self.trust("f", "--diagnose", FLOW_TRUST=latest)
         self.assertTrue(out.startswith("TRUST-DIAGNOSIS changed"), out)
         rc, lines, err = self.passed("prompt", FLOW_TRUST="new")  # the user accepted the change: a fresh digest
@@ -151,7 +151,7 @@ class Trust(test_trust_runner.Base):
         first = out.splitlines()[0]
         self.assertTrue(first.startswith("STOP the TRUST digest does not match, and the evidence cannot say why"), first)
         self.assertIn("no saved list", first)
-        self.assertIn("feature-flow doctor f", first)
+        self.assertIn("skywrights doctor f", first)
         self.assertNotIn("FLOW_TRUST_ACCEPT", first)
 
     def test_an_accepted_state_is_shown(self):
@@ -182,7 +182,7 @@ class Trust(test_trust_runner.Base):
 
     def test_diagnose_runs_nothing_and_writes_nothing(self):
         older, latest = self.stale()
-        before = {p: p.read_bytes() for p in self.repo.path(".feature-flow/state").iterdir() if p.is_file()}
+        before = {p: p.read_bytes() for p in self.repo.path(".skywrights/state").iterdir() if p.is_file()}
         for digest, kind in ((older, "stale"), (latest, "ok")):
             rc, out, err = self.trust("f", "--diagnose", FLOW_TRUST=digest)
             self.assertEqual(rc, 0, (out, err))
@@ -190,7 +190,7 @@ class Trust(test_trust_runner.Base):
         rc, out, err = self.trust("f", "--diagnose")
         self.assertTrue(out.startswith("TRUST-DIAGNOSIS nodigest nothing changed") or
                         out.startswith("TRUST-DIAGNOSIS nodigest no digest given"), out)
-        after = {p: p.read_bytes() for p in self.repo.path(".feature-flow/state").iterdir() if p.is_file()}
+        after = {p: p.read_bytes() for p in self.repo.path(".skywrights/state").iterdir() if p.is_file()}
         self.assertEqual(before, after)
 
     def test_doctor_skips_run_details_while_trusted_conductor_is_running(self):
@@ -281,7 +281,7 @@ class Recovery(unittest.TestCase):
         rc, out = doctor(self.repo)
         self.assertEqual(rc, 0, out)
         self.assertIn("plan         missing", out)
-        self.assertIn("next         /feature-flow f", out)
+        self.assertIn("next         /skywrights f", out)
 
     def test_the_dry_run_changes_nothing_and_says_what_resume_would_do(self):
         self.sent_back()
@@ -292,7 +292,7 @@ class Recovery(unittest.TestCase):
         self.assertTrue(out.startswith("PLAN "), out)
         self.assertIn("ticket 01 would carry on in its build phase from", out)
         self.assertIn("the findings, attempt notes and tickets stay as they are", out)
-        self.assertIn("nothing was changed. to do it: feature-flow resume f", out)
+        self.assertIn("nothing was changed. to do it: skywrights resume f", out)
         self.assertEqual(before, tree_bytes(self.repo.dir))
 
     def test_resume_keeps_the_findings_and_never_discards_uncommitted_work(self):
@@ -310,18 +310,18 @@ class Recovery(unittest.TestCase):
 
     def test_changed_flow_code_is_accepted_only_with_accept_code(self):
         self.prepare()
-        flow = self.repo.path("feature_flow/__init__.py")
+        flow = self.repo.path("skywrights/__init__.py")
         flow.write_text(flow.read_text(encoding="utf-8") + "\n# upgraded\n", encoding="utf-8")
-        self.repo.git("update-index", "--assume-unchanged", "feature_flow/__init__.py")  # an upgrade outside git
+        self.repo.git("update-index", "--assume-unchanged", "skywrights/__init__.py")  # an upgrade outside git
         code_sha = self.repo.state()["code_sha"]
         rc, out = self.repo.flow("resume")
         self.assertEqual(rc, 1, out)
-        self.assertIn("the flow code changed since this ticket was picked: feature_flow/__init__.py", out)
-        self.assertIn("feature-flow resume f --dry-run", out)
-        self.assertIn("feature-flow resume f --accept-code", out)
+        self.assertIn("the flow code changed since this ticket was picked: skywrights/__init__.py", out)
+        self.assertIn("skywrights resume f --dry-run", out)
+        self.assertIn("skywrights resume f --accept-code", out)
         self.assertEqual(self.repo.state()["code_sha"], code_sha)
         rc, out = self.repo.flow("resume", "--dry-run")
-        self.assertIn("would accept the flow code as it is now (changed: feature_flow/__init__.py)", out)
+        self.assertIn("would accept the flow code as it is now (changed: skywrights/__init__.py)", out)
         self.assertEqual(self.repo.state()["code_sha"], code_sha)
         rc, out = self.repo.flow("resume", "--accept-code")
         self.assertEqual(rc, 0, out)
@@ -439,7 +439,7 @@ class Repair(unittest.TestCase):
         self.assertIn("cannot read the baseline", result.stderr)
 
     def test_the_baseline_is_tied_to_the_recorded_plan_tree(self):
-        state = self.repo.path(".feature-flow/state/flow-f.state")
+        state = self.repo.path(".skywrights/state/flow-f.state")
         text = state.read_text(encoding="utf-8")
         tree = self.repo.state()["repair_plan"]
         state.write_text(text.replace("repair_plan=" + tree, "repair_plan=" + "0" * 40), encoding="utf-8")
@@ -468,7 +468,7 @@ class Repair(unittest.TestCase):
         self.assertIn("new warning: 02: names `src/missing.py`", out)
 
     def test_a_third_copy_of_an_inherited_problem_is_new(self):
-        from feature_flow.plan import repaircheck
+        from skywrights.plan import repaircheck
         self.assertEqual(repaircheck.split(["a", "a", "b"], ["a", "b"]), (["a", "b"], ["a"]))
 
     def test_a_resolved_ticket_change_ends_the_report_blocked(self):
@@ -478,7 +478,7 @@ class Repair(unittest.TestCase):
         self.assertTrue(out.splitlines()[-1].startswith("BLOCKED: the repair adds 1 problem(s)"), out)
 
     def test_a_consult_on_the_existing_plan_works_during_a_repair(self):
-        question = self.repo.path(".feature-flow/state/ask-f-repair.md")
+        question = self.repo.path(".skywrights/state/ask-f-repair.md")
         question.write_text("architect: may the fix change both server.py and storage.py?\n", encoding="utf-8")
         rc, out = self.repo.flow("consult-prompt", "architect", str(question))
         self.assertEqual(rc, 0, out)
@@ -486,7 +486,7 @@ class Repair(unittest.TestCase):
         self.assertIn("The plan exists and stays", out)
         self.assertNotIn("already exists", out)
         self.assertIn("CONSULT-ARCHITECT-REPAIR", self.repo.log())
-        answers = self.repo.path(".feature-flow/state/ask-f-repair-answers.md")
+        answers = self.repo.path(".skywrights/state/ask-f-repair-answers.md")
         answers.write_text("architect: yes, both, in one ticket.\n", encoding="utf-8")
         rc, out = self.repo.flow("replan-prompt", "repair", str(answers))
         self.assertEqual(rc, 0, out)
@@ -497,7 +497,7 @@ class Repair(unittest.TestCase):
     def test_a_consult_on_an_existing_plan_without_a_repair_says_what_to_do(self):
         self.repo.flow("resume")  # drops the repair, which committed nothing
         self.assertFalse(self.repo.state().get("repair_sha"))
-        question = self.repo.path(".feature-flow/state/ask-f-repair.md")
+        question = self.repo.path(".skywrights/state/ask-f-repair.md")
         question.write_text("architect: anything?\n", encoding="utf-8")
         rc, out = self.repo.flow("consult-prompt", "architect", str(question))
         self.assertEqual(rc, 1, out)
@@ -649,7 +649,7 @@ class RepairPrerequisite(unittest.TestCase):
         self.repo.commit("feat(f): 06 build the transaction seam")
 
     def pass_reviews(self):
-        reply = self.repo.path(".feature-flow/state/pass.txt")
+        reply = self.repo.path(".skywrights/state/pass.txt")
         reply.write_text("REVIEW: PASS\n", encoding="utf-8")
         while self.repo.state()["phase"] == "review":
             self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
@@ -730,7 +730,7 @@ class RepairPrerequisite(unittest.TestCase):
         self.resolve_prerequisite()
         target = self.repo.head()
         self.flow("next")
-        reply = self.repo.path(".feature-flow/state/pass.txt")
+        reply = self.repo.path(".skywrights/state/pass.txt")
         reply.write_text("REVIEW: PASS\n", encoding="utf-8")
         self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
         self.flow("next")

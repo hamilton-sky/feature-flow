@@ -6,7 +6,7 @@ import unittest
 from test_drive import FAKE
 import test_run_planning as planning
 from test_run_planning import PREPARE
-from feature_flow.commands import plan_checklist as checklist
+from skywrights.commands import plan_checklist as checklist
 
 
 def report(failed=()):
@@ -81,7 +81,7 @@ class Receipts(unittest.TestCase):
     print("PLAN: READY")''').replace('    print("PLAN-REVIEW: PASS")', '''
     prompt = sys.stdin.read()
     assert "CHECK 01 PASS" in prompt
-    if "Revised" in Path(".feature-flow/state/draft/f/spec.md").read_text():
+    if "Revised" in Path(".skywrights/state/draft/f/spec.md").read_text():
         assert "CHECK 05 FAIL PRIVATE" in prompt
         print(%r)
     else:
@@ -90,7 +90,7 @@ class Receipts(unittest.TestCase):
         first = self.request(10)
         self.assertNotIn("PRIVATE", json.dumps(first))
         self.assertEqual(first["execution_policy"]["FLOW_PLAN_CHECKLIST"], "1")
-        saved = self.fx.repo.path(".feature-flow/state/reviewed-f.json")
+        saved = self.fx.repo.path(".skywrights/state/reviewed-f.json")
         receipt = json.loads(saved.read_text())
         self.assertTrue(checklist.complete(receipt["checks"]))
         self.assertEqual(receipt["corrected"], [5])

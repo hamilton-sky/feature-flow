@@ -72,15 +72,15 @@ def clock(seconds):
 
 
 def checkout_state():
-    """The files under this checkout's .feature-flow. Compared before and after a run, never to empty: an old run
+    """The files under this checkout's .skywrights. Compared before and after a run, never to empty: an old run
     may have left the folder behind, and only what the tests add is a leak."""
     root = HERE.parents[1]
-    folder = root / ".feature-flow"
+    folder = root / ".skywrights"
     return {p.relative_to(root).as_posix() for p in folder.rglob("*") if p.is_file()} if folder.is_dir() else set()
 
 
 def run_guarded(suite, verbose):
-    """Run suite; fail when it left new files in this checkout's .feature-flow (tests must work in temp folders)."""
+    """Run suite; fail when it left new files in this checkout's .skywrights (tests must work in temp folders)."""
     before = checkout_state()
     result = unittest.TextTestRunner(verbosity=2 if verbose else 1).run(suite)
     leaked = sorted(checkout_state() - before)

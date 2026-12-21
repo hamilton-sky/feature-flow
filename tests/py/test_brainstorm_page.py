@@ -1,6 +1,6 @@
-"""The brainstorm's review page: feature-flow's side of it (feature_flow/pages/brainstorm_page.py).
+"""The brainstorm's review page: skywrights's side of it (skywrights/pages/brainstorm_page.py).
 
-Forkboard (packages/forkboard/) makes the page and has its own tests; these check what feature-flow does: read the
+Forkboard (packages/forkboard/) makes the page and has its own tests; these check what skywrights does: read the
 brainstorm's conventions into a review document, pick the style, find Forkboard, and write a version back.
 """
 
@@ -16,8 +16,8 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.pages import brainstorm_page as page  # the module under test, from this checkout
-from feature_flow.pages import studio
+from skywrights.pages import brainstorm_page as page  # the module under test, from this checkout
+from skywrights.pages import studio
 
 BRAINSTORM = """# Brainstorm: csv
 
@@ -156,7 +156,7 @@ class Command(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.dir)], check=True)
         self.cwd = os.getcwd()
         os.chdir(str(self.dir))
-        self.state = self.dir / ".feature-flow" / "state" / "brainstorm-csv.md"
+        self.state = self.dir / ".skywrights" / "state" / "brainstorm-csv.md"
         self.state.parent.mkdir(parents=True)
         self.state.write_text(BRAINSTORM, encoding="utf-8")
 
@@ -212,7 +212,7 @@ class Command(unittest.TestCase):
     def test_flow_status_and_the_cli_reach_it(self):
         env = dict(os.environ, PYTHONPATH=str(helpers.ROOT))
         for argv in ([sys.executable, str(helpers.ROOT / "scripts" / "flow-status.py"), "csv", "--brainstorm-page"],
-                     [sys.executable, "-m", "feature_flow", "brainstorm-page", "csv", "--style", "route"]):
+                     [sys.executable, "-m", "skywrights", "brainstorm-page", "csv", "--style", "route"]):
             result = subprocess.run(argv, cwd=str(self.dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     universal_newlines=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -226,7 +226,7 @@ class LiveCommand(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.dir)], check=True)
         self.cwd = os.getcwd()
         os.chdir(str(self.dir))
-        self.file = self.dir / ".feature-flow" / "state" / "brainstorm-csv.md"
+        self.file = self.dir / ".skywrights" / "state" / "brainstorm-csv.md"
         self.file.parent.mkdir(parents=True)
         self.file.write_text(SKETCH, encoding="utf-8")
 

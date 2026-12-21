@@ -5,9 +5,9 @@ With a dist dir (holding the wheel and the sdist `python -m build` made), uses t
 them first, which needs the build module. Checks, in a throwaway folder:
   - the wheel and the sdist carry the bundled skills, roles, guides, scripts and Block Flow schemas
   - the wheel, local installs and user install can read the Block Flow catalog and example
-  - `feature-flow --version` and `python -m feature_flow --version` print the version
-  - `feature-flow install` puts the same files in a repo as `python install.py` from this checkout
-  - the installed scripts/flow.py and the `feature-flow status` command both read a plan there
+  - `skywrights --version` and `python -m skywrights --version` print the version
+  - `skywrights install` puts the same files in a repo as `python install.py` from this checkout
+  - the installed scripts/flow.py and the `skywrights status` command both read a plan there
   - Forkboard comes along inside the package, and the installed flow-status.py makes a brainstorm page with it
 Network: pip installs the wheel with --no-deps --no-index, so nothing is downloaded.
 """
@@ -26,9 +26,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from feature_flow import __version__  # noqa: E402
+from skywrights import __version__  # noqa: E402
 
-BLOCK_DATA = "feature_flow/plan/block_data/v1/"
+BLOCK_DATA = "skywrights/plan/block_data/v1/"
 BLOCK_RESOURCES = {
     BLOCK_DATA + name
     for name in (
@@ -39,7 +39,7 @@ BLOCK_RESOURCES = {
         "blocks/tool.schema.json", "blocks/use_flow.schema.json", "blocks/when.schema.json",
     )
 }
-BLOCK_DATA_V2 = "feature_flow/plan/block_data/v2/"
+BLOCK_DATA_V2 = "skywrights/plan/block_data/v2/"
 BLOCK_RESOURCES_V2 = {
     BLOCK_DATA_V2 + name
     for name in (
@@ -47,7 +47,7 @@ BLOCK_RESOURCES_V2 = {
         "blocks/review.schema.json", "blocks/decide.schema.json",
     )
 }
-BLOCK_DATA_V3 = "feature_flow/plan/block_data/v3/"
+BLOCK_DATA_V3 = "skywrights/plan/block_data/v3/"
 BLOCK_RESOURCES_V3 = {
     BLOCK_DATA_V3 + name
     for name in (
@@ -57,26 +57,26 @@ BLOCK_RESOURCES_V3 = {
     )
 }
 BUNDLED = [
-    "feature_flow/_bundle/skills/feature-flow/SKILL.md",
-    "feature_flow/_bundle/skills/architect-review/SKILL.md",
-    "feature_flow/_bundle/skills/automation-design/SKILL.md",
-    "feature_flow/_bundle/agents/ticket-builder.md",
-    "feature_flow/_bundle/agents/ticket-reviewer.md",
-    "feature_flow/_bundle/guides/build.md",
-    "feature_flow/_bundle/guides/templates/ticket.md",
-    "feature_flow/_bundle/adapters/codex/feature-flow/SKILL.md",
-    "feature_flow/_bundle/scripts/flow.py",
-    "feature_flow/_bundle/scripts/flow-view.html",
-    "feature_flow/commands/install.py",
-    "feature_flow/command.py",
-    "feature_flow/_forkboard/__init__.py",
-    "feature_flow/_forkboard/page.py",
-    "feature_flow/_forkboard/assets/editor.js",
-    "feature_flow/_forkboard/assets/live.js",
-    "feature_flow/_forkboard/assets/providers.js",
-    "feature_flow/_forkboard/server.py",
-    "feature_flow/_forkboard/storage.py",
-    "feature_flow/_forkboard/themes/route.css",
+    "skywrights/_bundle/skills/skywrights/SKILL.md",
+    "skywrights/_bundle/skills/architect-review/SKILL.md",
+    "skywrights/_bundle/skills/automation-design/SKILL.md",
+    "skywrights/_bundle/agents/ticket-builder.md",
+    "skywrights/_bundle/agents/ticket-reviewer.md",
+    "skywrights/_bundle/guides/build.md",
+    "skywrights/_bundle/guides/templates/ticket.md",
+    "skywrights/_bundle/adapters/codex/skywrights/SKILL.md",
+    "skywrights/_bundle/scripts/flow.py",
+    "skywrights/_bundle/scripts/flow-view.html",
+    "skywrights/commands/install.py",
+    "skywrights/command.py",
+    "skywrights/_forkboard/__init__.py",
+    "skywrights/_forkboard/page.py",
+    "skywrights/_forkboard/assets/editor.js",
+    "skywrights/_forkboard/assets/live.js",
+    "skywrights/_forkboard/assets/providers.js",
+    "skywrights/_forkboard/server.py",
+    "skywrights/_forkboard/storage.py",
+    "skywrights/_forkboard/themes/route.css",
 ]
 FAILED = []
 
@@ -144,8 +144,8 @@ def main(argv):
         check("the wheel holds no tests, plans or examples", not stray, "%s" % stray[:5])
         with tarfile.open(str(sdist)) as tar:
             members = [m.name.split("/", 1)[-1] for m in tar.getmembers()]
-        need = ["skills/feature-flow/SKILL.md", "guides/build.md", "agents/ticket-builder.md",
-                "adapters/codex/feature-flow/SKILL.md", "scripts/flow-view.html", "feature_flow/commands/install.py",
+        need = ["skills/skywrights/SKILL.md", "guides/build.md", "agents/ticket-builder.md",
+                "adapters/codex/skywrights/SKILL.md", "scripts/flow-view.html", "skywrights/commands/install.py",
                 "packages/forkboard/forkboard/page.py", "packages/forkboard/forkboard/assets/editor.js",
                 "packages/forkboard/forkboard/assets/providers.js", "packages/forkboard/forkboard/server.py",
                 "packages/forkboard/forkboard/storage.py"]
@@ -158,7 +158,7 @@ def main(argv):
         venv.create(str(env_dir), with_pip=True)
         bindir = env_dir / ("Scripts" if os.name == "nt" else "bin")
         python = bindir / ("python.exe" if os.name == "nt" else "python")
-        command = bindir / ("feature-flow.exe" if os.name == "nt" else "feature-flow")
+        command = bindir / ("skywrights.exe" if os.name == "nt" else "skywrights")
         code, out = run([python, "-m", "pip", "install", "-q", "--no-deps", "--no-index", wheel])
         check("the wheel installs in a fresh virtual environment", code == 0, out)
         if FAILED:
@@ -170,16 +170,16 @@ def main(argv):
         env = dict(os.environ)
         env.pop("PYTHONPATH", None)
         code, out = run([command, "--version"], cwd=work, env=env)
-        check("feature-flow --version", code == 0 and out.strip() == "feature-flow " + __version__, out)
-        code, out = run([python, "-m", "feature_flow", "--version"], cwd=work, env=env)
-        check("python -m feature_flow --version", code == 0 and __version__ in out, out)
-        code, out = run([python, "-c", "import feature_flow, os; print(os.path.dirname(feature_flow.__file__))"],
+        check("skywrights --version", code == 0 and out.strip() == "skywrights " + __version__, out)
+        code, out = run([python, "-m", "skywrights", "--version"], cwd=work, env=env)
+        check("python -m skywrights --version", code == 0 and __version__ in out, out)
+        code, out = run([python, "-c", "import skywrights, os; print(os.path.dirname(skywrights.__file__))"],
                         cwd=work, env=env)
         check("the package is imported from the virtual environment, not the checkout",
               code == 0 and str(ROOT) not in out and str(env_dir.resolve()) in str(Path(out.strip()).resolve()), out)
 
         browse_blocks = (
-            "from feature_flow.plan.block_catalog import catalog_get, catalog_list, sample_flow; "
+            "from skywrights.plan.block_catalog import catalog_get, catalog_list, sample_flow; "
             "assert len(catalog_list()['blocks']) == 12; "
             "assert catalog_get('review')['result_schema']['required']; assert sample_flow()['flow'] == 'export'"
         )
@@ -187,16 +187,16 @@ def main(argv):
         check("the base wheel reads the catalog and example", code == 0, out)
         code, out = run([
             python, "-c",
-            "from feature_flow.plan.block_catalog import validate_flow, sample_flow; validate_flow(sample_flow())",
+            "from skywrights.plan.block_catalog import validate_flow, sample_flow; validate_flow(sample_flow())",
         ], cwd=work, env=env)
         check("Block Flow validation in a base install gives the extra's name",
-              code != 0 and "feature-flow-cli[blocks]" in out, out)
+              code != 0 and "skywrights[blocks]" in out, out)
 
         from_pkg, from_checkout = tmp / "from-pkg", tmp / "from-checkout"
         new_repo(from_pkg)
         new_repo(from_checkout)
         code, out = run([command, "install", from_pkg, "--agent", "all"], cwd=work, env=env)
-        check("feature-flow install --agent all", code == 0 and "added " in out, out)
+        check("skywrights install --agent all", code == 0 and "added " in out, out)
         code, out = run([sys.executable, ROOT / "install.py", from_checkout, "--agent", "all"], cwd=work, env=env)
         check("python install.py --agent all (the checkout)", code == 0, out)
 
@@ -207,21 +207,21 @@ def main(argv):
         check("and the same bytes", not differ, "%s" % differ[:10])
         check("no _bundle folder is installed", not any("_bundle" in f for f in a))
         browse_copy = (
-            "import sys; from pathlib import Path; from feature_flow.plan import block_catalog; "
+            "import sys; from pathlib import Path; from skywrights.plan import block_catalog; "
             "assert Path(block_catalog.__file__).resolve().is_relative_to(Path(sys.argv[1]).resolve()); "
             + browse_blocks
         )
         for location in (from_pkg, from_checkout):
-            copy_root = location / ".feature-flow"
+            copy_root = location / ".skywrights"
             copy_env = dict(env, PYTHONPATH=str(copy_root))
             code, out = run([python, "-c", browse_copy, copy_root], cwd=work, env=copy_env)
             check("the %s local install reads Block Flow resources" % location.name, code == 0, out)
 
-        installed_home = tmp / "user-feature-flow"
-        user_env = dict(env, FEATURE_FLOW_HOME=str(installed_home),
+        installed_home = tmp / "user-skywrights"
+        user_env = dict(env, SKYWRIGHTS_HOME=str(installed_home),
                         CLAUDE_HOME=str(tmp / "user-claude"), AGENTS_HOME=str(tmp / "user-agents"))
         code, out = run([command, "install", "--user", "--agent", "all"], cwd=work, env=user_env)
-        check("feature-flow install --user", code == 0, out)
+        check("skywrights install --user", code == 0, out)
         user_env["PYTHONPATH"] = str(installed_home)
         code, out = run([python, "-c", browse_copy, installed_home], cwd=work, env=user_env)
         check("the user install reads Block Flow resources", code == 0, out)
@@ -232,11 +232,11 @@ def main(argv):
         code, out = run([sys.executable, "scripts/flow-status.py", "f", "--next"], cwd=from_pkg, env=env)
         check("the installed scripts/flow-status.py reads the plan", code == 0 and out.strip().endswith("01-a.md"), out)
         code, out = run([command, "status", "f", "--next"], cwd=from_pkg, env=env)
-        check("feature-flow status reads the plan", code == 0 and out.strip().endswith("01-a.md"), out)
+        check("skywrights status reads the plan", code == 0 and out.strip().endswith("01-a.md"), out)
         page = tmp / "page.html"
         code, out = run([command, "view", "f", "--no-open", "--out", page], cwd=from_pkg, env=env)
-        check("feature-flow view writes the page", code == 0 and page.is_file(), out)
-        brainstorm = from_pkg / ".feature-flow" / "state" / "brainstorm-f.md"
+        check("skywrights view writes the page", code == 0 and page.is_file(), out)
+        brainstorm = from_pkg / ".skywrights" / "state" / "brainstorm-f.md"
         brainstorm.parent.mkdir(parents=True, exist_ok=True)
         brainstorm.write_text("# Brainstorm: f\n\n## Options\n\n### A. One\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
                               encoding="utf-8")

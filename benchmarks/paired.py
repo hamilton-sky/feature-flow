@@ -123,7 +123,7 @@ def check_python(root):
     folder.mkdir()
     shim = folder / "python3"
     check = shlex.join(["/usr/bin/env", "-i", "PATH=" + os.defpath, *sandbox(root / "repo"), "-S", "-B"])
-    status = root / "home/.feature-flow/scripts/flow-status.py"
+    status = root / "home/.skywrights/scripts/flow-status.py"
     trusted = shlex.join(["/usr/bin/env", "-i", "PATH=" + os.defpath, sys.executable, "-I", "-S", "-B", str(status)])
     shim.write_text(f'''#!/bin/sh
 case "$1" in
@@ -200,7 +200,7 @@ def prepare(repo, env, cell, tools):
     git(repo, env, "config", "user.email", "benchmark@example.invalid")
     files = public(cell["task"])
     if cell["condition"] == "flow":
-        install(tools["feature-flow"], repo, env, cell["engine"])
+        install(tools["skywrights"], repo, env, cell["engine"])
         files.update({"plans/sample/" + name: body for name, body in plan(cell["task"]).items()})
     for name, body in files.items():
         path = repo / name
@@ -301,10 +301,10 @@ def launch(root, cell, tools, env):
                BENCH_RECEIPTS=str(receipts))
     if cell["condition"] == "flow":
         env.update(FLOW_MODE="small", FLOW_LANES="1", FLOW_SCOUTS="off", FLOW_GATE_TIMEOUT="1",
-                   BENCH_STATUS=str(home / ".feature-flow/scripts/flow-status.py"))
+                   BENCH_STATUS=str(home / ".skywrights/scripts/flow-status.py"))
         if engine == "claude":
             env["FLOW_MODELS"] = ",".join(name + "=sonnet" for name in provider.ROLES[:-1] + ("decider",))
-        return [tools["feature-flow"], "drive", "sample", "--launcher", engine, "--start", "--exit-codes"], None
+        return [tools["skywrights"], "drive", "sample", "--launcher", engine, "--start", "--exit-codes"], None
     env["BENCH_DIRECT"] = "1"
     prompt = public(cell["task"])["TASK.md"]
     if engine == "codex":
@@ -514,15 +514,15 @@ def preflight():
     if not isolated({}, "import unittest; print('ready')", 5, b"ready\n"):
         raise ValueError("macOS sandbox unavailable for checks")
     tools = {}
-    for name in ("feature-flow", *ENGINES):
+    for name in ("skywrights", *ENGINES):
         program = shutil.which(name)
         if not program:
             raise ValueError(f"{name} is required on PATH")
         tools[name] = os.path.abspath(program)
     versions = {}
     with tempfile.TemporaryDirectory() as cwd:
-        if command([tools["feature-flow"], "--version"], cwd, environment("claude")) != "feature-flow " + VERSION:
-            raise ValueError("install feature-flow " + VERSION)
+        if command([tools["skywrights"], "--version"], cwd, environment("claude")) != "skywrights " + VERSION:
+            raise ValueError("install skywrights " + VERSION)
         for engine in ENGINES:
             version = command([tools[engine], "--version"], cwd, environment(engine))
             found = re.search(r"\b\d+\.\d+\.\d+\b", version)

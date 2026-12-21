@@ -16,7 +16,7 @@ A mode says what kind of work a run is, and sets the reviews, the gate, the lane
 | `careful` | auth, tokens, money, data loss, shared core code | brief, a brainstorm offered, acceptance tests with an `Acceptance:` line | the full gate and two reviewers on every ticket | each ticket | auto, up to 2 | on | 3 |
 | `explore` | you are not sure what to build yet | a brainstorm that ends in Go or No-go | then built as `feature`, or `careful` if you pick it | as `feature` | as `feature` | on | 4 |
 
-Each mode is a full version 3 document (`feature-flow blocks mode <mode> --version 3`), from the pre-plan steps to the handoff. The brainstorm is a step of that document: `careful` has it, `explore` is a brainstorm that ends in Go or No-go, `feature` has it with `offer: true` (offered when the idea is fuzzy), and `small` and `fix` have none. [The version 3 flow](block-flow.md#version-3-the-flow-is-the-program)
+Each mode is a full version 3 document (`skywrights blocks mode <mode> --version 3`), from the pre-plan steps to the handoff. The brainstorm is a step of that document: `careful` has it, `explore` is a brainstorm that ends in Go or No-go, `feature` has it with `offer: true` (offered when the idea is fuzzy), and `small` and `fix` have none. [The version 3 flow](block-flow.md#version-3-the-flow-is-the-program)
 
 Three rules hold in every mode:
 
@@ -27,7 +27,7 @@ Three rules hold in every mode:
 ## Picking one
 
 
-You can name a mode in the command, for example `/feature-flow csv-export small`. Otherwise the agent suggests one with the plan. For a clear, low-risk change with an existing test command and up to three likely tickets, it suggests `small` and explains why. A request for independent acceptance tests keeps the fuller workflow. You can change the mode before approving the plan.
+You can name a mode in the command, for example `/skywrights csv-export small`. Otherwise the agent suggests one with the plan. For a clear, low-risk change with an existing test command and up to three likely tickets, it suggests `small` and explains why. A request for independent acceptance tests keeps the fuller workflow. You can change the mode before approving the plan.
 
 The mode is written into the plan's `commands.md` as a `Mode:` line, approved and frozen with the plan. `FLOW_MODE=<mode>` on `start` overrides the line for one run.
 
@@ -47,7 +47,7 @@ The mode is first a guess from your words. Once the planner has drafted the plan
 
 Both `small` and `feature` combine the brief and plan into one approval for a clear request. With `small`, the planner skips the separate plan review. One reviewer checks the completed feature, and sensitive tickets keep their own reviews.
 
-A `small` plan has no tester and no acceptance ticket: the planner leaves out the `Acceptance:` line, so no tests are written before the build, and the last ticket's check block runs the bar. If a small plan still has an `Acceptance:` line, `mode-fit` says so. `feature-flow mode-fit <feature>` runs the check from the command line.
+A `small` plan has no tester and no acceptance ticket: the planner leaves out the `Acceptance:` line, so no tests are written before the build, and the last ticket's check block runs the bar. If a small plan still has an `Acceptance:` line, `mode-fit` says so. `skywrights mode-fit <feature>` runs the check from the command line.
 
 If the full suite fails twice in a `small` run, the run gets its per-ticket reviews back by itself: fast goes off, each ticket from then on gets its own review, and the log says `MODE-ESCALATE`. A new session's `start` keeps it off. Fast mode that a time budget switched on is left alone.
 
@@ -73,16 +73,16 @@ Since 0.44.0 only the mode sets these, and a run ignores them when they are set 
 
 `FLOW_FAST`, `FLOW_REVIEWERS`, `FLOW_ROUND_REVIEW`, `FLOW_BASE_GATE`, `FLOW_GATE_FULL`, `FLOW_BATCH`, `FLOW_MAX_RETRIES`, `FLOW_MAX_REVIEW_ROUNDS`.
 
-`FLOW_GATE=off` is ignored too: only `Gate: off unsafe` in the approved `commands.md` turns the gate off, so it always shows in the plan. `start` prints one line for each setting it ignored, and `feature-flow config` lists them on its `Ignored:` line.
+`FLOW_GATE=off` is ignored too: only `Gate: off unsafe` in the approved `commands.md` turns the gate off, so it always shows in the plan. `start` prints one line for each setting it ignored, and `skywrights config` lists them on its `Ignored:` line.
 
 The settings that stay yours to override: `FLOW_MODE`, `FLOW_LANES`, `FLOW_SCOUTS`, `FLOW_BUDGET`, `FLOW_CODEINTEL`, `FLOW_GATE_TIMEOUT`, `FLOW_TICKETS_PER_SESSION`, `FLOW_DIR` and `FLOW_TICKETS` ([all settings](commands-and-settings.md)).
 
 ## See what a run will use
 
-`feature-flow config <feature>` prints the plan's mode and where it came from, then every setting the run will use, its value and where that came from: the mode, `commands.md`, your shell, or built in. Without a feature it shows what a new plan gets from the template. `--all` adds the settings the mode keeps to itself. It is read-only, and it reads the settings the way the conductor does, so the two cannot disagree.
+`skywrights config <feature>` prints the plan's mode and where it came from, then every setting the run will use, its value and where that came from: the mode, `commands.md`, your shell, or built in. Without a feature it shows what a new plan gets from the template. `--all` adds the settings the mode keeps to itself. It is read-only, and it reads the settings the way the conductor does, so the two cannot disagree.
 
 ```
-$ feature-flow config checkout-retry
+$ skywrights config checkout-retry
 Feature: checkout-retry
 Mode: small        commands.md (Mode: small)
 

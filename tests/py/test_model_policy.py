@@ -14,8 +14,8 @@ from test_drive import Fixture
 import test_run_drive
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import drive_spawn, launch, model_metrics, model_policy, retro
-from feature_flow.plan import commands
+from skywrights.commands import drive_spawn, launch, model_metrics, model_policy, retro
+from skywrights.plan import commands
 
 
 class Routing(unittest.TestCase):
@@ -139,10 +139,10 @@ class Routing(unittest.TestCase):
     def test_models_command_is_read_only(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
         env.update(PYTHONPATH=str(ROOT), FLOW_AVAILABLE_MODELS="gpt-6-luna,gpt-6.2-sol")
-        out = subprocess.check_output([sys.executable, "-m", "feature_flow", "models", "demo", "--role",
+        out = subprocess.check_output([sys.executable, "-m", "skywrights", "models", "demo", "--role",
                                        "planner", "--launcher", "codex"], env=env, cwd=self.top)
         self.assertEqual(json.loads(out)["agents"]["planner"]["effort"], "high")
-        self.assertFalse((self.top / ".feature-flow").exists())
+        self.assertFalse((self.top / ".skywrights").exists())
 
 
 class Recovery(unittest.TestCase):
@@ -160,7 +160,7 @@ class Recovery(unittest.TestCase):
         self.assertEqual(fx.counts(), calls)
         fx.extra["FLOW_MODEL_POLICY"] = "economy"
         self.assertEqual(self.invoke(fx, 0, "--resume", "f")["status"], "completed")
-        report = json.loads(fx.read(".feature-flow/state/reports/f.json"))
+        report = json.loads(fx.read(".skywrights/state/reports/f.json"))
         self.assertEqual(report["model_policy"], "economy")
         self.assertTrue(report["model_usage"])
 

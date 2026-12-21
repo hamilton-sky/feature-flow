@@ -1,6 +1,6 @@
 """A synthetic offline worker for contract tests. Use it as `--launcher fake:<path to this file>`.
 
-Feature Flow starts it as `python worker.py <role> <model>` with the prompt on stdin and reads the reply
+Skywrights starts it as `python worker.py <role> <model>` with the prompt on stdin and reads the reply
 from stdout. It never calls a model or the network. CONTRACT_WORKER_MODE selects a behavior:
   (unset)      builders resolve the next open ticket (or edit notes/greeting.txt for a Quick task) and commit
   noop         builders change nothing, so verification cannot succeed
@@ -44,7 +44,7 @@ if role == "flow-scout":
     print(json.dumps(dict(route=route, scope=["notes/greeting.txt"] if route == "quick" else [],
                           risk="low", reason="one local note")))
 elif role == "feature-planner":
-    drafts = sorted(Path(".feature-flow/state/draft").iterdir())
+    drafts = sorted(Path(".skywrights/state/draft").iterdir())
     root = drafts[0]
     (root / "tasks").mkdir(parents=True, exist_ok=True)
     (root / "spec.md").write_text("# Spec\nMode: feature\n")

@@ -15,7 +15,7 @@ from acc_support import Drive, ROOT, PYTHON, T1, ACCEPT, PASSES_WHEN_BUILT, SPEC
 
 CHECK = "```check\n$ true\n```\n"
 RULE = "sets a conductor state or runs a conductor command"
-DRAFT = ".feature-flow/state/draft/g"
+DRAFT = ".skywrights/state/draft/g"
 
 
 def ticket_text(body="body", header="", status="open", answer="", check=CHECK):
@@ -88,11 +88,11 @@ class Lint(unittest.TestCase):
                            "flow-trust.py --after-build")
         self.assertFlagged("01-a", "Run it.\nRun `python3 -I scripts/flow-trust.py f plan-accept` now.", "plan-accept")
 
-    # - `feature-flow` followed by resume, reset, start, next, verdict or `blocks propose`
-    def test_feature_flow_commands_are_flagged(self):
+    # - `skywrights` followed by resume, reset, start, next, verdict or `blocks propose`
+    def test_skywrights_commands_are_flagged(self):
         for words in ("resume", "reset", "start", "next", "verdict", "blocks propose"):
             with self.subTest(words=words):
-                self.assertFlagged("01-a", "Run it.\nThen run `feature-flow %s f` yourself." % words, "feature-flow " + words)
+                self.assertFlagged("01-a", "Run it.\nThen run `skywrights %s f` yourself." % words, "skywrights " + words)
 
     # - one error per offending line
     def test_one_error_per_offending_line(self):

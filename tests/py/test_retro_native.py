@@ -12,10 +12,10 @@ from types import SimpleNamespace
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import doctor, drive, drive_result, retro, retro_events
-from feature_flow.conductor import role_events
+from skywrights.commands import doctor, drive, drive_result, retro, retro_events
+from skywrights.conductor import role_events
 from unittest.mock import patch
-from feature_flow.infra import state
+from skywrights.infra import state
 
 
 class NativeRetrospective(unittest.TestCase):
@@ -25,7 +25,7 @@ class NativeRetrospective(unittest.TestCase):
         self.folder = self.repo.dir / state.STATE_DIR
 
     def retro(self, *flags, fmt="json"):
-        return subprocess.run([sys.executable, "-m", "feature_flow", "retro", "f", "--format", fmt, *flags],
+        return subprocess.run([sys.executable, "-m", "skywrights", "retro", "f", "--format", fmt, *flags],
                               cwd=self.repo.dir, env={**os.environ, "PYTHONPATH": str(ROOT)},
                               text=True, capture_output=True)
 

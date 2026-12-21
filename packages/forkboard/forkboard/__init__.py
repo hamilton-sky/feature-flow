@@ -1,6 +1,6 @@
 """Forkboard: review a design on its diagrams before the code is written.
 
-A tool (feature-flow, or anything that can write JSON) hands Forkboard a review document; Forkboard makes it a
+A tool (skywrights, or anything that can write JSON) hands Forkboard a review document; Forkboard makes it a
 page people read, edit and ask questions on, and gives the tool back what they did. See README.md.
 """
 

@@ -5,4 +5,4 @@ The real commands for this project, read from its own CI (`.github/workflows/tes
 The flow runs Smoke before every ticket and Test after every ticket, so each must run without asking anything and exit non zero on failure.
 
 Test: `python3 -m unittest discover -s tests/py && bash tests/run.sh`
-Smoke: `python3 -c "import ast,pathlib; [ast.parse(p.read_text(encoding='utf-8'), str(p)) for d in ('feature_flow', 'scripts') for p in pathlib.Path(d).rglob('*.py')]"`
+Smoke: `python3 -c "import ast,pathlib; [ast.parse(p.read_text(encoding='utf-8'), str(p)) for d in ('skywrights', 'scripts') for p in pathlib.Path(d).rglob('*.py')]"`

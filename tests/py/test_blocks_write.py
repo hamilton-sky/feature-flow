@@ -16,7 +16,7 @@ from helpers import ROOT, Repo, ticket_text
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.plan.block_modes import mode_flow
+from skywrights.plan.block_modes import mode_flow
 
 HAS_MCP = importlib.util.find_spec("mcp") is not None
 HAS_JSONSCHEMA = importlib.util.find_spec("jsonschema") is not None
@@ -53,7 +53,7 @@ def flow_with(*steps):
 
 def cli(cwd, *args, stdin=b""):
     run = subprocess.run(
-        [sys.executable, "-m", "feature_flow", "blocks", *args], cwd=cwd, input=stdin, capture_output=True,
+        [sys.executable, "-m", "skywrights", "blocks", *args], cwd=cwd, input=stdin, capture_output=True,
         env=dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", FLOW_DIR="plans"), timeout=90)
     return run.returncode, run.stdout.decode(), run.stderr.decode()
 
@@ -64,7 +64,7 @@ class BlocksWriteTests(unittest.IsolatedAsyncioTestCase):
         self.repo = Repo(tickets=(("01-a", "Sign in", "—"),))
         self.addCleanup(self.repo.close)
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             holder = tempfile.TemporaryDirectory()
             self.addCleanup(holder.cleanup)
             self.homes[name] = holder.name
@@ -126,7 +126,7 @@ class BlocksWriteTests(unittest.IsolatedAsyncioTestCase):
         env = {"PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1", "FLOW_DIR": "plans", **self.homes}
         if "PATH" in os.environ:
             env["PATH"] = os.environ["PATH"]
-        params = StdioServerParameters(command=sys.executable, args=["-m", "feature_flow", "blocks", "mcp", *options],
+        params = StdioServerParameters(command=sys.executable, args=["-m", "skywrights", "blocks", "mcp", *options],
                                        env=env, cwd=cwd or self.repo.dir)
         with tempfile.TemporaryFile(mode="w+") as stderr:
             async with stdio_client(params, errlog=stderr) as (read, write):
@@ -207,7 +207,7 @@ class BlocksWriteTests(unittest.IsolatedAsyncioTestCase):
     # ---- save a draft -----------------------------------------------------
 
     async def test_save_draft_writes_a_valid_flow_and_refuses_the_rest_writing_nothing(self):
-        draft = self.repo.path(".feature-flow/state/draft/f")
+        draft = self.repo.path(".skywrights/state/draft/f")
         draft.mkdir(parents=True)
         flow = flow_with(TWICE_FAILED, NEXT_MOVE)
         broken = mode_flow("careful")
@@ -228,7 +228,7 @@ class BlocksWriteTests(unittest.IsolatedAsyncioTestCase):
                 result = await client.call_tool("blocks_save_draft", {"feature": name, "flow": flow})
                 self.assertEqual(self.code(result), "invalid_feature", name)
         self.assertFalse(self.repo.path("plans/f/flow.json").exists())
-        self.assertFalse(self.repo.path(".feature-flow/state/draft/g").exists())
+        self.assertFalse(self.repo.path(".skywrights/state/draft/g").exists())
         self.assertEqual(sorted(path.name for path in draft.parent.iterdir()), ["f"])
 
     # ---- propose ----------------------------------------------------------
@@ -256,7 +256,7 @@ class BlocksWriteTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.repo.head(), head)
             pending = await client.call_tool("blocks_pending", {"feature": "f"})
             self.assertEqual(pending.structuredContent["change"]["digest"], data["digest"])
-        self.assertTrue(self.repo.path(".feature-flow/state/propose-f.json").is_file())
+        self.assertTrue(self.repo.path(".skywrights/state/propose-f.json").is_file())
         code, out = self.runner("next")
         self.assertEqual(code, 1, out)
         self.assertTrue(out.startswith("STOP"), out)

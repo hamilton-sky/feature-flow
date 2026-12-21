@@ -11,10 +11,10 @@ from helpers import ROOT, Repo
 
 import sys
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import evaluate, report  # the modules under test, from this checkout
-from feature_flow.verify import floorguard, gate
-from feature_flow.infra import state
-from feature_flow.conductor.policy import limits
+from skywrights.commands import evaluate, report  # the modules under test, from this checkout
+from skywrights.verify import floorguard, gate
+from skywrights.infra import state
+from skywrights.conductor.policy import limits
 
 T1 = "plans/f/tasks/01-a.md"
 FAIL_IF = "`python -c \"import os, sys; sys.exit(os.path.exists('%s'))\"`"

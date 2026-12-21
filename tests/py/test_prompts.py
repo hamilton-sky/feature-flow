@@ -8,7 +8,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import codehash, prompts  # the package under test, from this checkout
+from skywrights.conductor import codehash, prompts  # the package under test, from this checkout
 
 GUIDE = "Run `python3 scripts/flow-status.py <feature> --next` for <feature>."
 ROLE = "Planner: `python3 scripts/flow-status.py <feature> --check`."
@@ -72,18 +72,18 @@ class PromptFolderTests(unittest.TestCase):
         repo = self.root / "repo"
         self.tree(repo)
         (repo / "guides" / "plan.md").unlink()  # an install has no guides/ beside scripts/
-        guides = repo / ".feature-flow" / "guides"
+        guides = repo / ".skywrights" / "guides"
         guides.mkdir(parents=True)
         (guides / "plan.md").write_text("Use [templates/spec.md](templates/spec.md).", encoding="utf-8")
-        (repo / ".feature-flow" / "agents").mkdir()
-        (repo / ".feature-flow" / "agents" / "feature-planner.md").write_text(ROLE, encoding="utf-8")
+        (repo / ".skywrights" / "agents").mkdir()
+        (repo / ".skywrights" / "agents" / "feature-planner.md").write_text(ROLE, encoding="utf-8")
         old = os.getcwd()
         os.chdir(str(repo))
         try:
             text = prompts.plan("plan", Path("scripts"), "demo", "draft", "brief")
         finally:
             os.chdir(old)
-        self.assertIn("templates/spec.md (`.feature-flow/guides/templates/spec.md`)", text)
+        self.assertIn("templates/spec.md (`.skywrights/guides/templates/spec.md`)", text)
 
     def test_odd_characters_in_the_path_stay_in_one_code_span(self):
         for name in ("a>b", "a#b%c", "a`b") if os.name != "nt" else ("a#b%c", "a`b"):   # Windows names cannot hold >

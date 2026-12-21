@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.plan import block_book, block_catalog
+from skywrights.plan import block_book, block_catalog
 
 CHAPTERS = ["reading-a-flow", "doing-work", "proving", "scheduling", "choosing-the-path",
             "changing-a-running-flow", "recipes"]
@@ -21,7 +21,7 @@ HAS_MCP = importlib.util.find_spec("mcp") is not None
 
 def cli(*args):
     return subprocess.run(
-        [sys.executable, "-m", "feature_flow", "blocks", *args], cwd=ROOT, capture_output=True,
+        [sys.executable, "-m", "skywrights", "blocks", *args], cwd=ROOT, capture_output=True,
         env=dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1"), timeout=60,
     )
 
@@ -119,7 +119,7 @@ class BookOverMcpTests(unittest.IsolatedAsyncioTestCase):
         from mcp.client.stdio import stdio_client
 
         params = StdioServerParameters(
-            command=sys.executable, args=["-m", "feature_flow", "blocks", "mcp"],
+            command=sys.executable, args=["-m", "skywrights", "blocks", "mcp"],
             env={"PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1"}, cwd=ROOT,
         )
         async with stdio_client(params) as (read, write):

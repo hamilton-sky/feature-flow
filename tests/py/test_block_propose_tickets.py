@@ -15,8 +15,8 @@ from helpers import ROOT, Repo, ticket_text
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.infra.block_evidence import read_progress
-from feature_flow.plan.block_modes import mode_flow
+from skywrights.infra.block_evidence import read_progress
+from skywrights.plan.block_modes import mode_flow
 
 FLOW = "plans/f/flow.json"
 NEW = "03-add-rate-limit.md"
@@ -39,7 +39,7 @@ class BlockProposeTickets(unittest.TestCase):
         self.trust = "new"
         self.environment = {}
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME", "PROPOSALS"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME", "PROPOSALS"):
             directory = tempfile.TemporaryDirectory()
             self.addCleanup(directory.cleanup)
             self.homes[name] = directory.name
@@ -72,7 +72,7 @@ class BlockProposeTickets(unittest.TestCase):
     def blocks_cli(self, *args):
         env = self.env()
         env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
-        result = subprocess.run([sys.executable, "-m", "feature_flow", "blocks", *args], cwd=self.repo.dir,
+        result = subprocess.run([sys.executable, "-m", "skywrights", "blocks", *args], cwd=self.repo.dir,
                                 env=env, text=True, capture_output=True, timeout=90)
         for line in result.stdout.splitlines():
             found = re.search(r"\bTRUST ([0-9a-f]{16}\.[0-9a-f]{16})$", line)

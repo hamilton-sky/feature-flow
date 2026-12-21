@@ -5,7 +5,7 @@ Keep project checks in the repository's existing commands file. A project can us
 ```mermaid
 flowchart LR
     Repo[Project commands] --> Ready[Read-only readiness probe]
-    Ready --> Run[Feature Flow]
+    Ready --> Run[Skywrights]
     Run --> Checks[Project build, tests and lint]
     Run --> Behavior[Named acceptance checks]
     Checks --> Review[Review and outcome]
@@ -15,7 +15,7 @@ flowchart LR
 
 ## Python
 
-[PyRepnix](https://github.com/hamilton-sky/pyrepnix) inventories the checks a repository has configured. Feature Flow already supports its before-and-after [health report](commands-and-settings.md#code-health) when installed. Use `pyrepnix audit --format json` to inspect configuration and `pyrepnix check lint --format json` to run a configured lint provider. A required check belongs in a gate. Avoid duplicating a gate that already runs Ruff.
+[PyRepnix](https://github.com/hamilton-sky/pyrepnix) inventories the checks a repository has configured. Skywrights already supports its before-and-after [health report](commands-and-settings.md#code-health) when installed. Use `pyrepnix audit --format json` to inspect configuration and `pyrepnix check lint --format json` to run a configured lint provider. A required check belongs in a gate. Avoid duplicating a gate that already runs Ruff.
 
 ## JavaScript and TypeScript
 
@@ -35,4 +35,4 @@ Here `Health: off` disables the automatic Python health check in a Node-only pro
 
 ## What the trial measured
 
-On a Feature Flow snapshot at 7e4d173, PyRepnix 0.4.0 ran Ruff 0.16.9 with no findings. The inventory marked types missing and formatting partial. On the Baatra benchmark snapshot at ba4988a, RepNix 1.3.1 found the existing test and typecheck scripts and ran both successfully. It flagged gaps including lint, coverage and browser accessibility tooling. The separate [browser benchmark](benchmarks/0.69.0/baatra/report.md) still failed three cases because of a column mismatch. No automatic setup, dependency edits or fixes were applied to either project.
+On a Skywrights snapshot at 7e4d173, PyRepnix 0.4.0 ran Ruff 0.16.9 with no findings. The inventory marked types missing and formatting partial. On the Baatra benchmark snapshot at ba4988a, RepNix 1.3.1 found the existing test and typecheck scripts and ran both successfully. It flagged gaps including lint, coverage and browser accessibility tooling. The separate [browser benchmark](benchmarks/0.69.0/baatra/report.md) still failed three cases because of a column mismatch. No automatic setup, dependency edits or fixes were applied to either project.

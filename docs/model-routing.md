@@ -1,12 +1,12 @@
 # Model routing
 
-Feature Flow selects the specialist and capability. The launcher translates that choice to a model and reasoning effort. The parent orchestrator keeps its own model. A repository can use the balanced default without any changes.
+Skywrights selects the specialist and capability. The launcher translates that choice to a model and reasoning effort. The parent orchestrator keeps its own model. A repository can use the balanced default without any changes.
 
 ## Preview assignments
 
 ~~~sh
-feature-flow models --launcher codex
-feature-flow models export --launcher claude --role feature-planner
+skywrights models --launcher codex
+skywrights models export --launcher claude --role feature-planner
 ~~~
 
 The optional feature selects the same commands file used by the plan. Without it, the preview reads the shared project file. This command starts no agents. The launcher setting defaults to Claude. Select the actual provider in the command or environment.
@@ -37,7 +37,7 @@ Use FLOW_MODEL_POLICY to override the policy in CI. FLOW_MODEL_TIERS assigns a m
 export FLOW_LAUNCHER=codex
 export FLOW_MODEL_POLICY=balanced
 export FLOW_AVAILABLE_MODELS=gpt-6-luna,gpt-6.2-sol
-feature-flow models export
+skywrights models export
 ~~~
 
 Role keys are builder, tester, reviewer, scout, web, planner, plan-reviewer, architect, designer, po, advisor, lens, skeptic and decider. The legacy decider override still covers planning and decision roles without a more specific override.
@@ -52,13 +52,13 @@ For manual delegation the installed skills use the same preview. With the subage
 export FLOW_LAUNCHER=subagent
 export FLOW_MODEL_PROVIDER=other
 export FLOW_MODEL_TIERS=lightweight=small,standard=medium,smart=large
-feature-flow models export
+skywrights models export
 ~~~
 
-Preserve the same launcher, policy and model assignments when resuming a new approved run. If a catalog changes, restore the original inventory or review a new run. Pending native handoffs include provider, tier, model and effort. The host must honor those instructions. Feature Flow cannot enforce the actual execution of an external agent.
+Preserve the same launcher, policy and model assignments when resuming a new approved run. If a catalog changes, restore the original inventory or review a new run. Pending native handoffs include provider, tier, model and effort. The host must honor those instructions. Skywrights cannot enforce the actual execution of an external agent.
 
 Optional FLOW_MODEL_ESCALATION=advisor requests read-only advice after a second failed verification round when the consultation budget permits. The builder retains responsibility. Existing retry limits and approval stops still apply. The default is off.
 
 ## Inspect the results
 
-Use feature-flow retro export --format markdown or --format json. Assignment records distinguish the requested model from the provider-reported model. Unknown means the provider supplied no usable identity. Custom identifiers are masked in public reports. Handoffs report assignment only. Duration, tokens and cost in USD appear when measured or reported. Missing values are unknown. No price is inferred.
+Use skywrights retro export --format markdown or --format json. Assignment records distinguish the requested model from the provider-reported model. Unknown means the provider supplied no usable identity. Custom identifiers are masked in public reports. Handoffs report assignment only. Duration, tokens and cost in USD appear when measured or reported. Missing values are unknown. No price is inferred.

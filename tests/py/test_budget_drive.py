@@ -50,7 +50,7 @@ class Base(unittest.TestCase):
     def spend(self, minutes, **more):
         """Write the minutes spent into the state, with the last step just now."""
         values = dict({"spent": minutes * 60, "seen": int(time.time())}, **more)
-        file = self.repo.path(".feature-flow/state/flow-f.state")
+        file = self.repo.path(".skywrights/state/flow-f.state")
         lines = [line for line in file.read_text(encoding="utf-8").splitlines()
                  if line.split("=", 1)[0] not in values]
         file.write_text("\n".join(lines + ["%s=%s" % kv for kv in values.items()]) + "\n", encoding="utf-8")

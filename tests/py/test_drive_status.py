@@ -11,7 +11,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import block_api
+from skywrights.commands import block_api
 
 assert helpers.ROOT.is_dir()
 TOKEN = "tok-9f3c1d2e7a5b4c60"
@@ -23,7 +23,7 @@ Updated: 2026-12-13T10:04:10Z
 
 ## Resume
 
-FLOW_TRUST=0123456789abcdef.0123456789abcdef FLOW_SESSION=%s feature-flow drive f
+FLOW_TRUST=0123456789abcdef.0123456789abcdef FLOW_SESSION=%s skywrights drive f
 
 ## Last wake
 
@@ -59,7 +59,7 @@ class DriveStatus(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.top = Path(scratch.name)
-        self.state = self.top / ".feature-flow" / "state"
+        self.state = self.top / ".skywrights" / "state"
         self.state.mkdir(parents=True)
 
     def write(self):
@@ -81,7 +81,7 @@ class DriveStatus(unittest.TestCase):
         text = json.dumps(result)
         self.assertNotIn(TOKEN, text)
         self.assertNotIn("FLOW_SESSION=", text)
-        self.assertNotIn("feature-flow drive f", text)
+        self.assertNotIn("skywrights drive f", text)
 
     def test_only_the_last_five_progress_lines_come_back(self):
         lines = ["2026-12-13T10:0%d:00Z PROGRESS f ticket 01 build %d min" % (m, m) for m in range(8)]

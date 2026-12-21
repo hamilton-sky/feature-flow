@@ -8,7 +8,7 @@ exit 0
 BUILD plans/f/tasks/01-a.md 01 <sha>
 $ scouts
 exit 0
-SCOUT 1 flow-scout <repo>/.feature-flow/state/scout-f-1.txt
+SCOUT 1 flow-scout <repo>/.skywrights/state/scout-f-1.txt
 $ scout-prompt 1
 exit 0
 You are the flow-scout (fixture role).
@@ -22,7 +22,7 @@ Do:
 - Your final reply must end with these lines, flush left, in this order: `STATUS: done | blocked`, `EVIDENCE: <the command you ran and what it printed>`.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 
@@ -63,7 +63,7 @@ Before the status lines, report each discovery flush left as ENGINEERING: {"acti
 - When every Done when criterion is proved, commit `Status: resolved` in the assigned ticket. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 
 ## Scout findings (unverified)
@@ -115,7 +115,7 @@ Before the status lines, report each discovery flush left as ENGINEERING: {"acti
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 # reply: SPEC |  | 1. blocker work-01-a.txt: the work is wrong - write it again |  | REVIEW: FAIL
@@ -186,7 +186,7 @@ Before the status lines, report each discovery flush left as ENGINEERING: {"acti
 - When every Done when criterion is proved, commit `Status: resolved` in the assigned ticket. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 
 The debugging guide follows. Follow it before you change any code.
@@ -205,7 +205,7 @@ exit 0
 OK
 $ next
 exit 0
-HANDOFF /feature-flow f
+HANDOFF /skywrights f
 $ start
 exit 0
 OK <token>
@@ -214,8 +214,8 @@ exit 0
 BUILD plans/f/tasks/02-b.md 02 <sha>
 $ scouts
 exit 0
-SCOUT 1 flow-scout <repo>/.feature-flow/state/scout-f-1.txt
-SCOUT 2 flow-scout <repo>/.feature-flow/state/scout-f-2.txt
+SCOUT 1 flow-scout <repo>/.skywrights/state/scout-f-1.txt
+SCOUT 2 flow-scout <repo>/.skywrights/state/scout-f-2.txt
 $ scout-prompt 1
 exit 0
 You are the flow-scout (fixture role).
@@ -229,7 +229,7 @@ Do:
 - Your final reply must end with these lines, flush left, in this order: `STATUS: done | blocked`, `EVIDENCE: <the command you ran and what it printed>`.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 
@@ -252,7 +252,7 @@ Do:
 - Your final reply must end with these lines, flush left, in this order: `STATUS: done | blocked`, `EVIDENCE: <the command you ran and what it printed>`.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 
@@ -293,7 +293,7 @@ Before the status lines, report each discovery flush left as ENGINEERING: {"acti
 - When every Done when criterion is proved, commit `Status: resolved` in the assigned ticket. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 
 ## Scout findings (unverified)
@@ -313,7 +313,7 @@ exit 0
 REVIEW plans/f/tasks/02-b.md 02 <sha>
 $ scouts
 exit 0
-SCOUT 1 flow-scout <repo>/.feature-flow/state/scout-f-1.txt
+SCOUT 1 flow-scout <repo>/.skywrights/state/scout-f-1.txt
 $ scout-prompt 1
 exit 0
 You are the flow-scout (fixture role).
@@ -327,7 +327,7 @@ Do:
 - Your final reply must end with these lines, flush left, in this order: `STATUS: done | blocked`, `EVIDENCE: <the command you ran and what it printed>`.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 
@@ -371,7 +371,7 @@ Before the status lines, report each discovery flush left as ENGINEERING: {"acti
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 
@@ -423,7 +423,7 @@ Before the status lines, report each discovery flush left as ENGINEERING: {"acti
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 # reply: fine | REVIEW: PASS

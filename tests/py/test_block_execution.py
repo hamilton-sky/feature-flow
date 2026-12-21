@@ -16,14 +16,14 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.infra.block_evidence import read_progress
-from feature_flow.plan.block_modes import mode_flow
+from skywrights.infra.block_evidence import read_progress
+from skywrights.plan.block_modes import mode_flow
 
 FLOW = "plans/f/flow.json"
 COMMANDS = "plans/f/commands.md"
 TICKET = "plans/f/tasks/01-a.md"
-STATE = ".feature-flow/state/flow-f.state"
-MARKS = ".feature-flow/state/ran"
+STATE = ".skywrights/state/flow-f.state"
+MARKS = ".skywrights/state/ran"
 
 
 def extra(name, command, *, reason=None, ticket=None):
@@ -45,7 +45,7 @@ class BlockExecution(unittest.TestCase):
         self.trust = "new"
         self.homes = {}
         self.environment = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             directory = tempfile.TemporaryDirectory()
             self.addCleanup(directory.cleanup)
             self.homes[name] = directory.name
@@ -62,7 +62,7 @@ class BlockExecution(unittest.TestCase):
             "from pathlib import Path\n"
             "import time\n"
             "assert 'FLOW_TRUST' not in os.environ and 'FLOW_SESSION' not in os.environ\n"
-            "state = Path('.feature-flow/state')\n"
+            "state = Path('.skywrights/state')\n"
             "if state.is_dir():\n"
             "    with (state / 'ran').open('a') as history:\n"
             "        print(sys.argv[1], file=history)\n"
@@ -134,7 +134,7 @@ class BlockExecution(unittest.TestCase):
         return read_progress(self.repo.state())
 
     def test_specialist_handoffs_and_judged_evidence_through_trusted_runner(self):
-        from feature_flow.plan.block_progress import collect
+        from skywrights.plan.block_progress import collect
         for folder in ("agents", "guides"):
             shutil.copytree(ROOT / folder, self.repo.path(folder), dirs_exist_ok=True)
         self.repo.set_status(TICKET, "open")
@@ -166,7 +166,7 @@ class BlockExecution(unittest.TestCase):
         self.assertEqual(progress["checks"][0]["status"], "passed")
 
     def test_v3_named_check_is_scheduled_and_blocks_completion(self):
-        from feature_flow.plan.block_modes_v3 import mode_flow_v3
+        from skywrights.plan.block_modes_v3 import mode_flow_v3
 
         self.repo.path("failure").write_text("regression\n", encoding="utf-8")
         self.write_flow(extra("compatibility", "compat"), flow=mode_flow_v3("fix"))
@@ -176,7 +176,7 @@ class BlockExecution(unittest.TestCase):
         self.assertEqual(self.progress()["checks"][0]["status"], "failed")
 
     def test_v3_ticket_verification_uses_validated_dependencies(self):
-        from feature_flow.plan.block_modes_v3 import mode_flow_v3
+        from skywrights.plan.block_modes_v3 import mode_flow_v3
 
         check = extra("ticket-proof", "compat", ticket="01")
         check["needs"] = ["test-first"]
@@ -244,7 +244,7 @@ class BlockExecution(unittest.TestCase):
             env.pop("FLOW_SESSION", None)
             env.pop("FLOW_TRUST", None)
         result = subprocess.run(
-            [sys.executable, "-m", "feature_flow", "blocks", *args],
+            [sys.executable, "-m", "skywrights", "blocks", *args],
             cwd=self.repo.dir, env=env, text=True, input=input_text, capture_output=True, timeout=90,
         )
         if session:
@@ -264,7 +264,7 @@ class BlockExecution(unittest.TestCase):
         return approval[1]
 
     def repair_files(self):
-        paths = (FLOW, COMMANDS, "plans/f/spec.md", TICKET, STATE, ".feature-flow/state/flow-f.trust")
+        paths = (FLOW, COMMANDS, "plans/f/spec.md", TICKET, STATE, ".skywrights/state/flow-f.trust")
         return {path: self.repo.path(path).read_bytes() for path in paths}
 
     def test_add_check_waits_for_the_approved_commit_and_preserves_evidence(self):
@@ -383,10 +383,10 @@ class BlockExecution(unittest.TestCase):
         approval = self.preview_digest(draft)
         hooks = Path(self.homes["CLAUDE_HOME"])
         hook = hooks / "post-commit"
-        hook.write_bytes(b"#!/bin/sh\nprintf 'ran\\n' > .feature-flow/state/commit-hook-ran\n")
+        hook.write_bytes(b"#!/bin/sh\nprintf 'ran\\n' > .skywrights/state/commit-hook-ran\n")
         hook.chmod(0o755)
         self.repo.git("config", "core.hooksPath", str(hooks))
-        marker = self.repo.path(".feature-flow/state/commit-hook-ran")
+        marker = self.repo.path(".skywrights/state/commit-hook-ran")
         before = self.repo.head()
 
         automatic = self.add_check("boundary", "--approve", approval)
@@ -415,8 +415,8 @@ class BlockExecution(unittest.TestCase):
 
     def test_index_sync_preserves_a_competing_staged_flow(self):
         from types import SimpleNamespace
-        from feature_flow.conductor.block_add_check import _sync_index
-        from feature_flow.conductor.errors import Stop
+        from skywrights.conductor.block_add_check import _sync_index
+        from skywrights.conductor.errors import Stop
 
         self.write_flow()
         parent = self.repo.head()
@@ -630,7 +630,7 @@ class BlockExecution(unittest.TestCase):
         self.start()
         handoff = self.run_flow("next")
         self.assertIn("BUILD %s 01" % TICKET, handoff)
-        lane = self.repo.path(".feature-flow/lanes/f/lane-1")
+        lane = self.repo.path(".skywrights/lanes/f/lane-1")
         ticket = lane / TICKET
         ticket.write_text(ticket.read_text(encoding="utf-8").replace("Status: open", "Status: resolved"),
                           encoding="utf-8")
@@ -647,7 +647,7 @@ class BlockExecution(unittest.TestCase):
         """An interrupted legacy call can be taken over once its conductor releases the lock."""
         self.write_flow(extra("compatibility", "compat"))
         self.start()
-        folder = self.repo.path(".feature-flow/state")
+        folder = self.repo.path(".skywrights/state")
         (folder / "interrupt").touch()
         env = dict(self.env(), FLOW_TRUSTED="1")
         with subprocess.Popen([sys.executable, "-I", "scripts/flow.py", "f", "next"], cwd=self.repo.dir,

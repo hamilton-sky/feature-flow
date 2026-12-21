@@ -12,10 +12,10 @@ import helpers
 from test_schedulers import Run, T
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import budget, guards  # the package under test, from this checkout
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.phases import REGISTRY
-from feature_flow.conductor.schedulers import LaneScheduler, SerialScheduler
+from skywrights.conductor import budget, guards  # the package under test, from this checkout
+from skywrights.conductor.errors import Stop
+from skywrights.conductor.phases import REGISTRY
+from skywrights.conductor.schedulers import LaneScheduler, SerialScheduler
 
 
 class Fake:

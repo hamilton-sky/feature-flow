@@ -11,7 +11,7 @@ This example assumes you requested a live page. You can accept the suggested des
 ## Stop 1: the start card
 
 ```
-/feature-flow rate-limits brainstorm
+/skywrights rate-limits brainstorm
 ```
 
 When you name no type, the session asks one question:
@@ -37,7 +37,7 @@ The Style tab's first row is the **mode** the plan will be built in once the bra
 
 ![The page at stop 1: the steps bar with Setup current, and the Setup step's choices for the type, the code scouts and the web scouts](images/guided-setup.png)
 
-To skip the card, name the type yourself: `/feature-flow rate-limits brainstorm map code=deep`.
+To skip the card, name the type yourself: `/skywrights rate-limits brainstorm map code=deep`.
 
 ## Stop 2: the brainstorm's pick
 
@@ -91,7 +91,7 @@ After the plan is accepted, the session offers to clean up the brainstorm's spen
 
 ## How it is measured
 
-`feature-flow eval <feature>` prints two lines for the guided flow:
+`skywrights eval <feature>` prints two lines for the guided flow:
 
 ```
 guided stops: 3 (setup, options, plan; the aim is 3 or fewer)
@@ -102,7 +102,7 @@ A run that stopped more than three times shows where the extra stops came from. 
 
 ## Without the live page
 
-On Codex, use the local live server below or the plain HTML page beside the brainstorm (`.feature-flow/state/brainstorm-<feature>.html`) and answer in chat. The stops, the choices and what gets written are the same.
+On Codex, use the local live server below or the plain HTML page beside the brainstorm (`.skywrights/state/brainstorm-<feature>.html`) and answer in chat. The stops, the choices and what gets written are the same.
 
 ## The guided flow in full
 
@@ -117,7 +117,7 @@ A guided brainstorm has **three stops**, including plan approval. Say "ok" to ac
 | **Plan** (stop 3, the plan-yes card) | the drafted tickets, their order, each ticket's level and review, how many can build at once and why the others wait, and the checks | the mode, the lanes, which tickets get a full review, feature and ticket specialties, and adding or relaxing checks in the chat | the draft's `commands.md` (`Mode:`, `Lanes:`, check lines) and tickets (`Review: full`, `Builder:`) |
 | **Build** | each ticket's status as the run goes | nothing: the plan's yes froze the build setup | the run's log and state |
 
-**One page.** All the steps are one page with a tab each, Style, Team, Options, Plan and Build: `flow-status.py <feature> --page` (the same as `--brainstorm-page`, or `feature-flow brainstorm-page <feature>`). A finished step shows a one-line summary and a Change button, the current step is open with an Approve button, and a later one is greyed out. Each choice says what each of its options means. When the session can publish artifacts, it publishes the [live page](brainstorm.md#brainstorm-before-planning) to the same link at each stop, so you keep one page. A pick stays on the page until you press the tab's Approve, which saves the tab's picks into the page at once; the session checks explicitly for requests and the session runs `--page --picks <live folder>` to write them into the files in the last column, and publishes the page again with the next tab open. Approving the Plan tab records the user’s plan approval intent, which the session processes under the normal approval rules. Each proposed option, and each ticket in the Plan tab, has an Ask Claude button for a question about that one; the answer comes back in the page's Talk to Claude panel. The page writes nothing else: the files stay the source of truth ([the contract](source-of-truth.md)). The local Codex page supports the same staged picks; without a live host, answer in chat.
+**One page.** All the steps are one page with a tab each, Style, Team, Options, Plan and Build: `flow-status.py <feature> --page` (the same as `--brainstorm-page`, or `skywrights brainstorm-page <feature>`). A finished step shows a one-line summary and a Change button, the current step is open with an Approve button, and a later one is greyed out. Each choice says what each of its options means. When the session can publish artifacts, it publishes the [live page](brainstorm.md#brainstorm-before-planning) to the same link at each stop, so you keep one page. A pick stays on the page until you press the tab's Approve, which saves the tab's picks into the page at once; the session checks explicitly for requests and the session runs `--page --picks <live folder>` to write them into the files in the last column, and publishes the page again with the next tab open. Approving the Plan tab records the user’s plan approval intent, which the session processes under the normal approval rules. Each proposed option, and each ticket in the Plan tab, has an Ask Claude button for a question about that one; the answer comes back in the page's Talk to Claude panel. The page writes nothing else: the files stay the source of truth ([the contract](source-of-truth.md)). The local Codex page supports the same staged picks; without a live host, answer in chat.
 
 **The plan-yes card sets up the build.** One yes approves the plan and its build flow together, and both are frozen with the plan, so a picked profile or lane count cannot change mid-run. The card says it in one line, for example "standard, up to 3 at once, gate + typecheck":
 
@@ -127,9 +127,9 @@ A guided brainstorm has **three stops**, including plan approval. Say "ok" to ac
 - **Adding checks.** Ask in the chat and the session adds the line to the draft's `commands.md`: `Typecheck:` and `Security:` run after Lint, and `Check <path>: <command>` runs only for a ticket that changes that path. The checks have their own 3 send-backs, so a flaky test does not use up a ticket's review rounds.
 - **Relaxing checks.** `Floor: allow <category>, reason: <why>` relaxes the floor guard for the whole plan, and the reason goes into `decisions.md`; a line without a reason stops the run (`FLOOR-RELAXED-<CAT>` in the log). The gate goes off from the plan only as `Gate: off unsafe`, and the report and eval then say "gate off (unsafe)" in their first line.
 
-**Measuring it.** The session logs each stop (`asked setup`, `asked options`, `asked plan`), and every idea a brainstorm takes from a helper ends with that helper's name in brackets (`[architect]`, `[ux]`). `feature-flow eval` prints how many times the run stopped for you (the aim is 3 or fewer) and, per helper, how often it was asked, how many of its ideas went in and how many reached the option you picked, so a helper that never helps can be dropped.
+**Measuring it.** The session logs each stop (`asked setup`, `asked options`, `asked plan`), and every idea a brainstorm takes from a helper ends with that helper's name in brackets (`[architect]`, `[ux]`). `skywrights eval` prints how many times the run stopped for you (the aim is 3 or fewer) and, per helper, how often it was asked, how many of its ideas went in and how many reached the option you picked, so a helper that never helps can be dropped.
 
-**Cleaning up.** After the plan is accepted, `flow-status.py <feature> --clean` lists the brainstorm's spent files in `.feature-flow/state/` (the helpers' question and reply files, its counts, and the plain page once a live page exists), and `--clean --yes` deletes them. The plan keeps its own copy of the brainstorm.
+**Cleaning up.** After the plan is accepted, `flow-status.py <feature> --clean` lists the brainstorm's spent files in `.skywrights/state/` (the helpers' question and reply files, its counts, and the plain page once a live page exists), and `--clean --yes` deletes them. The plan keeps its own copy of the brainstorm.
 
 ![The page at stop 3: the Plan step with the ticket graph, how many tickets can build at once and why 04 waits, and a table of each ticket's level, review and paths](images/guided-plan.png)
 
@@ -137,4 +137,4 @@ A guided brainstorm has **three stops**, including plan approval. Say "ok" to ac
 
 ## Local live page
 
-Codex can keep the same loopback page open across setup, options, draft planning and Build: `python3 -m feature_flow brainstorm-page FEATURE --serve .feature-flow/state/FEATURE-live --port 0 --agent-label Codex`. It prints the URL and state path. The server does not wake the agent; check `--asks` explicitly and process responses with `--answer`, `--answer-graph`, `--apply` and `--picks`. Tab Approve records the user's approval intent and staged picks; the session applies the existing approval rules. Accepted plans are frozen until an approved re-plan. The HTTP server writes page state, never runs builds or commits. See [the local workflow and manual smoke run](brainstorm.md#local-live-page-with-codex).
+Codex can keep the same loopback page open across setup, options, draft planning and Build: `python3 -m skywrights brainstorm-page FEATURE --serve .skywrights/state/FEATURE-live --port 0 --agent-label Codex`. It prints the URL and state path. The server does not wake the agent; check `--asks` explicitly and process responses with `--answer`, `--answer-graph`, `--apply` and `--picks`. Tab Approve records the user's approval intent and staged picks; the session applies the existing approval rules. Accepted plans are frozen until an approved re-plan. The HTTP server writes page state, never runs builds or commits. See [the local workflow and manual smoke run](brainstorm.md#local-live-page-with-codex).

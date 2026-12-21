@@ -8,14 +8,14 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import install  # the package under test, from this checkout
+from skywrights.commands import install  # the package under test, from this checkout
 
 
 class TransformTests(unittest.TestCase):
     def test_user_home_without_home_uses_profile(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as profile, patch.dict(os.environ, {"USERPROFILE": profile}, clear=True):
-            self.assertEqual(Path(install.flow_home()), Path(profile) / ".feature-flow")
+            self.assertEqual(Path(install.flow_home()), Path(profile) / ".skywrights")
 
     def test_codex_header_keeps_name_and_quotes_the_description(self):
         src = b'---\nname: q\ndescription: \t Says "hi" \\ there: ok \t\nargument-hint: "[a]"\n---\n\nbody\n'
@@ -66,11 +66,11 @@ class RunTests(unittest.TestCase):
 
     def test_a_changed_file_is_kept_unless_forced(self):
         self.run_install()
-        skill = self.target / ".claude" / "skills" / "feature-flow" / "SKILL.md"
+        skill = self.target / ".claude" / "skills" / "skywrights" / "SKILL.md"
         skill.write_bytes(skill.read_bytes() + b"my own edit\n")
         code, out, _ = self.run_install()
         self.assertEqual(code, 0)
-        self.assertIn("  kept    %s/.claude/skills/feature-flow/SKILL.md (differs" % self.target, out)
+        self.assertIn("  kept    %s/.claude/skills/skywrights/SKILL.md (differs" % self.target, out)
         self.assertIn(b"my own edit", skill.read_bytes())
         _, out, _ = self.run_install("--force")
         self.assertIn("  update  ", out)
@@ -78,31 +78,31 @@ class RunTests(unittest.TestCase):
 
     def test_the_installed_list_names_every_written_file_and_keeps_earlier_runs(self):
         self.run_install("--agent", "codex")
-        listed = (self.target / ".feature-flow" / "installed.txt").read_text(encoding="utf-8").split()
-        self.assertIn(".feature-flow/installed.txt", listed)
-        self.assertIn(".agents/skills/feature-flow/SKILL.md", listed)
+        listed = (self.target / ".skywrights" / "installed.txt").read_text(encoding="utf-8").split()
+        self.assertIn(".skywrights/installed.txt", listed)
+        self.assertIn(".agents/skills/skywrights/SKILL.md", listed)
         self.assertIn("scripts/flow.py", listed)
-        self.assertNotIn(".claude/skills/feature-flow/SKILL.md", listed)
-        skill = self.target / ".agents" / "skills" / "feature-flow" / "SKILL.md"
+        self.assertNotIn(".claude/skills/skywrights/SKILL.md", listed)
+        skill = self.target / ".agents" / "skills" / "skywrights" / "SKILL.md"
         skill.write_bytes(skill.read_bytes() + b"my own edit\n")
         self.run_install("--agent", "claude")
-        listed = (self.target / ".feature-flow" / "installed.txt").read_text(encoding="utf-8").split()
-        self.assertIn(".claude/skills/feature-flow/SKILL.md", listed)
-        self.assertIn(".agents/skills/feature-flow/SKILL.md", listed)
+        listed = (self.target / ".skywrights" / "installed.txt").read_text(encoding="utf-8").split()
+        self.assertIn(".claude/skills/skywrights/SKILL.md", listed)
+        self.assertIn(".agents/skills/skywrights/SKILL.md", listed)
         files = sorted(p.relative_to(self.target).as_posix() for p in self.target.rglob("*") if p.is_file())
         self.assertEqual(sorted(listed), files)
 
     def test_an_upgrade_replaces_files_nobody_edited_and_keeps_edited_ones(self):
         self.run_install("--agent", "all")
-        skill = self.target / ".agents" / "skills" / "feature-flow" / "SKILL.md"
-        guide = self.target / ".feature-flow" / "guides" / "build.md"
+        skill = self.target / ".agents" / "skills" / "skywrights" / "SKILL.md"
+        guide = self.target / ".skywrights" / "guides" / "build.md"
         role = self.target / ".claude" / "agents" / "ticket-builder.md"
         # an earlier version wrote this skill and recorded its hash
         skill.write_bytes(b"skill from an earlier version\n")
-        hashes = self.target / ".feature-flow" / "installed.sha256"
+        hashes = self.target / ".skywrights" / "installed.sha256"
         lines = [l for l in hashes.read_text(encoding="utf-8").splitlines()
-                 if not l.endswith("  .agents/skills/feature-flow/SKILL.md")]
-        lines.append("%s  .agents/skills/feature-flow/SKILL.md" % install._sha256(b"skill from an earlier version\n"))
+                 if not l.endswith("  .agents/skills/skywrights/SKILL.md")]
+        lines.append("%s  .agents/skills/skywrights/SKILL.md" % install._sha256(b"skill from an earlier version\n"))
         hashes.write_text("\n".join(lines) + "\n", encoding="utf-8")
         # 0.1.1 kept no record: its files are known by the released hashes
         guide.write_bytes(b"guide from 0.1.1\n")
@@ -114,21 +114,21 @@ class RunTests(unittest.TestCase):
         finally:
             install.RELEASED = released
         self.assertEqual(code, 0)
-        self.assertIn("  update  %s/.agents/skills/feature-flow/SKILL.md" % self.target, out)
+        self.assertIn("  update  %s/.agents/skills/skywrights/SKILL.md" % self.target, out)
         self.assertNotIn(b"earlier version", skill.read_bytes())
         self.assertNotIn(b"0.1.1", guide.read_bytes())
         self.assertIn(b"my own edit", role.read_bytes())
         self.assertIn("kept    %s/.claude/agents/ticket-builder.md" % self.target, out)
         recorded = dict(reversed(l.split("  ", 1)) for l in hashes.read_text(encoding="utf-8").splitlines())
-        self.assertEqual(recorded[".agents/skills/feature-flow/SKILL.md"], install._sha256(skill.read_bytes()))
+        self.assertEqual(recorded[".agents/skills/skywrights/SKILL.md"], install._sha256(skill.read_bytes()))
 
     def user_env(self):
         home = Path(self.tmp.name) / "home"
-        saved = dict((k, os.environ.get(k)) for k in ("HOME", "CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"))
+        saved = dict((k, os.environ.get(k)) for k in ("HOME", "CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"))
         os.environ["HOME"] = str(home)
         os.environ["CLAUDE_HOME"] = str(home / ".claude")
         os.environ["AGENTS_HOME"] = str(home / ".agents")
-        os.environ["FEATURE_FLOW_HOME"] = str(home / ".feature-flow")
+        os.environ["SKYWRIGHTS_HOME"] = str(home / ".skywrights")
 
         def restore():
             for k, v in saved.items():
@@ -142,28 +142,28 @@ class RunTests(unittest.TestCase):
     def test_a_user_level_upgrade_replaces_a_skill_nobody_edited(self):
         home = self.user_env()
         self.run_install("--user")
-        record = home / ".claude" / "feature-flow.sha256"
-        skill = home / ".claude" / "skills" / "feature-flow" / "SKILL.md"
-        self.assertIn("  skills/feature-flow/SKILL.md\n", record.read_text(encoding="utf-8"))
+        record = home / ".claude" / "skywrights.sha256"
+        skill = home / ".claude" / "skills" / "skywrights" / "SKILL.md"
+        self.assertIn("  skills/skywrights/SKILL.md\n", record.read_text(encoding="utf-8"))
         skill.write_bytes(b"skill from an earlier version\n")
-        record.write_text("%s  skills/feature-flow/SKILL.md\n" % install._sha256(skill.read_bytes()),
+        record.write_text("%s  skills/skywrights/SKILL.md\n" % install._sha256(skill.read_bytes()),
                           encoding="utf-8")
         _, out, _ = self.run_install("--user")
-        self.assertIn("  update  %s/skills/feature-flow/SKILL.md" % (home / ".claude"), out)
+        self.assertIn("  update  %s/skills/skywrights/SKILL.md" % (home / ".claude"), out)
         self.assertNotIn(b"earlier version", skill.read_bytes())
-        self.assertFalse((self.target / ".feature-flow").exists())
+        self.assertFalse((self.target / ".skywrights").exists())
         self.assertFalse((home / ".agents").exists())
 
     def test_a_user_install_puts_the_whole_flow_in_the_home_folder_and_nothing_in_the_repo(self):
         home = self.user_env()
         code, out, _ = self.run_install("--user", "--agent", "all")
         self.assertEqual(code, 0)
-        self.assertEqual(out.splitlines()[0], "installing into %s (all)" % (home / ".feature-flow"))
-        flow = home / ".feature-flow"
+        self.assertEqual(out.splitlines()[0], "installing into %s (all)" % (home / ".skywrights"))
+        flow = home / ".skywrights"
         for name in ("scripts/flow.py", "guides/build.md", "agents/ticket-builder.md",
-                     "feature_flow/__init__.py", "feature-flow.sha256"):
+                     "skywrights/__init__.py", "skywrights.sha256"):
             self.assertTrue((flow / name).is_file(), name)
-        self.assertFalse((flow / "feature_flow" / "_bundle").exists())
+        self.assertFalse((flow / "skywrights" / "_bundle").exists())
         self.assertEqual([p.name for p in self.target.iterdir()], ["home"])
         self.assertNotIn("next: commit the installed files", out)
         self.assertNotIn("not a git repository", out)
@@ -176,12 +176,12 @@ class RunTests(unittest.TestCase):
         out, err = [], []
         code = install.run(["--user", str(self.target / "stale-repo")], helpers.ROOT, out.append, err.append)
         self.assertEqual((code, err), (0, []))
-        self.assertTrue((home / ".feature-flow" / "scripts" / "flow.py").is_file())
+        self.assertTrue((home / ".skywrights" / "scripts" / "flow.py").is_file())
 
     def test_a_user_install_keeps_an_edited_home_file_and_force_replaces_it(self):
         home = self.user_env()
         self.run_install("--user")
-        guide = home / ".feature-flow" / "guides" / "build.md"
+        guide = home / ".skywrights" / "guides" / "build.md"
         original = guide.read_bytes()
         guide.write_bytes(original + b"my own edit\n")
         _, out, _ = self.run_install("--user")
@@ -194,8 +194,8 @@ class RunTests(unittest.TestCase):
     def test_a_user_install_updates_an_unedited_home_file_from_an_older_recorded_hash(self):
         home = self.user_env()
         self.run_install("--user")
-        guide = home / ".feature-flow" / "guides" / "build.md"
-        record = home / ".feature-flow" / "feature-flow.sha256"
+        guide = home / ".skywrights" / "guides" / "build.md"
+        record = home / ".skywrights" / "skywrights.sha256"
         guide.write_bytes(b"guide from an earlier version\n")
         lines = [l for l in record.read_text(encoding="utf-8").splitlines() if not l.endswith("  guides/build.md")]
         lines.append("%s  guides/build.md" % install._sha256(guide.read_bytes()))
@@ -208,12 +208,12 @@ class RunTests(unittest.TestCase):
         home = self.user_env()
         self.run_install("--user", "--agent", "codex")
         self.assertFalse((self.target / ".agents").exists())
-        self.assertTrue((home / ".feature-flow" / "agents" / "ticket-reviewer.md").is_file())
+        self.assertTrue((home / ".skywrights" / "agents" / "ticket-reviewer.md").is_file())
 
     @unittest.skipIf(sys.platform == "win32", "symlinks need extra rights on Windows")
     def test_an_upgrade_never_writes_through_a_symlink(self):
         self.run_install()
-        skill = self.target / ".claude" / "skills" / "feature-flow" / "SKILL.md"
+        skill = self.target / ".claude" / "skills" / "skywrights" / "SKILL.md"
         shared = self.target / "shared-skill.md"
         shared.write_bytes(b"skill from 0.1.1\n")
         skill.unlink()
@@ -224,12 +224,12 @@ class RunTests(unittest.TestCase):
             _, out, _ = self.run_install()
         finally:
             install.RELEASED = released
-        self.assertIn("kept    %s/.claude/skills/feature-flow/SKILL.md" % self.target, out)
+        self.assertIn("kept    %s/.claude/skills/skywrights/SKILL.md" % self.target, out)
         self.assertEqual(shared.read_bytes(), b"skill from 0.1.1\n")
 
     def test_an_upgrade_never_writes_through_a_hard_link(self):
         self.run_install()
-        skill = self.target / ".claude" / "skills" / "feature-flow" / "SKILL.md"
+        skill = self.target / ".claude" / "skills" / "skywrights" / "SKILL.md"
         shared = self.target / "shared-skill.md"
         shared.write_bytes(b"skill from 0.1.1\n")
         skill.unlink()
@@ -240,20 +240,20 @@ class RunTests(unittest.TestCase):
             _, out, _ = self.run_install()
         finally:
             install.RELEASED = released
-        self.assertIn("kept    %s/.claude/skills/feature-flow/SKILL.md" % self.target, out)
+        self.assertIn("kept    %s/.claude/skills/skywrights/SKILL.md" % self.target, out)
         self.assertEqual(shared.read_bytes(), b"skill from 0.1.1\n")
 
     def test_the_hash_record_is_never_written_through_a_link(self):
         self.run_install()
-        record = self.target / ".feature-flow" / "installed.sha256"
+        record = self.target / ".skywrights" / "installed.sha256"
         shared = self.target / "shared.sha256"
         shared.write_text("keep\n", encoding="utf-8")
         record.unlink()
         os.link(str(shared), str(record))
         self.run_install()
         self.assertEqual(shared.read_text(encoding="utf-8"), "keep\n")
-        self.assertIn("  .claude/skills/feature-flow/SKILL.md", record.read_text(encoding="utf-8"))
-        self.assertFalse((self.target / ".feature-flow" / "installed.sha256.tmp").exists())
+        self.assertIn("  .claude/skills/skywrights/SKILL.md", record.read_text(encoding="utf-8"))
+        self.assertFalse((self.target / ".skywrights" / "installed.sha256.tmp").exists())
 
     def git(self, *args):
         return helpers.subprocess.run(["git", "-C", str(self.target)] + list(args), check=True,
@@ -280,21 +280,21 @@ class RunTests(unittest.TestCase):
     def test_a_private_install_over_a_committed_one_says_how_to_untrack_it(self):
         self.git("init", "-q")
         self.run_install()
-        self.git("add", "--pathspec-from-file=.feature-flow/installed.txt")
+        self.git("add", "--pathspec-from-file=.skywrights/installed.txt")
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "install")
         _, out, _ = self.run_install("--private")
         self.assertIn("note: git still tracks the install from before", out)
-        self.git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--pathspec-from-file=.feature-flow/installed.txt")
+        self.git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--pathspec-from-file=.skywrights/installed.txt")
         self.assertEqual(self.git("status", "--porcelain", "--untracked-files=all").splitlines(),
                          sorted("D  " + n for n in
-                                (self.target / ".feature-flow" / "installed.txt").read_text(encoding="utf-8").split()))
+                                (self.target / ".skywrights" / "installed.txt").read_text(encoding="utf-8").split()))
         self.assertTrue((self.target / "scripts" / "flow.py").is_file())
 
     def test_an_install_into_a_git_repo_says_how_to_commit_it(self):
         helpers.subprocess.run(["git", "init", "-q", str(self.target)], check=True)
         _, out, _ = self.run_install()
         self.assertIn("next: commit the installed files: git -C ", out)
-        self.assertIn(" add --pathspec-from-file=.feature-flow/installed.txt && git -C ", out)
+        self.assertIn(" add --pathspec-from-file=.skywrights/installed.txt && git -C ", out)
 
     def test_the_python_commands_are_installed_and_no_bash_scripts(self):
         self.run_install()
@@ -334,15 +334,15 @@ if __name__ == "__main__":
 
 
 class PackageTests(unittest.TestCase):
-    """The installed package: the assets sit in feature_flow/_bundle/, which is never installed into a repo."""
+    """The installed package: the assets sit in skywrights/_bundle/, which is never installed into a repo."""
 
     def test_the_source_root_of_a_checkout_is_the_checkout(self):
         self.assertEqual(Path(install.source_root()), helpers.ROOT)
 
     def test_an_installed_package_installs_from_its_bundle_and_leaves_the_bundle_out(self):
         with tempfile.TemporaryDirectory() as tmp:
-            package = Path(tmp) / "site" / "feature_flow"
-            shutil.copytree(str(helpers.ROOT / "feature_flow"), str(package),
+            package = Path(tmp) / "site" / "skywrights"
+            shutil.copytree(str(helpers.ROOT / "skywrights"), str(package),
                             ignore=shutil.ignore_patterns("__pycache__"))
             bundle = package / install.BUNDLE
             for name in ("skills", "agents", "guides", "scripts"):
@@ -354,24 +354,24 @@ class PackageTests(unittest.TestCase):
             installer = install.Installer(str(bundle), str(target), "all", False, False, False, out.append)
             installer.package = str(package)
             self.assertEqual(installer.run(), 0)
-            self.assertTrue((target / ".feature-flow" / "feature_flow" / "conductor" / "__init__.py").is_file())
-            self.assertTrue((target / ".claude" / "skills" / "feature-flow" / "SKILL.md").is_file())
-            self.assertTrue((target / ".agents" / "skills" / "feature-flow" / "SKILL.md").is_file())
-            self.assertFalse((target / ".feature-flow" / "feature_flow" / install.BUNDLE).exists())
+            self.assertTrue((target / ".skywrights" / "skywrights" / "conductor" / "__init__.py").is_file())
+            self.assertTrue((target / ".claude" / "skills" / "skywrights" / "SKILL.md").is_file())
+            self.assertTrue((target / ".agents" / "skills" / "skywrights" / "SKILL.md").is_file())
+            self.assertFalse((target / ".skywrights" / "skywrights" / install.BUNDLE).exists())
 
 
 class CommandTests(unittest.TestCase):
     def test_version_and_usage(self):
-        from feature_flow import __version__, command
+        from skywrights import __version__, command
         import contextlib
         import io
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(command.main(["--version"]), 0)
-        self.assertEqual(out.getvalue().strip(), "feature-flow " + __version__)
+        self.assertEqual(out.getvalue().strip(), "skywrights " + __version__)
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             self.assertEqual(command.main(["nonsense"]), 2)
             self.assertEqual(command.main([]), 2)
         self.assertIn("unknown command: nonsense", err.getvalue())
-        self.assertIn("usage: feature-flow install", err.getvalue())
+        self.assertIn("usage: skywrights install", err.getvalue())

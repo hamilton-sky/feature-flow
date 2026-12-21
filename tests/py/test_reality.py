@@ -6,9 +6,9 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import report  # the package under test, from this checkout
-from feature_flow.plan import reality
-from feature_flow.infra import state
+from skywrights.commands import report  # the package under test, from this checkout
+from skywrights.plan import reality
+from skywrights.infra import state
 
 T1 = "plans/f/tasks/01-a.md"
 
@@ -74,10 +74,10 @@ class RealityOnTheBuildTab(unittest.TestCase):
         self.repo.close()
 
     def test_the_build_tab_adds_plan_vs_reality_once_a_ticket_is_built(self):
-        from feature_flow.pages import flow_plan
+        from skywrights.pages import flow_plan
         _, _, found = flow_plan.build_section(self.repo.path("plans/f"), self.repo.dir, "f")
         self.assertEqual([s["title"] for s in found], ["Build", "Flow"])
-        log = self.repo.path(".feature-flow/state/flow-f.log")
+        log = self.repo.path(".skywrights/state/flow-f.log")
         log.parent.mkdir(parents=True)
         log.write_text('t,01,CHANGED ["app/a.py", "web/b.js"]\n', encoding="utf-8")
         _, _, found = flow_plan.build_section(self.repo.path("plans/f"), self.repo.dir, "f")

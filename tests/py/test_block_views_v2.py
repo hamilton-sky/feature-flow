@@ -13,11 +13,11 @@ import unittest
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.infra import state
-from feature_flow.infra.block_evidence import KEY, digest, encode
-from feature_flow.commands import evaluate, report
-from feature_flow.commands.block_mcp_schemas import OUTPUT_SCHEMAS
-from feature_flow.pages import flow_plan
+from skywrights.infra import state
+from skywrights.infra.block_evidence import KEY, digest, encode
+from skywrights.commands import evaluate, report
+from skywrights.commands.block_mcp_schemas import OUTPUT_SCHEMAS
+from skywrights.pages import flow_plan
 
 LOG = "2026-10-23T10:00:00Z,-,START\n2026-10-23T10:01:00Z,01,BUILD\n"
 ADOPTED, REFUSED, WAITING = (digest(name) for name in (b"adopted", b"refused", b"waiting"))
@@ -27,12 +27,12 @@ class Views(unittest.TestCase):
     def setUp(self):
         self.repo = Repo(local=False)
         self.addCleanup(self.repo.close)
-        self.path = self.repo.path(".feature-flow/state/flow-f.state")
+        self.path = self.repo.path(".skywrights/state/flow-f.state")
 
     def cli(self, *args):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
         env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
-        done = subprocess.run([sys.executable, "-m", "feature_flow", *args], cwd=self.repo.dir, env=env,
+        done = subprocess.run([sys.executable, "-m", "skywrights", *args], cwd=self.repo.dir, env=env,
                               capture_output=True, text=True, timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
@@ -97,8 +97,8 @@ class Views(unittest.TestCase):
         self.assertEqual([d["step"] for d in progress["pending"]["decisions"]], ["again"])
         change = progress["pending"]["change"]
         self.assertEqual((change["digest"], change["class"], change["summary"]), (WAITING, "scope", "A ticket."))
-        self.assertEqual(change["approve"], "feature-flow blocks propose f --approve " + WAITING)
-        self.assertEqual(change["discard"], "feature-flow blocks propose f --discard " + WAITING)
+        self.assertEqual(change["approve"], "skywrights blocks propose f --approve " + WAITING)
+        self.assertEqual(change["discard"], "skywrights blocks propose f --discard " + WAITING)
         self.assertEqual(progress["current_step"], "again")
         events = json.loads(self.cli("blocks", "replay", "f"))["events"]
         self.assertEqual([(e["sequence"], e["kind"]) for e in events],
@@ -151,8 +151,8 @@ class Views(unittest.TestCase):
                      "Options  rebuild, halt", "Default  halt", "Change  " + WAITING[:12], "Class  scope",
                      "Outcome  pending", "Digest  " + WAITING, "Outcome  refused", "Route  auth-touch",
                      "Selected  then", "By  script", "Reason  The ticket touches src/auth/.",
-                     "feature-flow blocks propose f --approve " + WAITING,
-                     "feature-flow blocks propose f --discard " + WAITING):
+                     "skywrights blocks propose f --approve " + WAITING,
+                     "skywrights blocks propose f --discard " + WAITING):
             self.assertIn(line, text)
         self.assertNotIn("--approve " + ADOPTED, text)
 

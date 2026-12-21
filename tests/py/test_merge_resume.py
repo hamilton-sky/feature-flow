@@ -7,7 +7,7 @@ import unittest
 from helpers import Repo
 from test_lanes_drive import Drive, git
 
-STATE = ".feature-flow/state/flow-f.state"
+STATE = ".skywrights/state/flow-f.state"
 
 
 class MergeResume(unittest.TestCase):

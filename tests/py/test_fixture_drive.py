@@ -33,7 +33,7 @@ class FixtureDrive(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         shutil.copytree(str(ROOT / "scripts"), str(self.dir / "scripts"),
                         ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copytree(str(ROOT / "feature_flow"), str(self.dir / "feature_flow"),
+        shutil.copytree(str(ROOT / "skywrights"), str(self.dir / "skywrights"),
                         ignore=shutil.ignore_patterns("__pycache__"))
         plan = self.dir / "plans" / "f"
         (plan / "tasks").mkdir(parents=True)
@@ -96,8 +96,8 @@ class PlanDrive(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
-        for folder in ("scripts", "feature_flow", "guides", "agents"):
-            dest = self.dir / folder if folder in ("scripts", "feature_flow") else self.dir / ".feature-flow" / folder
+        for folder in ("scripts", "skywrights", "guides", "agents"):
+            dest = self.dir / folder if folder in ("scripts", "skywrights") else self.dir / ".skywrights" / folder
             shutil.copytree(str(ROOT / folder), str(dest), ignore=shutil.ignore_patterns("__pycache__"))
         for args in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"],
                      ["config", "core.autocrlf", "false"], ["add", "-A"], ["commit", "-qm", "init"]):
@@ -121,14 +121,14 @@ class PlanDrive(unittest.TestCase):
 
     def test_a_brief_becomes_a_plan_that_starts(self):
         self.assertEqual(self.flow("start"), (0, "PLAN"))
-        brief = self.dir / ".feature-flow" / "state" / "brief-csv.md"
+        brief = self.dir / ".skywrights" / "state" / "brief-csv.md"
         brief.write_text("Feature: csv\nWhat: export as CSV\nThe bar: `python -c pass` exits 0\n", encoding="utf-8")
-        rc, out = self.flow("plan-prompt", ".feature-flow/state/brief-csv.md")
+        rc, out = self.flow("plan-prompt", ".skywrights/state/brief-csv.md")
         self.assertEqual(rc, 0, out)
         self.assertTrue(out.startswith("Your task: plan the feature"), out[:80])
         self.assertIn("You are the planner.", out)
 
-        draft = self.dir / ".feature-flow" / "state" / "draft" / "csv"
+        draft = self.dir / ".skywrights" / "state" / "draft" / "csv"
         for slug, title, blocked in (("01-a", "A", "—"), ("02-b", "B", "01")):
             (draft / "tasks" / ("%s.md" % slug)).write_text(
                 (TICKET_TEXT % (title, "open", blocked)).replace("Test first: no\n", "Test first: no\nCheck: none a fixture\n", 1),

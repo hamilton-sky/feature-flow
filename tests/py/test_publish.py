@@ -13,7 +13,7 @@ from helpers import ROOT, Repo
 import test_run_entry
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import publish
+from skywrights.commands import publish
 
 
 class Draft(unittest.TestCase):
@@ -77,7 +77,7 @@ class Quick(unittest.TestCase):
     def test_exact_file_list_and_revision(self):
         base = self.repo.head()
         result = self.invoke("--task", "edit button", "--launcher", "fake:agent.py", mode="--ci")
-        cmd = [sys.executable, "-B", "-m", "feature_flow", "publish", result["feature"],
+        cmd = [sys.executable, "-B", "-m", "skywrights", "publish", result["feature"],
                "--delivery-id", result["delivery_id"], "--attempt", str(result["attempt"]),
                "--revision", self.repo.head(), "--baseline", base, "--quick-file", "ui/button label"]
         for args, code in ((cmd, 0), (cmd[:-1] + ["outside"], 12), (cmd + ["--attempt", "2"], 12)):
@@ -90,7 +90,7 @@ class Quick(unittest.TestCase):
         result = self.invoke("--task", "edit button", "--launcher", "fake:agent.py", mode="--ci")
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "stdout.json"
-            command = [sys.executable, "-B", "-m", "feature_flow", "publish", result["feature"],
+            command = [sys.executable, "-B", "-m", "skywrights", "publish", result["feature"],
                        "--delivery-id", result["delivery_id"], "--attempt", str(result["attempt"]),
                        "--revision", self.repo.head(), "--baseline", baseline, "--quick-file", "ui/button label",
                        "--result", str(output)]

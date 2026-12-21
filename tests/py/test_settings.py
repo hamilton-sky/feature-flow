@@ -11,8 +11,8 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor.errors import Stop  # the package under test, from this checkout
-from feature_flow.conductor.settings import MAX_BATCH, MAX_LANES, MODE_RULES, Settings, mode_ok
+from skywrights.conductor.errors import Stop  # the package under test, from this checkout
+from skywrights.conductor.settings import MAX_BATCH, MAX_LANES, MODE_RULES, Settings, mode_ok
 
 TOP = Path("/repo")
 GOOD = {"lanes": 1, "relay": False, "cwd": TOP, "top": TOP, "driver": "", "fast": "",
@@ -106,16 +106,16 @@ class SettingsLoad(unittest.TestCase):
         s, _ = self.load()
         self.assertEqual((s.root, s.profile, s.max_retries, s.max_rounds, s.gate_timeout, s.gate_on, s.per_session,
                           s.small_files, s.small_lines, s.batch_size, s.scouts_on, s.relay, s.invoke),
-                         (self.dir, "", 2, 3, 30, True, 4, 3, 60, MAX_BATCH, True, False, "/feature-flow"))
+                         (self.dir, "", 2, 3, 30, True, 4, 3, 60, MAX_BATCH, True, False, "/skywrights"))
         self.assertEqual(Settings.load("f", {}).root, Path("plans"))
 
     def test_the_values_it_reads(self):
         s, _ = self.load(FLOW_MAX_RETRIES="5", FLOW_MAX_REVIEW_ROUNDS="6", FLOW_GATE_TIMEOUT="7", FLOW_GATE="off",
                          FLOW_TICKETS_PER_SESSION="2", FLOW_SMALL_FILES="1", FLOW_SMALL_LINES="0", FLOW_BATCH="9",
-                         FLOW_SCOUTS="off", FLOW_RELAY="1", FLOW_INVOKE="$feature-flow")
+                         FLOW_SCOUTS="off", FLOW_RELAY="1", FLOW_INVOKE="$skywrights")
         self.assertEqual((s.max_retries, s.max_rounds, s.gate_timeout, s.gate_on, s.per_session, s.small_files,
                           s.small_lines, s.batch_size, s.scouts_on, s.relay, s.invoke),
-                         (5, 6, 7, False, 2, 1, 0, MAX_BATCH, False, True, "$feature-flow"))
+                         (5, 6, 7, False, 2, 1, 0, MAX_BATCH, False, True, "$skywrights"))
         self.assertEqual(self.load(FLOW_BATCH="3")[0].batch_size, 3)
 
     def test_the_profile_comes_from_commands_md_and_fills_the_environment(self):

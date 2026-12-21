@@ -12,9 +12,9 @@ import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import scouts  # the package under test, from this checkout
-from feature_flow.plan import brainstorm_mode
-from feature_flow.plan.brainstorm_mode import BadMode
+from skywrights.conductor import scouts  # the package under test, from this checkout
+from skywrights.plan import brainstorm_mode
+from skywrights.plan.brainstorm_mode import BadMode
 from test_scouts_drive import SCOUT
 
 
@@ -116,12 +116,12 @@ class Brainstorm(unittest.TestCase):
         self.repo = Repo()
         self.addCleanup(self.repo.close)
         for folder in ("guides", "agents"):
-            shutil.copytree(str(ROOT / folder), str(self.repo.path(".feature-flow/" + folder)))
+            shutil.copytree(str(ROOT / folder), str(self.repo.path(".skywrights/" + folder)))
         self.repo.commit("guides")
         self.repo.path("q.md").write_text("How does the code export rows today?\n", encoding="utf-8")
 
     def header(self, lines):
-        path = self.repo.path(".feature-flow/state/brainstorm-g.md")
+        path = self.repo.path(".skywrights/state/brainstorm-g.md")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# Brainstorm: g\n\nPicked by: person\n%s\n## Idea\n\nExport rows.\n" % lines,
                         encoding="utf-8")
@@ -198,7 +198,7 @@ class Brainstorm(unittest.TestCase):
     def test_asked_logs_a_guided_stop_and_refuses_another_word(self):
         rc, out = self.flow("asked", "setup")
         self.assertEqual((rc, out), (0, "OK asked setup"))
-        log = self.repo.path(".feature-flow/state/flow-g.log").read_text(encoding="utf-8")
+        log = self.repo.path(".skywrights/state/flow-g.log").read_text(encoding="utf-8")
         self.assertIn(",GUIDED-SETUP", log)
         rc, out = self.flow("asked", "build")
         self.assertEqual(rc, 1)
@@ -218,7 +218,7 @@ class PlanScoutLevels(unittest.TestCase):
         brief = repo.dir.parent / (repo.dir.name + "-brief.md")
         self.addCleanup(brief.unlink, missing_ok=True)
         brief.write_text("What: export CSV\nThe bar: `make test` passes\n", encoding="utf-8")
-        state = repo.path(".feature-flow/state/brainstorm-x.md")
+        state = repo.path(".skywrights/state/brainstorm-x.md")
         state.parent.mkdir(parents=True, exist_ok=True)
         full = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
 

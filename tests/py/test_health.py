@@ -14,11 +14,11 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import config, eval_blocks  # the package under test, from this checkout
-from feature_flow.conductor import health
-from feature_flow.conductor.errors import Stop
-from feature_flow.infra import state
-from feature_flow.plan import status
+from skywrights.commands import config, eval_blocks  # the package under test, from this checkout
+from skywrights.conductor import health
+from skywrights.conductor.errors import Stop
+from skywrights.infra import state
+from skywrights.plan import status
 
 FAKE = """import json, sys
 from pathlib import Path
@@ -216,7 +216,7 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(self.health_row(commands), ("on, pyrepnix found", "built-in"))
 
     def health_row(self, commands):
-        from feature_flow.conductor.settings import Settings
+        from skywrights.conductor.settings import Settings
 
         cwd = os.getcwd()
         os.chdir(str(self.top))

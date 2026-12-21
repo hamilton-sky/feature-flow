@@ -23,7 +23,7 @@ def v1_command_step():
 
 @s.requires_blocks
 class PlanWithoutFlow(unittest.TestCase):
-    # `feature-flow blocks validate` of a version 1 flow prints the same JSON as 0.49.0 (its `checks` stay
+    # `skywrights blocks validate` of a version 1 flow prints the same JSON as 0.49.0 (its `checks` stay
     # `["schema", "local_graph"]`).
     def test_version_1_validate_keeps_its_checks_and_version_2_adds_the_floor(self):
         code, result = s.validate(s.mode_flow("careful", version=1))

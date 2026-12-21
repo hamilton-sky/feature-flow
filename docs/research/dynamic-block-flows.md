@@ -2,7 +2,7 @@
 
 [← README](../../README.md) · [Docs index](../README.md) · [The first proposal](block-flows.md)
 
-Written 2026-12-09 against feature-flow 0.49.0 (814d790). This is a sketch for a feature that is not built yet. The brief at the end is ready for `/feature-flow dynamic-flow careful`.
+Written 2026-12-09 against skywrights 0.49.0 (814d790). This is a sketch for a feature that is not built yet. The brief at the end is ready for `/skywrights dynamic-flow careful`.
 
 The question: can a run change its own flow while it runs? Can a step route the work, or change the next steps, because of what the user answers or what an agent thinks is best?
 
@@ -12,13 +12,13 @@ The [first proposal](block-flows.md) had five phases. Phase 1 (describe) shipped
 
 | Piece | Today | Where |
 |---|---|---|
-| Block types | 12 schemas: `agent`, `command`, `run_check`, `gate`, `for_each_ticket`, `parallel`, `review`, `ask_human`, `when`, `use_flow`, `page`, `tool` | `feature_flow/plan/block_data/v1/blocks/` |
+| Block types | 12 schemas: `agent`, `command`, `run_check`, `gate`, `for_each_ticket`, `parallel`, `review`, `ask_human`, `when`, `use_flow`, `page`, `tool` | `skywrights/plan/block_data/v1/blocks/` |
 | Routing words | `when` picks a branch from evidence: mode, level, `touches`, a ticket field, a decision's choice, a review verdict, with `all`, `any`, `not`. `ask_human` asks the user to pick one of 2 to 12 options. `review.on_fail` names where a FAIL goes. | `when.schema.json`, `ask_human.schema.json`, `review.schema.json` |
-| The five modes as flows | Yes. `explore` already routes: `ask_human` Go/No-go, then `when` picks feature or careful planning. | `feature_flow/plan/block_modes.py` |
-| Validator | The schema, step references, decision references and cycles | `feature_flow/plan/block_catalog.py` |
-| What actually runs | Only the built-in mode template, unchanged, plus appended `run_check` steps after a ticket's build or after all tickets. Any other step stops with `unsupported Block Flow step`. The conductor runs its own phases, not the flow graph. | `feature_flow/conductor/block_admission.py` (`_extra`), `block_runtime.py` |
-| Change mid-run | `blocks add-check`, for a check command already approved in `commands.md`, with an approval digest. Plan repair, for a ticket-level check. | `feature_flow/conductor/block_add_check.py` |
-| API and MCP | Nine tools, all read only: `profiles`, `list`, `get`, `mode`, `validate`, `explain`, `progress`, `replay`, `consultations`. No `save_flow` and no `diff_flow` (both were proposed). | `feature_flow/commands/block_mcp.py` |
+| The five modes as flows | Yes. `explore` already routes: `ask_human` Go/No-go, then `when` picks feature or careful planning. | `skywrights/plan/block_modes.py` |
+| Validator | The schema, step references, decision references and cycles | `skywrights/plan/block_catalog.py` |
+| What actually runs | Only the built-in mode template, unchanged, plus appended `run_check` steps after a ticket's build or after all tickets. Any other step stops with `unsupported Block Flow step`. The conductor runs its own phases, not the flow graph. | `skywrights/conductor/block_admission.py` (`_extra`), `block_runtime.py` |
+| Change mid-run | `blocks add-check`, for a check command already approved in `commands.md`, with an approval digest. Plan repair, for a ticket-level check. | `skywrights/conductor/block_add_check.py` |
+| API and MCP | Nine tools, all read only: `profiles`, `list`, `get`, `mode`, `validate`, `explain`, `progress`, `replay`, `consultations`. No `save_flow` and no `diff_flow` (both were proposed). | `skywrights/commands/block_mcp.py` |
 | An agent picks a route | No such block. `when` reads evidence and `ask_human` asks the user; nothing lets a role choose. | |
 | The book | Not written. No guide teaches how to compose blocks. | |
 
@@ -147,7 +147,7 @@ flowchart TD
     adopt --> next
 ```
 
-Every route and every change goes into the evidence: `ROUTE <step> <option> by <who>: <reason>` and `CHANGE <class> <digest> by <who>`. `blocks progress`, `blocks replay`, `feature-flow eval` and the Build tab show them.
+Every route and every change goes into the evidence: `ROUTE <step> <option> by <who>: <reason>` and `CHANGE <class> <digest> by <who>`. `blocks progress`, `blocks replay`, `skywrights eval` and the Build tab show them.
 
 ## The safety floor, checked before a flow runs
 
@@ -163,12 +163,12 @@ A proposed change is validated the same way before the ratchet sees it. So no ro
 
 ## The API and MCP
 
-The read tools stay as they are. Write tools come behind a flag (`feature-flow blocks mcp --write`) and need the run's `FLOW_SESSION` token, like every conductor command today.
+The read tools stay as they are. Write tools come behind a flag (`skywrights blocks mcp --write`) and need the run's `FLOW_SESSION` token, like every conductor command today.
 
 | Tool | New? | What it does |
 |---|---|---|
 | `blocks_diff` | new | what a flow changes from its mode's template, each change with its ratchet class |
-| `blocks_save_draft` | new, write | writes `flow.json` into the draft plan (`.feature-flow/state/draft/<feature>/`), only when it validates; never into `plans/` |
+| `blocks_save_draft` | new, write | writes `flow.json` into the draft plan (`.skywrights/state/draft/<feature>/`), only when it validates; never into `plans/` |
 | `blocks_propose` | new, write | a mid-run change: the diff, its class and an approval digest (the same machinery as `blocks add-check`, made general) |
 | `blocks_decide` | new, write | records a role's answer to a pending `decide`, only from the role it names |
 | `blocks_pending` | new | the decisions and proposals waiting, and who may answer each |

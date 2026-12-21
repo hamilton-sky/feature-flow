@@ -166,12 +166,12 @@ jobs:
       - name: Inspect installed templates outside the checkout
         working-directory: ${{ runner.temp }}
         run: |
-          feature-flow blocks list
-          feature-flow blocks get run_check
+          skywrights blocks list
+          skywrights blocks get run_check
           for mode in fix small feature careful explore; do
-            feature-flow blocks mode "$mode" > "$mode.json"
-            feature-flow blocks validate "$mode.json"
-            feature-flow blocks explain "$mode.json"
+            skywrights blocks mode "$mode" > "$mode.json"
+            skywrights blocks validate "$mode.json"
+            skywrights blocks explain "$mode.json"
           done
 
   package:
@@ -354,7 +354,7 @@ jobs:
           code=$?
           set -e
           {
-            echo "## pip-audit (feature-flow-cli[blocks,mcp]; the package itself has no dependencies)"
+            echo "## pip-audit (skywrights[blocks,mcp]; the package itself has no dependencies)"
             echo
             if [ "$code" = 0 ]; then echo "No known vulnerabilities."; else echo "pip-audit exit $code"; echo; cat "$RUNNER_TEMP/pip-audit.md"; fi
             echo

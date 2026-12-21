@@ -14,14 +14,14 @@ from pathlib import Path
 
 from helpers import ROOT
 
-PACKAGE = ROOT / "feature_flow"
-ENTRIES = ("feature_flow.command", "feature_flow.commands.run", "feature_flow.commands.drive",
-           "feature_flow.commands.retro")
-OPTIONAL = ("feature_flow.pages", "feature_flow.commands.install", "feature_flow.commands.uninstall",
-            "feature_flow.commands.importer", "feature_flow.commands.evaluate", "feature_flow.commands.report",
-            "feature_flow.commands.blocks", "feature_flow.commands.block_api", "feature_flow.commands.block_mcp",
-            "feature_flow.commands.block_mcp_write", "feature_flow.commands.publish",
-            "feature_flow.commands.launch_providers", "feature_flow._forkboard")
+PACKAGE = ROOT / "skywrights"
+ENTRIES = ("skywrights.command", "skywrights.commands.run", "skywrights.commands.drive",
+           "skywrights.commands.retro")
+OPTIONAL = ("skywrights.pages", "skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate",
+            "skywrights.commands.importer", "skywrights.commands.evaluate", "skywrights.commands.report",
+            "skywrights.commands.blocks", "skywrights.commands.block_api", "skywrights.commands.block_mcp",
+            "skywrights.commands.block_mcp_write", "skywrights.commands.publish",
+            "skywrights.commands.launch_providers", "skywrights._forkboard")
 
 BLOCKER = """
 import sys
@@ -44,8 +44,8 @@ for name in %r:
 """
 MAIN = """
 import runpy
-sys.argv = ["feature_flow"] + %r
-runpy.run_module("feature_flow", run_name="__main__")
+sys.argv = ["skywrights"] + %r
+runpy.run_module("skywrights", run_name="__main__")
 """
 
 
@@ -63,7 +63,7 @@ def module_file(name):
 
 
 def module_level_imports(path):
-    """The feature_flow modules a file imports when it is imported, not counting imports inside functions."""
+    """The skywrights modules a file imports when it is imported, not counting imports inside functions."""
     found = set()
 
     def visit(body):
@@ -81,11 +81,11 @@ def module_level_imports(path):
             for handler in getattr(node, "handlers", []):
                 visit(handler.body)
     visit(ast.parse(path.read_text(encoding="utf-8")).body)
-    return {n for n in found if n == "feature_flow" or n.startswith("feature_flow.")}
+    return {n for n in found if n == "skywrights" or n.startswith("skywrights.")}
 
 
 def closure(entries):
-    """Every feature_flow module the entries reach through module-level imports, parents' __init__ included."""
+    """Every skywrights module the entries reach through module-level imports, parents' __init__ included."""
     seen, todo = {}, list(entries)
     while todo:
         name = todo.pop()
@@ -113,50 +113,50 @@ class EngineImports(unittest.TestCase):
     def test_version_and_usage_work_with_every_optional_module_missing(self):
         done = probe(OPTIONAL, MAIN % (["--version"],))
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("feature-flow", done.stdout)
+        self.assertIn("skywrights", done.stdout)
         done = probe(OPTIONAL, MAIN % (["--help"],))
-        self.assertEqual((done.returncode, "usage: feature-flow" in done.stderr + done.stdout), (0, True))
+        self.assertEqual((done.returncode, "usage: skywrights" in done.stderr + done.stdout), (0, True))
         done = probe(OPTIONAL, MAIN % ([],))
         self.assertEqual(done.returncode, 2)
-        self.assertIn("usage: feature-flow", done.stderr)
+        self.assertIn("usage: skywrights", done.stderr)
 
     def test_a_command_whose_module_is_missing_says_so(self):
-        for blocked, argv in (("feature_flow.commands.importer", ["import", "tasks.md", "f"]),
-                              ("feature_flow.commands.install", ["install", "--dry-run"]),
-                              ("feature_flow.commands.uninstall", ["uninstall"]),
-                              ("feature_flow.commands.report", ["report", "f"]),
-                              ("feature_flow.commands.evaluate", ["eval", "f"]),
-                              ("feature_flow.pages", ["view", "f"])):
+        for blocked, argv in (("skywrights.commands.importer", ["import", "tasks.md", "f"]),
+                              ("skywrights.commands.install", ["install", "--dry-run"]),
+                              ("skywrights.commands.uninstall", ["uninstall"]),
+                              ("skywrights.commands.report", ["report", "f"]),
+                              ("skywrights.commands.evaluate", ["eval", "f"]),
+                              ("skywrights.pages", ["view", "f"])):
             with self.subTest(command=argv[0]):
                 done = probe([blocked], MAIN % (argv,))
                 self.assertEqual(done.returncode, 2, done.stderr)
-                self.assertIn("needs the full Feature Flow install", done.stderr)
+                self.assertIn("needs the full Skywrights install", done.stderr)
 
     def test_a_missing_publish_still_verifies_but_will_not_draft(self):
         argv = ["publish", "f", "--delivery-id", "d", "--revision", "r", "--baseline", "b", "--attempt", "1", "--draft"]
-        done = probe(["feature_flow.commands.publish"], MAIN % (argv,))
+        done = probe(["skywrights.commands.publish"], MAIN % (argv,))
         self.assertEqual(done.returncode, 12, done.stderr)
-        self.assertIn("--draft needs the full Feature Flow install", done.stderr)
+        self.assertIn("--draft needs the full Skywrights install", done.stderr)
 
     def test_a_missing_provider_module_leaves_subagent_and_fake_launchers(self):
-        body = ENTER % (("feature_flow.commands.launch",),) + """
-from feature_flow.commands import launch
+        body = ENTER % (("skywrights.commands.launch",),) + """
+from skywrights.commands import launch
 assert launch.get("subagent").name == "subagent" and launch.get("fake:x.py").name == "fake"
 try:
     launch.get("claude")
 except ValueError as err:
-    assert "full Feature Flow install" in str(err)
+    assert "full Skywrights install" in str(err)
 else:
     raise SystemExit("claude launcher loaded")
 """
-        done = probe(["feature_flow.commands.launch_providers"], body)
+        done = probe(["skywrights.commands.launch_providers"], body)
         self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_fix_planning_finds_its_template_without_the_importer(self):
-        body = ENTER % (("feature_flow.commands.fixer", "feature_flow.commands.run_planning"),) + """
+        body = ENTER % (("skywrights.commands.fixer", "skywrights.commands.run_planning"),) + """
 from pathlib import Path
-from feature_flow.commands import fixer
-from feature_flow.infra.paths import guides_home
+from skywrights.commands import fixer
+from skywrights.infra.paths import guides_home
 text = open(sys.argv[1], encoding="utf-8").read()
 top = Path(sys.argv[2])
 built = fixer.build(text, "bug", top, "plans", guides_home(top))
@@ -188,10 +188,10 @@ class EntryClosure(unittest.TestCase):
 
     def test_the_closure_search_finds_what_it_should(self):
         reached = closure(ENTRIES)
-        for name in ("feature_flow.infra.runner", "feature_flow.infra.paths", "feature_flow.commands.log_summary",
-                     "feature_flow.commands.launch"):
+        for name in ("skywrights.infra.runner", "skywrights.infra.paths", "skywrights.commands.log_summary",
+                     "skywrights.commands.launch"):
             self.assertIn(name, reached)
-        self.assertIn("feature_flow.plan.templates", closure(["feature_flow.commands.fixer"]))
+        self.assertIn("skywrights.plan.templates", closure(["skywrights.commands.fixer"]))
 
 
 if __name__ == "__main__":

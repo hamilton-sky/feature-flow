@@ -172,7 +172,7 @@ class Session:
         return out
 
     def lane_dir(self, lane):
-        return self.repo.path(".feature-flow/lanes/f/lane-%s" % lane)
+        return self.repo.path(".skywrights/lanes/f/lane-%s" % lane)
 
     def build(self, rel, files=None, lane=None, status="resolved"):
         """The builder writes files (path: text), sets the ticket's Status and commits, in the lane if given."""
@@ -223,7 +223,7 @@ class Session:
     def spend(self, minutes):
         """Write the minutes spent into the state, as real work would leave them (see test_budget_drive)."""
         values = {"spent": minutes * 60, "seen": int(time.time())}
-        file = self.repo.path(".feature-flow/state/flow-f.state")
+        file = self.repo.path(".skywrights/state/flow-f.state")
         lines = [line for line in file.read_text(encoding="utf-8").splitlines() if line.split("=", 1)[0] not in values]
         file.write_text("\n".join(lines + ["%s=%s" % kv for kv in values.items()]) + "\n", encoding="utf-8")
         self.note("spent %d minute(s)" % minutes)
@@ -233,7 +233,7 @@ class Session:
         diagnostics = (",GATE-TIME ", ",GATE-RERUN ", ",ROLE-ASSIGNED ", ",ROLE-RETURNED ")
         events = [self.clean(line.split(",", 1)[1]) for line in self.repo.log().splitlines()
                   if "," in line and not any(event in line for event in diagnostics)]
-        path = self.repo.path(".feature-flow/state/flow-f.state")
+        path = self.repo.path(".skywrights/state/flow-f.state")
         keys = []
         if path.is_file():
             keys = sorted({line.split("=", 1)[0] for line in path.read_text(encoding="utf-8").splitlines() if "=" in line})

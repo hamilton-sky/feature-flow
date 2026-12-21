@@ -8,7 +8,7 @@ import unittest
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.conductor.policy import levels, limits, review  # the package under test, from this checkout
+from skywrights.conductor.policy import levels, limits, review  # the package under test, from this checkout
 
 TICKET = "# T\n\n%s\nStatus: open\nBlocked by: —\n\nbody\n\n## Done when\n\n- x\n\n## Answer\n"
 FULL = "the ticket says Review: full"
@@ -150,7 +150,7 @@ class OnFail(unittest.TestCase):
             self.assertEqual(review.on_fail(*args), want, args)
 
     def test_followups_only_is_still_the_packages(self):
-        from feature_flow import conductor
+        from skywrights import conductor
         self.assertIs(conductor.followups_only, review.followups_only)
 
 

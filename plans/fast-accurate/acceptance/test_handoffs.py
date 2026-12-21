@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests/py")]
 import test_tester_drive as fixture
-from feature_flow.conductor import prompts, contract
+from skywrights.conductor import prompts, contract
 
 
 class Handoffs(unittest.TestCase):
@@ -42,8 +42,8 @@ class Handoffs(unittest.TestCase):
                                          ("auto", False, "2 starting: 01, 02"), ("4", False, "2 starting: 01, 02")):
                 (plan / "commands.md").write_text("Mode: feature\nLanes: %s\nTest: true\n%s" %
                                                 (count, "Story ui: strict\n" if group else ""))
-                for i, (path, deps) in enumerate((("bench/tool.py", ""), ("feature_flow/gate.py", ""),
-                                                 ("feature_flow/ui.py", ""), ("ui/watch.py", "03"),
+                for i, (path, deps) in enumerate((("bench/tool.py", ""), ("skywrights/gate.py", ""),
+                                                 ("skywrights/ui.py", ""), ("ui/watch.py", "03"),
                                                  ("README.md", "01"), ("verify/", "01, 02, 03, 04, 05")), 1):
                     (folder / ("%02d-task.md" % i)).write_text(
                         "# Ticket\nStatus: open\nLevel: 3\nTouches: %s, tests/test_%s.py\nBlocked by: %s\n%s" %

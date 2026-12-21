@@ -257,13 +257,13 @@ echo "planning roles"
 compiled_plan_prompt() {
   PYTHONPATH="$ROOT" python3 -c 'import sys
 from pathlib import Path
-from feature_flow.conductor import prompts
-print(prompts.plan(sys.argv[2], Path(sys.argv[1]) / "scripts", "fixture", ".feature-flow/state/draft/fixture/", "brief"))' "$ROOT" "$1"
+from skywrights.conductor import prompts
+print(prompts.plan(sys.argv[2], Path(sys.argv[1]) / "scripts", "fixture", ".skywrights/state/draft/fixture/", "brief"))' "$ROOT" "$1"
 }
 planner_prompt="$(compiled_plan_prompt plan)"
 review_plan_prompt="$(compiled_plan_prompt plan-review)"
 expect_has "the planner ends with a plan verdict" "PLAN: READY" "$planner_prompt"
-expect_has "the planner checks the draft folder" "FLOW_DIR=.feature-flow/state/draft" "$planner_prompt"
+expect_has "the planner checks the draft folder" "FLOW_DIR=.skywrights/state/draft" "$planner_prompt"
 expect_has "the plan reviewer ends with a review verdict" "PLAN-REVIEW: PASS" "$review_plan_prompt"
 
 echo "install.py"
@@ -277,31 +277,31 @@ cd "$TMP" || exit 1
 I="$TMP/inst"; mkdir -p "$I/repo" "$I/fresh"
 out="$(python3 "$ROOT/install.py" "$I/repo" 2>&1)"; rc=$?
 expect_rc "installs into a repo" 0 $rc
-for f in .claude/skills/feature-flow/SKILL.md .claude/skills/architect-review/SKILL.md .claude/skills/automation-design/SKILL.md .claude/agents/ticket-builder.md .claude/agents/ticket-reviewer.md scripts/flow.py scripts/gate.py scripts/floor-guard.py scripts/flow-status.py scripts/flow-view.py scripts/flow-trust.py scripts/flow-view.html .feature-flow/feature_flow/cli.py .feature-flow/guides/build.md .feature-flow/guides/templates/ticket.md .feature-flow/agents/ticket-reviewer.md; do
+for f in .claude/skills/skywrights/SKILL.md .claude/skills/architect-review/SKILL.md .claude/skills/automation-design/SKILL.md .claude/agents/ticket-builder.md .claude/agents/ticket-reviewer.md scripts/flow.py scripts/gate.py scripts/floor-guard.py scripts/flow-status.py scripts/flow-view.py scripts/flow-trust.py scripts/flow-view.html .skywrights/skywrights/cli.py .skywrights/guides/build.md .skywrights/guides/templates/ticket.md .skywrights/agents/ticket-reviewer.md; do
   if [ -f "$I/repo/$f" ]; then ok "installed $f"; else bad "installed $f"; fi
 done
 if [ -f "$I/repo/.claude/agents/feature-planner.md" ] && [ -f "$I/repo/.claude/agents/plan-reviewer.md" ]; then ok "Claude installs both planning roles"; else bad "Claude installs both planning roles"; fi
 n="$(find "$I/repo/scripts" -name '*.sh' | wc -l | tr -d ' ')"; expect_rc "no bash script is installed under scripts/" 0 "$n"
-expect_has "only the three skills are installed" "architect-review automation-design feature-flow" "$(ls "$I/repo/.claude/skills" | tr '\n' ' ')"
-n="$(find "$I/repo/.feature-flow" \( -name __pycache__ -o -name '*.pyc' \) | wc -l | tr -d ' ')"; expect_rc "no __pycache__ is installed" 0 "$n"
-expect_has "it points at the one skill" "next: /feature-flow <feature-name> in Claude Code" "$out"
+expect_has "only the three skills are installed" "architect-review automation-design skywrights" "$(ls "$I/repo/.claude/skills" | tr '\n' ' ')"
+n="$(find "$I/repo/.skywrights" \( -name __pycache__ -o -name '*.pyc' \) | wc -l | tr -d ' ')"; expect_rc "no __pycache__ is installed" 0 "$n"
+expect_has "it points at the one skill" "next: /skywrights <feature-name> in Claude Code" "$out"
 out="$(cd "$I/repo" && git init -q && python3 scripts/flow.py f start 2>&1)"
 expect_has "the installed scripts/flow.py runs" "PLAN" "$out"
 mkdir -p "$I/repo/plans/f/tasks"
 out="$(cd "$I/repo" && python3 scripts/flow.py f start 2>&1)"
 expect_has "and starts a session on a plan" "OK " "$out"
 out="$(python3 "$ROOT/install.py" "$I/repo" 2>&1)"
-expect_has "an install while that run is open is refused" "a feature-flow run is open" "$out"
-rm -rf "$I/repo/.git" "$I/repo/plans" "$I/repo/.feature-flow/state"
+expect_has "an install while that run is open is refused" "a skywrights run is open" "$out"
+rm -rf "$I/repo/.git" "$I/repo/plans" "$I/repo/.skywrights/state"
 out="$(python3 "$ROOT/install.py" "$I/repo" 2>&1)"
 expect_has "a second run adds nothing" "added 0, updated 0" "$out"
-echo "my own edit" >> "$I/repo/.claude/skills/feature-flow/SKILL.md"
+echo "my own edit" >> "$I/repo/.claude/skills/skywrights/SKILL.md"
 out="$(python3 "$ROOT/install.py" "$I/repo" 2>&1)"
 expect_has "a changed file is kept and reported" "kept" "$out"
-expect_has "and it still has the user's edit" "my own edit" "$(cat "$I/repo/.claude/skills/feature-flow/SKILL.md")"
+expect_has "and it still has the user's edit" "my own edit" "$(cat "$I/repo/.claude/skills/skywrights/SKILL.md")"
 out="$(python3 "$ROOT/install.py" "$I/repo" --force 2>&1)"
 expect_has "--force replaces it" "update" "$out"
-expect_lacks "and the edit is gone" "my own edit" "$(cat "$I/repo/.claude/skills/feature-flow/SKILL.md")"
+expect_lacks "and the edit is gone" "my own edit" "$(cat "$I/repo/.claude/skills/skywrights/SKILL.md")"
 python3 "$ROOT/install.py" "$I/fresh" --dry-run > /dev/null 2>&1
 if [ -z "$(ls -A "$I/fresh")" ]; then ok "--dry-run writes nothing"; else bad "--dry-run writes nothing"; fi
 mkdir -p "$I/old/.claude/skills/my-skill"
@@ -315,11 +315,11 @@ out="$(python3 "$ROOT/install.py" "$I/old" 2>&1)"
 expect_has "a leftover flow skill from an earlier version is named" "no longer installed: old-build old-review." "$out"
 expect_lacks "but not the user's own skill" "my-skill" "$out"
 if [ -f "$I/old/.claude/skills/old-build/SKILL.md" ]; then ok "and nothing is deleted"; else bad "and nothing is deleted"; fi
-expect_lacks "the installed feature-flow skill is never named as a leftover" "no longer installed" "$(python3 "$ROOT/install.py" "$I/repo" 2>&1)"
+expect_lacks "the installed skywrights skill is never named as a leftover" "no longer installed" "$(python3 "$ROOT/install.py" "$I/repo" 2>&1)"
 mkdir -p "$I/repo2"
-FEATURE_FLOW_HOME="$I/home/.feature-flow" CLAUDE_HOME="$I/home/.claude" python3 "$ROOT/install.py" "$I/repo2" --user > /dev/null 2>&1
-if [ -f "$I/home/.claude/skills/feature-flow/SKILL.md" ] && [ -f "$I/home/.claude/agents/ticket-reviewer.md" ]; then ok "--user puts skills and agents in the user folder"; else bad "--user puts skills and agents in the user folder"; fi
-if [ -f "$I/home/.feature-flow/scripts/flow.py" ] && [ -f "$I/home/.feature-flow/guides/build.md" ] && [ ! -e "$I/repo2/scripts" ] && [ ! -e "$I/repo2/.feature-flow" ] && [ ! -e "$I/repo2/.claude" ]; then ok "--user puts scripts and guides in the home folder and nothing in the repo"; else bad "--user puts scripts and guides in the home folder and nothing in the repo"; fi
+SKYWRIGHTS_HOME="$I/home/.skywrights" CLAUDE_HOME="$I/home/.claude" python3 "$ROOT/install.py" "$I/repo2" --user > /dev/null 2>&1
+if [ -f "$I/home/.claude/skills/skywrights/SKILL.md" ] && [ -f "$I/home/.claude/agents/ticket-reviewer.md" ]; then ok "--user puts skills and agents in the user folder"; else bad "--user puts skills and agents in the user folder"; fi
+if [ -f "$I/home/.skywrights/scripts/flow.py" ] && [ -f "$I/home/.skywrights/guides/build.md" ] && [ ! -e "$I/repo2/scripts" ] && [ ! -e "$I/repo2/.skywrights" ] && [ ! -e "$I/repo2/.claude" ]; then ok "--user puts scripts and guides in the home folder and nothing in the repo"; else bad "--user puts scripts and guides in the home folder and nothing in the repo"; fi
 python3 "$ROOT/install.py" --nonsense > /dev/null 2>&1; expect_rc "an unknown option is a usage error" 2 $?
 mkdir -p "$I/viash"
 bash "$ROOT/install.sh" "$I/viash" --dry-run > /dev/null 2>&1; expect_rc "the install.sh wrapper runs the Python installer" 0 $?
@@ -328,27 +328,27 @@ if [ ! -e "$ROOT/adapters/codex/skill.awk" ]; then ok "adapters/codex/skill.awk 
 
 echo "install.py, codex"
 C="$TMP/codex"; mkdir -p "$C/repo" "$C/fresh" "$C/home"
-SKILLS_BEFORE="$(cat "$ROOT"/skills/*/SKILL.md "$ROOT"/agents/*.md "$ROOT"/adapters/codex/feature-flow/SKILL.md | cksum)"
+SKILLS_BEFORE="$(cat "$ROOT"/skills/*/SKILL.md "$ROOT"/agents/*.md "$ROOT"/adapters/codex/skywrights/SKILL.md | cksum)"
 printf 'my own instructions\n' > "$C/repo/AGENTS.md"
 out="$(python3 "$ROOT/install.py" "$C/repo" --agent codex 2>&1)"; rc=$?
 expect_rc "--agent codex installs" 0 $rc
 expect_has "it says which agent" "(codex)" "$out"
-expect_has "it points at the Codex invocation" 'next: $feature-flow <feature-name> in Codex' "$out"
+expect_has "it points at the Codex invocation" 'next: $skywrights <feature-name> in Codex' "$out"
 expect_lacks "and not at the Claude one" "in Claude Code" "$out"
 for f in SKILL.md agents/openai.yaml; do
-  if cmp -s "$ROOT/adapters/codex/feature-flow/$f" "$C/repo/.agents/skills/feature-flow/$f"; then ok "the Codex skill's $f is installed as it is"; else bad "the Codex skill's $f is installed as it is"; fi
+  if cmp -s "$ROOT/adapters/codex/skywrights/$f" "$C/repo/.agents/skills/skywrights/$f"; then ok "the Codex skill's $f is installed as it is"; else bad "the Codex skill's $f is installed as it is"; fi
 done
-for f in .agents/flow-roles/ticket-builder.md .agents/flow-roles/ticket-reviewer.md scripts/flow.py .feature-flow/feature_flow/cli.py .feature-flow/guides/review.md; do
+for f in .agents/flow-roles/ticket-builder.md .agents/flow-roles/ticket-reviewer.md scripts/flow.py .skywrights/skywrights/cli.py .skywrights/guides/review.md; do
   if [ -f "$C/repo/$f" ]; then ok "codex installed $f"; else bad "codex installed $f"; fi
 done
 if [ -f "$C/repo/.agents/flow-roles/feature-planner.md" ] && [ -f "$C/repo/.agents/flow-roles/plan-reviewer.md" ]; then ok "Codex installs both planning roles"; else bad "Codex installs both planning roles"; fi
 mkdir -p "$C/repo/.agents/skills/old-build"; printf 'python3 scripts/flow-status.py f\n' > "$C/repo/.agents/skills/old-build/SKILL.md"
 expect_has "codex: a leftover flow skill is named" "no longer installed: old-build." "$(python3 "$ROOT/install.py" "$C/repo" --agent codex 2>&1)"
 rm -rf "$C/repo/.agents/skills/old-build"
-expect_has "codex: only the three skills are installed" "architect-review automation-design feature-flow" "$(ls "$C/repo/.agents/skills" | tr '\n' ' ')"
+expect_has "codex: only the three skills are installed" "architect-review automation-design skywrights" "$(ls "$C/repo/.agents/skills" | tr '\n' ' ')"
 if [ ! -e "$C/repo/.claude" ]; then ok "--agent codex writes no .claude"; else bad "--agent codex writes no .claude"; fi
 [ "$(cat "$C/repo/AGENTS.md")" = "my own instructions" ] && ok "an existing AGENTS.md is never touched" || bad "an existing AGENTS.md is never touched"
-[ "$(cat "$ROOT"/skills/*/SKILL.md "$ROOT"/agents/*.md "$ROOT"/adapters/codex/feature-flow/SKILL.md | cksum)" = "$SKILLS_BEFORE" ] && ok "installing never changes the sources" || bad "installing never changes the sources"
+[ "$(cat "$ROOT"/skills/*/SKILL.md "$ROOT"/agents/*.md "$ROOT"/adapters/codex/skywrights/SKILL.md | cksum)" = "$SKILLS_BEFORE" ] && ok "installing never changes the sources" || bad "installing never changes the sources"
 CS="$C/repo/.agents/skills"
 n="$(grep -rlE '^(argument-hint|disable-model-invocation):' "$CS" | wc -l | tr -d ' ')"; expect_rc "no installed skill keeps a Claude only frontmatter key" 0 "$n"
 bad_names=""
@@ -360,7 +360,7 @@ done
 if [ -z "$bad_names" ]; then ok "frontmatter is the name, then a quoted description, in every skill"; else bad "frontmatter is the name, then a quoted description, in every skill" "$bad_names"; fi
 if [ "$(sed '1,/^---$/d' "$ROOT/skills/architect-review/SKILL.md" | sed '1,/^---$/d')" = "$(sed '1,/^---$/d' "$CS/architect-review/SKILL.md" | sed '1,/^---$/d')" ]; then ok "the other skills keep their body word for word"; else bad "the other skills keep their body word for word"; fi
 printf -- '---\nname: q\ndescription: Says "hi" \\ there: ok\nargument-hint: "[a]"\n---\n\nbody\n' > "$C/q.md"
-out="$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); from feature_flow.commands.install import codex_header; sys.stdout.buffer.write(codex_header(open(sys.argv[2], "rb").read()))' "$ROOT" "$C/q.md")"
+out="$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); from skywrights.commands.install import codex_header; sys.stdout.buffer.write(codex_header(open(sys.argv[2], "rb").read()))' "$ROOT" "$C/q.md")"
 expect_has "a description with quotes and a backslash is escaped" 'description: "Says \"hi\" \\ there: ok"' "$out"
 expect_lacks "and the other header keys are dropped" "argument-hint" "$out"
 if command -v python3 > /dev/null 2>&1 && python3 -c 'import yaml' > /dev/null 2>&1; then
@@ -398,33 +398,33 @@ if [ -z "$(ls -A "$C/fresh")" ]; then ok "--agent codex --dry-run writes nothing
 out="$(python3 "$ROOT/install.py" "$C/fresh" --agent codex --dry-run 2>&1)"
 expect_has "and still reports what it would add" "would add" "$out"
 mkdir -p "$C/repo2"
-FEATURE_FLOW_HOME="$C/home/.feature-flow" AGENTS_HOME="$C/home/.agents" python3 "$ROOT/install.py" "$C/repo2" --agent codex --user > /dev/null 2>&1
-if [ -f "$C/home/.agents/skills/feature-flow/SKILL.md" ] && [ -f "$C/home/.agents/skills/feature-flow/agents/openai.yaml" ]; then ok "--user puts the Codex skills in the user folder"; else bad "--user puts the Codex skills in the user folder"; fi
-if [ -f "$C/home/.feature-flow/agents/ticket-reviewer.md" ] && [ -f "$C/home/.feature-flow/scripts/flow.py" ] && [ ! -e "$C/repo2/.agents" ] && [ ! -e "$C/repo2/scripts" ]; then ok "--user keeps roles and scripts in the home folder"; else bad "--user keeps roles and scripts in the home folder"; fi
+SKYWRIGHTS_HOME="$C/home/.skywrights" AGENTS_HOME="$C/home/.agents" python3 "$ROOT/install.py" "$C/repo2" --agent codex --user > /dev/null 2>&1
+if [ -f "$C/home/.agents/skills/skywrights/SKILL.md" ] && [ -f "$C/home/.agents/skills/skywrights/agents/openai.yaml" ]; then ok "--user puts the Codex skills in the user folder"; else bad "--user puts the Codex skills in the user folder"; fi
+if [ -f "$C/home/.skywrights/agents/ticket-reviewer.md" ] && [ -f "$C/home/.skywrights/scripts/flow.py" ] && [ ! -e "$C/repo2/.agents" ] && [ ! -e "$C/repo2/scripts" ]; then ok "--user keeps roles and scripts in the home folder"; else bad "--user keeps roles and scripts in the home folder"; fi
 
 echo
 echo "acceptance: the user install runs the flow in a fresh repo and uninstalls clean"
 BAR="$TMP/bar"; mkdir -p "$BAR/home" "$BAR/a" "$BAR/b"
 git -C "$BAR/a" init -q; git -C "$BAR/b" init -q
-barenv() { env HOME="$BAR/home" CLAUDE_HOME="$BAR/home/.claude" AGENTS_HOME="$BAR/home/.agents" FEATURE_FLOW_HOME="$BAR/home/.feature-flow" "$@"; }
+barenv() { env HOME="$BAR/home" CLAUDE_HOME="$BAR/home/.claude" AGENTS_HOME="$BAR/home/.agents" SKYWRIGHTS_HOME="$BAR/home/.skywrights" "$@"; }
 barenv python3 "$ROOT/install.py" --user --agent all > /dev/null 2>&1; expect_rc "the user install succeeds" 0 $?
-FIRST_USER="$(cd "$BAR/a" && barenv python3 "$BAR/home/.feature-flow/scripts/flow.py" demo start 2> /dev/null | head -n 1)"
+FIRST_USER="$(cd "$BAR/a" && barenv python3 "$BAR/home/.skywrights/scripts/flow.py" demo start 2> /dev/null | head -n 1)"
 (cd "$BAR/b" && barenv python3 "$ROOT/install.py" . > /dev/null 2>&1)
 FIRST_REPO="$(cd "$BAR/b" && barenv python3 scripts/flow.py demo start 2> /dev/null | head -n 1)"
 if [ -n "$FIRST_USER" ] && [ "$FIRST_USER" = "$FIRST_REPO" ]; then ok "demo start prints the same first line from the home conductor and the repo one"; else bad "demo start prints the same first line from the home conductor and the repo one" "'$FIRST_USER' vs '$FIRST_REPO'"; fi
-if [ ! -e "$BAR/a/scripts" ] && [ ! -e "$BAR/a/.feature-flow/installed.txt" ] && [ ! -e "$BAR/a/.claude" ]; then ok "the user-installed repo has no scripts, installed.txt or .claude"; else bad "the user-installed repo has no scripts, installed.txt or .claude"; fi
-(cd "$ROOT" && barenv python3 -m feature_flow uninstall --user > /dev/null 2>&1); expect_rc "the user uninstall succeeds" 0 $?
+if [ ! -e "$BAR/a/scripts" ] && [ ! -e "$BAR/a/.skywrights/installed.txt" ] && [ ! -e "$BAR/a/.claude" ]; then ok "the user-installed repo has no scripts, installed.txt or .claude"; else bad "the user-installed repo has no scripts, installed.txt or .claude"; fi
+(cd "$ROOT" && barenv python3 -m skywrights uninstall --user > /dev/null 2>&1); expect_rc "the user uninstall succeeds" 0 $?
 LEFT="$(find "$BAR/home" -type f)"
 if [ -z "$LEFT" ]; then ok "the user uninstall leaves no files in the home"; else bad "the user uninstall leaves no files in the home" "$LEFT"; fi
-if [ ! -e "$BAR/home/.feature-flow" ]; then ok "and ~/.feature-flow is gone"; else bad "and ~/.feature-flow is gone"; fi
-expect_has "--version prints the version" "feature-flow 0.75.11" "$(cd "$ROOT" && python3 -m feature_flow --version 2>&1)"
+if [ ! -e "$BAR/home/.skywrights" ]; then ok "and ~/.skywrights is gone"; else bad "and ~/.skywrights is gone"; fi
+expect_has "--version prints the version" "skywrights 0.76.0" "$(cd "$ROOT" && python3 -m skywrights --version 2>&1)"
 if [ ! -e "$I/repo/.agents" ]; then ok "the default install writes no .agents"; else bad "the default install writes no .agents"; fi
-if cmp -s "$ROOT/skills/feature-flow/SKILL.md" "$I/repo/.claude/skills/feature-flow/SKILL.md"; then ok "the Claude install copies the skill byte for byte"; else bad "the Claude install copies the skill byte for byte"; fi
+if cmp -s "$ROOT/skills/skywrights/SKILL.md" "$I/repo/.claude/skills/skywrights/SKILL.md"; then ok "the Claude install copies the skill byte for byte"; else bad "the Claude install copies the skill byte for byte"; fi
 mkdir -p "$C/both"
 out="$(python3 "$ROOT/install.py" "$C/both" --agent all 2>&1)"
-if [ -f "$C/both/.claude/skills/feature-flow/SKILL.md" ] && [ -f "$C/both/.agents/skills/feature-flow/SKILL.md" ] && [ -f "$C/both/.claude/agents/ticket-builder.md" ] && [ -f "$C/both/.agents/flow-roles/ticket-builder.md" ]; then ok "--agent all installs both"; else bad "--agent all installs both"; fi
-expect_has "and points at both" 'next: $feature-flow' "$out"
-expect_has "and at Claude Code" "/feature-flow <feature-name> in Claude Code" "$out"
+if [ -f "$C/both/.claude/skills/skywrights/SKILL.md" ] && [ -f "$C/both/.agents/skills/skywrights/SKILL.md" ] && [ -f "$C/both/.claude/agents/ticket-builder.md" ] && [ -f "$C/both/.agents/flow-roles/ticket-builder.md" ]; then ok "--agent all installs both"; else bad "--agent all installs both"; fi
+expect_has "and points at both" 'next: $skywrights' "$out"
+expect_has "and at Claude Code" "/skywrights <feature-name> in Claude Code" "$out"
 python3 "$ROOT/install.py" "$C/fresh" --agent nonsense > /dev/null 2>&1; expect_rc "an unknown agent is a usage error" 2 $?
 python3 "$ROOT/install.py" --agent > /dev/null 2>&1; expect_rc "--agent without a value is a usage error" 2 $?
 out="$(python3 "$ROOT/install.py" "$C/fresh" --agent=codex --dry-run 2>&1)"; expect_has "--agent=codex works too" "(codex)" "$out"
@@ -573,7 +573,7 @@ FLOW_DIR=.scratch FLOW_TICKETS=issues ve x --no-open --out "$TMP/vx.html" > /dev
 ve blank --no-open --out "$TMP/vb.html" > /dev/null 2>&1; expect_rc "an empty ticket file does not stop the page" 0 $?
 ve f --out > /dev/null 2>&1; expect_rc "--out without a value exits 2" 2 $?
 expect_has "the usage line names the Python command" "usage: python3 scripts/flow-view.py <feature>" "$(ve 2>&1)"
-mkdir -p "$TMP/vnotpl/scripts"; cp "$ROOT/scripts/flow-view.py" "$TMP/vnotpl/scripts/"; cp -R "$ROOT/feature_flow" "$TMP/vnotpl/feature_flow"
+mkdir -p "$TMP/vnotpl/scripts"; cp "$ROOT/scripts/flow-view.py" "$TMP/vnotpl/scripts/"; cp -R "$ROOT/skywrights" "$TMP/vnotpl/skywrights"
 out="$(FLOW_NO_OPEN=1 python3 "$TMP/vnotpl/scripts/flow-view.py" e --no-open 2>&1)"; rc=$?
 expect_rc "a copy without the page template exits 2" 2 $rc
 expect_has "and says which file is missing" "flow-view.html" "$out"
@@ -611,18 +611,18 @@ else
   expect_rc "the unit tests in tests/py pass (python3 tests/shard.py all 4)" 0 $rc
   [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -60
 fi
-out="$(cd "$ROOT" && python3 -c 'import ast,sys; [ast.parse(open(f).read(), f, feature_version=(3, 9)) for f in sys.argv[1:]]' $(find feature_flow -name '*.py' -not -path '*/__pycache__/*') packages/forkboard/forkboard/*.py scripts/flow.py 2>&1)"
+out="$(cd "$ROOT" && python3 -c 'import ast,sys; [ast.parse(open(f).read(), f, feature_version=(3, 9)) for f in sys.argv[1:]]' $(find skywrights -name '*.py' -not -path '*/__pycache__/*') packages/forkboard/forkboard/*.py scripts/flow.py 2>&1)"
 expect_rc "the conductor and Forkboard parse as Python 3.9" 0 $?
-out="$(cd "$ROOT" && python3 tests/stdlib_imports.py feature_flow packages/forkboard/forkboard)"; rc=$?
+out="$(cd "$ROOT" && python3 tests/stdlib_imports.py skywrights packages/forkboard/forkboard)"; rc=$?
 if [ "$rc" = 0 ]; then ok "the conductor and Forkboard import only the standard library"; else bad "the conductor and Forkboard import only the standard library" "$out"; fi
 
-flowrepo() { # name -> prints a newrepo dir that also has scripts/flow.py and feature_flow/
+flowrepo() { # name -> prints a newrepo dir that also has scripts/flow.py and skywrights/
   local d
   d="$(newrepo "$1")"
   cp "$ROOT/scripts/flow.py" "$d/scripts/"
-  mkdir -p "$d/feature_flow"
-  cp -R "$ROOT/feature_flow/." "$d/feature_flow/"
-  find "$d/feature_flow" -name __pycache__ -prune -exec rm -rf {} +
+  mkdir -p "$d/skywrights"
+  cp -R "$ROOT/skywrights/." "$d/skywrights/"
+  find "$d/skywrights" -name __pycache__ -prune -exec rm -rf {} +
   (cd "$d" && git add -A && git commit -qm "add flow.py")
   echo "$d"
 }
@@ -641,15 +641,15 @@ SHA="$(git rev-parse HEAD)"
 pyflow f next
 expect_rc "the first next exits 0" 0 "$RC"
 expect_has "and hands out the first ticket at HEAD" "BUILD plans/f/tasks/01-a.md 01 $SHA" "$OUT"
-if [ -f .feature-flow/state/flow-f.state ]; then ok "it creates .feature-flow/state/flow-f.state"; else bad "it creates .feature-flow/state/flow-f.state"; fi
-expect_has "it logs the BUILD" ",01,BUILD" "$(cat .feature-flow/state/flow-f.log)"
+if [ -f .skywrights/state/flow-f.state ]; then ok "it creates .skywrights/state/flow-f.state"; else bad "it creates .skywrights/state/flow-f.state"; fi
+expect_has "it logs the BUILD" ",01,BUILD" "$(cat .skywrights/state/flow-f.log)"
 expect_rc "and leaves the tree clean" 0 "$(git status --porcelain | wc -l | tr -d ' ')"
 resolve plans/f/tasks/01-a.md
 pyflow f next
 expect_has "a resolved ticket goes to review with the same base" "REVIEW plans/f/tasks/01-a.md 01 $SHA" "$OUT"
-expect_has "the state records HEAD as the review sha" "review_sha=$(git rev-parse HEAD)" "$(cat .feature-flow/state/flow-f.state)"
-expect_has "the log has the gate" "GATE-PASS" "$(cat .feature-flow/state/flow-f.log)"
-expect_has "and the floor guard" "GUARD-PASS" "$(cat .feature-flow/state/flow-f.log)"
+expect_has "the state records HEAD as the review sha" "review_sha=$(git rev-parse HEAD)" "$(cat .skywrights/state/flow-f.state)"
+expect_has "the log has the gate" "GATE-PASS" "$(cat .skywrights/state/flow-f.log)"
+expect_has "and the floor guard" "GUARD-PASS" "$(cat .skywrights/state/flow-f.log)"
 
 D="$(flowrepo pyflow_retry)"
 cd "$D" || exit 1
@@ -690,11 +690,11 @@ cd "$D" || exit 1
 pyflow f verdict .git/reply.txt
 expect_rc "verdict with no review pending exits 2" 2 "$RC"
 pyflow f next; resolve plans/f/tasks/01-a.md; pyflow f next
-before="$(cat .feature-flow/state/flow-f.state; git rev-parse HEAD; git status --porcelain)"
+before="$(cat .skywrights/state/flow-f.state; git rev-parse HEAD; git status --porcelain)"
 reply "REVIEW: PASS"
 pyflow f verdict .git/reply.txt
 expect_has "a PASS reply is recorded" "OK" "$OUT"
-expect_has "and logged" "VERDICT-PASS" "$(cat .feature-flow/state/flow-f.log)"
+expect_has "and logged" "VERDICT-PASS" "$(cat .skywrights/state/flow-f.log)"
 pyflow f next
 expect_has "after the spec PASS next hands out the quality review" "REVIEW plans/f/tasks/01-a.md 01" "$OUT"
 pyflow f verdict .git/reply.txt
@@ -721,7 +721,7 @@ REVIEW: FAIL"
     expect_has "with the reply under its findings heading" "## Review findings (round 1, spec review)" "$(cat plans/f/tasks/01-a.md)"
     expect_has "and the reviewer's text" "major x.py: a bug round 1" "$(cat plans/f/tasks/01-a.md)"
     expect_has "committed" "chore(f): 01 review findings, round 1" "$(git log -1 --format=%s)"
-    expect_has "and logged" "VERDICT-FAIL" "$(cat .feature-flow/state/flow-f.log)"
+    expect_has "and logged" "VERDICT-FAIL" "$(cat .skywrights/state/flow-f.log)"
   fi
 done
 expect_rc "the 4th review failure exits 1" 1 "$RC"
@@ -733,7 +733,7 @@ pyflow f next; resolve plans/f/tasks/01-a.md; pyflow f next
 reply "I am not sure"
 pyflow f verdict .git/reply.txt
 expect_has "a reply with no verdict asks for another" "RETRY no review verdict" "$OUT"
-expect_has "and is logged" "VERDICT-NONE" "$(cat .feature-flow/state/flow-f.log)"
+expect_has "and is logged" "VERDICT-NONE" "$(cat .skywrights/state/flow-f.log)"
 pyflow f next
 expect_has "the review is handed out again" "REVIEW plans/f/tasks/01-a.md 01" "$OUT"
 pyflow f verdict .git/reply.txt; pyflow f next
@@ -746,7 +746,7 @@ pyflow f next; resolve plans/f/tasks/01-a.md; pyflow f next
 echo tampered >> README.md; reply "REVIEW: PASS"; pyflow f verdict .git/reply.txt; pyflow f next
 expect_has "a reviewer's uncommitted edit is put back and the review handed out again" "REVIEW plans/f/tasks/01-a.md 01" "$OUT"
 expect_lacks "and the edit is gone" "tampered" "$(cat README.md)"
-expect_has "and kept as a patch" "+tampered" "$(cat .feature-flow/state/edit-f-01.patch)"
+expect_has "and kept as a patch" "+tampered" "$(cat .skywrights/state/edit-f-01.patch)"
 D="$(flowrepo pyflow_reviewcommit)"
 cd "$D" || exit 1
 pyflow f next; resolve plans/f/tasks/01-a.md; pyflow f next
@@ -757,7 +757,7 @@ expect_has "and stops" "STOP the reviewer changed tracked files, which a reviewe
 D="$(flowrepo pyflow_runlimit)"
 cd "$D" || exit 1
 pyflow f next; resolve plans/f/tasks/01-a.md
-sed 's/^runs=.*/runs=97/' .feature-flow/state/flow-f.state > .feature-flow/state/flow-f.state.new && mv .feature-flow/state/flow-f.state.new .feature-flow/state/flow-f.state
+sed 's/^runs=.*/runs=97/' .skywrights/state/flow-f.state > .skywrights/state/flow-f.state.new && mv .skywrights/state/flow-f.state.new .skywrights/state/flow-f.state
 pyflow f next
 expect_rc "passing the run limit exits 1" 1 "$RC"
 expect_has "and stops" "STOP run limit of 97 phases reached, stopping" "$OUT"
@@ -765,10 +765,10 @@ expect_has "and stops" "STOP run limit of 97 phases reached, stopping" "$OUT"
 D="$(flowrepo pyflow_noreview)"
 cd "$D" || exit 1
 pyflow f next; reply "REVIEW: PASS"
-before="$(cat .feature-flow/state/flow-f.state; git rev-parse HEAD; git status --porcelain)"
+before="$(cat .skywrights/state/flow-f.state; git rev-parse HEAD; git status --porcelain)"
 pyflow f verdict .git/reply.txt
 expect_rc "verdict while a build is pending exits 2" 2 "$RC"
-if [ "$before" = "$(cat .feature-flow/state/flow-f.state; git rev-parse HEAD; git status --porcelain)" ]; then ok "and changes nothing"; else bad "and changes nothing"; fi
+if [ "$before" = "$(cat .skywrights/state/flow-f.state; git rev-parse HEAD; git status --porcelain)" ]; then ok "and changes nothing"; else bad "and changes nothing"; fi
 cd "$ROOT" || exit 1
 
 echo "flow.py, sessions, handoff and relay"
@@ -777,33 +777,33 @@ cd "$D" || exit 1
 pyflow nope start
 expect_has "start with no plan folder prints PLAN" "PLAN" "$OUT"
 pyflow f next; setst claimed plans/f/tasks/01-a.md
-before="$(grep -E '^(ticket|round|attempt)=' .feature-flow/state/flow-f.state)"
+before="$(grep -E '^(ticket|round|attempt)=' .skywrights/state/flow-f.state)"
 pyflow f start
 expect_rc "start exits 0" 0 "$RC"
 TOK="${OUT#OK }"
 if [ -n "$TOK" ] && [ "OK $TOK" = "$OUT" ]; then ok "start prints OK and a token"; else bad "start prints OK and a token" "$OUT"; fi
 OWNER="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:8])' "$TOK")"
-if [ "$before" = "$(grep -E '^(ticket|round|attempt)=' .feature-flow/state/flow-f.state)" ]; then ok "start leaves the ticket, round and attempt alone"; else bad "start leaves the ticket, round and attempt alone"; fi
-snap="$(cat .feature-flow/state/flow-f.state; git status --porcelain)"
+if [ "$before" = "$(grep -E '^(ticket|round|attempt)=' .skywrights/state/flow-f.state)" ]; then ok "start leaves the ticket, round and attempt alone"; else bad "start leaves the ticket, round and attempt alone"; fi
+snap="$(cat .skywrights/state/flow-f.state; git status --porcelain)"
 pyflow f next
 expect_rc "next without the token exits 1" 1 "$RC"
 expect_has "and names the owner" "owned by another session ($OWNER)" "$OUT"
 OUT="$(FLOW_SESSION=wrong FLOW_TRUSTED=1 python3 scripts/flow.py f next 2> /dev/null)"
 expect_has "next with a different token stops too" "STOP f is owned by another session" "$OUT"
-if [ "$snap" = "$(cat .feature-flow/state/flow-f.state; git status --porcelain)" ]; then ok "and neither changes the state or the tree"; else bad "and neither changes the state or the tree"; fi
+if [ "$snap" = "$(cat .skywrights/state/flow-f.state; git status --porcelain)" ]; then ok "and neither changes the state or the tree"; else bad "and neither changes the state or the tree"; fi
 pyflow f start
 expect_rc "a second session's start exits 1" 1 "$RC"
 expect_has "and names the owner" "STOP f is owned by session $OWNER." "$OUT"
 OUT="$(FLOW_TAKEOVER=1 python3 scripts/flow.py f start 2> /dev/null)"
 TOK2="${OUT#OK }"
 if [ -n "$TOK2" ] && [ "$TOK2" != "$TOK" ] && [ "OK $TOK2" = "$OUT" ]; then ok "FLOW_TAKEOVER=1 start returns a new token"; else bad "FLOW_TAKEOVER=1 start returns a new token" "$OUT"; fi
-if [ "$before" = "$(grep -E '^(ticket|round|attempt)=' .feature-flow/state/flow-f.state)" ]; then ok "and keeps the outstanding phase and counters"; else bad "and keeps the outstanding phase and counters"; fi
+if [ "$before" = "$(grep -E '^(ticket|round|attempt)=' .skywrights/state/flow-f.state)" ]; then ok "and keeps the outstanding phase and counters"; else bad "and keeps the outstanding phase and counters"; fi
 OUT="$(FLOW_SESSION="$TOK" FLOW_TRUSTED=1 python3 scripts/flow.py f next 2> /dev/null)"
 expect_has "the old token can no longer drive the flow" "STOP f is owned by another session" "$OUT"
 OUT="$(FLOW_SESSION="$TOK2" FLOW_TRUSTED=1 python3 scripts/flow.py f next 2> /dev/null)"
 expect_has "after the takeover a claimed ticket is built again" "BUILD plans/f/tasks/01-a.md 01" "$OUT"
 expect_has "and reset to open" "Status: open" "$(cat plans/f/tasks/01-a.md)"
-expect_has "and the attempt counts" "attempt=2" "$(cat .feature-flow/state/flow-f.state)"
+expect_has "and the attempt counts" "attempt=2" "$(cat .skywrights/state/flow-f.state)"
 
 D="$(flowrepo pyflow_handoff)"
 cd "$D" || exit 1
@@ -815,15 +815,15 @@ printf 'REVIEW: PASS\n' > .git/reply.txt; pyflow f verdict .git/reply.txt
 pyflow f next; pyflow f verdict .git/reply.txt
 pyflow f next
 expect_rc "after FLOW_TICKETS_PER_SESSION tickets next exits 0" 0 "$RC"
-expect_has "and hands off" "HANDOFF /feature-flow f" "$OUT"
-expect_has "and logs it" ",HANDOFF" "$(cat .feature-flow/state/flow-f.log)"
-expect_rc "the owner is cleared" 1 "$(grep -cx "owner=" .feature-flow/state/flow-f.state)"
+expect_has "and hands off" "HANDOFF /skywrights f" "$OUT"
+expect_has "and logs it" ",HANDOFF" "$(cat .skywrights/state/flow-f.log)"
+expect_rc "the owner is cleared" 1 "$(grep -cx "owner=" .skywrights/state/flow-f.state)"
 pyflow f start; export FLOW_SESSION="${OUT#OK }"
 pyflow f next
 expect_has "the next session gets the held-back BUILD" "BUILD plans/f/tasks/02-b.md 02 $(git rev-parse HEAD)" "$OUT"
 resolve plans/f/tasks/02-b.md; pyflow f next; pyflow f verdict .git/reply.txt; pyflow f next; pyflow f verdict .git/reply.txt; pyflow f next
 expect_has "on the last ticket it is DONE, not HANDOFF" "DONE f is complete" "$OUT"
-expect_rc "and DONE clears the owner" 1 "$(grep -cx "owner=" .feature-flow/state/flow-f.state)"
+expect_rc "and DONE clears the owner" 1 "$(grep -cx "owner=" .skywrights/state/flow-f.state)"
 unset FLOW_SESSION FLOW_TICKETS_PER_SESSION
 
 D="$(flowrepo pyflow_invoke)"
@@ -831,8 +831,8 @@ cd "$D" || exit 1
 pyflow f next; resolve plans/f/tasks/01-a.md; pyflow f next
 printf 'REVIEW: PASS\n' > .git/reply.txt; pyflow f verdict .git/reply.txt
 pyflow f next; pyflow f verdict .git/reply.txt
-OUT="$(FLOW_TICKETS_PER_SESSION=1 FLOW_INVOKE='$feature-flow' FLOW_TRUSTED=1 python3 scripts/flow.py f next 2> /dev/null)"
-expect_has "FLOW_INVOKE sets the line to type" 'HANDOFF $feature-flow f' "$OUT"
+OUT="$(FLOW_TICKETS_PER_SESSION=1 FLOW_INVOKE='$skywrights' FLOW_TRUSTED=1 python3 scripts/flow.py f next 2> /dev/null)"
+expect_has "FLOW_INVOKE sets the line to type" 'HANDOFF $skywrights f' "$OUT"
 
 D="$(flowrepo pyflow_relay)"
 cd "$D" || exit 1
@@ -842,21 +842,21 @@ pyflow f next
 expect_has "relay: the first session gets BUILD" "BUILD plans/f/tasks/01-a.md 01" "$OUT"
 resolve plans/f/tasks/01-a.md
 pyflow f next
-expect_has "relay: after the BUILD it hands off" "HANDOFF /feature-flow f" "$OUT"
+expect_has "relay: after the BUILD it hands off" "HANDOFF /skywrights f" "$OUT"
 pyflow f start; export FLOW_SESSION="${OUT#OK }"
 pyflow f next
 expect_has "relay: the next session gets REVIEW" "REVIEW plans/f/tasks/01-a.md 01" "$OUT"
 printf 'REVIEW: PASS\n' > .git/reply.txt; pyflow f verdict .git/reply.txt
 pyflow f next
-expect_has "relay: after the REVIEW it hands off" "HANDOFF /feature-flow f" "$OUT"
-seq="$(cut -d, -f3 .feature-flow/state/flow-f.log | grep -E '^(BUILD|REVIEW|HANDOFF)$' | tr '\n' ' ')"
+expect_has "relay: after the REVIEW it hands off" "HANDOFF /skywrights f" "$OUT"
+seq="$(cut -d, -f3 .skywrights/state/flow-f.log | grep -E '^(BUILD|REVIEW|HANDOFF)$' | tr '\n' ' ')"
 expect_has "relay: the log shows BUILD, HANDOFF, REVIEW, HANDOFF" "BUILD HANDOFF REVIEW HANDOFF " "$seq"
 pyflow f start; export FLOW_SESSION="${OUT#OK }"
 pyflow f next
 expect_has "relay: the third session gets the quality REVIEW" "REVIEW plans/f/tasks/01-a.md 01" "$OUT"
 pyflow f verdict .git/reply.txt
 pyflow f next
-expect_has "relay: after the quality REVIEW it hands off" "HANDOFF /feature-flow f" "$OUT"
+expect_has "relay: after the quality REVIEW it hands off" "HANDOFF /skywrights f" "$OUT"
 pyflow f start; export FLOW_SESSION="${OUT#OK }"
 pyflow f next
 expect_has "relay: the fourth session gets the next ticket" "BUILD plans/f/tasks/02-b.md 02" "$OUT"
@@ -866,17 +866,17 @@ cd "$ROOT" || exit 1
 echo "flow.py, guides and prompt"
 for g in build review plan show brief plan-review debug; do
   if [ -f "$ROOT/guides/$g.md" ]; then ok "guides/$g.md exists"; else bad "guides/$g.md exists"; fi
-  n="$(grep -cE '\$ARGUMENTS|(^|[^$])/feature-flow|\$feature-flow' "$ROOT/guides/$g.md")"
+  n="$(grep -cE '\$ARGUMENTS|(^|[^$])/skywrights|\$skywrights' "$ROOT/guides/$g.md")"
   expect_rc "guides/$g.md names no runtime's skill invocation" 0 "$n"
 done
 expect_has "the planner checks effective starts" "--width" "$planner_prompt"
 expect_has "the plan reviewer checks effective starts" "--width" "$review_plan_prompt"
-expect_has "the plan guide writes into the draft folder" ".feature-flow/state/draft/" "$(cat "$ROOT/guides/plan.md")"
+expect_has "the plan guide writes into the draft folder" ".skywrights/state/draft/" "$(cat "$ROOT/guides/plan.md")"
 if [ -f "$ROOT/guides/templates/ticket.md" ]; then ok "guides/templates/ticket.md exists"; else bad "guides/templates/ticket.md exists"; fi
 D="$(flowrepo pyflow_prompt)"
 cd "$D" || exit 1
-mkdir -p .feature-flow
-cp -R "$ROOT/guides" "$ROOT/agents" .feature-flow/
+mkdir -p .skywrights
+cp -R "$ROOT/guides" "$ROOT/agents" .skywrights/
 git add -A; git commit -qm "install guides"
 pyflow f prompt
 expect_rc "prompt with nothing pending exits 2" 2 "$RC"
@@ -908,17 +908,17 @@ cp -R "$ROOT/guides" "$ROOT/agents" .; git add -A; git commit -qm "guides beside
 pyflow f next; pyflow f prompt
 expect_has "guides and agents beside scripts/ are found too" "You are the builder." "$OUT"
 D="$(flowrepo pyflow_prompt_other)"; cd "$D" || exit 1
-mkdir -p guides agents .feature-flow; echo "the user's own notes" > guides/notes.md; echo "x" > agents/mine.md
-cp -R "$ROOT/guides" "$ROOT/agents" .feature-flow/; git add -A; git commit -qm "own guides/ and agents/ folders"
+mkdir -p guides agents .skywrights; echo "the user's own notes" > guides/notes.md; echo "x" > agents/mine.md
+cp -R "$ROOT/guides" "$ROOT/agents" .skywrights/; git add -A; git commit -qm "own guides/ and agents/ folders"
 pyflow f next; pyflow f prompt
-expect_rc "an unrelated guides/ or agents/ folder does not hide .feature-flow/" 0 "$RC"
+expect_rc "an unrelated guides/ or agents/ folder does not hide .skywrights/" 0 "$RC"
 expect_has "and the installed role is used" "You are the builder." "$OUT"
 cd "$ROOT" || exit 1
 
-echo "feature-flow skills"
-CS_SKILL="$ROOT/skills/feature-flow/SKILL.md"
+echo "skywrights skills"
+CS_SKILL="$ROOT/skills/skywrights/SKILL.md"
 head6="$(sed -n 1,6p "$CS_SKILL")"
-expect_has "the Claude skill is named feature-flow" "name: feature-flow" "$head6"
+expect_has "the Claude skill is named skywrights" "name: skywrights" "$head6"
 expect_has "it has an argument hint" "argument-hint:" "$head6"
 expect_has "and runs only when named" "disable-model-invocation: true" "$head6"
 for a in PLAN BUILD REVIEW DONE STOP HANDOFF prompt; do
@@ -927,15 +927,15 @@ done
 expect_rc "it never runs the gate or the floor guard itself" 0 "$(grep -cE 'python3 scripts/(gate|floor-guard)\.py' "$CS_SKILL")"
 if [ "$(grep -c 'Done when' "$CS_SKILL")" -le 2 ]; then ok "it holds no copy of the build or review protocol"; else bad "it holds no copy of the build or review protocol"; fi
 if [ "$(wc -l < "$CS_SKILL")" -lt 90 ]; then ok "it is under 90 lines"; else bad "it is under 90 lines"; fi
-CX_SKILL="$ROOT/adapters/codex/feature-flow/SKILL.md"
+CX_SKILL="$ROOT/adapters/codex/skywrights/SKILL.md"
 head4="$(sed -n 1,4p "$CX_SKILL")"
-expect_has "the Codex skill is named feature-flow" "name: feature-flow" "$head4"
+expect_has "the Codex skill is named skywrights" "name: skywrights" "$head4"
 expect_has "with a quoted description" 'description: "' "$head4"
 expect_lacks "and no Claude-only header" "disable-model-invocation" "$head4"
 expect_lacks "and no argument hint" "argument-hint" "$head4"
-expect_rc "its openai.yaml makes it explicit only" 1 "$(grep -c 'allow_implicit_invocation: false' "$ROOT/adapters/codex/feature-flow/agents/openai.yaml")"
-if grep -q "FLOW_INVOKE='\$feature-flow'" "$CX_SKILL"; then ok "it hands off with \$feature-flow"; else bad "it hands off with \$feature-flow"; fi
-expect_rc "it never says /feature-flow or \$ARGUMENTS" 0 "$(grep -cE '(^|[^$])/feature-flow|\$ARGUMENTS' "$CX_SKILL")"
+expect_rc "its openai.yaml makes it explicit only" 1 "$(grep -c 'allow_implicit_invocation: false' "$ROOT/adapters/codex/skywrights/agents/openai.yaml")"
+if grep -q "FLOW_INVOKE='\$skywrights'" "$CX_SKILL"; then ok "it hands off with \$skywrights"; else bad "it hands off with \$skywrights"; fi
+expect_rc "it never says /skywrights or \$ARGUMENTS" 0 "$(grep -cE '(^|[^$])/skywrights|\$ARGUMENTS' "$CX_SKILL")"
 mode="$(grep -E '^Codex mode: (subagents|relay)$' "$ROOT/plans/interactive-flow/tasks/02-probe-codex-sessions.md" | sed 's/^Codex mode: //')"
 relay="$(grep -c 'FLOW_RELAY=1' "$CX_SKILL")"
 if { [ "$mode" = subagents ] && [ "$relay" = 0 ]; } || { [ "$mode" = relay ] && [ "$relay" -ge 1 ]; }; then ok "its mode matches ticket 02 ($mode)"; else bad "its mode matches ticket 02 ($mode)"; fi
@@ -949,7 +949,7 @@ expect_has "the Codex planner never sees the conversation" 'task_name="feature_p
 for n in Claude Codex; do
   s="$CS_SKILL"; [ "$n" = Claude ] || s="$CX_SKILL"
   expect_rc "the $n skill writes nothing under .git" 0 "$(grep -cE '(>|-o) *\.git/' "$s")"
-  if grep -q 'verdict \.feature-flow/state/flow-review-<feature>\.txt' "$s"; then ok "the $n skill saves the review reply in .feature-flow/state/"; else bad "the $n skill saves the review reply in .feature-flow/state/"; fi
+  if grep -q 'verdict \.skywrights/state/flow-review-<feature>\.txt' "$s"; then ok "the $n skill saves the review reply in .skywrights/state/"; else bad "the $n skill saves the review reply in .skywrights/state/"; fi
 done
 
 echo "smoke-real.sh, prepare only"
@@ -959,8 +959,8 @@ P="$TMP/prep_codex"
 out="$(env PATH="$TMP/nobin:/usr/bin:/bin" FLOW_AGENT=codex bash "$SM" --prepare "$P" 2>&1)"; rc=$?
 expect_rc "--prepare builds the project without any model installed" 0 $rc
 expect_has "it says no model was called" "no model was called" "$out"
-expect_has "and tells a codex user what to type" 'then type:  $feature-flow hello' "$out"
-if [ -f "$P/.agents/skills/feature-flow/SKILL.md" ] && [ -f "$P/.agents/flow-roles/ticket-reviewer.md" ] && [ ! -e "$P/.claude" ]; then ok "the project is installed for codex only"; else bad "the project is installed for codex only"; fi
+expect_has "and tells a codex user what to type" 'then type:  $skywrights hello' "$out"
+if [ -f "$P/.agents/skills/skywrights/SKILL.md" ] && [ -f "$P/.agents/flow-roles/ticket-reviewer.md" ] && [ ! -e "$P/.claude" ]; then ok "the project is installed for codex only"; else bad "the project is installed for codex only"; fi
 expect_has "the plan passes the ticket check" "OK: 2 tickets" "$(cd "$P" && python3 scripts/flow-status.py hello --check 2>&1)"
 expect_has "and the first ticket is the one that is ready" "01-greet-function.md" "$(cd "$P" && python3 scripts/flow-status.py hello --next 2>&1)"
 if [ -z "$(cd "$P" && git status --porcelain)" ] && [ "$(cd "$P" && git rev-list --count HEAD)" = 1 ]; then ok "it is one clean commit"; else bad "it is one clean commit"; fi
@@ -968,8 +968,8 @@ env FLOW_AGENT=codex bash "$SM" --prepare "$P" > /dev/null 2>&1; expect_rc "a fo
 P2="$TMP/prep_claude"
 out="$(env PATH="$TMP/nobin:/usr/bin:/bin" bash "$SM" --prepare "$P2" 2>&1)"; rc=$?
 expect_rc "--prepare defaults to claude" 0 $rc
-expect_has "and tells a claude user what to type" "then type:  /feature-flow hello" "$out"
-if [ -f "$P2/.claude/skills/feature-flow/SKILL.md" ] && [ ! -e "$P2/.agents" ]; then ok "the project is installed for claude only"; else bad "the project is installed for claude only"; fi
+expect_has "and tells a claude user what to type" "then type:  /skywrights hello" "$out"
+if [ -f "$P2/.claude/skills/skywrights/SKILL.md" ] && [ ! -e "$P2/.agents" ]; then ok "the project is installed for claude only"; else bad "the project is installed for claude only"; fi
 env RUN_REAL=0 bash "$SM" > /dev/null 2>&1; expect_rc "without RUN_REAL or --prepare nothing runs" 2 $?
 env RUN_REAL=1 PATH="$TMP/nobin:/usr/bin:/bin" bash "$SM" > /dev/null 2>&1; expect_rc "RUN_REAL=1 without --interactive runs nothing either" 2 $?
 out="$(env FLOW_AGENT=bogus bash "$SM" --prepare "$TMP/prep_bogus" 2>&1)"; rc=$?
@@ -986,12 +986,12 @@ expect_rc "--interactive: a session that ends without HANDOFF, DONE or STOP exit
 expect_has "and says so" "  FAIL  session 1 ended without HANDOFF, DONE or STOP" "$out"
 expect_has "and prints the recovery command" "FLOW_TAKEOVER=1 FLOW_TICKETS_PER_SESSION=1 claude " "$out"
 expect_rc "and starts no second session" 1 "$(wc -l < "$TMP/silent.calls" | tr -d ' ')"
-expect_has "the session is started as a user would type it" '-p /feature-flow hello auto --allowedTools' "$(cat "$TMP/silent.calls")"
+expect_has "the session is started as a user would type it" '-p /skywrights hello auto --allowedTools' "$(cat "$TMP/silent.calls")"
 
 echo "smoke-real.sh, the prepared demo driven through the checks"
 HELLO_TEST=$'import importlib.util\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_greet(self):\n        self.assertIsNotNone(importlib.util.find_spec("hello"), "hello.py is missing")\n        from hello import greet\n        self.assertEqual(greet("Ada"), "Hello, Ada!")\n'
 HELLO_CODE=$'def greet(name):\n    return "Hello, %s!" % name\n'
-drive_log() { cat .feature-flow/state/flow-hello.log; }
+drive_log() { cat .skywrights/state/flow-hello.log; }
 vreply() { printf 'SPEC\n- checked\n%s\n' "$1" > .git/reply.txt; }
 resolve_hello() { setst resolved plans/hello/tasks/01-greet-function.md; }
 P3="$TMP/drive_ok"

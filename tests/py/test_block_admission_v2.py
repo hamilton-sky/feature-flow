@@ -13,8 +13,8 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.infra.block_evidence import KEY, encode, read_progress
-from feature_flow.plan.block_modes import mode_flow
+from skywrights.infra.block_evidence import KEY, encode, read_progress
+from skywrights.plan.block_modes import mode_flow
 
 FLOW = "plans/f/flow.json"
 COMMANDS = "plans/f/commands.md"
@@ -82,7 +82,7 @@ class AdmitVersionTwo(unittest.TestCase):
         self.trust = "new"
         self.environment = {}
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             directory = tempfile.TemporaryDirectory()
             self.addCleanup(directory.cleanup)
             self.homes[name] = directory.name

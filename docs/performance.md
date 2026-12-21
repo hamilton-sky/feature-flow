@@ -1,6 +1,6 @@
 # Verification performance
 
-Run the paired benchmark from a Feature Flow checkout.
+Run the paired benchmark from a Skywrights checkout.
 
 ```sh
 python3 benchmarks/gate_fingerprint.py --baseline a31c64f --tracked 30000 --ignored 100000 --samples 9

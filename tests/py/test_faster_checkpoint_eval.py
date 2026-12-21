@@ -13,11 +13,11 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.commands import evaluate
-from feature_flow.conductor import checkpoint, codeintel
-from feature_flow.infra import git
-from feature_flow.plan import tickets
-from feature_flow.verify import proof
+from skywrights.commands import evaluate
+from skywrights.conductor import checkpoint, codeintel
+from skywrights.infra import git
+from skywrights.plan import tickets
+from skywrights.verify import proof
 
 
 def old_ticket_ends(c, items, base):

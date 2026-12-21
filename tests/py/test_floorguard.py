@@ -6,7 +6,7 @@ import re
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.verify import checks, floorguard  # the package under test, from this checkout
+from skywrights.verify import checks, floorguard  # the package under test, from this checkout
 
 
 def diff(*files):

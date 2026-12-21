@@ -1,5 +1,5 @@
 """Small fixes from the 0.59.0 review: a plan checked out with git's line-ending conversion still starts (and a real
-edit still does not), a flow's `after_tickets: 2.0` counts as 2, `feature-flow config` shows the session limit the
+edit still does not), a flow's `after_tickets: 2.0` counts as 2, `skywrights config` shows the session limit the
 run uses, and the checkpoint blames the ticket that started the failure HEAD has, saying when it is not sure."""
 
 import importlib.util
@@ -13,9 +13,9 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.commands import config
-from feature_flow.conductor import checkpoint
-from feature_flow.conductor.handlers.session_steps import _handoff
+from skywrights.commands import config
+from skywrights.conductor import checkpoint
+from skywrights.conductor.handlers.session_steps import _handoff
 
 HAS_SCHEMA = importlib.util.find_spec("jsonschema") is not None
 if HAS_SCHEMA:
@@ -72,7 +72,7 @@ class LineEndings(unittest.TestCase):
 
     def test_discard_compares_and_restores_by_git_checkout_bytes(self):
         from types import SimpleNamespace
-        from feature_flow.conductor import block_commit
+        from skywrights.conductor import block_commit
         fixture = self.checkout_with_crlf()
         repo = fixture.repo
         c = SimpleNamespace(top=repo.path("."))
@@ -120,7 +120,7 @@ class ConfigSessionLimit(unittest.TestCase):
         self.addCleanup(repo.close)
         repo.path("plans/f/commands.md").write_text("Mode: careful\n", encoding="utf8")
         if saved:
-            state = repo.path(".feature-flow/state/flow-f.state")
+            state = repo.path(".skywrights/state/flow-f.state")
             state.parent.mkdir(parents=True, exist_ok=True)
             state.write_text("driver=%s\n" % saved, encoding="utf8")
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}

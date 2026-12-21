@@ -7,8 +7,8 @@ import unittest
 from unittest import mock
 
 from helpers import Repo
-from feature_flow.commands import plan_sources, routing, run_planning
-from feature_flow.commands.run_agents import Stop
+from skywrights.commands import plan_sources, routing, run_planning
+from skywrights.commands.run_agents import Stop
 from test_drive import FAKE
 from test_plan_checklist import report
 import test_run_planning as planning
@@ -28,7 +28,7 @@ class Citations(unittest.TestCase):
                 fix(body, bad)
 
     def test_validation_or_other_failure_is_never_eligible(self):
-        from feature_flow.commands import plan_checklist
+        from skywrights.commands import plan_checklist
         review = plan_checklist.parse(report([10]), "fail")
         self.assertTrue(plan_sources.eligible(review))
         for key in ("validation", "contract_problem", "checklist_error"):
@@ -46,7 +46,7 @@ class CitationWrite(unittest.TestCase):
         self.root = self.repo.dir.resolve()
         os.chdir(str(self.root))
         self.addCleanup(os.chdir, self.old)
-        self.draft = self.root / ".feature-flow/state/draft/f"
+        self.draft = self.root / ".skywrights/state/draft/f"
         shutil.copytree(str(self.repo.path("plans/f")), str(self.draft))
         (self.draft / "map.md").write_text("# Map: f\nAPI fact\n", encoding="utf-8")
         self.repo.commit("draft")
@@ -128,7 +128,7 @@ class Correction(unittest.TestCase):
     if "Revise only" in prompt:
         (root / "map.md").write_text("# Map: f\nAPI fact\n")
     print("PLAN: READY")''').replace('    print("PLAN-REVIEW: PASS")', '''
-    body = Path(".feature-flow/state/draft/f/map.md").read_text()
+    body = Path(".skywrights/state/draft/f/map.md").read_text()
     if "docs.example" in body:
         assert "CHECK 10 FAIL PRIVATE" in sys.stdin.read()
         print(%r)
@@ -149,7 +149,7 @@ class Correction(unittest.TestCase):
         archive = json.loads(self.fx.repo.path(saved["evidence"]).read_text())
         self.assertEqual(archive["review"]["remaining"], [10])
         self.assertNotIn("docs.example", archive["files"]["map.md"])
-        receipt = json.loads(self.fx.repo.path(".feature-flow/state/reviewed-f.json").read_text())
+        receipt = json.loads(self.fx.repo.path(".skywrights/state/reviewed-f.json").read_text())
         self.assertEqual(receipt["corrected"], [10])
         self.assertNotEqual(receipt["digest"], saved["previous_digest"])
         self.assertTrue(result["approval_digest"])
@@ -160,13 +160,13 @@ class Correction(unittest.TestCase):
         self.assertIn("docs_fix", result["plan_revision"])
         self.assertFalse(result.get("approval_digest"))
         self.assertEqual(result["terminal_reason"], "plan_review_failed")
-        self.assertFalse(self.fx.repo.path(".feature-flow/state/reviewed-f.json").exists())
+        self.assertFalse(self.fx.repo.path(".skywrights/state/reviewed-f.json").exists())
 
     def test_proposal_cannot_change_ticket(self):
         self.scenario(edit='(root / "tasks/01-a.md").write_text("changed")')
         result = self.request(12)
         self.assertFalse(result.get("approval_digest"))
-        self.assertNotIn("docs.example", self.fx.repo.path(".feature-flow/state/draft/f/map.md").read_text())
+        self.assertNotIn("docs.example", self.fx.repo.path(".skywrights/state/draft/f/map.md").read_text())
 
     def test_disabled(self):
         self.scenario(enabled="0")

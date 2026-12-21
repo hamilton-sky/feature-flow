@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE = ROOT / "feature_flow" / "plan" / "block_data" / "v1" / "examples" / "export.flow.json"
+EXAMPLE = ROOT / "skywrights" / "plan" / "block_data" / "v1" / "examples" / "export.flow.json"
 requires_validator = unittest.skipUnless(importlib.util.find_spec("jsonschema"), "install the blocks extra")
 
 
@@ -23,7 +23,7 @@ class BlocksCliTests(unittest.TestCase):
     def run_cli(self, *args, stdin=b"", interpreter=(), pythonpath=(ROOT,)):
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, pythonpath)), PYTHONDONTWRITEBYTECODE="1")
         return subprocess.run(
-            [sys.executable, *interpreter, "-m", "feature_flow", *args],
+            [sys.executable, *interpreter, "-m", "skywrights", *args],
             cwd=self.cwd, env=env, input=stdin, capture_output=True, timeout=20,
         )
 
@@ -43,7 +43,7 @@ class BlocksCliTests(unittest.TestCase):
     def test_base_help_and_usage_errors(self):
         help_run = self.run_cli("--help", interpreter=("-S",))
         self.assertEqual(help_run.returncode, 0, help_run.stderr)
-        self.assertIn(b"feature-flow blocks list", help_run.stdout)
+        self.assertIn(b"skywrights blocks list", help_run.stdout)
         help_run = self.run_cli("blocks", "--help", interpreter=("-S",))
         self.assertEqual(help_run.returncode, 0, help_run.stderr)
         for action in (b"list", b"get", b"validate", b"explain", b"mode"):
@@ -83,7 +83,7 @@ class BlocksCliTests(unittest.TestCase):
             self.run_cli("blocks", "validate", "-", stdin=EXAMPLE.read_bytes(), interpreter=("-S",)),
             "validator_unavailable",
         )
-        self.assertIn("feature-flow-cli[blocks]", message)
+        self.assertIn("skywrights[blocks]", message)
 
     @requires_validator
     def test_validate_file_and_explain_stdin(self):

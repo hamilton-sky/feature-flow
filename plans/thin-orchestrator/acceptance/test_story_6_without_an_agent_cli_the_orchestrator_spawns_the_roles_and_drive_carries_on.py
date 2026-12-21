@@ -77,12 +77,12 @@ class Spawn(unittest.TestCase):
         self.assertTrue(path.is_file(), role["text"])
         import hashlib
         self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), role["sha"])
-        self.assertIn(".feature-flow/state/", role["reply"].replace("\\", "/"))
+        self.assertIn(".skywrights/state/", role["reply"].replace("\\", "/"))
 
     # - [ ] With `FLOW_LAUNCHER=subagent` (and no `--launcher`), `drive` on the fixture plan starts no agent and
     #   ends with `TRUST <digest>` and exactly one `WAKE spawn: ...` line naming `ticket-builder`, the text
     #   `Read <path> in full (its sha256 is <sha>)` for a prompt file that exists and has that sha256, and a
-    #   reply file under `.feature-flow/state/`. The handoff file is fresh and holds that wake.
+    #   reply file under `.skywrights/state/`. The handoff file is fresh and holds that wake.
     def test_the_subagent_launcher_ends_with_trust_and_one_spawn_wake_naming_the_builder(self):
         fx = self.begin(FLOW_SCOUTS="off")
         done = self.drive()
@@ -91,13 +91,13 @@ class Spawn(unittest.TestCase):
         self.check_prompt_file(roles[0])
         self.assertFalse(fx.cli_log.exists(), "an agent CLI was started")
         self.assertEqual(fx.calls(), [])
-        self.assertIn(wake_lines(done.stdout)[0], fx.read(".feature-flow/state/handoff-f.md"))
+        self.assertIn(wake_lines(done.stdout)[0], fx.read(".skywrights/state/handoff-f.md"))
 
     def test_the_pending_spawn_file_records_the_step_for_the_next_drive(self):
         fx = self.begin(FLOW_SCOUTS="off")
         done = self.drive()
         roles = self.one_spawn(done)
-        spawn = json.loads(fx.read(".feature-flow/state/spawn-f.json"))
+        spawn = json.loads(fx.read(".skywrights/state/spawn-f.json"))
         self.assertEqual(spawn["digest"], fx.digest)
         self.assertEqual(spawn["step"], "build")
         self.assertTrue(spawn["line"].startswith("BUILD "), spawn["line"])
@@ -169,7 +169,7 @@ class Spawn(unittest.TestCase):
             self.fail("no WAKE done in 40 drives: %s" % wakes[-3:])
         for ticket in (T1, T2):
             self.assertIn("Status: resolved", fx.read(ticket))
-        self.assertFalse(fx.repo.path(".feature-flow/state/spawn-f.json").exists(), "the pending file stays after DONE")
+        self.assertFalse(fx.repo.path(".skywrights/state/spawn-f.json").exists(), "the pending file stays after DONE")
 
     # - [ ] A second `drive` before every named reply file has text ends with `WAKE spawn` naming only the roles
     #   still missing a reply, and the plan is unchanged (the ticket is still open).
@@ -200,7 +200,7 @@ class Spawn(unittest.TestCase):
     def test_a_second_drive_with_another_trust_digest_wakes_stop_naming_the_pending_file(self):
         fx = self.begin(FLOW_SCOUTS="off")
         self.one_spawn(self.drive())
-        pending = fx.repo.path(".feature-flow/state/spawn-f.json")
+        pending = fx.repo.path(".skywrights/state/spawn-f.json")
         self.assertTrue(pending.is_file())
         fx.digest = BAD_DIGEST
         done = self.drive()

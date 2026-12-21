@@ -71,7 +71,7 @@ class Drive:
             return out
 
     def lane_dir(self, lane):
-        return self.repo.path(".feature-flow/lanes/f/lane-%s" % lane)
+        return self.repo.path(".skywrights/lanes/f/lane-%s" % lane)
 
     def find(self, word, num):
         for item in self.pending:
@@ -172,7 +172,7 @@ class LanesDrive(unittest.TestCase):
         self.assertEqual(repo.path("d/x").read_text(), "ready too")
         self.assertFalse(repo.path("a/x").exists())
         self.assertEqual((drive.lane_dir(1) / "a/x").read_text(), "1")
-        self.assertIn("REVIEW: FAIL", repo.path(".feature-flow/state/flow-f.state.lane-1.findings").read_text())
+        self.assertIn("REVIEW: FAIL", repo.path(".skywrights/state/flow-f.state.lane-1.findings").read_text())
         self.assertNotIn("DONE", out)
 
     def test_two_tickets_side_by_side_then_merged_and_cleaned_up(self):
@@ -204,7 +204,7 @@ class LanesDrive(unittest.TestCase):
         self.assertTrue(out.startswith("DONE f is complete: 3 ticket(s)"), out)
         self.assertEqual(repo.porcelain(), "")
         self.assertEqual(git(repo.dir, "branch", "--list", "ff/*"), "")
-        self.assertFalse(repo.path(".feature-flow/lanes/f").exists())
+        self.assertFalse(repo.path(".skywrights/lanes/f").exists())
         self.assertEqual(len(git(repo.dir, "worktree", "list").splitlines()), 1)
         for name in ("a/x.txt", "b/y.txt", "a/z.txt"):
             self.assertTrue(repo.path(name).is_file(), name)
@@ -351,7 +351,7 @@ class LanesDrive(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("removed the worktrees lane-1, lane-2", out)
         self.assertIn("deleted the branches ff/f/01, ff/f/02", out)
-        self.assertFalse(repo.path(".feature-flow/lanes/f").exists())
+        self.assertFalse(repo.path(".skywrights/lanes/f").exists())
         self.assertEqual(git(repo.dir, "branch", "--list", "ff/*"), "")
 
 

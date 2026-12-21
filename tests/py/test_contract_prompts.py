@@ -12,9 +12,9 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-contract = importlib.import_module("feature_flow.conductor.contract")
-prompts = importlib.import_module("feature_flow.conductor.prompts")
-scouts = importlib.import_module("feature_flow.conductor.scouts")
+contract = importlib.import_module("skywrights.conductor.contract")
+prompts = importlib.import_module("skywrights.conductor.prompts")
+scouts = importlib.import_module("skywrights.conductor.scouts")
 
 HEADING = "## Do and don't"
 SCRIPTS = ROOT / "scripts"
@@ -181,7 +181,7 @@ class Direct(Case):
                 self.assertIn("adjacent context", text)
                 self.assertIn("disposable copy", text)
                 self.assertIn("outside the plan tree", text)
-                self.assertIn(".feature-flow/state/", text)
+                self.assertIn(".skywrights/state/", text)
         self.assertIn("git diff-tree --no-commit-id --name-only --no-renames -r", prompts.plan(
             "plan", SCRIPTS, "f", "draft/", "The brief"))
         repair = prompts.replan(SCRIPTS, "f", "plans/f", [], repair="tasks/01-a.md")
@@ -189,7 +189,7 @@ class Direct(Case):
         self.assertIn("exactly one match in the named scope", repair)
 
     def test_the_ending_sentence_is_written_only_in_the_contract_module(self):
-        holders = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "feature_flow").rglob("*.py"))
+        holders = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "skywrights").rglob("*.py"))
                    if "final reply must end" in p.read_text(encoding="utf-8") and p.name != "contract.py"]
         self.assertEqual(holders, [])
 
@@ -199,7 +199,7 @@ class Planning(Case):
         self.repo = Repo()
         self.addCleanup(self.repo.close)
         for folder in ("guides", "agents"):
-            shutil.copytree(str(ROOT / folder), str(self.repo.path(".feature-flow/" + folder)))
+            shutil.copytree(str(ROOT / folder), str(self.repo.path(".skywrights/" + folder)))
         self.repo.path("q.md").write_text("How does the code export rows today?\n", encoding="utf-8")
         self.repo.path("brief.md").write_text("Feature: g\n", encoding="utf-8")
         self.repo.commit("guides and a brief")
@@ -226,7 +226,7 @@ class Planning(Case):
                                   ("po", "consultant", "`ANSWER: GIVEN` or `ANSWER: USER`."),
                                   ("skeptic", "skeptic", "`SKEPTIC: DONE`."), ("ux", "lens", "`LENS: DONE`.")):
             with self.subTest(helper=helper):
-                counts = self.repo.path(".feature-flow/state/brainstorm-g.helpers")
+                counts = self.repo.path(".skywrights/state/brainstorm-g.helpers")
                 if counts.exists():
                     counts.unlink()
                 text = self.flow("brainstorm-prompt", helper, "q.md")

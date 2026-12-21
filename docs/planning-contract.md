@@ -1,6 +1,6 @@
 # Supervised planning and review
 
-The workflow owns the runner, credentials, checkout, checkpoint transport and dispatch. Feature Flow owns the ticket graph, evidence checks, review policy, correction budget and approval receipt. The project supplies observable requirements, commands and fixtures. AI agents propose work and assess engineering evidence. The conductor decides which transition the evidence permits.
+The workflow owns the runner, credentials, checkout, checkpoint transport and dispatch. Skywrights owns the ticket graph, evidence checks, review policy, correction budget and approval receipt. The project supplies observable requirements, commands and fixtures. AI agents propose work and assess engineering evidence. The conductor decides which transition the evidence permits.
 
 ## Where earlier pilots stopped
 

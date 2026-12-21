@@ -35,7 +35,7 @@ def fail_twice(run):
 @requires_mcp
 @s.requires_blocks
 class McpWriteTools(McpCase):
-    # `feature-flow blocks mcp` lists the read tools only: the nine of 0.49.0 plus `blocks_book` and `blocks_page`,
+    # `skywrights blocks mcp` lists the read tools only: the nine of 0.49.0 plus `blocks_book` and `blocks_page`,
     # all with `readOnlyHint` true; `blocks_diff` and `blocks_pending` are not listed and are `unknown_tool`.
     async def test_without_write_only_the_read_tools_are_listed(self):
         with tempfile.TemporaryDirectory() as cwd:
@@ -49,7 +49,7 @@ class McpWriteTools(McpCase):
                     result = await client.call_tool(name, arguments)
                     self.assertEqual(self.error_code(result), "unknown_tool", name)
 
-    # `feature-flow blocks mcp --write` adds `blocks_diff` and `blocks_pending` (`readOnlyHint` true) and
+    # `skywrights blocks mcp --write` adds `blocks_diff` and `blocks_pending` (`readOnlyHint` true) and
     # `blocks_save_draft`, `blocks_propose` and `blocks_decide` (`readOnlyHint` false).
     async def test_with_write_the_five_tools_are_added(self):
         with tempfile.TemporaryDirectory() as cwd:
@@ -62,14 +62,14 @@ class McpWriteTools(McpCase):
                     self.assertFalse(tools[name].annotations.readOnlyHint, name)
                 self.assertFalse([name for name in tools if "approve" in name])
 
-    # `blocks_save_draft` writes `.feature-flow/state/draft/<feature>/flow.json` only when the draft folder exists
+    # `blocks_save_draft` writes `.skywrights/state/draft/<feature>/flow.json` only when the draft folder exists
     # and the flow validates (floor included); an invalid flow returns an error result with the issues and writes
     # nothing; it never writes under `plans/`.
     async def test_save_draft_writes_only_a_valid_flow_into_an_existing_draft_folder(self):
         holder = tempfile.TemporaryDirectory()
         self.addCleanup(holder.cleanup)
         repo = git_dir(holder)
-        draft = repo / ".feature-flow" / "state" / "draft" / "f"
+        draft = repo / ".skywrights" / "state" / "draft" / "f"
         draft.mkdir(parents=True)
         flow = s.example_flow()
         broken = s.mode_flow("careful")
@@ -91,7 +91,7 @@ class McpWriteTools(McpCase):
             bad_name = await client.call_tool("blocks_save_draft", {"feature": "../f", "flow": flow})
             self.assertEqual(self.error_code(bad_name), "invalid_feature")
         self.assertFalse((repo / "plans").exists())
-        self.assertFalse((repo / ".feature-flow" / "state" / "draft" / "g").exists())
+        self.assertFalse((repo / ".skywrights" / "state" / "draft" / "g").exists())
 
     # `blocks_propose` and `blocks_decide` run the trusted runner with the `session` and `trust` they are given; a
     # wrong session returns an error result with code `session_refused` and changes nothing. Each result carries

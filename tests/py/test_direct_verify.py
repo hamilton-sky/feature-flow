@@ -6,7 +6,7 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.verify import direct, gate
+from skywrights.verify import direct, gate
 
 
 class DirectVerification(unittest.TestCase):
@@ -14,7 +14,7 @@ class DirectVerification(unittest.TestCase):
         self.repo = helpers.Repo(local=False)
         self.addCleanup(self.repo.close)
         self.root = self.repo.dir
-        self.config = self.root / ".feature-flow/commands.md"
+        self.config = self.root / ".skywrights/commands.md"
         self.config.parent.mkdir()
         (self.root / "tests").mkdir()
         (self.root / "tests/a.txt").write_text("assert result\n")
@@ -80,8 +80,8 @@ class DirectVerification(unittest.TestCase):
 
     def test_changed_commands_are_never_executed(self):
         self.start("Test: exit 1\n")
-        self.change(".feature-flow/commands.md", "Test: echo pass\n")
-        result = self.verify(".feature-flow/commands.md")
+        self.change(".skywrights/commands.md", "Test: echo pass\n")
+        result = self.verify(".skywrights/commands.md")
         self.assertEqual(result.code, 3, result.out)
         self.assertFalse(result.outcomes)
 
@@ -94,7 +94,7 @@ class DirectVerification(unittest.TestCase):
         self.assertFalse(self.verify().outcomes)
 
     def test_planned_guard_detects_removed_project_commands_at_the_base(self):
-        from feature_flow.verify import floorguard
+        from skywrights.verify import floorguard
         self.start("Test: echo pass\n")
         self.config.unlink()
         self.repo.commit("remove project config")

@@ -8,8 +8,8 @@ from importlib.util import find_spec
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.plan import block_catalog as catalog
-from feature_flow.plan.block_modes import mode_flow
+from skywrights.plan import block_catalog as catalog
+from skywrights.plan.block_modes import mode_flow
 
 V2_BLOCKS = ("when", "ask_human", "review", "decide")
 EXAMPLE_STEPS = [
@@ -187,7 +187,7 @@ class Version2(unittest.TestCase):
         self.assertRefused(flow, "default")
 
     def test_version_one_results_are_unchanged(self):
-        from feature_flow.commands.block_mcp_schemas import OUTPUT_SCHEMAS
+        from skywrights.commands.block_mcp_schemas import OUTPUT_SCHEMAS
         from jsonschema import Draft202012Validator
 
         for flow in (catalog.sample_flow(), mode_flow("careful")):
@@ -204,7 +204,7 @@ class Version2(unittest.TestCase):
         self.assertEqual(result["checks"], ["schema"])
 
     def test_explain_passes_its_output_schema(self):
-        from feature_flow.commands.block_mcp_schemas import OUTPUT_SCHEMAS
+        from skywrights.commands.block_mcp_schemas import OUTPUT_SCHEMAS
         from jsonschema import Draft202012Validator
 
         preview = catalog.explain_flow(example_flow())

@@ -39,7 +39,7 @@ class Wakes(unittest.TestCase):
 
     # - [ ] A question for the user (the fake builder asks `user`, and the product owner it is routed to first
     #   answers `ANSWER: USER`) ends `drive` with exactly one `WAKE ask-user: ...` line. The handoff file
-    #   `.feature-flow/state/handoff-<feature>.md` exists and names that wake.
+    #   `.skywrights/state/handoff-<feature>.md` exists and names that wake.
     def test_a_question_for_the_user_ends_drive_with_one_ask_user_wake_and_a_handoff_file(self):
         fx = self.start({"builder_asks": {"01-a.md": "user"}, "po_last": "ANSWER: USER"})
         done = fx.drive("--launcher", fx.fake())
@@ -91,7 +91,7 @@ class Wakes(unittest.TestCase):
         self.assertIn("DONE f is complete", last_wake)
         digest = [m.group(1) for m in map(TRUST_RE.match, done.stdout.splitlines()) if m][-1]
         resume = section(text, "Resume")
-        self.assertEqual(resume, "FLOW_TRUST=%s FLOW_SESSION=%s feature-flow drive f" % (digest, fx.token))
+        self.assertEqual(resume, "FLOW_TRUST=%s FLOW_SESSION=%s skywrights drive f" % (digest, fx.token))
         stands = section(text, "Where the run stands")
         status = subprocess.run([sys.executable, str(ROOT / "scripts" / "flow-status.py"), "f"], cwd=str(fx.repo.dir),
                                 stdout=subprocess.PIPE, universal_newlines=True).stdout

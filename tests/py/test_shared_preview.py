@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from test_lanes_width import CSV, write_plan
-from feature_flow.plan import lint, status
+from skywrights.plan import lint, status
 
 
 class SharedPreview(unittest.TestCase):
@@ -17,7 +17,7 @@ class SharedPreview(unittest.TestCase):
         self.plan = self.root / "plans/csv"
         self.local = self.plan / "commands.md"
         self.local.unlink()
-        self.shared = self.root / ".feature-flow/commands.md"
+        self.shared = self.root / ".skywrights/commands.md"
         self.shared.parent.mkdir()
         self.shared.write_text("Test: echo yes\nLanes: auto\nStory elsewhere: strict\n", encoding="utf-8")
         (self.plan / "spec.md").write_text("Mode: careful\n", encoding="utf-8")

@@ -70,7 +70,7 @@ class RunProposesChange(unittest.TestCase):
 
     # A proposal that adds a ticket prints `CHANGE scope <digest>` and `APPROVAL <digest>` and commits nothing;
     # `next` exits 1 with a `STOP` saying a Block Flow change waits for the user's yes, even under auto;
-    # `feature-flow blocks propose <feature> --approve <digest>` commits the new ticket and `flow.json`, and the
+    # `skywrights blocks propose <feature> --approve <digest>` commits the new ticket and `flow.json`, and the
     # run builds the new ticket in its graph order.
     def test_a_scope_proposal_waits_for_the_users_yes_and_the_approved_ticket_is_built(self):
         run = stricter_run(self, tickets=(("01-a", "A", "—", ()),), auto=True)
@@ -119,7 +119,7 @@ class RunProposesChange(unittest.TestCase):
         code, out = run.next(0)
         self.assertTrue(out.startswith("BUILD %s " % T1), out)
 
-    # The same, through `feature-flow blocks propose` (the CLI wrapper of the trusted runner).
+    # The same, through `skywrights blocks propose` (the CLI wrapper of the trusted runner).
     def test_the_blocks_propose_cli_previews_and_approves_by_digest(self):
         run = stricter_run(self, tickets=(("01-a", "A", "—", ()),))
         head = run.repo.head()

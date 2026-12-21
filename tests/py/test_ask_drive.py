@@ -68,7 +68,7 @@ class AskDrive(unittest.TestCase):
     def test_tester_and_reviewer_advice_is_handed_back_and_recorded(self):
         self.addCleanup(sys.path.remove, str(ROOT))
         sys.path.insert(0, str(ROOT))
-        from feature_flow.infra import consultations, state
+        from skywrights.infra import consultations, state
         repo, _ = self.setup()
         self.assertTrue(self.flow("next")[1].startswith("BUILD"))
         for number, role in enumerate(("tester", "reviewer"), 1):
@@ -80,9 +80,9 @@ class AskDrive(unittest.TestCase):
             self.reply.write_text("## Answer\n" + answer + "\n## Why\nSee spec.md.\nANSWER: GIVEN\n", encoding="utf-8")
             self.assertEqual(self.flow("verdict", str(self.reply)), (0, "OK"))
             for kind in ("question", "answer", "why"):
-                repo.path(".feature-flow/state/ask-f." + kind).write_text("changed outside the run", encoding="utf-8")
+                repo.path(".skywrights/state/ask-f." + kind).write_text("changed outside the run", encoding="utf-8")
             self.assertTrue(self.flow("next")[1].startswith("BUILD"))
-            saved = state.load(repo.path(".feature-flow/state/flow-f.state"))
+            saved = state.load(repo.path(".skywrights/state/flow-f.state"))
             entry = consultations.entries(saved)[-1]
             self.assertEqual((entry["id"], entry["role"], entry["status"], entry["question"],
                               entry["answer"], entry["why"]), (number, role, "advised", question, answer, "See spec.md."))
@@ -106,7 +106,7 @@ class AskDrive(unittest.TestCase):
         rc, line = self.flow("next")
         self.assertTrue(line.startswith("BUILD"), line)
         import json
-        state_file = repo.path(".feature-flow/state/flow-f.state")
+        state_file = repo.path(".skywrights/state/flow-f.state")
         def history():
             line = next(line for line in state_file.read_text(encoding="utf-8").splitlines()
                         if line.startswith("consultations="))
@@ -263,7 +263,7 @@ class Consult(unittest.TestCase):
         self.assertIn("You are the architect", out)
         self.assertIn("comes from the brainstorm before the feature `f` is planned", out)
         self.assertIn("Which storage fits a 10k row export?", out)
-        brief = repo.path(".feature-flow/state/brief-f.md")
+        brief = repo.path(".skywrights/state/brief-f.md")
         brief.parent.mkdir(parents=True, exist_ok=True)
         brief.write_text("Feature: f\nWhat: an export\nThe bar: `true` exits 0\n", encoding="utf-8")
         rc, out = repo.flow("consult-prompt", "architect", str(question))

@@ -22,8 +22,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/hamilton-sky/feature-flow/tree/main/packages/forkboard"
-Source = "https://github.com/hamilton-sky/feature-flow"
+Homepage = "https://github.com/hamilton-sky/skywrights/tree/main/packages/forkboard"
+Source = "https://github.com/hamilton-sky/skywrights"
 
 [project.scripts]
 forkboard = "forkboard.cli:main_exit"

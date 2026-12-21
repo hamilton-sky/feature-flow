@@ -11,7 +11,7 @@ from test_drive import Fixture, T1, T2
 class RunCompletion(unittest.TestCase):
     def invoke(self, fx, *args, ci=True):
         done = subprocess.run(
-            [sys.executable, "-m", "feature_flow", "run", *(["--ci"] if ci else []),
+            [sys.executable, "-m", "skywrights", "run", *(["--ci"] if ci else []),
              "--launcher", fx.fake(), *args],
             cwd=fx.repo.dir, env=fx.env(), stdin=subprocess.DEVNULL,
             capture_output=True, text=True, timeout=300,
@@ -27,7 +27,7 @@ class RunCompletion(unittest.TestCase):
         fx.repo.path("t.py").write_text(
             "import os\n"
             "from pathlib import Path\n"
-            "with Path('.feature-flow/state/check-runs.txt').open('a') as out:\n"
+            "with Path('.skywrights/state/check-runs.txt').open('a') as out:\n"
             "    out.write('ran\\n')\n"
             "assert not Path('regression.txt').exists()\n"
             "assert os.environ.get('APP_CONFIG') != 'broken'\n"
@@ -40,7 +40,7 @@ class RunCompletion(unittest.TestCase):
         return self.invoke(fx, *plan, "--approve", preview["approval_digest"], ci=ci)
 
     def checks(self, fx):
-        return fx.read(".feature-flow/state/check-runs.txt").count("\n")
+        return fx.read(".skywrights/state/check-runs.txt").count("\n")
 
     def test_strict_evidence_runs_a_review_of_the_whole_delivery(self):
         fx = Fixture(self, FLOW_SCOUTS="off")
@@ -53,7 +53,7 @@ class RunCompletion(unittest.TestCase):
         preview = self.invoke(fx, *plan, "--dry-run")
         final = self.invoke(fx, *plan, "--approve", preview["approval_digest"])
         self.assertTrue(final.get("feature_accepted"), final)
-        self.assertIn("FEATURE-PASS", fx.read(".feature-flow/state/flow-f.log"))
+        self.assertIn("FEATURE-PASS", fx.read(".skywrights/state/flow-f.log"))
         self.assertEqual(final["outcome"]["revision"], fx.repo.head())
 
     def test_resume_rechecks_a_new_revision_without_rebuilding_tickets(self):
@@ -127,7 +127,7 @@ class RunCompletion(unittest.TestCase):
         resumed = self.invoke(fx, "--resume", "f", ci=False)
         self.assertNotEqual(resumed["exit_code"], 0, resumed)
         self.assertFalse(resumed.get("feature_accepted"), resumed)
-        self.assertIn("ticket 01-a failed done when", fx.read(".feature-flow/state/result-f.json"))
+        self.assertIn("ticket 01-a failed done when", fx.read(".skywrights/state/result-f.json"))
 
     def test_first_completion_rechecks_earlier_ticket_on_integrated_revision(self):
         fx = Fixture(self)
@@ -138,7 +138,7 @@ class RunCompletion(unittest.TestCase):
         result = self.start(fx, "each")
         self.assertFalse(result.get("feature_accepted"), result)
         self.assertNotEqual(result["exit_code"], 0)
-        self.assertIn("ticket 01-a failed done when", fx.read(".feature-flow/state/result-f.json"))
+        self.assertIn("ticket 01-a failed done when", fx.read(".skywrights/state/result-f.json"))
 
     def test_a_manual_resolution_during_handoff_cannot_skip_a_ticket(self):
         for cadence in ("each", "end"):
@@ -186,4 +186,4 @@ class RunCompletion(unittest.TestCase):
             resumed = self.invoke(fx, "--resume", "f")
             self.assertNotEqual(resumed["exit_code"], 0, resumed)
             self.assertEqual(fx.repo.head(), head)
-            self.assertIn("ticket 01-a failed done when", fx.read(".feature-flow/state/result-f.json"))
+            self.assertIn("ticket 01-a failed done when", fx.read(".skywrights/state/result-f.json"))

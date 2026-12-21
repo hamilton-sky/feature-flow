@@ -8,7 +8,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.verify import checks, gate  # the package under test, from this checkout
+from skywrights.verify import checks, gate  # the package under test, from this checkout
 
 
 def alive(pid):
@@ -97,7 +97,7 @@ class SmokeLogTests(unittest.TestCase):
     def test_a_failing_smoke_leaves_a_log_and_one_line_stop(self):
         cmd = '"%s" -c "print(\'boom\'); raise SystemExit(1)"' % sys.executable
         rc, out = self.repo.flow("next", FLOW_SMOKE=cmd)
-        log = self.repo.dir / ".feature-flow" / "state" / "f.smoke.log"
+        log = self.repo.dir / ".skywrights" / "state" / "f.smoke.log"
         self.assertEqual(rc, 1)
         self.assertEqual(len(out.splitlines()), 1, out)
         self.assertTrue(out.startswith("STOP smoke test failed before 01-a: the base is already broken. "

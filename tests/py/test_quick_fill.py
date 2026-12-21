@@ -1,4 +1,4 @@
-"""feature_flow.verify.quick.fill: a Quick command with {changed} and {changed:GLOB} placeholders."""
+"""skywrights.verify.quick.fill: a Quick command with {changed} and {changed:GLOB} placeholders."""
 
 import os
 import shlex
@@ -11,7 +11,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.verify import quick  # the package under test, from this checkout
+from skywrights.verify import quick  # the package under test, from this checkout
 
 
 class Fill(unittest.TestCase):

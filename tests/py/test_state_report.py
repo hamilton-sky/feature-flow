@@ -14,11 +14,11 @@ import helpers
 from helpers import Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.infra import state  # the package under test, from this checkout
+from skywrights.infra import state  # the package under test, from this checkout
 
 T1 = "plans/f/tasks/01-a.md"
-STATE = ".feature-flow/state/flow-f.state"
-FINDINGS = ".feature-flow/state/flow-f.findings"
+STATE = ".skywrights/state/flow-f.state"
+FINDINGS = ".skywrights/state/flow-f.findings"
 REPORT = re.compile(r"^flow-state ([0-9a-f]{64}|none) ([0-9a-f]{64}|none)$")
 REFUSED = "STOP run the conductor through scripts/flow-trust.py"
 
@@ -96,7 +96,7 @@ class Report(Base):
 
         rc, out, err = self.run_flow("reset", FLOW_TRUSTED="1", FLOW_TAKEOVER="1")
         self.assertEqual(rc, 0, out)
-        self.assertIn("feature-flow resume f 01", out)  # the ticket's own commits: where it started is kept for resume
+        self.assertIn("skywrights resume f 01", out)  # the ticket's own commits: where it started is kept for resume
         self.assertEqual(self.reported(err)[1], "none")
         self.assertReportsDisk(err)
 
@@ -125,7 +125,7 @@ class Report(Base):
     def test_a_crash_prints_its_traceback_before_the_report(self):
         rc, out, err = self.run_flow("start", FLOW_TRUSTED="1")
         token = out.split()[1]
-        conductor = self.repo.path("feature_flow/conductor/__init__.py")
+        conductor = self.repo.path("skywrights/conductor/__init__.py")
         original = conductor.read_text(encoding="utf-8")
         for crash, says in (("1 / 0", "ZeroDivisionError"), ("sys.exit('conductor gave up')", "conductor gave up")):
             conductor.write_text(original + "\n\nimport sys\n\n\ndef crash(self):\n    %s\n\n\nConductor.next = crash\n"
@@ -172,7 +172,7 @@ class Owner(Base):
 
     def test_an_old_raw_token_still_works_and_is_hashed_on_the_next_save(self):
         old = "0123456789abcdef"
-        self.repo.path(".feature-flow/state").mkdir(parents=True)
+        self.repo.path(".skywrights/state").mkdir(parents=True)
         self.repo.path(STATE).write_text("owner=%s\nphase=\nsession_done=0\n" % old, encoding="utf-8")
         rc, out, err = self.run_flow("start", FLOW_TRUSTED="1")
         self.assertEqual(rc, 1)

@@ -10,9 +10,9 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.infra import git  # the package under test, from this checkout
-from feature_flow.conductor import buildchecks, gatenote, guards, ruledchecks
-from feature_flow.conductor.errors import Stop
+from skywrights.infra import git  # the package under test, from this checkout
+from skywrights.conductor import buildchecks, gatenote, guards, ruledchecks
+from skywrights.conductor.errors import Stop
 
 T1 = "plans/f/tasks/01-a.md"
 FENCE = "```"

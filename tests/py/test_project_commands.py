@@ -9,13 +9,13 @@ from unittest.mock import patch
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import modefit, plan_steps, settings
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.facade import Conductor
-from feature_flow.infra import plan_approval
-from feature_flow.pages import flow_plan
-from feature_flow.plan import commands, lint
-from feature_flow.verify import gate
+from skywrights.conductor import modefit, plan_steps, settings
+from skywrights.conductor.errors import Stop
+from skywrights.conductor.facade import Conductor
+from skywrights.infra import plan_approval
+from skywrights.pages import flow_plan
+from skywrights.plan import commands, lint
+from skywrights.verify import gate
 
 
 class ProjectCommands(unittest.TestCase):

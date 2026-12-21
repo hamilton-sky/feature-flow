@@ -7,7 +7,7 @@ from importlib.util import find_spec
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.plan import block_catalog as catalog
+from skywrights.plan import block_catalog as catalog
 
 
 class Catalog(unittest.TestCase):

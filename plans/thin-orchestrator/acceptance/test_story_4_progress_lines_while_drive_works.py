@@ -16,7 +16,7 @@ def progress_lines(text):
 class Progress(unittest.TestCase):
     # - [ ] With `FLOW_PROGRESS=1` and a fake builder that takes about 3 seconds, `drive` prints at least two
     #   `PROGRESS` lines that name the ticket, the step and the minutes in it, and the same lines are in
-    #   `.feature-flow/state/progress-<feature>.log`.
+    #   `.skywrights/state/progress-<feature>.log`.
     def test_progress_lines_name_the_ticket_the_step_and_the_minutes_and_are_logged(self):
         fx = Fixture(self, {"builder_sleep": 3})
         fx.start()
@@ -44,14 +44,14 @@ class Progress(unittest.TestCase):
         self.assertTrue(wake_lines(done.stdout), brief(done))
         self.assertEqual(progress_lines(done.stdout), [])
 
-    # - [ ] `feature_flow.commands.drive.progress_interval(environ)` returns `180` for an environment without
+    # - [ ] `skywrights.commands.drive.progress_interval(environ)` returns `180` for an environment without
     #   `FLOW_PROGRESS`, `0` for `FLOW_PROGRESS=0`, and raises `ValueError` naming the value for
     #   `FLOW_PROGRESS=abc`.
     def test_progress_interval_defaults_to_180_zero_for_off_and_rejects_text(self):
         try:
-            drive = importlib.import_module("feature_flow.commands.drive")
+            drive = importlib.import_module("skywrights.commands.drive")
         except ImportError as problem:
-            self.fail("feature_flow.commands.drive is missing: %s" % problem)
+            self.fail("skywrights.commands.drive is missing: %s" % problem)
         self.assertEqual(drive.progress_interval({}), 180)
         self.assertEqual(drive.progress_interval({"FLOW_PROGRESS": "0"}), 0)
         self.assertEqual(drive.progress_interval({"FLOW_PROGRESS": "45"}), 45)

@@ -8,7 +8,7 @@ import unittest
 
 from support import ROOT
 
-PACKAGE = ROOT / "feature_flow" / "conductor"
+PACKAGE = ROOT / "skywrights" / "conductor"
 CHECK_CODE_DOC = '"""Stop when the files the conductor runs from changed since the ticket was picked."""'
 
 
@@ -18,27 +18,27 @@ def python(code):
 
 
 class Bar(unittest.TestCase):
-    # Bar 2 / A1: `python3 -c "import feature_flow.conductor as c; print(c.Conductor, c.Stop, c.NoPhase)"` prints the
-    # three classes and exits 0; `feature_flow.conductor.errors.Stop is feature_flow.conductor.Stop`.
+    # Bar 2 / A1: `python3 -c "import skywrights.conductor as c; print(c.Conductor, c.Stop, c.NoPhase)"` prints the
+    # three classes and exits 0; `skywrights.conductor.errors.Stop is skywrights.conductor.Stop`.
     def test_a1_the_package_prints_the_three_classes_and_errors_holds_the_same_ones(self):
-        result = python("import feature_flow.conductor as c; print(c.Conductor, c.Stop, c.NoPhase)")
+        result = python("import skywrights.conductor as c; print(c.Conductor, c.Stop, c.NoPhase)")
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("Conductor", "Stop", "NoPhase"):
             self.assertRegex(result.stdout, r"<class '[\w.]*\b%s'>" % name)
-        result = python("import feature_flow.conductor as c, feature_flow.conductor.errors as e\n"
+        result = python("import skywrights.conductor as c, skywrights.conductor.errors as e\n"
                         "print(e.Stop is c.Stop, e.NoPhase is c.NoPhase)")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "True True")
 
-    # Bar 3 / A2: `feature_flow/conductor.py` no longer exists.
+    # Bar 3 / A2: `skywrights/conductor.py` no longer exists.
     def test_bar3_conductor_py_no_longer_exists(self):
-        self.assertFalse((ROOT / "feature_flow" / "conductor.py").exists(), "feature_flow/conductor.py still exists")
-        self.assertTrue((PACKAGE / "__init__.py").is_file(), "no package feature_flow/conductor/")
+        self.assertFalse((ROOT / "skywrights" / "conductor.py").exists(), "skywrights/conductor.py still exists")
+        self.assertTrue((PACKAGE / "__init__.py").is_file(), "no package skywrights/conductor/")
 
     # Bar 4 / A2 / story "A maintainer adds a mode": the facade is under 300 lines and no package module reaches 400.
     def test_a2_ratchet_facade_under_300_lines_every_other_module_under_400(self):
         facade = PACKAGE / "facade.py"
-        self.assertTrue(facade.is_file(), "no feature_flow/conductor/facade.py")
+        self.assertTrue(facade.is_file(), "no skywrights/conductor/facade.py")
         self.assertLess(len(facade.read_text(encoding="utf-8").splitlines()), 300)
         others = [p for p in PACKAGE.rglob("*.py") if p != facade]
         self.assertTrue(others, "the package holds only the facade")
@@ -49,10 +49,10 @@ class Bar(unittest.TestCase):
 
 class CompatibilitySeam(unittest.TestCase):
     # Decisions, Where the Conductor class lives: `facade.py` with `__init__.py` re-exporting it. Interfaces:
-    # `feature_flow.conductor` exports `Conductor`, `Stop`, `NoPhase`, `followups_only`, `section_after`, `demote`,
+    # `skywrights.conductor` exports `Conductor`, `Stop`, `NoPhase`, `followups_only`, `section_after`, `demote`,
     # `owner_hash`.
     def test_the_conductor_lives_in_facade_and_the_package_exports_the_seam(self):
-        result = python("import feature_flow.conductor as c, feature_flow.conductor.facade as f\n"
+        result = python("import skywrights.conductor as c, skywrights.conductor.facade as f\n"
                         "print(c.Conductor is f.Conductor)\n"
                         "print(all(callable(getattr(c, n)) for n in ('followups_only', 'section_after', 'demote', "
                         "'owner_hash')))")
@@ -64,7 +64,7 @@ class CompatibilitySeam(unittest.TestCase):
         names = ("start", "next", "prompt", "verdict", "reset", "fast_switch", "scouts", "scout_prompt", "budget_cmd",
                  "replan_prompt", "plan_prompt", "plan_review_prompt", "plan_accept", "plan_scouts",
                  "plan_scout_prompt", "consult_prompt", "brainstorm_prompt")
-        result = python("import feature_flow.conductor.facade as f\n"
+        result = python("import skywrights.conductor.facade as f\n"
                         "print(' '.join(n for n in %r if not callable(getattr(f.Conductor, n, None))))" % (names,))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "", "commands missing on facade.Conductor")
@@ -74,7 +74,7 @@ class CompatibilitySeam(unittest.TestCase):
     # docstring, to the end.
     def test_check_code_stays_a_conductor_method_in_facade_with_its_docstring(self):
         facade = PACKAGE / "facade.py"
-        self.assertTrue(facade.is_file(), "no feature_flow/conductor/facade.py")
+        self.assertTrue(facade.is_file(), "no skywrights/conductor/facade.py")
         source = facade.read_text(encoding="utf-8")
         self.assertIn("\n        %s\n" % CHECK_CODE_DOC, source)
         tree = ast.parse(source)
@@ -87,7 +87,7 @@ class CompatibilitySeam(unittest.TestCase):
     # `"BUILD %s %s %s%s"` lives in `facade.py` or the build phase.
     def test_the_strings_the_trust_tests_read_live_where_the_spec_says(self):
         facade = PACKAGE / "facade.py"
-        self.assertTrue(facade.is_file(), "no feature_flow/conductor/facade.py")
+        self.assertTrue(facade.is_file(), "no skywrights/conductor/facade.py")
         self.assertIn(b'return "OK %s" % token', facade.read_bytes())
         holders = [p for p in (facade, PACKAGE / "phases" / "build.py")
                    if p.is_file() and b'"BUILD %s %s %s%s"' in p.read_bytes()]

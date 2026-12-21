@@ -1,8 +1,8 @@
-# Running feature-flow in CI
+# Running skywrights in CI
 
 [← Docs](README.md)
 
-Use `feature-flow run --ci` for an approved plan or a task routed through the [entry router](routing.md). CI receives structured decisions when work needs approval, recovery or clarification.
+Use `skywrights run --ci` for an approved plan or a task routed through the [entry router](routing.md). CI receives structured decisions when work needs approval, recovery or clarification.
 
 For a planned delivery require process exit 0, `status == "completed"`, `outcome.delivery_accepted == true` and an `outcome.revision` matching the commit sent to project CI. A Quick edit reports `outcome.scoped_success` for its verified revision. Retrospective export has its own exit status.
 
@@ -24,7 +24,7 @@ Use a trusted working branch, full history and a private directory outside the c
 ```sh
 umask 077
 run_exit=0
-feature-flow run --ci --task "$TASK" --feature "$FEATURE" --route auto --launcher claude \
+skywrights run --ci --task "$TASK" --feature "$FEATURE" --route auto --launcher claude \
   > "$PRIVATE/result.json" 2> "$PRIVATE/producer.err" || run_exit=$?
 printf '%s\n' "$run_exit" > "$PRIVATE/producer.exit"
 exit "$run_exit"
@@ -33,7 +33,7 @@ exit "$run_exit"
 Use an always-run step to preserve evidence. If the JSON reports `approval_required` with a plan digest, review the actual draft, checks and policy. Keep the task and Git revision unchanged. After a human approves that exact digest, restore the draft checkpoint and repeat the request with the protected input.
 
 ```sh
-feature-flow run --ci --task "$TASK" --feature "$FEATURE" --route auto --launcher claude \
+skywrights run --ci --task "$TASK" --feature "$FEATURE" --route auto --launcher claude \
   --approve "$APPROVED_DIGEST"
 ```
 
@@ -53,7 +53,7 @@ The [ai-teammate pilot](https://github.com/hamilton-sky/ai-teammate/tree/main/pi
 
 Leave the last three at `stop` until you have read a few runs' assumptions and repairs.
 
-Unattended gates rerun unless the worker declares all external inputs. See [verification reuse](verification-contract.md#reusing-a-successful-gate). A readable `feature-flow retro <feature> --strict --format json` can still report a blocked or waiting run. Require a successful execution, `completed` status, a current revision and `feature_accepted: true` for a planned feature.
+Unattended gates rerun unless the worker declares all external inputs. See [verification reuse](verification-contract.md#reusing-a-successful-gate). A readable `skywrights retro <feature> --strict --format json` can still report a blocked or waiting run. Require a successful execution, `completed` status, a current revision and `feature_accepted: true` for a planned feature.
 
 ## Exit codes
 
@@ -80,8 +80,8 @@ The private driver result file holds `reason`, `text`, `tickets` (number, title,
 ## What the next job needs
 
 - Restore the private state directory for the exact prior job and the exact commit that job saved. The directory contains the session token, assigned prompts and agent replies. Keep it in access-controlled runner storage. Keep credentials out of shared caches, exported artifacts and Git.
-- Check out full history and install the same Feature Flow version and launcher used by the prior job.
-- Run `feature-flow doctor "$FEATURE" --portable` for planned work. It checks the saved session, required commits and any pending dispatch. Then use `feature-flow run --ci --resume "$FEATURE" --launcher "$LAUNCHER"`.
+- Check out full history and install the same Skywrights version and launcher used by the prior job.
+- Run `skywrights doctor "$FEATURE" --portable` for planned work. It checks the saved session, required commits and any pending dispatch. Then use `skywrights run --ci --resume "$FEATURE" --launcher "$LAUNCHER"`.
 - When a runner dies mid-operation, inspect the recorded step, Git history and saved replies before resuming. Use `FLOW_DRIVE_MINUTES` to end a job between steps.
 
 ## Recover from inconclusive acceptance
@@ -92,13 +92,13 @@ After restoring the approved environment, rerun the acceptance command on the sa
 
 ## Planned CI example
 
-Run the preview on the same baseline and with the same launcher and policy you will use in CI. Store the reviewed approval digest in the job inputs. This example assumes Feature Flow and the authenticated launcher are installed.
+Run the preview on the same baseline and with the same launcher and policy you will use in CI. Store the reviewed approval digest in the job inputs. This example assumes Skywrights and the authenticated launcher are installed.
 
 ```sh
 set -eu
-feature-flow run --ci --plan "plans/$FEATURE" --launcher "$LAUNCHER" --dry-run
+skywrights run --ci --plan "plans/$FEATURE" --launcher "$LAUNCHER" --dry-run
 RUN_EXIT=0
-feature-flow run --ci --plan "plans/$FEATURE" --launcher "$LAUNCHER" \
+skywrights run --ci --plan "plans/$FEATURE" --launcher "$LAUNCHER" \
   --approve "$APPROVED_DIGEST" > "$CI_RESULT_FILE" || RUN_EXIT=$?
 [ "$RUN_EXIT" = 0 ] || exit "$RUN_EXIT"
 jq -e --arg revision "$(git rev-parse HEAD)" \
@@ -106,15 +106,15 @@ jq -e --arg revision "$(git rev-parse HEAD)" \
   "$CI_RESULT_FILE"
 ```
 
-Write `CI_RESULT_FILE` to a private location outside the checkout, or under the ignored state directory. Run `feature-flow retro "$FEATURE" --format markdown` in a separate summary step that runs after both success and failure. Use the run's exit code and JSON to decide whether to retry, ask for approval or open a draft PR. A maintainer checks the draft and the project's independent CI before merge.
+Write `CI_RESULT_FILE` to a private location outside the checkout, or under the ignored state directory. Run `skywrights retro "$FEATURE" --format markdown` in a separate summary step that runs after both success and failure. Use the run's exit code and JSON to decide whether to retry, ask for approval or open a draft PR. A maintainer checks the draft and the project's independent CI before merge.
 
 ## Approve additional tickets
 
 At a clean ticket boundary, commit **only new open tickets**. Preserve existing tickets, checks, acceptance tests, spec and policy. Review the full inventory and `added_tickets` before supplying a fresh approval.
 
 ```sh
-feature-flow run --ci --resume "$FEATURE" --launcher "$LAUNCHER" --amend --dry-run
-feature-flow run --ci --resume "$FEATURE" --launcher "$LAUNCHER" --amend --approve "$AMENDMENT_DIGEST"
+skywrights run --ci --resume "$FEATURE" --launcher "$LAUNCHER" --amend --dry-run
+skywrights run --ci --resume "$FEATURE" --launcher "$LAUNCHER" --amend --approve "$AMENDMENT_DIGEST"
 ```
 
 When the final reviewer rejects an approved delivery, read the private findings named in `next_action.evidence`. Include the repair in the added ticket. Resuming alone cannot replace that verdict. The next whole-delivery review receives the earlier findings. An exhausted approved time budget stops the run without switching to lighter reviews.
@@ -123,10 +123,10 @@ Approval links the amendment to its parent. The original delivery ID, baseline a
 
 ## Verify and optionally open a draft
 
-Use a pinned Feature Flow installation and a protected job with the private checkpoint, full history, the same plan layout and the exact checked-out commit. Require success of the producing job first. Supply the independently reviewed scope and digest, the original baseline, the expected job identity and the revision submitted to CI. Keep the private state out of source control and public artifacts. Hashes detect inconsistent records. They do not authenticate a runner or protect against a writer replacing all records.
+Use a pinned Skywrights installation and a protected job with the private checkpoint, full history, the same plan layout and the exact checked-out commit. Require success of the producing job first. Supply the independently reviewed scope and digest, the original baseline, the expected job identity and the revision submitted to CI. Keep the private state out of source control and public artifacts. Hashes detect inconsistent records. They do not authenticate a runner or protect against a writer replacing all records.
 
 ```sh
-feature-flow publish "$FEATURE" --delivery-id "$DELIVERY_ID" --attempt "$ATTEMPT" \
+skywrights publish "$FEATURE" --delivery-id "$DELIVERY_ID" --attempt "$ATTEMPT" \
   --revision "$CI_COMMIT_SHA" --baseline "$BASELINE" --approval "$APPROVED_DIGEST" \
   --result "$CI_RESULT_FILE" --run-exit "$RUN_EXIT" --ticket 01 --ticket 02
 ```
@@ -135,7 +135,7 @@ Repeat `--ticket` for **every** approved ticket including parked tickets. Use th
 
 The sample uses `sh` and the installed CLI. The CLI requires both producer inputs when opening a draft. Pass the original stdout file, including all result fields. Capture the producing command’s exit code before running other commands. Export `RUN_EXIT`, `CI_RESULT_FILE`, `CI_COMMIT_SHA`, `BASELINE`, `FEATURE`, `DELIVERY_ID`, `ATTEMPT`, `STRATEGY` (planned or direct) and, for a plan, `APPROVED_DIGEST`. Run `sh examples/ci/verify-delivery.sh 01 02` or pass each Quick file as one quoted argument. Set `OPEN_DRAFT=1`, `REPO`, `HEAD_BRANCH` and `BASE_BRANCH` only in the authorized publication job.
 
-Verification is local by default. To open or reuse a matching GitHub draft on an **already pushed** branch, append `--draft --repo OWNER/REPO --head BRANCH --base main`. Give only this trusted step access to the authenticated GitHub CLI. Fetch both branches with full history in the protected checkout. The CLI checks the remote head and compares the merge base with the reviewed baseline. It rejects unrelated work before the baseline, allowing a committed plan in the approved plan folder for planned deliveries. It also rejects conflicting open PRs and checks the draft again after creation. If the call times out, inspect the branch before retrying. Feature Flow never pushes, marks ready, merges or deploys. Use a separate project workflow to verify the submitted commit with a clean checkout.
+Verification is local by default. To open or reuse a matching GitHub draft on an **already pushed** branch, append `--draft --repo OWNER/REPO --head BRANCH --base main`. Give only this trusted step access to the authenticated GitHub CLI. Fetch both branches with full history in the protected checkout. The CLI checks the remote head and compares the merge base with the reviewed baseline. It rejects unrelated work before the baseline, allowing a committed plan in the approved plan folder for planned deliveries. It also rejects conflicting open PRs and checks the draft again after creation. If the call times out, inspect the branch before retrying. Skywrights never pushes, marks ready, merges or deploys. Use a separate project workflow to verify the submitted commit with a clean checkout.
 
 ## Completing a truncated paired reply
 
@@ -145,11 +145,11 @@ The conductor preserves the negative findings while the verdict is incomplete. I
 
 ### Claude response validation and draft revision
 
-Starting in 0.75.0, set `FLOW_CLAUDE_STRUCTURED=1` for Claude Code JSON schemas on automatic routing, feature planning, plan review, ticket building and ticket review. Keep the setting unchanged across approval and resume. Named agents may return one complete JSON document in a successful result, optionally inside one JSON fence. From 0.75.1 a successful named role can also return the complete Feature Flow text contract when the structured field is absent. The original footer and the converted fields must both validate. Automatic routing still requires JSON. Duplicate keys, conflicting verdicts and invalid engineering decisions stop execution. Existing role checks still apply.
+Starting in 0.75.0, set `FLOW_CLAUDE_STRUCTURED=1` for Claude Code JSON schemas on automatic routing, feature planning, plan review, ticket building and ticket review. Keep the setting unchanged across approval and resume. Named agents may return one complete JSON document in a successful result, optionally inside one JSON fence. From 0.75.1 a successful named role can also return the complete Skywrights text contract when the structured field is absent. The original footer and the converted fields must both validate. Automatic routing still requires JSON. Duplicate keys, conflicting verdicts and invalid engineering decisions stop execution. Existing role checks still apply.
 
 From 0.75.2, structured Claude decoding makes at most one deterministic correction per response. It drops an empty routing question when no consultation is requested, or removes one last line in the JSON body exactly matching the separate valid verdict. Conflicts, further duplicates, missing evidence and unanswered consultation requests still stop execution. No additional agent or tool runs. Private diagnostic reasons are `corrected_empty_question` and `corrected_duplicate_verdict`. The plan revision budget is independent.
 
-From 0.75.3, the same one-correction budget may instead handle an `inform` reason between 401 and 4096 printable characters. The short reason must fit at a sentence boundary. Feature Flow retains the full explanation in the role reply and records `corrected_inform_reason` in private diagnostics. Requests, blockers and deferrals remain subject to the original limits.
+From 0.75.3, the same one-correction budget may instead handle an `inform` reason between 401 and 4096 printable characters. The short reason must fit at a sentence boundary. Skywrights retains the full explanation in the role reply and records `corrected_inform_reason` in private diagnostics. Requests, blockers and deferrals remain subject to the original limits.
 
 Set `FLOW_PRIVATE_DIAGNOSTICS` to an existing absolute private directory outside the repository to retain automatic routing responses and corrected or rejected structured responses with a reason code. Keep it encrypted and out of public logs. Treat provider output as sensitive untrusted data. Without this directory the structured transport emits only an error code. Planning stops from the text engineering parser also save the rejected text privately under the feature state.
 
@@ -165,6 +165,6 @@ A repeated submission stops with `ticket_status_repeated`. Dirty inputs, changed
 
 ### Engineering records in named Claude replies
 
-When a successful named agent returns the text contract, Feature Flow 0.75.5 accepts complete, flush-left `ENGINEERING:` JSON records among the findings before `STATUS:`. The original and rendered responses must both meet the role and engineering contracts. Private diagnostics label this layout `interleaved_engineering`. Fenced records, conflicting controls, records after status and invalid JSON remain errors. A structured output field, when present, remains authoritative.
+When a successful named agent returns the text contract, Skywrights 0.75.5 accepts complete, flush-left `ENGINEERING:` JSON records among the findings before `STATUS:`. The original and rendered responses must both meet the role and engineering contracts. Private diagnostics label this layout `interleaved_engineering`. Fenced records, conflicting controls, records after status and invalid JSON remain errors. A structured output field, when present, remains authoritative.
 
 A valid `PLAN-REVIEW: FAIL` can trigger the existing single revision with `FLOW_PLAN_REVISIONS=1`. A second rejection stops the run. Approval still applies to the exact independently reviewed plan. During review check the full file list on the test-only commit and reproduce the intended failing assertion there. Mutation checks must match once in their declared scope, fail safely on drift and leave the original checkout intact.

@@ -6,9 +6,9 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import fixer  # the package under test, from this checkout
-from feature_flow.commands import flow_status
-from feature_flow.plan import status
+from skywrights.commands import fixer  # the package under test, from this checkout
+from skywrights.commands import flow_status
+from skywrights.plan import status
 
 DIAGNOSIS = """# Fix: CSV export drops the last row
 

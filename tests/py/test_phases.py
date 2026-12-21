@@ -14,11 +14,11 @@ import helpers
 from helpers import Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow import cli  # the package under test, from this checkout
-from feature_flow.conductor import NoPhase
-from feature_flow.conductor.phases import REGISTRY, TRANSITIONS
-from feature_flow.conductor.phases.base import Outcome, Phase
-from feature_flow.conductor.store import RunState
+from skywrights import cli  # the package under test, from this checkout
+from skywrights.conductor import NoPhase
+from skywrights.conductor.phases import REGISTRY, TRANSITIONS
+from skywrights.conductor.phases.base import Outcome, Phase
+from skywrights.conductor.store import RunState
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -221,7 +221,7 @@ class Walks(unittest.TestCase):
         s = Session(self, [(T1, ticket("A", "—", ["Level: 2", "Touches: a/"]))],
                     "Smoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\n" % (PYTHON, PYTHON), FLOW_LANES="2")
         self.assertTrue(s.next().startswith("BUILD %s 01 " % T1))
-        lane = s.repo.path(".feature-flow/lanes/f/lane-1")
+        lane = s.repo.path(".skywrights/lanes/f/lane-1")
         (lane / "a").mkdir()
         (lane / "a" / "x.txt").write_text("x\n", encoding="utf-8")
         text = (lane / T1).read_text(encoding="utf-8").replace("Status: open", "Status: resolved")

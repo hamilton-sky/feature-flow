@@ -19,7 +19,7 @@ class UsageErrors(unittest.TestCase):
     def setUp(self):
         self.fx = Fixture(self)
         self.fx.start()
-        self.log = self.fx.repo.path(".feature-flow/state/flow-f.log")
+        self.log = self.fx.repo.path(".skywrights/state/flow-f.log")
         self.before = self.log.read_text(encoding="utf-8")
 
     def assert_usage_error(self, done, naming):
@@ -60,19 +60,19 @@ class UsageErrors(unittest.TestCase):
     def test_drive_outside_the_top_of_a_git_repo_exits_2(self):
         env = self.fx.env(FLOW_TRUST=self.fx.digest, FLOW_SESSION=self.fx.token)
         sub = self.fx.repo.path("plans")
-        done = subprocess.run([sys.executable, "-m", "feature_flow", "drive", "f", "--launcher", self.fx.fake()],
+        done = subprocess.run([sys.executable, "-m", "skywrights", "drive", "f", "--launcher", self.fx.fake()],
                               cwd=str(sub), env=dict(env, PYTHONPATH=str(self.fx.repo.dir)), stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, universal_newlines=True, timeout=120)
         self.assertEqual(done.returncode, 2, brief(done))
         self.assertNotIn("unknown command", done.stderr[:120])
         self.assertEqual(wake_lines(done.stdout), [])
 
-    # `feature-flow --help` lists the command.
+    # `skywrights --help` lists the command.
     def test_help_lists_the_drive_command(self):
-        done = subprocess.run([sys.executable, "-m", "feature_flow", "--help"], cwd=str(self.fx.repo.dir),
+        done = subprocess.run([sys.executable, "-m", "skywrights", "--help"], cwd=str(self.fx.repo.dir),
                               env=self.fx.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, timeout=60)
-        self.assertIn("feature-flow drive", done.stdout + done.stderr)
+        self.assertIn("skywrights drive", done.stdout + done.stderr)
 
 
 class Wakes(unittest.TestCase):
@@ -100,7 +100,7 @@ class Wakes(unittest.TestCase):
         wakes = wake_lines(done.stdout)
         self.assertEqual(len(wakes), 1, brief(done))
         self.assertTrue(wakes[0].startswith("WAKE stop: "), wakes)
-        self.assertIn(".feature-flow/guides/build.md", wakes[0])
+        self.assertIn(".skywrights/guides/build.md", wakes[0])
         self.assertTrue(fx.repo.path(HANDOFF).is_file())
         lines = done.stdout.rstrip("\n").splitlines()
         self.assertNotRegex(lines[-2], r"^TRUST ", "no TRUST line after a STOP the runner printed first")
@@ -117,7 +117,7 @@ class Wakes(unittest.TestCase):
         fx = Fixture(self, {"builder_sleep": 40})
         fx.start()
         env = fx.env(FLOW_TRUST=fx.digest, FLOW_SESSION=fx.token, FLOW_PROGRESS="0")
-        proc = subprocess.Popen([sys.executable, "-m", "feature_flow", "drive", "f", "--launcher", fx.fake()],
+        proc = subprocess.Popen([sys.executable, "-m", "skywrights", "drive", "f", "--launcher", fx.fake()],
                                 cwd=str(fx.repo.dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 universal_newlines=True, start_new_session=True)
         try:
@@ -135,7 +135,7 @@ class Wakes(unittest.TestCase):
                 pass
             proc.communicate()
         text = fx.read(HANDOFF)
-        match = re.search(r"^FLOW_TRUST=([0-9a-f]{16}\.[0-9a-f]{16}) FLOW_SESSION=(\S+) feature-flow drive f$", text, re.M)
+        match = re.search(r"^FLOW_TRUST=([0-9a-f]{16}\.[0-9a-f]{16}) FLOW_SESSION=(\S+) skywrights drive f$", text, re.M)
         self.assertIsNotNone(match, text)
         self.assertEqual(match.group(2), fx.token)
         fx.digest = match.group(1)
@@ -152,7 +152,7 @@ class StatusFiles(unittest.TestCase):
         self.repo = Path(scratch.name) / "repo"
         self.repo.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True, timeout=30)
-        self.state = self.repo / ".feature-flow" / "state"
+        self.state = self.repo / ".skywrights" / "state"
         self.state.mkdir(parents=True)
         self.elsewhere = Path(scratch.name) / "elsewhere"
         self.elsewhere.mkdir()

@@ -15,7 +15,7 @@ from pathlib import Path
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import evaluate, install  # noqa: E402
+from skywrights.commands import evaluate, install  # noqa: E402
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -66,7 +66,7 @@ class StandardDrive(unittest.TestCase):
         rc, out = self.flow("next")
         self.assertEqual(rc, 1)
         self.assertIn("the base is already red", out)
-        self.assertTrue(repo.path(".feature-flow/state/f.base-gate.log").exists())
+        self.assertTrue(repo.path(".skywrights/state/f.base-gate.log").exists())
         self.assertIn("BASE-GATE-FAIL", repo.log())
 
     def test_a_green_base_is_checked_once(self):
@@ -244,7 +244,7 @@ class InstallWhileRunning(unittest.TestCase):
         repo.flow("start")
         out, err = io.StringIO(), io.StringIO()
         self.assertEqual(install.run([str(repo.dir)], ROOT, out.write, err.write), 2)
-        self.assertIn("a feature-flow run is open", err.getvalue())
+        self.assertIn("a skywrights run is open", err.getvalue())
         self.assertIn("(f)", err.getvalue())
 
     def test_no_open_run_finds_nothing(self):

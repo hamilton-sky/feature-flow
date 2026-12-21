@@ -12,10 +12,10 @@ from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
 from test_golden import PASS, SPEC, T1, Session
-from feature_flow.conductor import interpreter
-from feature_flow.conductor.handlers import HANDLERS, ticket_agents
-from feature_flow.infra.block_evidence import KEY
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
+from skywrights.conductor import interpreter
+from skywrights.conductor.handlers import HANDLERS, ticket_agents
+from skywrights.infra.block_evidence import KEY
+from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 PLAN = (("01-a", "A", "—", ["Level: 2"]),)
 CONSULT = {"id": "consult-before-review", "type": "consult", "version": 3, "reason": "The design needs a second look.",
@@ -108,7 +108,7 @@ class Fake:
 class ScoutSteps(unittest.TestCase):
     def program(self, flow):
         from dataclasses import replace
-        from feature_flow.plan.block_program import compile_program
+        from skywrights.plan.block_program import compile_program
 
         return replace(compile_program(flow), approved=True)
 

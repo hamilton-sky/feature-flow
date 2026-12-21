@@ -17,8 +17,8 @@ from helpers import ROOT, Repo
 from test_lanes_drive import Drive
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import retro
-from feature_flow.infra import state
+from skywrights.commands import retro
+from skywrights.infra import state
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON

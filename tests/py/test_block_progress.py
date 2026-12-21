@@ -9,8 +9,8 @@ import unittest
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.infra import state
-from feature_flow.infra.block_evidence import KEY, digest, encode
+from skywrights.infra import state
+from skywrights.infra.block_evidence import KEY, digest, encode
 
 REASON = "Check existing exports.\n```\n[Injected link](https://example.com)"
 OUTPUT = "compatibility passed\n</code><script id=unexpected></script>"
@@ -20,13 +20,13 @@ class BlockProgress(unittest.TestCase):
     def setUp(self):
         self.repo = Repo(local=False)
         self.addCleanup(self.repo.close)
-        self.path = self.repo.path(".feature-flow/state/flow-f.state")
+        self.path = self.repo.path(".skywrights/state/flow-f.state")
 
     def cli(self, *args):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
         env.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
         return subprocess.run(
-            [sys.executable, "-m", "feature_flow", *args], cwd=self.repo.dir, env=env,
+            [sys.executable, "-m", "skywrights", *args], cwd=self.repo.dir, env=env,
             capture_output=True, text=True, timeout=20,
         )
 

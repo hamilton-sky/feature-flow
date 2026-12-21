@@ -11,17 +11,17 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.infra.block_evidence import read_progress
-from feature_flow.plan.block_modes import mode_flow
+from skywrights.infra.block_evidence import read_progress
+from skywrights.plan.block_modes import mode_flow
 
 FLOW = "plans/f/flow.json"
 COMMANDS = "plans/f/commands.md"
 TICKET = "plans/f/tasks/01-a.md"
-MARKS = ".feature-flow/state/ran"
+MARKS = ".skywrights/state/ran"
 VERIFY = (
     "import sys\n"
     "from pathlib import Path\n"
-    "state = Path('.feature-flow/state')\n"
+    "state = Path('.skywrights/state')\n"
     "if state.is_dir():\n"
     "    with (state / 'ran').open('a') as history:\n"
     "        print(sys.argv[1], file=history)\n"

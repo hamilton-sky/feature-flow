@@ -30,7 +30,7 @@ class AgentDriven(unittest.TestCase):
 
     def per_session(self, **env):
         code = ("import os, sys; sys.path.insert(0, %r); os.environ.update(%r)\n"
-                "from feature_flow.conductor import Conductor\nprint(Conductor('f', 'scripts').per_session)"
+                "from skywrights.conductor import Conductor\nprint(Conductor('f', 'scripts').per_session)"
                 % (str(ROOT), env))
         out = subprocess.run([sys.executable, "-c", code], cwd=str(self.repo.dir), stdout=subprocess.PIPE,
                              universal_newlines=True, check=True).stdout

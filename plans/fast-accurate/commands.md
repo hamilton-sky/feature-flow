@@ -7,6 +7,6 @@ Test: `python3 tests/shard.py only test_build_setup.py test_lanes_width.py test_
 Quick: `python3 tests/shard.py only test_contract.py test_lanes_width.py`
 Lint: `ruff check .`
 Acceptance: `python3 -m unittest discover -s plans/fast-accurate/acceptance -v`
-Sensitive: feature_flow/, scripts/, guides/, agents/, adapters/, benchmarks/
+Sensitive: skywrights/, scripts/, guides/, agents/, adapters/, benchmarks/
 
 Use the offline project test environment with Git, Ruff and the repository's development dependencies. No live agent sessions, publication, or changes to user installs.

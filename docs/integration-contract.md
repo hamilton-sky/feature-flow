@@ -4,7 +4,7 @@
 
 This is the public surface an external controller (a CI/CD connector, a scheduler, a script) may depend on. A
 controller starts the CLI as a subprocess, reads **one JSON object from stdout**, reads the **process exit code**
-and, later, reads files under `.feature-flow/state/`. It never imports the engine and the engine never learns
+and, later, reads files under `.skywrights/state/`. It never imports the engine and the engine never learns
 which controller called it. Nothing here is specific to GitHub Actions or any other provider.
 
 The contract is checked by [`tests/contract/run_contract.py`](../tests/contract/run_contract.py), a standalone
@@ -13,19 +13,19 @@ temporary `HOME`, uses the synthetic [examples/contract](../examples/contract) w
 credentials) and exits nonzero on any failure.
 
 ```sh
-python tests/contract/run_contract.py --cli /path/to/feature-flow            # every scenario (about 10 min)
-python tests/contract/run_contract.py --cli "python -m feature_flow" --env PYTHONPATH=. --quick   # no driver
-python tests/contract/run_contract.py --cli /path/to/feature-flow --list
+python tests/contract/run_contract.py --cli /path/to/skywrights            # every scenario (about 10 min)
+python tests/contract/run_contract.py --cli "python -m skywrights" --env PYTHONPATH=. --quick   # no driver
+python tests/contract/run_contract.py --cli /path/to/skywrights --list
 ```
 
-Everything below was observed against **Feature Flow 0.75.11** (`feature-flow-cli`). Where the real CLI differs
+Everything below was observed against **Feature Flow 0.75.11** (`feature-flow-cli`) and carried over to **Skywrights 0.76.0** (`skywrights`) by renaming the names it uses (see [the rename](rename-skywrights.md)). Where the real CLI differs
 from the shared compatibility table the real CLI wins; see [Differences](#differences-from-the-shared-table).
 
 ## Version identification
 
 | Question | Answer |
 |---|---|
-| Which engine is this? | `feature-flow --version` (or `python -m feature_flow --version`) prints `feature-flow 0.75.11` on one stdout line, exit 0, empty stderr. Parse `<name> <major.minor.patch>`. |
+| Which engine is this? | `skywrights --version` (or `python -m skywrights --version`) prints `skywrights 0.76.0` on one stdout line, exit 0, empty stderr. Parse `<name> <major.minor.patch>`. |
 | Which JSON shape? | `run` stdout carries `"schema_version": 1`. `retro --format json` carries `"schema": 1`. `publish` carries neither. The result JSON has **no engine version field**. |
 | Supported? | The controller keeps an allow-list of versions (or a `>=`/`<` range) and stops with a configuration error when `--version` is outside it or the shape check below fails. |
 | Executable name | Configurable. The runner takes the whole command through `--cli`, so a renamed executable needs no code change. |
@@ -49,8 +49,8 @@ the exit code; a result file inside the repository dirties the checkout and the 
 | stdout | `--version`: one text line. `install`: human text, not JSON. |
 | stderr | empty on success. |
 | Exits | 0 ok. 2 for an unknown command or a usage error. |
-| Files | `install --user` writes `$HOME/.feature-flow/{scripts,guides,agents,feature_flow}`, `$HOME/.claude/{skills,agents}`. Planned runs read the runner scripts from `$HOME/.feature-flow/scripts/flow-trust.py`. |
-| Without install | Quick runs, previews, approval requests, `publish` and `retro` work. A driver-backed planned run exits **2** with `status: "blocked"`, `reason: "driver did not produce a result, check launcher and project setup"` and stderr `feature-flow drive: flow-trust.py is not installed: ...`. |
+| Files | `install --user` writes `$HOME/.skywrights/{scripts,guides,agents,skywrights}`, `$HOME/.claude/{skills,agents}`. Planned runs read the runner scripts from `$HOME/.skywrights/scripts/flow-trust.py`. |
+| Without install | Quick runs, previews, approval requests, `publish` and `retro` work. A driver-backed planned run exits **2** with `status: "blocked"`, `reason: "driver did not produce a result, check launcher and project setup"` and stderr `skywrights drive: flow-trust.py is not installed: ...`. |
 
 ### 2. Plan (preview and request)
 
@@ -63,7 +63,7 @@ $CLI run --ci --task "$TASK" --feature NAME --route auto --launcher $LAUNCHER   
 * The task is a single argv element. It never appears in the result JSON.
 * `--dry-run` never starts a worker and writes no state. A `--task` preview needs facts: an explicit `--route`
   plus `--scope FILE` (Quick) or `--assessment FILE`. `--route auto` without them exits 12, `planning_required`.
-* A planless `--task` with a launcher drafts a plan under `.feature-flow/state/draft/NAME/` (planner, scouts and
+* A planless `--task` with a launcher drafts a plan under `.skywrights/state/draft/NAME/` (planner, scouts and
   independent plan review run; no builder) and stops with exit 10, `approval_required`, `plan` pointing at the
   draft. Repeat the identical request with `--approve DIGEST`.
 
@@ -127,12 +127,12 @@ $CLI run --ci --launcher $LAUNCHER --resume NAME             # same delivery_id,
 Exits 14 (time) and 15 (ticket) are both `status: "paused"`, `terminal_reason: "paused"`; only the exit code tells
 them apart. A resume of a completed delivery returns 0 with `agent_calls: 0`. A **blocked** delivery (12) is not
 retried: `--resume` returns 12 again, `agent_calls: 0`, `attempt` advanced. Restore the whole
-`.feature-flow/state/` folder and the exact commit before resuming; `doctor --portable` exits 1 when it cannot
+`.skywrights/state/` folder and the exact commit before resuming; `doctor --portable` exits 1 when it cannot
 continue.
 
 ### 6. Reports
 
-`run` exports, after every saved decision, `.feature-flow/state/exports/<delivery_id>/<attempt>/` (the path is the
+`run` exports, after every saved decision, `.skywrights/state/exports/<delivery_id>/<attempt>/` (the path is the
 `reports` field): `outcome.json`, `retro.json`, `retro.md`; a driver handoff or driver outcome adds `status.json`
 and `report.txt`. `outcome.json` is `{attempt, base, delivery_id, feature, outcome, scope, strategy,
 verification}`. `retro.json` equals `retro NAME --format json` at that moment.
@@ -141,7 +141,7 @@ An export is optional and never changes the decision. A file that cannot be writ
 
 ```sh
 $CLI retro NAME --strict --format json        # exit 0 readable (including blocked/paused), 2 missing/incomplete/stale
-$CLI retro NAME --format markdown             # '### Feature Flow retrospective — NAME' then a metric table, exit 0
+$CLI retro NAME --format markdown             # '### Skywrights retrospective — NAME' then a metric table, exit 0
 $CLI retro NAME                               # terminal text
 ```
 
@@ -205,7 +205,7 @@ acceptance fields below may continue to publication: planned `status == "complet
 
 | Where | What |
 |---|---|
-| `.feature-flow/state/` (self-ignoring) | `delivery-NAME.json` (private receipt), `reports/NAME.json`, `exports/<id>/<attempt>/...`, `routing-NAME.json`, `gate-NAME.log`, `gate-attempts/` |
+| `.skywrights/state/` (self-ignoring) | `delivery-NAME.json` (private receipt), `reports/NAME.json`, `exports/<id>/<attempt>/...`, `routing-NAME.json`, `gate-NAME.log`, `gate-attempts/` |
 | driver runs add | `flow-NAME.{state,log,trust,lock,supervisor-lock}`, `session-NAME` (**credentials**), `result-NAME.json` (driver result, private), `handoff-NAME.md`, `layout-NAME.json`, `progress-NAME.log`, `prompt-NAME-*.md`, `scout-NAME-*.txt`, `review-history/`, `eval/NAME/` |
 | draft requests add | `draft/NAME/`, `reviewed-NAME.json`, `plan-review-NAME.txt` |
 | the repository | the worker's commits; nothing is pushed, merged or deployed |
@@ -217,7 +217,7 @@ agent text.
 ## Profiles
 
 "core" means the contract depends on it. "removed" means the lean engine does not ship it (the command answers
-"needs the full Feature Flow install", exit 2); the contract does not depend on it. The lean engine is the
+"needs the full Skywrights install", exit 2); the contract does not depend on it. The lean engine is the
 engine-only wheel `tools/build_engine.py` builds (see [Profiles in install.md](install.md#profiles)).
 
 | Capability | Full (0.75.11) | Lean |
@@ -225,7 +225,7 @@ engine-only wheel `tools/build_engine.py` builds (see [Profiles in install.md](i
 | `--version`, `run --ci` (preview, approval, resume, Quick, planned), `publish` verify-only, `retro`, `doctor --portable` | present | **core** |
 | Launchers `subagent`, `fake:` | present | core (`fake:` needed for offline proof) |
 | Launchers `claude`, `codex` | present | removed (provider clients stay in the full install) |
-| `install --user` as a prerequisite of driver-backed planned runs | required | **none**: the engine lays out the runner scripts it ships on first use, under `$FEATURE_FLOW_HOME/engine/<version>-<hash>/` (default `~/.feature-flow/engine/...`), so the contract needs no install step (`run_contract.py --no-install`) |
+| `install --user` as a prerequisite of driver-backed planned runs | required | **none**: the engine lays out the runner scripts it ships on first use, under `$SKYWRIGHTS_HOME/engine/<version>-<hash>/` (default `~/.skywrights/engine/...`), so the contract needs no install step (`run_contract.py --no-install`) |
 | `install`, `uninstall` | present | removed |
 | `import`, `eval`, `report` | present | removed |
 | `view`, `brainstorm-page`, brainstorm modes, pages | present | removed |

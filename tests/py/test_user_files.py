@@ -10,8 +10,8 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.conductor import lanes
-from feature_flow.verify import proof
+from skywrights.conductor import lanes
+from skywrights.verify import proof
 
 
 def py(code):
@@ -141,7 +141,7 @@ class RedRunKeepsFiles(unittest.TestCase):
         self.assertEqual((self.repo.dir / "scratch.txt").read_text(encoding="utf8"), "scratch")
         self.assertEqual((self.repo.dir / "README.md").read_text(encoding="utf8"), "edited\n")
         self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), self.branch)
-        self.assertNotIn("feature-flow-red-", self.repo.git("worktree", "list"))
+        self.assertNotIn("skywrights-red-", self.repo.git("worktree", "list"))
 
     def test_files_written_during_a_red_run_survive_and_red_is_still_seen(self):
         with chdir(self.repo.dir):

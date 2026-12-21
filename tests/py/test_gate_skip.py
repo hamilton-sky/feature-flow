@@ -12,9 +12,9 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import buildchecks, gatenote, gateskip
-from feature_flow.conductor.errors import Stop
-from feature_flow.infra import proc
+from skywrights.conductor import buildchecks, gatenote, gateskip
+from skywrights.conductor.errors import Stop
+from skywrights.infra import proc
 
 
 class Handle:

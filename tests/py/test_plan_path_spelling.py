@@ -10,8 +10,8 @@ from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.conductor import block_admission
-from feature_flow.conductor.errors import Stop
+from skywrights.conductor import block_admission
+from skywrights.conductor.errors import Stop
 
 
 class PlanPathTests(unittest.TestCase):

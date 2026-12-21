@@ -11,14 +11,14 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.plan import block_catalog, status
+from skywrights.plan import block_catalog, status
 
 HAS_JSONSCHEMA = importlib.util.find_spec("jsonschema") is not None
 requires_blocks = unittest.skipUnless(HAS_JSONSCHEMA, "install the blocks extra (jsonschema)")
 
 
 def careful_flow():
-    run = subprocess.run([sys.executable, "-m", "feature_flow", "blocks", "mode", "careful"], cwd=str(helpers.ROOT),
+    run = subprocess.run([sys.executable, "-m", "skywrights", "blocks", "mode", "careful"], cwd=str(helpers.ROOT),
                          capture_output=True, text=True, timeout=120)
     flow = json.loads(run.stdout)
     flow["version"] = 2
@@ -107,13 +107,13 @@ class PlanFlowLint(unittest.TestCase):
                                side_effect=block_catalog.BlockValidationUnavailable("x")):
             code, out = self.lint()
         self.assertEqual(code, 0, out)
-        self.assertIn("warning: flow.json not validated: install feature-flow-cli[blocks]", out)
+        self.assertIn("warning: flow.json not validated: install skywrights[blocks]", out)
 
     @requires_blocks
     def test_plan_accept_refuses_a_draft_with_an_invalid_flow(self):
         repo = helpers.Repo(tickets=())
         self.addCleanup(repo.close)
-        draft = repo.path(".feature-flow/state/draft/g")
+        draft = repo.path(".skywrights/state/draft/g")
         (draft / "tasks").mkdir(parents=True)
         (draft / "tasks" / "01-a.md").write_text(
             "# A\n\nType: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 1\nCheck: none a fixture\n\n"

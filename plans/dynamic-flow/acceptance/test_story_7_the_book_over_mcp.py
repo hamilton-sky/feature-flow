@@ -26,7 +26,7 @@ def all_pages():
 @s.requires_blocks
 class BookOnTheCli(unittest.TestCase):
     # The MCP tool `blocks_book` lists the chapters in order ... each with its title and its pages' ids and titles.
-    # (`feature-flow blocks book` prints the same chapters as JSON.)
+    # (`skywrights blocks book` prints the same chapters as JSON.)
     def test_book_lists_the_chapters_in_order(self):
         book = cli_json("book")
         self.assertEqual([chapter["id"] for chapter in book["chapters"]], CHAPTERS)
@@ -57,7 +57,7 @@ class BookOnTheCli(unittest.TestCase):
         self.assertEqual(code, 0, result)
         self.assertTrue(result["valid"], result)
 
-    # Every block type has a page, and every page's example passes `blocks_validate` (and `feature-flow blocks
+    # Every block type has a page, and every page's example passes `blocks_validate` (and `skywrights blocks
     # validate`).
     def test_every_block_type_has_a_page_and_every_example_validates(self):
         types = {block["type"] for block in cli_json("list")["blocks"]} | {"decide"}
@@ -71,7 +71,7 @@ class BookOnTheCli(unittest.TestCase):
             self.assertEqual((code, result and result["valid"]), (0, True), (page_id, result))
         self.assertEqual(types - blocks, set())
 
-    # `feature-flow blocks book --markdown` prints exactly the text of `guides/flow-book.md`.
+    # `skywrights blocks book --markdown` prints exactly the text of `guides/flow-book.md`.
     def test_markdown_is_exactly_the_guide(self):
         self.assertTrue(BOOK.is_file(), "guides/flow-book.md is missing")
         code, out, err = s.cli(s.ROOT, "blocks", "book", "--markdown")

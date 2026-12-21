@@ -110,7 +110,7 @@ class Drive(unittest.TestCase):
         return out
 
     def build(self, rel, files=None, lane=None, status="resolved"):
-        where = self.repo.path(".feature-flow/lanes/f/lane-%s" % lane) if lane else self.dir
+        where = self.repo.path(".skywrights/lanes/f/lane-%s" % lane) if lane else self.dir
         name = Path(rel).stem
         for path, text in (files or {"work-%s.txt" % name: "work\n"}).items():
             (where / path).parent.mkdir(parents=True, exist_ok=True)
@@ -123,7 +123,7 @@ class Drive(unittest.TestCase):
                            stderr=subprocess.PIPE)
 
     def append(self, rel, text, lane=None):
-        where = self.repo.path(".feature-flow/lanes/f/lane-%s" % lane) if lane else self.dir
+        where = self.repo.path(".skywrights/lanes/f/lane-%s" % lane) if lane else self.dir
         with open(str(where / rel), "a", encoding="utf-8") as handle:
             handle.write(text)
         for args in (("add", "-A"), ("commit", "-qm", "ask")):
@@ -169,9 +169,9 @@ class Drive(unittest.TestCase):
 
 
 def load_contract(test):
-    """feature_flow.conductor.contract, or a failure that says the module is not written."""
+    """skywrights.conductor.contract, or a failure that says the module is not written."""
     import importlib
     try:
-        return importlib.import_module("feature_flow.conductor.contract")
+        return importlib.import_module("skywrights.conductor.contract")
     except ImportError as err:
-        test.fail("feature_flow.conductor.contract cannot be imported: %s" % err)
+        test.fail("skywrights.conductor.contract cannot be imported: %s" % err)

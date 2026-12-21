@@ -19,7 +19,7 @@ HAS_MCP = importlib.util.find_spec("mcp") is not None
 
 def run_cli(cwd, *args, stdin=b"", python_args=()):
     return subprocess.run(
-        [sys.executable, *python_args, "-m", "feature_flow", "blocks", *args],
+        [sys.executable, *python_args, "-m", "skywrights", "blocks", *args],
         cwd=cwd,
         env=dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1", FLOW_DIR="plans"),
         input=stdin,
@@ -36,7 +36,7 @@ class BlocksMcpOptionalTests(unittest.TestCase):
         self.assertEqual(run.stdout, b"")
         error = json.loads(run.stderr)["error"]
         self.assertEqual(error["code"], "mcp_unavailable")
-        self.assertIn("feature-flow-cli[mcp]", error["message"])
+        self.assertIn("skywrights[mcp]", error["message"])
         self.assertIn("Python 3.10", error["message"])
 
 
@@ -54,7 +54,7 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
 
         params = StdioServerParameters(
             command=sys.executable,
-            args=["-m", "feature_flow", "blocks", "mcp", *options],
+            args=["-m", "skywrights", "blocks", "mcp", *options],
             env={"PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1", "FLOW_DIR": "plans"},
             cwd=self.cwd,
         )
@@ -63,7 +63,7 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
                 async with stdio_client(params, errlog=stderr) as (read, write):
                     async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=120)) as client:
                         initialized = await client.initialize()
-                        self.assertEqual(initialized.serverInfo.name, "feature-flow-blocks")
+                        self.assertEqual(initialized.serverInfo.name, "skywrights-blocks")
                         self.assertIsNotNone(initialized.capabilities.tools)
                         yield client
             except Exception:
@@ -139,10 +139,10 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(list(self.cwd.iterdir()), [])
 
     async def test_drive_status_over_stdio_matches_the_direct_call(self):
-        from feature_flow.commands import block_api
+        from skywrights.commands import block_api
 
         subprocess.run(["git", "init", "-q", str(self.cwd)], check=True, capture_output=True, timeout=10)
-        state = self.cwd / ".feature-flow" / "state"
+        state = self.cwd / ".skywrights" / "state"
         state.mkdir(parents=True)
         (state / "progress-f.log").write_text("2026-12-13T10:00:00Z WAKE done: x\n", encoding="utf-8")
         expected = block_api.drive_status(self.cwd.resolve(), "f")
@@ -261,7 +261,7 @@ class BlocksMcpTests(unittest.IsolatedAsyncioTestCase):
                 "answer": "Keep the old format.", "why": "Existing readers use it.",
             }
             state = f"block_run={json.dumps(progress)}\nconsultations={json.dumps([consultation])}\n".encode()
-            path = repo / ".feature-flow" / "state" / "flow-sample.state"
+            path = repo / ".skywrights" / "state" / "flow-sample.state"
             path.parent.mkdir(parents=True)
             path.write_bytes(state)
             path.with_suffix(".trust").write_text(

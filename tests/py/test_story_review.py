@@ -271,7 +271,7 @@ class StoryReview(unittest.TestCase):
 
     def test_another_story_does_not_consume_the_active_review_limit(self):
         self.to_review("light")
-        path = self.repo.path(".feature-flow/state/flow-f.state")
+        path = self.repo.path(".skywrights/state/flow-f.state")
         with path.open("a", encoding="utf-8") as handle:
             handle.write("checkpoint_round=3\nstory_round.s2=3\n")
         self.answer(FAIL_02)

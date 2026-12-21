@@ -11,10 +11,10 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.pages import flow_plan  # the modules under test, from this checkout
-from feature_flow.conductor import prompts
-from feature_flow.plan import status
-from feature_flow.plan import builders
+from skywrights.pages import flow_plan  # the modules under test, from this checkout
+from skywrights.conductor import prompts
+from skywrights.plan import status
+from skywrights.plan import builders
 from test_lanes_width import CSV, write_plan
 
 SCRIPTS = helpers.ROOT / "scripts"

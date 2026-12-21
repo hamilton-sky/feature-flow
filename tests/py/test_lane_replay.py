@@ -24,7 +24,7 @@ class Replay(unittest.TestCase):
                 self.assertFalse(row["waits"])
                 continue
             self.assertEqual((row["ready"], row["compatible"]), (3, 2))
-            self.assertIn("03 waits for 02: level 3 shares the folder feature_flow/", row["waits"])
+            self.assertIn("03 waits for 02: level 3 shares the folder skywrights/", row["waits"])
 
     def test_real_first_assignments_match_each_replay(self):
         for row in replay():

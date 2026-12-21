@@ -9,9 +9,9 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow import cli, conductor  # the package under test, from this checkout
-from feature_flow.verify import proof
-from feature_flow.infra import git
+from skywrights import cli, conductor  # the package under test, from this checkout
+from skywrights.verify import proof
+from skywrights.infra import git
 
 FENCE = "```"
 
@@ -274,7 +274,7 @@ class TestFirst(unittest.TestCase):
         try:
             with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out), \
                     contextlib.ExitStack() as stack:
-                # this process runs the checkout's feature_flow, not the copy in the repo that was hashed
+                # this process runs the checkout's skywrights, not the copy in the repo that was hashed
                 stack.enter_context(mock.patch.object(conductor.Conductor, "check_code", lambda *a, **k: None))
                 for patch in patches:
                     stack.enter_context(patch)
@@ -343,7 +343,7 @@ class TestFirst(unittest.TestCase):
         self.assertIn("inconclusive", text)
         self.assertIn("missing runner", text)
         self.assertEqual(seen[-1], "")
-        self.assertNotIn("feature-flow-red-", self.repo.git("worktree", "list"))
+        self.assertNotIn("skywrights-red-", self.repo.git("worktree", "list"))
 
     def test_setup_errors_and_unexplained_exits_cannot_prove_red(self):
         self.prepare()
@@ -478,7 +478,7 @@ class TestFirst(unittest.TestCase):
         branch = self.repo.git("symbolic-ref", "--short", "HEAD")
         self.write("tests/t.txt", "test")
         self.repo.git("checkout", "-q", "--detach", "HEAD")
-        state = self.repo.path(".feature-flow/state/flow-f.state")
+        state = self.repo.path(".skywrights/state/flow-f.state")
         state.write_text(state.read_text(encoding="utf-8") + "restore=%s\n" % branch, encoding="utf-8")
         rc, out = self.repo.flow("next")  # the ticket is still claimed, so this builds again
         self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
@@ -513,7 +513,7 @@ class TestFirst(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
         self.assertEqual(self.repo.state().get("restore", ""), "")
-        self.assertNotIn("feature-flow-red-", self.repo.git("worktree", "list"))
+        self.assertNotIn("skywrights-red-", self.repo.git("worktree", "list"))
 
 
 class chdir:
@@ -747,7 +747,7 @@ class CodeBeforeTest(unittest.TestCase):
 
 class CodexAdapterNames(unittest.TestCase):
     def test_each_codex_spawn_has_a_unique_task_name(self):
-        for rel in ("adapters/codex/feature-flow/SKILL.md", ".agents/skills/feature-flow/SKILL.md"):
+        for rel in ("adapters/codex/skywrights/SKILL.md", ".agents/skills/skywrights/SKILL.md"):
             text = (helpers.ROOT / rel).read_text(encoding="utf-8")
             self.assertNotIn('task_name="ticket_reviewer"', text)
             self.assertNotIn('task_name="ticket_builder"', text)

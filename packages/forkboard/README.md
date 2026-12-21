@@ -2,9 +2,9 @@
 
 Review a design on its diagrams before the code is written.
 
-A coding agent proposes two or three ways to build something, each with a mermaid flowchart. Forkboard turns that into one page people can read, edit and ask questions on, and gives the agent back what they did. It started as the brainstorm review page of [feature-flow](../../README.md), which still uses it, and is now its own package so it can grow without making the harness bigger.
+A coding agent proposes two or three ways to build something, each with a mermaid flowchart. Forkboard turns that into one page people can read, edit and ask questions on, and gives the agent back what they did. It started as the brainstorm review page of [skywrights](../../README.md), which still uses it, and is now its own package so it can grow without making the harness bigger.
 
-Version 0.1.0 was the extraction: the same page feature-flow 0.25 made, behind a stable document format. 0.2.0 adds the Arrange button and four more themes that shape the boxes as well as the colours. 0.3.0 adds steps (a page that grows, with each done step folded into its summary and a Change button) and choices (buttons and boxes whose picks the tool reads back). 0.4.0 shows the steps as tabs with an Approve button on the current one: picks wait until Approve saves them, with the step's approval, in one save; each option's note is shown under its choice; and each option, and each subject a section names in `ask_about`, gets an Ask Claude button. See [Where it is going](#where-it-is-going) for what comes next.
+Version 0.1.0 was the extraction: the same page skywrights 0.25 made, behind a stable document format. 0.2.0 adds the Arrange button and four more themes that shape the boxes as well as the colours. 0.3.0 adds steps (a page that grows, with each done step folded into its summary and a Change button) and choices (buttons and boxes whose picks the tool reads back). 0.4.0 shows the steps as tabs with an Approve button on the current one: picks wait until Approve saves them, with the step's approval, in one save; each option's note is shown under its choice; and each option, and each subject a section names in `ask_about`, gets an Ask Claude button. See [Where it is going](#where-it-is-going) for what comes next.
 
 ![A Forkboard review page for a rate-limits brainstorm: the sidebar, option A's editable diagram and its pros, cons, size and risky areas](../../docs/forkboard.png)
 
@@ -69,9 +69,9 @@ Two parts are optional. `steps` (`[{"name": "Setup", "state": "done", "summary":
 
 A section's `kind` is `text`, `chosen`, `rejected`, `open` or `callout`. Figures are numbered in the page's order from 1. Each figure in `state.json` keeps a fingerprint of the diagram it was built from, so a tool writing a version back can refuse when its own copy changed since. A reader refuses a document whose schema major it does not know. The full description is in [forkboard/doc.py](forkboard/doc.py).
 
-## How feature-flow uses it
+## How skywrights uses it
 
-feature-flow's `brainstorm-page` reads the brainstorm's own conventions (its Chosen, Rejected and Open sections, and which option the Chosen line picks) into a review document, and calls Forkboard to make the page. Writing a version back into `brainstorm.md` is feature-flow's job. Every feature-flow install carries a copy of Forkboard inside its package (`feature_flow/_forkboard/`), so the brainstorm page works under `python3 -I` and needs nothing extra installed.
+skywrights's `brainstorm-page` reads the brainstorm's own conventions (its Chosen, Rejected and Open sections, and which option the Chosen line picks) into a review document, and calls Forkboard to make the page. Writing a version back into `brainstorm.md` is skywrights's job. Every skywrights install carries a copy of Forkboard inside its package (`skywrights/_forkboard/`), so the brainstorm page works under `python3 -I` and needs nothing extra installed.
 
 ## Tests
 

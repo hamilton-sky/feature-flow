@@ -106,8 +106,8 @@ class ReadmeLinks(unittest.TestCase):
     """PyPI shows the README with no repository around it: a relative link there leads nowhere."""
 
     LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)\)")
-    OURS = re.compile(r"^https://(?:github\.com/hamilton-sky/feature-flow/blob/main|"
-                      r"raw\.githubusercontent\.com/hamilton-sky/feature-flow/main)/([^#?]+)")
+    OURS = re.compile(r"^https://(?:github\.com/hamilton-sky/skywrights/blob/main|"
+                      r"raw\.githubusercontent\.com/hamilton-sky/skywrights/main)/([^#?]+)")
 
     def test_first_run_precedes_advanced_options_and_keeps_the_evidence_visible(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")

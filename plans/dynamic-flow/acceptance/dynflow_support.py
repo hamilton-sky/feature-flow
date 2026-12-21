@@ -1,7 +1,7 @@
 """Shared driver for the dynamic-flow acceptance tests: a throwaway git repo with a plan and a scripted session.
 
 Everything here calls the system from outside: the conductor through scripts/flow-trust.py (the runner the skill
-uses), `python -m feature_flow blocks ...` for the CLI, and the MCP server over stdio. Builds and reviews are
+uses), `python -m skywrights blocks ...` for the CLI, and the MCP server over stdio. Builds and reviews are
 scripted: the driver commits a ticket's files and writes the reviewer's reply. No model runs.
 """
 
@@ -35,11 +35,11 @@ TRUST_RE = re.compile(r"^TRUST ([0-9a-f]{16}\.[0-9a-f]{16})$")
 
 
 def cli(cwd, *args, stdin=None, env=None):
-    """`python -m feature_flow <args>` run in cwd. Returns (exit code, stdout, stderr) as text."""
+    """`python -m skywrights <args>` run in cwd. Returns (exit code, stdout, stderr) as text."""
     full = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
     full.update(PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
     full.update(env or {})
-    run = subprocess.run([sys.executable, "-m", "feature_flow", *args], cwd=str(cwd), env=full, input=stdin,
+    run = subprocess.run([sys.executable, "-m", "skywrights", *args], cwd=str(cwd), env=full, input=stdin,
                          capture_output=True, text=True, timeout=120)
     return run.returncode, run.stdout, run.stderr
 
@@ -122,7 +122,7 @@ def check_step(check_id="migration", at="after_build", step_id=None):
 
 VERIFY_SCRIPT = (
     "import sys\nfrom pathlib import Path\n"
-    "state = Path('.feature-flow/state')\n"
+    "state = Path('.skywrights/state')\n"
     "if state.is_dir():\n"
     "    with (state / 'ran').open('a') as history:\n"
     "        print(sys.argv[1], file=history)\n"
@@ -140,7 +140,7 @@ class Run:
         self.dir = self.repo.dir.resolve()
         self.repo.dir = self.dir
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             holder = tempfile.TemporaryDirectory()
             test.addCleanup(holder.cleanup)
             self.homes[name] = holder.name
@@ -251,7 +251,7 @@ class Run:
         return self.call("prompt")
 
     def log(self):
-        path = self.dir / ".feature-flow/state/flow-f.log"
+        path = self.dir / ".skywrights/state/flow-f.log"
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
     def log_events(self):
@@ -267,7 +267,7 @@ class Run:
         return any(t == text and (ticket is None or who == ticket) for who, t in self.log_events())
 
     def marks(self):
-        path = self.dir / ".feature-flow/state/ran"
+        path = self.dir / ".skywrights/state/ran"
         return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
 
     # driving
@@ -337,7 +337,7 @@ def digest_of(out):
 
 
 def validate(flow):
-    """`feature-flow blocks validate -` on a flow. Returns (exit code, parsed JSON or None)."""
+    """`skywrights blocks validate -` on a flow. Returns (exit code, parsed JSON or None)."""
     code, out, err = cli(ROOT, "blocks", "validate", "-", stdin=json.dumps(flow))
     try:
         return code, json.loads(out)

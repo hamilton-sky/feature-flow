@@ -9,8 +9,8 @@ from importlib.util import find_spec
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
-from feature_flow.plan.block_ratchet import classify
+from skywrights.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan.block_ratchet import classify
 
 MODES = ("small", "feature", "careful")
 STEPS = ("build", "ticket-review", "feature-review", "ticket-ask", "build-scouts", "tester")
@@ -103,7 +103,7 @@ class ContextRatchet(unittest.TestCase):
         self.assertIn("context", [item["change"] for item in found["changes"]])
 
     def test_version_two_is_unchanged(self):
-        from feature_flow.plan.block_modes import mode_flow
+        from skywrights.plan.block_modes import mode_flow
         old = mode_flow("careful")
         new = copy.deepcopy(old)
         step_of(new, "build")["inputs"]["context"] = NOTE

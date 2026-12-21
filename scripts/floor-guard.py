@@ -14,16 +14,16 @@ import importlib.util
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
-for root in (here.parent, here.parent / ".feature-flow"):
-    if (root / "feature_flow" / "__init__.py").is_file():
+for root in (here.parent, here.parent / ".skywrights"):
+    if (root / "skywrights" / "__init__.py").is_file():
         break
 else:
-    sys.exit("feature_flow package not found beside %s" % here)
-pkg = root / "feature_flow"  # loaded by path, so no folder joins sys.path
+    sys.exit("skywrights package not found beside %s" % here)
+pkg = root / "skywrights"  # loaded by path, so no folder joins sys.path
 spec = importlib.util.spec_from_file_location(
-    "feature_flow", pkg / "__init__.py", submodule_search_locations=[str(pkg)])
-sys.modules["feature_flow"] = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(sys.modules["feature_flow"])
-from feature_flow.verify.floorguard import main
+    "skywrights", pkg / "__init__.py", submodule_search_locations=[str(pkg)])
+sys.modules["skywrights"] = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sys.modules["skywrights"])
+from skywrights.verify.floorguard import main
 
 sys.exit(main())

@@ -79,7 +79,7 @@ class PlanCheck(unittest.TestCase):
 
     # `plan-accept` refuses a draft whose `flow.json` fails validation (it runs the same lint).
     def test_plan_accept_refuses_a_draft_with_an_invalid_flow(self):
-        draft = self.repo.path(".feature-flow/state/draft/g")
+        draft = self.repo.path(".skywrights/state/draft/g")
         write_plan(draft, broken_flow())
         env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
 
