@@ -136,6 +136,7 @@ def diff_names(base, head, exclude, cwd=None):
 # the installer's record of what it wrote: the paths, and the sha256 of each as it wrote it
 INSTALLED = Path(".feature-flow") / "installed.txt"
 HASHES = Path(".feature-flow") / "installed.sha256"
+MANIFEST = Path(".feature-flow") / "install-manifest.json"
 
 
 def _read_lines(path):
@@ -168,7 +169,7 @@ def changes(cwd=None):
         code, path = entry[:2], entry[3:]
         if code[0] in "RC":
             i += 1  # the rename's source path follows
-        if path in (INSTALLED.as_posix(), HASHES.as_posix()):
+        if path in (INSTALLED.as_posix(), HASHES.as_posix(), MANIFEST.as_posix()):
             continue
         if path in hashes:
             # only a worktree change: a staged version would ride along in the next commit

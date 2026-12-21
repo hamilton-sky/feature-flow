@@ -4,7 +4,10 @@ usage: python3 install.py [target-repo] [--agent claude|codex|all] [--user] [--p
 copies the feature-flow skill, its roles, scripts and guides into a repo so the flow works there.
 a file that already exists and differs is kept and reported, unless --force is given or nobody
 edited it since an earlier feature-flow install wrote it (then it is updated).
-nothing is ever deleted. --user installs for every repo and writes nothing into one: the skills and
+a file an earlier install wrote that this version no longer ships is removed only while it still holds the
+bytes that install recorded, else kept and named. The records are .feature-flow/install-manifest.json (the
+manifest: path, sha256, profile, version), installed.txt and installed.sha256. A run that fails half way puts
+every file back. --user installs for every repo and writes nothing into one: the skills and
 roles go to ~/.claude and ~/.agents, the scripts, guides, roles and Python package to ~/.feature-flow.
 CLAUDE_HOME overrides ~/.claude, AGENTS_HOME ~/.agents and FEATURE_FLOW_HOME ~/.feature-flow for --user.
 
@@ -22,6 +25,7 @@ import subprocess
 import sys
 
 import feature_flow
+from feature_flow.commands import install_manifest as manifest
 from feature_flow.commands.released import RELEASED
 from feature_flow.infra.paths import BUNDLE, agent_home, flow_home, source_root, user_home  # noqa: F401
 
@@ -44,7 +48,7 @@ a file that already exists and differs is kept and reported, unless --force is g
   still exactly what an earlier feature-flow install wrote (then it is updated).
   --private keeps the install out of git: its paths go into .git/info/exclude, which is never
     committed, so only the plans and tickets are. Later installs keep that list up to date.
-nothing is ever deleted. CLAUDE_HOME overrides ~/.claude, AGENTS_HOME ~/.agents and FEATURE_FLOW_HOME
+nothing else is ever deleted. CLAUDE_HOME overrides ~/.claude, AGENTS_HOME ~/.agents and FEATURE_FLOW_HOME
   ~/.feature-flow for --user.
 """
 
@@ -208,17 +212,28 @@ class Installer:
         if user_level and agent in ("codex", "all"):
             self.records.append((self.agents_dir, USER_HASHES))
         self.recorded = dict((root, self._read_hashes(root + "/" + record)) for root, record in self.records)
+        # the manifest: a repo's in .feature-flow/, a user install's in the flow home; each root has a label in it
+        self.manifest_path = (self.flow_dir if user_level else target + "/.feature-flow") + "/" + manifest.MANIFEST_NAME
+        self.labels = {target: "repo"} if not user_level else dict(
+            (d, label) for d, label in ((self.flow_dir, "flow"), (self.claude_dir, "claude"), (self.agents_dir, "agents")) if d)
+        self.retired = []
+        loaded = manifest.load(self.manifest_path)
+        self.manifested = dict((root, loaded.get(self.labels[root], {})) for root, _ in self.records)
+        self.journal = manifest.Journal()
+        self.planned = set()  # every destination this run handled, written or kept
+        self.handled = set()  # the folders it installs into
 
     def place(self, file, dest, data=None):
         """One file: add it, replace it (--force), leave it alone (same) or keep the user's version.
         data is a transformed copy of file, written with mode 644."""
         new = _read(file) if data is None else data
+        self.planned.add(dest)
         if not os.path.exists(dest):
             self.out("  add     " + dest)
             self.added += 1
             self.written[dest] = new
             if not self.dry:
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                self.journal.makedirs(os.path.dirname(dest))
                 self._copy(file, dest, data)
         elif new is not None and _read(dest) == new:
             self.same += 1
@@ -263,20 +278,27 @@ class Installer:
             return False
         digest = _sha256(old)
         root, rel = self.locate(dest)
-        return digest in RELEASED or self.recorded.get(root, {}).get(rel) == digest
+        return (digest in RELEASED or self.recorded.get(root, {}).get(rel) == digest
+                or self.manifested.get(root, {}).get(rel) == digest)
 
-    @staticmethod
-    def _copy(file, dest, data):
-        """cp -p: contents, mode and times."""
-        if data is None:
-            shutil.copy2(file, dest)
-            return
-        with open(dest, "wb") as f:
-            f.write(data)
-        os.chmod(dest, 0o644)
+    def _copy(self, file, dest, data):
+        """cp -p: contents, mode and times, written beside dest and moved into place."""
+        tmp = dest + ".new"
+        try:
+            if data is None:
+                shutil.copy2(file, tmp)
+            else:
+                with open(tmp, "wb") as f:
+                    f.write(data)
+                os.chmod(tmp, 0o644)
+            self.journal.replace(tmp, dest)
+        finally:
+            if os.path.lexists(tmp):
+                os.remove(tmp)
 
     def copy_tree(self, src, dest, skip=None):
         """Every file under src, except those under src/skip."""
+        self.handled.add(dest)
         if not os.path.isdir(src):
             return
         for file in _files(src):
@@ -287,6 +309,8 @@ class Installer:
 
     def install_codex(self):
         here = self.here
+        self.handled.update(self.agents_dir + "/skills/" + name for name in SKILLS)
+        self.handled.add(self.target + "/.agents/flow-roles")
         self.copy_tree(here + "/adapters/codex/feature-flow", self.agents_dir + "/skills/feature-flow")
         for name in SKILLS:
             if name == "feature-flow":
@@ -320,6 +344,9 @@ class Installer:
             except OSError:
                 pass
         hashes = dict((root, dict(self.recorded[root])) for root, _ in self.records)
+        for gone in self.retired:
+            root, rel = self.locate(gone)
+            hashes[root].pop(rel, None)
         for dest, data in self.written.items():
             root, rel = self.locate(dest)
             if root == self.target:
@@ -328,9 +355,9 @@ class Installer:
                 hashes[root][rel] = _sha256(data)
         changed = False
         if not self.user_level:
-            names.update((INSTALLED, HASHES))
+            names.update((INSTALLED, HASHES, manifest.MANIFEST_REL))
             names = sorted(n for n in names
-                           if n in (INSTALLED, HASHES) or (n and os.path.isfile(self.target + "/" + n)))
+                           if n in (INSTALLED, HASHES, manifest.MANIFEST_REL) or (n and os.path.isfile(self.target + "/" + n)))
             changed = self._write(self.target + "/" + INSTALLED, "".join(n + "\n" for n in names))
         for root, record in self.records:
             kept = names if root == self.target else sorted(
@@ -338,22 +365,56 @@ class Installer:
             text = "".join("%s  %s\n" % (hashes[root][n], n) for n in kept if n in hashes[root])
             if self._write(root + "/" + record, text) and root == self.target:
                 changed = True
+        owned = dict((self.labels[root], dict((n, hashes[root][n]) for n in hashes[root]
+                                              if os.path.isfile(root + "/" + n))) for root, _ in self.records)
+        if self._write(self.manifest_path, manifest.render(feature_flow.__version__, owned)) and not self.user_level:
+            changed = True
         return changed
 
-    @staticmethod
-    def _write(path, text):
+    def retire(self):
+        """A file an earlier install recorded, in a folder this run installs into, that this version no longer
+        ships: removed only while it holds the bytes recorded for it (unedited), else kept and named."""
+        self.retired = []
+        if manifest.newer_format(self.manifest_path):
+            self.out("note: %s was written by a newer feature-flow: not used, nothing is removed on its authority"
+                     % self.manifest_path)
+            return 0
+        removed = 0
+        for root, _ in self.records:
+            old = dict(self.recorded[root])
+            for rel, digest in self.manifested[root].items():
+                old.setdefault(rel, digest)
+            for rel in sorted(old, key=os.fsencode):
+                dest = root + "/" + rel
+                if (dest in self.planned or not os.path.lexists(dest)
+                        or not any(dest.startswith(h + "/") for h in self.handled)):
+                    continue
+                data = _read(dest) if os.path.isfile(dest) and not os.path.islink(dest) else None
+                digests = (old[rel], self.recorded[root].get(rel), self.manifested[root].get(rel))
+                if data is None or os.stat(dest).st_nlink > 1 or _sha256(data) not in digests:
+                    self.out("  kept    " + dest + " (no longer shipped, but edited since the install)")
+                    self.kept += 1
+                    continue
+                self.out("  remove  " + dest)
+                removed += 1
+                self.retired.append(dest)
+                if not self.dry:
+                    self.journal.remove(dest)
+        return removed
+
+    def _write(self, path, text):
         try:
             with open(path, encoding="utf-8", newline="") as f:
                 if f.read() == text:
                     return False
         except (OSError, UnicodeDecodeError):
             pass
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self.journal.makedirs(os.path.dirname(path))
         # a new file moved into place: a link at the path is replaced, never written through
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-        os.replace(tmp, path)
+        self.journal.replace(tmp, path)
         return True
 
     def exclude_file(self):
@@ -444,6 +505,15 @@ class Installer:
                      ' && git %scommit -m "chore: install feature-flow"' % (git_c, INSTALLED, git_c))
 
     def run(self):
+        """The install; if it fails half way, every file it touched is put back and the error goes on."""
+        try:
+            return self._install()
+        except BaseException:
+            self.journal.rollback()
+            self.out("install failed: the files it changed were put back as they were")
+            raise
+
+    def _install(self):
         here, agent = self.here, self.agent
         if self.dry:
             self.out("dry run: nothing will be written")
@@ -472,12 +542,14 @@ class Installer:
             self.copy_tree(self.package, self.target + "/.feature-flow/feature_flow", skip=BUNDLE)
             if self.forkboard:
                 self.copy_tree(self.forkboard, self.target + "/.feature-flow/feature_flow" + "/_forkboard")
+        gone = self.retire()
         listed = not self.dry and self.write_installed()
 
         self.out("")
         verb = "would add" if self.dry else "added"
-        self.out("%s %d, updated %d, already current %d, kept %d"
-                 % (verb, self.added, self.updated, self.same, self.kept))
+        self.out("%s %d, updated %d, already current %d, kept %d%s"
+                 % (verb, self.added, self.updated, self.same, self.kept,
+                    (", %s %d" % ("would remove" if self.dry else "removed", gone)) if gone else ""))
         self.report_leftovers(left)
 
         if not self.dry:

@@ -11,6 +11,7 @@ import shutil
 import stat
 import subprocess
 
+from feature_flow.commands import install_manifest as manifest
 from feature_flow.commands.install import (EXCLUDE_BEGIN, EXCLUDE_END, HASHES, INSTALLED, USER_HASHES, Installer,
                                            _logical_cwd, _read, _read_text, _sha256, agent_home, flow_home)
 from feature_flow.commands.released import RELEASED
@@ -108,9 +109,11 @@ def _drop_exclude_block(target, out, dry):
             f.write("".join(l + "\n" for l in lines))
 
 
-def remove_install(root, names, record_path, extra, force, dry, out, owned=False):
-    """Remove the files names (relative to root) that still hold their recorded bytes. Returns (removed, kept)."""
+def remove_install(root, names, record_path, extra, force, dry, out, owned=False, manifested=None):
+    """Remove the files names (relative to root) that still hold their recorded bytes (in the hash record or
+    the manifest). Returns (removed, kept)."""
     recorded = _recorded(record_path)
+    manifested = manifested or {}
     removed = kept = 0
     for rel in names:
         if rel in extra:
@@ -131,7 +134,8 @@ def remove_install(root, names, record_path, extra, force, dry, out, owned=False
         # and --force unlinks it without opening it or following it
         data = _read(path) if stat.S_ISREG(mode) else None
         # the path's own record decides; the released hashes cover only an install old enough to have none
-        unchanged = data is not None and (_sha256(data) == recorded[rel] if rel in recorded else _sha256(data) in RELEASED)
+        unchanged = data is not None and (_sha256(data) in (recorded[rel], manifested.get(rel)) if rel in recorded
+                                          else _sha256(data) in RELEASED or _sha256(data) == manifested.get(rel))
         if not (unchanged or force):
             out("  kept    %s (edited since the install, use --force to remove it)" % path)
             kept += 1
@@ -150,9 +154,11 @@ def uninstall_repo(target, force, dry, out):
         out("no feature-flow install found in %s (no %s)" % (target, INSTALLED))
         return 1
     names = [n.strip() for n in listed.splitlines() if n.strip()]
-    removed, kept = remove_install(target, names, target + "/" + HASHES, (INSTALLED, HASHES), force, dry, out)
+    extra = (INSTALLED, HASHES, manifest.MANIFEST_REL)
+    removed, kept = remove_install(target, names, target + "/" + HASHES, extra, force, dry, out,
+                                   manifested=manifest.load(target + "/" + manifest.MANIFEST_REL).get("repo"))
     if not kept:
-        for rel in (INSTALLED, HASHES):
+        for rel in extra:
             if os.path.lexists(target + "/" + rel):
                 out("  remove  %s/%s" % (target, rel))
                 removed += 1
@@ -167,13 +173,16 @@ def uninstall_user(force, dry, out):
     removed = kept = found = 0
     flow = flow_home()
     roots = flow, agent_home("claude"), agent_home("agents")
+    loaded = manifest.load(flow + "/" + manifest.MANIFEST_NAME)
     for root in roots:
         record = root + "/" + USER_HASHES
         recorded = _recorded(record)
         if not recorded:
             continue
         found += 1
-        r, k = remove_install(root, sorted(recorded), record, (), force, dry, out, root == flow)
+        label = {flow: "flow", agent_home("claude"): "claude", agent_home("agents"): "agents"}[root]
+        r, k = remove_install(root, sorted(recorded), record, (), force, dry, out, root == flow,
+                              loaded.get(label))
         removed += r
         kept += k
         if not k and os.path.lexists(record):
@@ -181,6 +190,13 @@ def uninstall_user(force, dry, out):
             removed += 1
             if not dry:
                 os.remove(record)
+        if root == flow and not k:
+            mpath = flow + "/" + manifest.MANIFEST_NAME
+            if os.path.lexists(mpath):
+                out("  remove  " + mpath)
+                removed += 1
+                if not dry:
+                    os.remove(mpath)
         if root == flow and not k and not dry:
             shutil.rmtree(os.path.join(root, "__pycache__"), ignore_errors=True)
             try:

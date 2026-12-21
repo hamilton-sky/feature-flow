@@ -65,13 +65,13 @@ The plugin carries the skills, the roles (named `feature-flow:ticket-builder` an
 | Scripts go to | `<repo>/scripts/` | `<repo>/scripts/` |
 | Guides, roles and the conductor go to | `<repo>/.feature-flow/` | `<repo>/.feature-flow/` |
 
-Next to the `feature-flow` skill it installs `architect-review` and `automation-design`. The installer never deletes anything. A file that already exists and differs is kept and reported; `--force` replaces it. `--dry-run` shows what would change and writes nothing. `CLAUDE_HOME` and `AGENTS_HOME` move the user folders. With `--user` the skill and roles go to the user folders, and the scripts, guides, conductor and package go to `~/.feature-flow/` (`FEATURE_FLOW_HOME` moves it); nothing is written into a repo.
+Next to the `feature-flow` skill it installs `architect-review` and `automation-design`. A file that already exists and differs is kept and reported; `--force` replaces it. The one thing an install removes is a file an earlier install recorded and this version no longer ships, and only while it still holds the recorded bytes ([Migrating](#migrating-and-rolling-back)). `--dry-run` shows what would change and writes nothing. `CLAUDE_HOME` and `AGENTS_HOME` move the user folders. With `--user` the skill and roles go to the user folders, and the scripts, guides, conductor and package go to `~/.feature-flow/` (`FEATURE_FLOW_HOME` moves it); nothing is written into a repo.
 
 The Claude Code skill is `skills/feature-flow/`. The Codex skill is written by hand in `adapters/codex/feature-flow/`, with an `agents/openai.yaml` that sets `allow_implicit_invocation: false`, so it runs only when you name it. The steps are the same; only the way a subagent is started differs. Your own `AGENTS.md` and `CLAUDE.md` are never touched.
 
 ## Committing or hiding the install
 
-The installer lists what it wrote in `.feature-flow/installed.txt`, with each file's hash in `.feature-flow/installed.sha256`. Commit those files (`git add --pathspec-from-file=.feature-flow/installed.txt`); until you do, the flow does not count them as uncommitted changes. Installing a newer version over an older one updates every file nobody edited since it was installed, and keeps (and names) the ones you changed; `--force` replaces those too.
+The installer lists what it wrote in `.feature-flow/installed.txt`, with each file's hash in `.feature-flow/installed.sha256` and in `.feature-flow/install-manifest.json`. Commit those files (`git add --pathspec-from-file=.feature-flow/installed.txt`); until you do, the flow does not count them as uncommitted changes. Installing a newer version over an older one updates every file nobody edited since it was installed, and keeps (and names) the ones you changed; `--force` replaces those too.
 
 To keep the install out of git, so only your plans and tickets get committed, install with `--private`. It lists the installed files in `.git/info/exclude`, which git reads like `.gitignore` but never commits, and later installs keep that list up to date. If you already committed the install, it prints the `git rm --cached` command that untracks it and keeps the files. Every clone then needs its own install.
 
@@ -93,3 +93,26 @@ Earlier versions had seven skills and an unattended loop. The five flow skills a
 The installer never deletes the old skill folders, but it names any it finds. Delete them from `.claude/skills/` or `.agents/skills/` yourself.
 
 **Between versions, upgrade between features, not in the middle of a run.** The skill pins the sha256 of `scripts/flow-trust.py`, so a session started with the old skill stops with `flow-trust.py does not match this skill` once the new runner is installed. Finish the feature (or reach a `HANDOFF`), install the new version, commit it, and start the next session. Plans keep working across versions: a ticket with no `Level:` line keeps the pre-0.9.0 review rules, a plan with no `Touches:` lines runs one ticket at a time, and a plan with no `Acceptance:` line runs without a tester. [docs/releases.md](releases.md) lists what changed in each version.
+
+## Migrating and rolling back
+
+Ownership. Each install writes `install-manifest.json` (`"manifest": 1`): per file its path under a root (`repo`, or `flow`, `claude`, `agents` for `--user`), the sha256 written, the owning profile (`full`) and the package version. It sits in `<repo>/.feature-flow/` or in `~/.feature-flow/`, next to the older hash records, which are still written so an older installer can read them. A manifest from a newer format is reported and never used to remove anything. An install from before the manifest is owned by its hash record, or by `RELEASED`; a file with neither is not ours and is left alone.
+
+What an install or upgrade does to each path, with the `--dry-run` line that shows it:
+
+| Case | Action | Line |
+|---|---|---|
+| not there | write | `add` |
+| owned and unedited, version differs | replace | `update` |
+| shipped, but edited since (or unknown, with no record) | keep, report | `kept ... (differs from this version ...)` |
+| recorded, no longer shipped, unedited | remove | `remove` |
+| recorded, no longer shipped, edited | keep, report | `kept ... (no longer shipped, but edited ...)` |
+| not recorded at all | never touched | none |
+
+Only folders the run installs into are considered, so `--agent claude` does not retire files an earlier `--agent all` put under `.agents/`. `uninstall` removes the same owned, unedited files and the manifest; `--force` is the only way it removes an edited one.
+
+Interrupted runs. Every file is written beside its destination and moved into place, and the previous contents of each path are held until the run succeeds. If a step fails, the files it replaced or removed are restored, the ones it added are deleted, and the command exits 1. A repeat of the same command is then safe.
+
+Trust pins. The skill pins the sha256 of `scripts/flow-trust.py`, and the conductor pins the code it started with. Install refuses while a run is open in the repo (`--force` overrides) and nothing here re-pins anything: an active run finishes on the runtime it started with, so finish it (or reach a `HANDOFF`) before upgrading. A run that did meet a changed runtime stops with `STOP flow code changed while building`; `feature-flow resume <feature> --dry-run` shows what it would accept and `--accept-code` is the explicit, reviewed step.
+
+Rolling back. Older installers never delete, so go back in this order: run `feature-flow uninstall` with the version that is installed (it removes only its own unedited files and the manifest), then install the prior distribution (`uvx feature-flow-cli==<version> install`), then commit. The distribution and the owned resources (skills, roles, scripts, guides, package) are restored together because one install writes them all. Installing an older version straight over a newer one replaces changed files, but only a version with this migration also removes the files the newer one added; an older installer leaves them. Run state in `.feature-flow/state/` and plans are never part of either.
