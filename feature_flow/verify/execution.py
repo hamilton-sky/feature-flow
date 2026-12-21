@@ -114,9 +114,9 @@ def tap_outcomes(text):
     return (tap.passed, tap.failed), tap.malformed or bool(tap.skipped or tap.todo or not tap.points)
 
 
-def report(text, *, before=None):
+def report(text, *, before=None, assertion_lines=()):
     """Return the optional structured result or a static reason its counts cannot be used."""
-    data, tap, issue = _read(text.splitlines())
+    data, tap, issue = _read(text.splitlines(), assertion_lines=assertion_lines if before else ())
     if not issue and tap.node and before is not None and (tap.node[2] or before != bool(tap.node[1])):
         return None, "Node runner summary is incomplete or conflicts with the acceptance phase"
     return data, issue
@@ -159,7 +159,7 @@ def _python_summary(line, ran):
     return None
 
 
-def _read(lines):
+def _read(lines, *, assertion_lines=()):
     """Read one command's structured report and recognizable zero-execution results."""
     reports = []
     empty = interrupted = False
@@ -168,7 +168,7 @@ def _read(lines):
     conflicting = False
     node = {}
     tap = _Tap()
-    for line in lines:
+    for index, line in enumerate(lines):
         line = line.rstrip("\r\n")
         if _CHILD_REPORT.match(line.strip()):
             return None, tap, "FLOW-VERIFICATION-CHILD is supported only in acceptance evidence"
@@ -176,7 +176,7 @@ def _read(lines):
             reports.append(line)
         if not line.strip():
             continue
-        if not interrupted and _INTERRUPTED.match(line.lstrip()):
+        if index not in assertion_lines and _INTERRUPTED.match(line.lstrip()):
             interrupted = True
         skipped = _UNITTEST_SKIPS.fullmatch(line)
         if _EMPTY.fullmatch(line) or (skipped and skipped[1] == total):

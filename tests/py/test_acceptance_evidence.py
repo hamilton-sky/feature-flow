@@ -15,6 +15,39 @@ from feature_flow.conductor.phases import test as tester
 
 
 class AcceptanceProof(unittest.TestCase):
+    def test_named_ui_poll_needs_a_corroborated_product_assertion(self):
+        commands = "Acceptance criteria: active, idle"
+        count = 'FAILED  active | clear filters\n        the clear control is present\n\n        0 !== 1\n'
+        wait = 'FAILED  idle | shows one control; then hides it\n        timed out waiting for the control to appear\n'
+        summary = 'FLOW-VERIFICATION {"status":"failed","failure_type":"product","executed":2,"passed":0,"failed":2,"skipped":0,"errors":0}\n'
+        ids = 'FLOW-ACCEPTANCE {"passed":[],"failed":["active","idle"]}'
+        text = count + wait + summary + ids
+        result = checks.Result(1, text)
+        self.assertFalse(acceptance.initial_problem(result, commands))
+        self.assertFalse(acceptance.initial_problem(checks.Result(1, wait + count + summary + ids), commands))
+        self.assertTrue(acceptance.initial_problem(result, commands, repair=True))
+        self.assertTrue(acceptance.initial_problem(result, ""))
+        self.assertTrue(acceptance.report_problem(checks.Result(0, text), commands, before=False))
+        self.assertTrue(execution.problem(text, success=False))
+        for bad in (wait + summary + ids, text.replace(summary, ""), text.replace(ids, ""),
+                    text.replace("FAILED  idle", "FAILED  other"), text.replace("FAILED  active", "FAILED  other"),
+                    text.replace("0 !== 1", "1 !== 2"), text.replace("clear control", "clear button"),
+                    text.replace("one control", "one result"), text.replace("product", "harness"),
+                    text.replace('"skipped":0', '"skipped":1'), text.replace('"idle"]', '"other"]'),
+                    text.replace("control to appear", "service to appear"),
+                    text.replace("        timed out", "timed out"),
+                    text.replace("        timed out", "        TimeoutError: timed out")):
+            with self.subTest(bad=bad):
+                self.assertTrue(acceptance.initial_problem(checks.Result(1, bad), commands))
+        for error in ("timed out waiting for startup", "Error: ECONNREFUSED", "HTTP 503",
+                      "timed out waiting for the control to appear", "TimeoutError: page.goto"):
+            with self.subTest(error=error):
+                self.assertTrue(acceptance.initial_problem(checks.Result(1, text + "\n" + error), commands))
+        for flag in ("timed_out", "output_truncated"):
+            incomplete = checks.Result(1, text)
+            setattr(incomplete, flag, True)
+            self.assertTrue(acceptance.initial_problem(incomplete, commands))
+
     def test_named_acceptance_cannot_override_conflicting_node_output(self):
         commands = "Acceptance criteria: login"
         passed = "ℹ tests 1\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\n"
