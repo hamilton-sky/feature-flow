@@ -30,7 +30,7 @@ def git(*args):
 
 def next_open_ticket():
     for path in sorted(Path("plans").glob("*/tasks/*.md")):
-        if "Status: resolved" not in path.read_text().splitlines()[:20]:
+        if not re.search(r"(?m)^Status: (resolved|submitted)$", "\n".join(path.read_text().splitlines()[:20])):
             return path
     return None
 
@@ -59,7 +59,9 @@ elif role == "ticket-builder":
     elif mode == "noop":
         print("changed nothing\nSTATUS: done")
     elif ticket is not None:
-        ticket.write_text(re.sub(r"(?m)^Status: .*$", "Status: resolved", ticket.read_text()))
+        text = ticket.read_text()
+        status = "submitted" if re.search(r"(?m)^Story: ", text) else "resolved"  # the conductor resolves story tickets
+        ticket.write_text(re.sub(r"(?m)^Status: .*$", "Status: " + status, text))
         Path("work-%s.txt" % ticket.stem).write_text("work\n")
         git("add", "-A")
         git("commit", "-qm", "feat: " + ticket.stem)

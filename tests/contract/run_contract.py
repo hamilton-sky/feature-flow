@@ -150,8 +150,8 @@ class Harness:
         result = Result(argv, code, out_path.read_text(encoding="utf-8", errors="replace"),
                         err_path.read_text(encoding="utf-8", errors="replace"), out_path)
         if self.log:
-            self.log.write(json.dumps(dict(argv=argv[len(self.cli):], exit=code, stdout=result.out[:4000],
-                                           stderr=result.err[:2000])) + "\n")
+            self.log.write(json.dumps(dict(argv=argv[len(self.cli):], exit=code, stdout=result.out[:60000],
+                                           stderr=result.err[:8000])) + "\n")
             self.log.flush()
         return result
 
