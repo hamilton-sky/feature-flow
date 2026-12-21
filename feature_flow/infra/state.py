@@ -191,6 +191,21 @@ def parse_log(text):
     return rows
 
 
+def logged_since_reopen(path, event):
+    """Whether event is already in the log with no RESET or BUILD after it (so the same completion repeats)."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    for line in reversed(lines):
+        name = line.split(",", 2)[-1]
+        if name == event:
+            return True
+        if name.split(" ", 1)[0] in ("RESET", "BUILD"):
+            return False
+    return False
+
+
 def log(path, num, event):
     with open(path, "a", encoding="utf-8") as handle:
         handle.write("%s,%s,%s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), num or "-", redaction.text(event)))

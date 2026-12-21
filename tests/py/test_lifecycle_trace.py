@@ -66,10 +66,10 @@ Offline limits (nearest seam used, and why):
 - Windows and Linux are untested (this was written and run on macOS only).
 
 Findings pinned here as current behavior (not endorsed; a refactor that "fixes" them should change this file on
-purpose): (1) `DONE` is not logged exactly once per delivery. A repeated `next` after completion and a no-op
-`run --resume` of a completed delivery each re-log `DONE <same revision>`; no ticket is rebuilt, re-verified or
-resolved again. (2) A direct (Quick) delivery has no ticket graph: `status <f> --json` exits 2. (3) A `Quick:` line
-in a direct run replaces `Test` in `verification.checks`.
+purpose): (1) A direct (Quick) delivery has no ticket graph: `status <f> --json` exits 2 with a message that says so
+(graph status is distinct from delivery JSON). (2) A `Quick:` line in a direct run replaces `Test` in
+`verification.checks`. Fixed: `DONE` is logged exactly once per delivery; a repeated `next` after completion and a
+no-op `run --resume` of a completed delivery no longer append another `DONE <revision>` line.
 """
 
 import json
@@ -537,6 +537,7 @@ class Checkpoints(unittest.TestCase):
         direct = rec("direct_quick")
         self.assertEqual(direct.get("status_graph")["code"], 2)
         self.assertIn("cannot read the current ticket inventory", direct.get("status_graph")["stderr"])
+        self.assertIn("direct (Quick) delivery has no ticket graph", direct.get("status_graph")["stderr"])
         self.assertEqual(direct.get("retro_json")["code"], 0)
         self.assertEqual(sorted(k for k in direct.files if k.startswith("export/")),
                          ["export/outcome.json", "export/retro.json", "export/retro.md"])
@@ -797,17 +798,15 @@ class Stories(unittest.TestCase):
         self.assertEqual(engine.facts["tickets"][4].count("Status: resolved"), 1)
         self.assertEqual(engine.facts["porcelain"], "")
 
-    def test_completion_never_resolves_or_builds_again_and_a_repeated_done_is_pinned(self):
-        # FINDING (pinned, current behavior): DONE is not logged exactly once. A repeated `next` after completion
-        # (engine) and a no-op `--resume` of a completed delivery (CLI, attempt 3) both re-log `DONE <same sha>`.
-        # Nothing is rebuilt, re-verified or resolved again; only the log line repeats.
+    def test_completion_never_resolves_or_builds_again_and_done_is_logged_once(self):
+        # DONE is recorded exactly once: a repeated `next` after completion (engine) and a no-op `--resume` of a
+        # completed delivery (CLI, attempt 3) answer DONE again but append no second `DONE <sha>` log line.
         engine = rec("stories_engine")
-        self.assertEqual(engine.facts["at_completion"]["done"], 1)  # exactly one DONE until the extra `next`
+        self.assertEqual(engine.facts["at_completion"]["done"], 1)
         rows = log_rows(engine.facts["log"])
         done = [i for i, r in enumerate(rows) if r[1] == "DONE"]
-        self.assertEqual(len(done), 2)
-        self.assertEqual(rows[done[0]][2], rows[done[1]][2])  # the same revision
-        self.assertEqual([r[1] for r in rows[done[0] + 1:]], ["DONE"])  # nothing between or after but the repeat
+        self.assertEqual(len(done), 1)
+        self.assertEqual([r[1] for r in rows[done[0] + 1:]], [])  # nothing after the single DONE
         self.assertEqual(engine.get("next_after_done")["stdout"], engine.get("resume_next_3")["stdout"])
         verified = [(i, r[0]) for i, r in enumerate(rows) if r[1] == "TICKET-VERIFIED"]
         self.assertEqual(len(verified), engine.facts["at_completion"]["verified"])
@@ -822,11 +821,11 @@ class Stories(unittest.TestCase):
         self.assertGreater(second[1], fail[0])
         for number in (1, 2, 3, 4):
             self.assertEqual(engine.facts["tickets"][number].count("Status: resolved"), 1)
-        # the CLI path: attempt 2 completes (one DONE), attempt 3 re-checks, starts no builder, logs DONE again
+        # the CLI path: attempt 2 completes (one DONE), attempt 3 re-checks, starts no builder, adds no DONE
         planned = rec("planned_pause_resume")
         two, three = planned.facts["attempt2/done_lines"], planned.facts["attempt3/done_lines"]
         self.assertEqual(len(two), 1)
-        self.assertEqual(three, two + two)
+        self.assertEqual(three, two)
         self.assertEqual(planned.facts["attempt3/events"].count("BUILD"), planned.facts["attempt2/events"].count("BUILD"))
         self.assertEqual(planned.facts["builders_after_3"], planned.facts["builders_after_2"])
         self.assertEqual(final(planned, "attempt3")["agent_calls"], 0)

@@ -81,7 +81,8 @@ class Workspace:
         event = line.split(" ", 1)[0]
         if event == "DONE" and (revision := git.commit_sha("HEAD", cwd=self.folder)):
             event += " " + revision
-        self.log(event)
+        if not (event.startswith("DONE ") and state.logged_since_reopen(self.log_file, event)):  # complete once
+            self.log(event)
         return line
 
     def ticket(self):

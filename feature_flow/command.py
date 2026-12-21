@@ -159,6 +159,13 @@ def _main(argv):
                     print(json.dumps(delivery_report.status(top, rest[0])))
                     return 0
                 except (ValueError, OSError, RuntimeError) as err:
+                    try:
+                        direct = not delivery.read(top, rest[0]).get("approvals")
+                    except (ValueError, OSError, AttributeError):
+                        direct = False
+                    if direct:
+                        err = "%s: a direct (Quick) delivery has no ticket graph; read its result with `retro %s`" % (
+                            err, rest[0])
                     print("feature-flow status: %s" % err, file=sys.stderr)
                     return 2
         return flow_status.main(rest)
