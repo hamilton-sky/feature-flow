@@ -148,7 +148,7 @@ def main():
         json.dump(dict(role=name, outcome="timeout", model="default", tokens=None, denials=0), handle)
     path = partial.with_suffix(".json")
     partial.replace(path)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENCH_", "FLOW_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENCH_", "SKYWRIGHTS_"))}
     if "BENCH_HOME" in os.environ:
         env["HOME"] = os.environ["BENCH_HOME"]
     env["PATH"] = env["PATH"].split(os.pathsep, 1)[-1]

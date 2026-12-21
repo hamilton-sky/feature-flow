@@ -32,8 +32,9 @@ sys.path.insert(0, str(HERE.parents[1]))
 TIMINGS = HERE / "timings.json"
 from skywrights.infra import envvars  # noqa: E402
 
-if not envvars.get("health"):
-    envvars.put("health", "off")  # no fixture run calls a pyrepnix this machine has installed
+for _switch in ("codeintel", "health"):
+    if not envvars.get(_switch):  # no run asks the codeintel or calls the pyrepnix this machine has installed
+        envvars.put(_switch, "off")
 DEFAULT_SHARDS = 4
 TICK = 30  # seconds between the "still running" lines of `all`
 TAIL = 60

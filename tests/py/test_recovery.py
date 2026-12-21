@@ -60,7 +60,7 @@ class Trust(test_trust_runner.Base):
         first = out.splitlines()[0]
         self.assertTrue(first.startswith("STOP the TRUST digest you passed looks like an older one"), first)
         self.assertIn("checked against the digest itself", first)
-        self.assertIn("trust_accept=saved-state", first)
+        self.assertIn("trust_accept saved-state", first)
         self.assertNotIn("flow files changed", first)
 
     def test_a_stale_digest_is_accepted_on_the_users_yes_and_the_call_runs(self):

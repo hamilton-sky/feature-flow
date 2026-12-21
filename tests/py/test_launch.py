@@ -407,7 +407,7 @@ class PairedRuns(unittest.TestCase):
             prompt = b"You are the reviewer, not the author. Unpublished prompt."
             output = b'{"result":"secret reply"}' if engine == "claude" else b'{"type":"turn.completed"}'
             env = {"BENCH_EXECUTABLE": "fake", "BENCH_RECEIPTS": str(receipts), "SKYWRIGHTS_MODELS": "",
-                   "session": "private", "PATH": str(self.tmp) + os.pathsep + os.defpath}
+                   "SKYWRIGHTS_INTERNAL": json.dumps({"session": "private"}), "PATH": str(self.tmp) + os.pathsep + os.defpath}
             launcher = launch.get(engine)
             argv = launcher.command("ticket-reviewer", PROMPT, ROOT, reply)
 

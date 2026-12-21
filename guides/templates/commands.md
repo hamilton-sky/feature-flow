@@ -38,6 +38,7 @@ Acceptance existing: `<optional IDs for existing behavior that passes before and
 Acceptance missing: `<optional exact product module expected to be absent before implementation>`
 Lanes: `<choose auto for independent feature or careful tickets, up to 4 or 2 respectively. Use 1 for grouped stories or a serial choice and explain why. Without a setting the default is 1>`
 Gate: `<each, batch N or end: when the full gate and the review run. the mode picks without it: small end, feature batch 3, careful each. off unsafe only when the plan cannot run its commands at all>`
+Gate timeout: `<whole minutes one full gate may run, default 30, 0 for no limit>`
 Floor: `<allow <category>, reason: <why the bar moves for this plan>. categories: skip, suppress, empty-catch, test-delete, threshold, trivial-assert, config>`
 Floorguard: `<a JSON file of this project's own floor guard patterns, added to the built-in ones, such as .skywrights/floorguard.json (docs/commands-and-settings.md)>`
 Python: `<the interpreter that runs skywrights's scripts in the prompts, such as python on a Windows host without python3. python3 without the line>`

@@ -574,8 +574,8 @@ class InterruptedCalls(Base):
     READY = ".skywrights/state/test-ready"
     RELEASE = ".skywrights/state/test-release"
     PAUSE = """
-    if os.environ.get("test_pause") == PLACE:
-        import time
+    import json, time
+    if json.loads(os.environ.get("SKYWRIGHTS_INTERNAL") or "{}").get("test_pause") == PLACE:
         Path(READY).write_text("%s %s" % (os.getpid(), os.getppid()), encoding="ascii")
         while not Path(RELEASE).exists():
             time.sleep(0.01)
