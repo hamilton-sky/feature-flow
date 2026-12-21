@@ -56,6 +56,22 @@ The plugin carries the skills, the roles (named `feature-flow:ticket-builder` an
 - `feature-flow install --user`: once, for every repo. Skills and roles go to `~/.claude` / `~/.agents`, the conductor, guides and package to `~/.feature-flow/`. `FEATURE_FLOW_HOME` moves that folder. No repo files are written.
 - `feature-flow install <repo>`: one repo. When a repo has its own copy, that copy wins over the user install.
 
+## Profiles
+
+Feature Flow comes in two profiles built from the same source, under the same distribution name (`feature-flow-cli`), import package (`feature_flow`), version and commands (`feature-flow`, `feature-flow-cli`). They are alternatives, not companions: install one. Both wheels carry the same name and version, so to switch run `pip uninstall feature-flow-cli` first or add `--force-reinstall --no-deps` to the `pip install` of the other wheel (plain `pip install` sees the version as already installed and does nothing). Either way every file of the one that was there is removed or replaced.
+
+| | Full (the default, `pip install feature-flow-cli`) | Lean engine (`python tools/build_engine.py`) |
+|---|---|---|
+| Decides, dispatches, verifies, records | yes | yes |
+| `run --ci`, `drive`, `retro`, `doctor`, `publish` verify-only, `status`, `resume`, `reset`, `config`, `models` | yes | yes |
+| Launchers | `claude`, `codex`, `subagent`, `fake:` | `subagent`, `fake:` |
+| `install`, `uninstall`, skills, plugin | yes | no: a driver-backed run lays out the runner scripts it ships itself, in `$FEATURE_FLOW_HOME/engine/` (default `~/.feature-flow/engine/<version>-<hash>/`), on first use |
+| `import`, `eval`, `report`, `blocks` and the MCP host, `view`, `brainstorm-page`, `publish --draft` | yes | no: the command says it needs the full install and exits 2 |
+| Forkboard, pages, browser assets | yes | no |
+| Prompts, role contracts, schemas, templates | yes | yes, offline |
+
+Build the lean wheel from a checkout with `python tools/build_engine.py --outdir DIST` (add `--isolation` to let `build` fetch its own setuptools). It writes a wheel and an sdist and does not touch the checkout. The lean wheel carries the same pinned `flow-trust.py`, byte for byte: the trust check is unchanged. To go back to the full install, uninstall or `--force-reinstall` as above; `rm -rf ~/.feature-flow/engine` then removes the lean runner copies, which are the only thing it writes outside the Python environment. `tests/py/test_engine_package.py` builds both wheels, installs each into a fresh environment outside the checkout, runs a planned delivery through the lean one with no install step, and swaps the two checking nothing is left behind.
+
 ## What the installer does
 
 | | Claude Code (`--agent claude`, the default) | Codex (`--agent codex`) |
