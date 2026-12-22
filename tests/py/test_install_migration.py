@@ -30,7 +30,7 @@ def make_src(root, version, files):
     for rel, text in base.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        path.write_bytes(text.encode("utf-8"))
     return str(root)
 
 
@@ -77,6 +77,10 @@ class MigrationTests(unittest.TestCase):
     def pkg(self, name):
         return self.repo / ".skywrights" / "skywrights" / name
 
+    def shown(self, path):
+        """How the installer prints a path: the repo folder as given, the rest joined with a slash."""
+        return str(self.repo) + "/" + Path(path).relative_to(self.repo).as_posix()
+
     def test_a_fresh_install_writes_a_versioned_manifest_of_what_it_wrote(self):
         code, out, _ = self.install(self.v1)
         self.assertEqual(code, 0)
@@ -95,8 +99,8 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertFalse(self.pkg("old.py").exists())
         self.assertTrue(self.pkg("new.py").exists())
-        self.assertIn("  remove  %s" % self.pkg("old.py"), out)
-        self.assertIn("  update  %s" % (self.repo / "scripts" / "flow.py"), out)
+        self.assertIn("  remove  %s" % self.shown(self.pkg("old.py")), out)
+        self.assertIn("  update  %s" % self.shown(self.repo / "scripts" / "flow.py"), out)
         paths = [f["path"] for f in self.manifest()["files"]]
         self.assertNotIn(".skywrights/skywrights/old.py", paths)
         self.assertEqual(self.manifest()["version"], "v2")
@@ -106,7 +110,7 @@ class MigrationTests(unittest.TestCase):
         self.pkg("old.py").write_text("old = 'mine'\n", encoding="utf-8")
         _, out, _ = self.install(self.v2)
         self.assertEqual(self.pkg("old.py").read_text(encoding="utf-8"), "old = 'mine'\n")
-        self.assertIn("kept    %s (no longer shipped, but edited" % self.pkg("old.py"), out)
+        self.assertIn("kept    %s (no longer shipped, but edited" % self.shown(self.pkg("old.py")), out)
 
     def test_a_shipped_file_that_was_edited_is_kept(self):
         self.install(self.v1)
@@ -114,7 +118,7 @@ class MigrationTests(unittest.TestCase):
         flow.write_text("mine\n", encoding="utf-8")
         _, out, _ = self.install(self.v2)
         self.assertEqual(flow.read_text(encoding="utf-8"), "mine\n")
-        self.assertIn("kept    %s (differs from this version" % flow, out)
+        self.assertIn("kept    %s (differs from this version" % self.shown(flow), out)
 
     def test_an_unknown_file_next_to_the_install_is_never_touched(self):
         self.install(self.v1)
@@ -122,7 +126,7 @@ class MigrationTests(unittest.TestCase):
         mine.write_text("x = 1\n", encoding="utf-8")
         _, out, _ = self.install(self.v2)
         self.assertEqual(mine.read_text(encoding="utf-8"), "x = 1\n")
-        self.assertNotIn(str(mine), out)
+        self.assertNotIn(self.shown(mine), out)
         _, out, _ = self.uninstall()
         self.assertTrue(mine.exists())
 
@@ -140,7 +144,7 @@ class MigrationTests(unittest.TestCase):
         (self.repo / install_manifest.MANIFEST_REL).unlink()
         self.pkg("old.py").write_text("old = 'mine'\n", encoding="utf-8")
         _, out, _ = self.install(self.v2)
-        self.assertIn("kept    %s (no longer shipped" % self.pkg("old.py"), out)
+        self.assertIn("kept    %s (no longer shipped" % self.shown(self.pkg("old.py")), out)
         self.assertTrue((self.repo / install_manifest.MANIFEST_REL).exists())
         # no record of the file at all: not ours, so never removed
         (self.repo / ".skywrights" / "skywrights" / "stray.py").write_text("s\n", encoding="utf-8")
@@ -180,8 +184,8 @@ class MigrationTests(unittest.TestCase):
         before = snapshot(self.tmp.name)
         _, out, _ = self.install(self.v2, "--dry-run")
         self.assertEqual(snapshot(self.tmp.name), before)
-        self.assertIn("  remove  %s" % self.pkg("old.py"), out)
-        self.assertIn("  add     %s" % self.pkg("new.py"), out)
+        self.assertIn("  remove  %s" % self.shown(self.pkg("old.py")), out)
+        self.assertIn("  add     %s" % self.shown(self.pkg("new.py")), out)
         self.assertIn("would remove 1", out)
         out = self.uninstall("--dry-run")[1]
         self.assertEqual(snapshot(self.tmp.name), before)
@@ -201,7 +205,7 @@ class MigrationTests(unittest.TestCase):
         _, out, _ = self.uninstall()
         self.assertTrue(flow.exists() and mine.exists())
         self.assertFalse(self.pkg("old.py").exists())
-        self.assertIn("kept    %s (edited since the install" % flow, out)
+        self.assertIn("kept    %s (edited since the install" % self.shown(flow), out)
         flow.unlink()
         self.uninstall()
         self.assertFalse((self.repo / install_manifest.MANIFEST_REL).exists())
