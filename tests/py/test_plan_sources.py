@@ -71,7 +71,7 @@ class CitationWrite(unittest.TestCase):
         real = plan_sources.append_links
 
         def racing(original, text):
-            (self.draft / "spec.md").write_text("# Spec\nedited by someone else\n", encoding="utf-8")
+            (self.draft / "spec.md").write_bytes(b"# Spec\nedited by someone else\n")
             return real(original, text)
 
         before = self.snapshot()
