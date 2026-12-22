@@ -8,7 +8,11 @@ version into ~/.skywrights from the package (not by renaming old files), and let
 bytes the old install recorded and keeps and names any you edited. The repo part (the current repository, or
 --repo) renames <repo>/.feature-flow to <repo>/.skywrights after a tar backup, and rewrites the old names in the
 handoff, prompt, progress and result files. It never rewrites the run state, its trust record, the delivery
-record or the event log: they carry digests of the old flow code. A run paused at a handoff has a session file
+record or the event log: they carry digests of the old flow code. The one exception is the saved execution
+policy of a paused delivery: migrate_policy translates the `FLOW_*` keys in the delivery record and the driver
+binding to the 0.76 shape, recomputes the approval digests that cover it (after verifying the old ones) and puts them in the run state's
+delivery_digest line and the result file, and
+refuses, changing nothing, a run whose policy holds a setting 0.76 cannot reproduce. A run paused at a handoff has a session file
 whose TRUST digest covers the old files and can never match again; migrate sets it to `new`, the documented start
 of a resumed session, so the next `skywrights run --resume <feature>` takes a fresh snapshot of the flow code (the
 old files are not compared with the new ones) and the conductor's own checks still apply: if it stops with "flow
@@ -23,7 +27,7 @@ import sys
 import tarfile
 import time
 
-from skywrights.commands import install
+from skywrights.commands import install, migrate_policy
 from skywrights.infra import git
 from skywrights.infra.paths import agent_home, source_root, user_home
 
@@ -195,11 +199,19 @@ def migrate_repo(repo, dry):
     todo = sorted(n for n in (os.listdir(state) if os.path.isdir(state) else []) if n.startswith(TEXT_STATE))
     _say("repo: back up %s to %s, then %s -> %s" % (old, tar, old, new))
     sessions = sorted(n for n in (os.listdir(state) if os.path.isdir(state) else []) if n.startswith("session-"))
-    _say("repo: rewrite the old names in %d state file(s) (%s) and in the install records and .git/info/exclude (a tracked .gitignore is only reported); run state, its trust "
-         "record, the delivery record and the event log are left as they are" % (len(todo), ", ".join(TEXT_STATE)))
+    _say("repo: rewrite the old names in %d state file(s) (%s) and in the install records and .git/info/exclude (a tracked .gitignore is only reported); run state (but its "
+         "delivery digest), its trust record, the delivery record (but its execution policy) and the event log are left as they are" % (len(todo), ", ".join(TEXT_STATE)))
     if sessions:
         _say("repo: set the TRUST digest to `new` in the session file(s) of a run paused at a handoff (%s); the old "
              "flow files are then not compared with the new ones" % ", ".join(sessions))
+    try:
+        files, digests = migrate_policy.prepare(state)
+    except migrate_policy.Refusal as err:
+        _warn("repo: %s: nothing was changed" % err)
+        return 2
+    if files:
+        _say("repo: rewrite the 0.75 execution policy and the approval digests that cover it in %s (%d digest(s)); the "
+             "old digests are verified first" % (", ".join(sorted(files)), len(digests)))
     if dry:
         return 0
     with tarfile.open(tar, "w") as archive:
@@ -207,6 +219,7 @@ def migrate_repo(repo, dry):
     os.rename(old, new)
     for name in todo:
         _rewrite_file(os.path.join(new, "state", name))
+    migrate_policy.apply(os.path.join(new, "state"), files, digests)
     for name in sessions:
         _fresh_session(os.path.join(new, "state", name))
     for name in RECORDS:
