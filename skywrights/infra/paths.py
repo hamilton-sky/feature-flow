@@ -98,7 +98,7 @@ def runtime_scripts():
 
 def scripts_folder(top, *, require_package=False):
     """The scripts folder the run uses: the repo's own, else the personal install's (the engine wheel's own
-    runtime when this is the engine-only build)."""
+    runtime when this is the engine-only build), else, with no personal install, the one this CLI ships."""
     top = Path(top)
     if (top / "scripts" / "flow.py").is_file():
         if not require_package or any(
@@ -107,7 +107,16 @@ def scripts_folder(top, *, require_package=False):
             return top / "scripts"
     if engine_build():
         return runtime_scripts()
-    return Path(flow_home()) / "scripts"
+    home = Path(flow_home()) / "scripts"
+    if (home / "flow-trust.py").is_file():
+        return home
+    # No personal install (a plugin-only setup): use the runner this CLI ships, laid out as the engine does.
+    package = Path(skywrights.__file__).resolve().parent
+    if (package / BUNDLE / "scripts" / "flow-trust.py").is_file():
+        return runtime_scripts()
+    if (package.parent / "scripts" / "flow-trust.py").is_file():  # a checkout or plugin folder: package beside
+        return package.parent / "scripts"
+    return home
 
 
 def guides_home(top):

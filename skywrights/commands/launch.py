@@ -14,7 +14,7 @@ from pathlib import Path
 
 from skywrights.commands import drive_session, model_policy
 from skywrights.conductor import prompts
-from skywrights.infra import git, paths
+from skywrights.infra import envvars, git, paths
 from skywrights.infra import proc as proc_tree
 from skywrights.infra.runner import failed, resolved
 from skywrights.plan import commands as plan_commands
@@ -101,10 +101,17 @@ def read_only_role(agent, top):
         return False
 
 
-def permissions(role, repo):
+def checks_file(top, feature, environ=None):
+    """The commands.md whose Test: and Quick: a run's checks use: the plan's own, else the project's."""
+    plans = envvars.get("dir", environ=environ) or "plans"
+    return plan_commands.resolve(Path(top).resolve() / plans / feature, top)
+
+
+def permissions(role, repo, checks=None):
     """(allowed, denied) tool rules for `claude -p`. A role that may write gets its tools as listed and nothing denied;
     a read-only role keeps its file's tools except Bash, which narrows to READ_COMMANDS (and, for a role that runs the
-    checks, the project's Test: and Quick: commands), and may never use DENIED."""
+    checks, the Test: and Quick: commands of `checks`, the run's commands.md, else the project's), and may never use
+    DENIED."""
     tools = []
     for tool in role["tools"]:  # `Agent(a, b)` becomes `Agent(a)`, `Agent(b)`: the argument is comma separated
         found = re.fullmatch(r"(\w+)\((.*,.*)\)", tool)
@@ -115,7 +122,7 @@ def permissions(role, repo):
     if "Bash" in role["tools"]:
         commands = list(READ_COMMANDS)
         if role["name"] in TESTING_ROLES:
-            document = plan_commands.optional(plan_commands.project(repo))
+            document = plan_commands.optional(checks or plan_commands.project(repo))
             for key in ("Test", "Quick"):
                 command = document.value(key).split("{")[0].strip()
                 if command and command not in commands:
@@ -142,6 +149,7 @@ def limit_text(text):
 
 class Launcher:
     name = ""
+    checks = None  # the run's commands.md (checks_file), for the reviewer's Test: and Quick: permissions
 
     def role(self, agent, repo):
         return role_file(paths.scripts_folder(Path(repo)), agent, repo)

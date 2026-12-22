@@ -28,7 +28,7 @@ class Claude(Launcher):
         if role["hook"]:
             definition["hooks"] = {"PreToolUse": [{"matcher": "Bash",
                                                    "hooks": [{"type": "command", "command": role["hook"]}]}]}
-        allowed, denied = permissions(role, repo)
+        allowed, denied = permissions(role, repo, self.checks)
         argv = ["claude", "-p", "--agents", json.dumps({agent: definition}), "--agent", agent,
                 "--output-format", "json", "--allowedTools", ",".join(allowed)]
         if denied:

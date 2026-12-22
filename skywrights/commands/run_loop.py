@@ -622,6 +622,7 @@ def main(feature, name=None, *, start=False, from_state=False, depths=(), exit_c
             name = name or os.environ.get("SKYWRIGHTS_LAUNCHER") or "claude"
             launcher = launch.get(name)
             launcher.spec = name
+            launcher.checks = launch.checks_file(top, feature, environ)
             launcher.router = model_policy.for_feature(launcher.name, top, feature, environ)
             model_policy.check_binding(launcher.router, top, feature, from_state)
             stop_policy.check_binding(top, feature, name, launcher.router, environ)
