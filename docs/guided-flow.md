@@ -63,7 +63,7 @@ What you can change before you say yes:
 | Mode | `small`, `feature`, `careful` (and the plan's own, when it is `fix` or `explore`) | `Mode:` in `commands.md`, in place of an old `Profile:` line |
 | Tickets building at once | Auto (the plan's width, at most 4, at most 2 with `careful`, 1 with `fast`), or 1 to 4 | `Lanes:` in `commands.md` |
 | When the full gate and review run | `each`, `batch 2`, `batch 3`, `batch 5` or `end`; the profile's default is shown (`fast` end, `standard` batch 3, `careful` each) | `Gate:` in `commands.md`, left out when it is the profile's default |
-| Full review | any tickets, which then get a spec review and a quality review | `Review: full` in the ticket |
+| Full review | any tickets, which are then treated as level 3 (the hostile caller probe) | `Review: full` in the ticket |
 | Role specialties | pick feature defaults and ticket overrides for builders, reviewers, testers, architects, designers and the PO | `<Role> default:` in commands.md and `<Role>:` in the ticket |
 | Add a check | ask in the chat: a type check, a security scan, or a command for one part of the repo | `Typecheck:`, `Security:` or `Check <path>:` in `commands.md` |
 | Relax a check | ask in the chat, and give the reason | `Floor: allow <category>, reason: <why>` in `commands.md`, and the reason in `decisions.md` |

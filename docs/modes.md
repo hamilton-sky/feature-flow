@@ -6,21 +6,21 @@
 
 The [managed CLI](managed-delivery.md) runs planned CI work in one lane, even when the skill supports parallel lanes. `--route auto` selects work based on the request. The skill’s `auto` argument controls who answers questions. Always inspect the effective policy before approval.
 
-A mode says what kind of work a run is, and sets the reviews, the gate, the lanes and the scouts for you. There are five. `feature` is the default.
+A mode says what kind of work a run is, and sets the reviews, the gate, the lanes and the scouts for you. There are five. `feature` is the default. The mode alone decides when reviewers run (the `review` setting: once at the end, per story then at the end, or on every ticket), and every reviewer is asked for the design, the missed cases and the effects across tickets.
 
 | Mode | Pick it when | Before the build | Reviews | Gate | Lanes | Scouts | Tickets per session |
 |---|---|---|---|---|---|---|---|
-| `fix` | one bug with one cause ([how](fix.md)) | reproduce, diagnose, your yes, a plan of one ticket | one reviewer | each ticket | 1 | on | 4 |
-| `small` | a clear change, a few tickets, nothing risky | one plan approval, no brainstorm | one review of the whole feature at the end; level 3 keeps its own | at the end | batches of up to 5 | off | 6 |
-| `feature` | most work | one plan approval, optional brainstorm for an unclear idea | two reviewers side by side, and one review of the round | every 3 tickets | auto, up to 4 | on | 4 |
-| `careful` | auth, tokens, money, data loss, shared core code | brief, a brainstorm offered, acceptance tests with an `Acceptance:` line | the full gate and two reviewers on every ticket | each ticket | auto, up to 2 | on | 3 |
+| `fix` | one bug with one cause ([how](fix.md)) | reproduce, diagnose, your yes, a plan of one ticket | one reviewer, once, at the end | each ticket | 1 | on | 4 |
+| `small` | a clear change, a few tickets, nothing risky | one plan approval, no brainstorm | one reviewer, once, at the end | at the end | batches of up to 5 | off | 6 |
+| `feature` | most work | one plan approval, optional brainstorm for an unclear idea | one reviewer per story, then one of the whole delivery | every 3 tickets | auto, up to 4 | on | 4 |
+| `careful` | auth, tokens, money, data loss, shared core code | brief, a brainstorm offered, acceptance tests with an `Acceptance:` line | two reviewers side by side on every ticket | each ticket | auto, up to 2 | on | 3 |
 | `explore` | you are not sure what to build yet | a brainstorm that ends in Go or No-go | then built as `feature`, or `careful` if you pick it | as `feature` | as `feature` | on | 4 |
 
 Each mode is a full version 3 document (`skywrights blocks mode <mode> --version 3`), from the pre-plan steps to the handoff. The brainstorm is a step of that document: `careful` has it, `explore` is a brainstorm that ends in Go or No-go, `feature` has it with `offer: true` (offered when the idea is fuzzy), and `small` and `fix` have none. [The version 3 flow](block-flow.md#version-3-the-flow-is-the-program)
 
 Three rules hold in every mode:
 
-- Ticket levels and `Sensitive:` paths still raise a ticket's review. `small` never skips a level 3 ticket's own review.
+- Ticket levels and `Sensitive:` paths still raise a ticket's level (the hostile caller probe, a story's checklist and strict depth), but they no longer add reviews: a level 3 ticket of `fix`, `small` or `feature` is covered by its story's review and the one at the end. A [story](speed.md#stories) planned `strict` keeps its pair of reviewers.
 - The session suggests a heavier mode when the work outgrows its own: a `fix` with two causes offers `feature`, as it always did.
 - Mid-run, `mode small` makes the run faster (it is `fast on`), and `mode <the plan's own mode>` goes back. A heavier mode changes the plan's reviews, so it needs a re-plan, which needs your yes.
 
@@ -45,11 +45,11 @@ The mode is first a guess from your words. Once the planner has drafted the plan
 
 ## How `small` saves time
 
-Both `small` and `feature` combine the brief and plan into one approval for a clear request. With `small`, the planner skips the separate plan review. One reviewer checks the completed feature, and sensitive tickets keep their own reviews.
+Both `small` and `feature` combine the brief and plan into one approval for a clear request. With `small`, the planner skips the separate plan review. One reviewer checks the completed feature.
 
 A `small` plan has no tester and no acceptance ticket: the planner leaves out the `Acceptance:` line, so no tests are written before the build, and the last ticket's check block runs the bar. If a small plan still has an `Acceptance:` line, `mode-fit` says so. `skywrights mode-fit <feature>` runs the check from the command line.
 
-If the full suite fails twice in a `small` run, the run gets its per-ticket reviews back by itself: fast goes off, each ticket from then on gets its own review, and the log says `MODE-ESCALATE`. A new session's `start` keeps it off. Fast mode that a time budget switched on is left alone.
+If the full suite fails twice in a `small` run, the log says `MODE-ESCALATE` and fast goes off for the rest of the run (batching and the longer sessions stop). The reviews stay as the mode set them: once, at the end. Fast mode that a time budget switched on is left alone.
 
 ## Agent time limit
 
@@ -68,7 +68,7 @@ Each mode stands on one of the old profiles, so a plan made before modes runs ex
 
 ## Settings the mode sets alone
 
-Only the mode sets `fast`, `reviewers`, `round_review`, `base_gate`, `gate_full`, `small_lines`, `tickets_per_session` and `scouts` (the table in [commands and settings](commands-and-settings.md#settings-a-mode-sets)); no variable changes them. Only `Gate: off unsafe` in the approved `commands.md` turns the gate off, so it always shows in the plan.
+Only the mode sets `fast`, `review`, `reviewers`, `base_gate`, `gate_full`, `small_lines`, `tickets_per_session` and `scouts` (the table in [commands and settings](commands-and-settings.md#settings-a-mode-sets)); no variable changes them. Only `Gate: off unsafe` in the approved `commands.md` turns the gate off, so it always shows in the plan.
 
 What stays yours to set: `SKYWRIGHTS_MODE`, and in `commands.md` `Lanes:`, `Gate timeout:`, `Smoke:` and `Health:` ([all settings](commands-and-settings.md)).
 
@@ -82,8 +82,7 @@ Feature: checkout-retry
 Mode: small        commands.md (Mode: small)
 
 setting               value                                       from
-reviews per ticket    one review of the whole feature at the end  mode small
-round review          off                                         mode small
+reviews               one of the whole delivery at the end        mode small
 full gate and review  at the end                                  mode small
 gate at the base      off                                         mode small
 lanes                 1                                           built-in
