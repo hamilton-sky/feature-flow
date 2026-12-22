@@ -31,6 +31,7 @@ What was done is kept in .skywrights/state/unattended-<feature>.json and listed 
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -314,7 +315,7 @@ class Answers:
             self.note("REPAIR-REFUSED %s %s" % (ticket, bad))
             return self.undo(False)
         if engineering.plan_key(plan, repair=True) != baseline:
-            raise Wake("ask-user", engineering.APPROVAL + " The proposed repair changes approved inputs.")
+            raise Wake("ask-user", self.propose(plan))
         self.git("add", "-A", "--", plan)
         committed = self.git("commit", "-q", "-m", "plan(%s): repair the plan" % self.d.feature, "--", plan)
         if committed.returncode != 0:
@@ -325,6 +326,23 @@ class Answers:
         self.save()
         self.note("REPAIR-UNATTENDED %s %s" % (ticket, why))
         return True
+
+    def propose(self, plan):
+        """A repair that changes approved inputs waits for the person: save it as a patch and restore the approved
+        plan, so a plain resume still runs the plan that was approved."""
+        from skywrights.commands import drive_spawn
+        self.git("add", "-A", "--", plan)
+        patch = self.git("diff", "--cached", "--binary", "HEAD", "--", plan).stdout
+        self.git("reset", "-q", "--", plan)
+        path = self.d.state / ("repair-%s.patch" % self.d.feature)
+        drive_spawn.write_private(path, patch)
+        self.undo(False)
+        rel = os.path.relpath(path, self.d.top).replace(os.sep, "/")
+        self.note("REPAIR-PROPOSED %s" % rel)
+        return (engineering.APPROVAL_PREFIX + " The proposed plan repair changes approved inputs, so it was not "
+                "applied: it is saved in %s. To keep the approved plan, resume as before. To accept the repair, run "
+                "git apply %s, commit it, then review it with skywrights run --resume %s --amend --dry-run and "
+                "approve its digest with --amend --approve." % (rel, rel, self.d.feature))
 
     def save_reply(self, text):
         from skywrights.commands import drive_spawn

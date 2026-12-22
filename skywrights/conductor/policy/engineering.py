@@ -27,7 +27,8 @@ PROMPT = (
     "alone cannot explain a stop. If the worker cannot run a required check, use block and include the "
     "command and observed failure in the evidence field."
 )
-APPROVAL = ("Engineering approval required. Preserve this checkout. Review a revised plan in a clean worktree "
+APPROVAL_PREFIX = "Engineering approval required."
+APPROVAL = (APPROVAL_PREFIX + " Preserve this checkout. Review a revised plan in a clean worktree "
             "with skywrights run --plan <folder> --dry-run and explicitly approve its digest.")
 BLOCKED = ("Engineering prerequisite missing. Preserve this checkout. Resolve the prerequisite and start "
            "a fresh verified run in a clean worktree.")
@@ -171,8 +172,9 @@ def redirected(path):
     return False
 
 
-def plan_key(plan, *, repair=False, exclude=()):
-    """Hold the approved inputs stable while allowing normal Status, Answer and follow-up writes."""
+def plan_key(plan, *, repair=False, exclude=(), approved=None):
+    """Hold the approved inputs stable while allowing normal Status, Answer and follow-up writes. `approved` maps a
+    ticket file name to the approved part it had before an amendment revised it."""
     plan = Path(plan)
     config = commands.resolve(plan)
     paths = [config, plan / "spec.md", plan / "flow.json"]
@@ -195,10 +197,18 @@ def plan_key(plan, *, repair=False, exclude=()):
         if p.is_symlink():
             raise ValueError("cannot verify linked ticket")
         text = p.read_text(encoding="utf-8")
-        entries.append((p.name, floorguard.frozen(text), tickets.status_of_text(text) if repair else None))
+        frozen = (approved or {}).get(p.name)
+        entries.append((p.name, floorguard.frozen(text) if frozen is None else frozen,
+                        tickets.status_of_text(text) if repair else None))
     if repair:
         entries.append(acceptance_key(plan))
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
+
+
+def repair_waits(c):
+    """A plan repair is pending for the ticket the run stopped on, so an amendment may revise the plan mid-ticket."""
+    return bool(c.all.get("repair_sha") and c.all.get("repair_num") == c.all.get("num")
+                and c.all.get("phase") in ("build", "ask"))
 
 
 def check_plan(c, *, start=False):
@@ -212,11 +222,12 @@ def check_plan(c, *, start=False):
             raise Stop("delivery ID changed")
         if layout.get("approval_digest") != c.all.get("delivery_digest"):
             added = layout.get("added_tickets", [])
-            if (not added or layout.get("parent_digest") != c.all.get("delivery_digest")
+            revised = layout.get("revised_tickets", [])
+            if (not (added or revised) or layout.get("parent_digest") != c.all.get("delivery_digest")
                     or layout.get("amendment_head") != git.head()
                     or layout["obligations"].get("repair_reviews") != c.all.get("review_repairs", "").split()
-                    or c.all.get("phase") or c.all.get("review_conflict")
-                    or plan_key(c.plan, exclude=added) != c.all["approved_inputs"]
+                    or (c.all.get("phase") and not repair_waits(c)) or c.all.get("review_conflict")
+                    or plan_key(c.plan, exclude=added, approved=layout.get("revised_from")) != c.all["approved_inputs"]
                     or plan_key(c.plan) != layout["approved_inputs"]):
                 raise Stop("restore the exact approved amendment at a ticket boundary")
             from skywrights.conductor import specialty_plan
@@ -225,7 +236,7 @@ def check_plan(c, *, start=False):
             for key in ("completion_head", "completion_verified", "delivery_review_head", "accept_sha", "limit"):
                 c.all.pop(key, None)
             c.all.pop("pending_fix", None)
-            c.log("AMEND " + " ".join(added))
+            c.log("AMEND " + " ".join(added + revised))
             c.save()
         if c.all.get("pending_fix"):
             raise Stop(APPROVAL + " Commit an open repair ticket and review it with --resume --amend.")

@@ -288,7 +288,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     check_pending(result)
     message = result.get("next_action", {}).get("action", "see driver_result for the decision and next action")
     if code == exits.ASK_USER:
-        if wake.get("text", "").startswith(engineering.APPROVAL):
+        if wake.get("text", "").startswith(engineering.APPROVAL_PREFIX):
             status = "approval_required"
         message = wake.get("text", "Decision required")
     return finish(result, status, message, code)

@@ -15,8 +15,9 @@ from skywrights.commands import stop_policy
 RESULT = ".skywrights/state/result-f.json"
 T1 = "plans/f/tasks/01-a.md"
 # Wraps the test's fake agent: a flow-po asked for an unattended final call answers, and a feature-planner repairs
-# the plan (scenario "planner": "touches" adds a path to 01's Touches, "relax" drops the Smoke line) and lets the
-# builder succeed from then on.
+# the plan (scenario "planner": "touches" adds a note under 01's Answer, "widen" adds a Touches: line to 01's
+# header, which changes the approved ticket, "relax" drops the Smoke line) and lets the builder succeed from then on.
+# With "widen" the builder can do 01 only once its Touches line allows work-01-a.txt.
 WRAPPER = r'''
 import io, json, re, runpy, subprocess, sys
 from pathlib import Path
@@ -29,8 +30,16 @@ with open(str(BASE / "seen.jsonl"), "a") as out:
 if agent == "flow-po" and "This run is unattended" in prompt:
     print("## Answer\n\nUse the cache module: it is the smallest change.\n\n" + scenario.get("final", "ANSWER: GIVEN"))
     sys.exit(0)
+if (agent == "ticket-builder" and scenario.get("planner") == "widen"
+        and not re.search(r"(?m)^Touches: work-01-a\.txt$", Path("plans/f/tasks/01-a.md").read_text())
+        and "Status: resolved" not in Path("plans/f/tasks/01-a.md").read_text()):
+    print("01 needs work-01-a.txt, which its Touches line does not allow\nSTATUS: done")
+    sys.exit(0)
 if agent == "feature-planner":
-    if scenario.get("planner") == "relax":
+    if scenario.get("planner") == "widen":
+        p = Path("plans/f/tasks/01-a.md")
+        p.write_text(re.sub(r"(?m)^(Status: .*)$", r"\1\nTouches: work-01-a.txt", p.read_text(), count=1))
+    elif scenario.get("planner") == "relax":
         p = Path("plans/f/commands.md")
         p.write_text("\n".join(l for l in p.read_text().splitlines() if not l.startswith("Smoke:")) + "\n")
     else:
