@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # modules (a dotted module or package) the engine wheel leaves out. The first group is skywrights.commands'
 # optional front ends (tests/py/test_engine_imports.py OPTIONAL); the second is what only those use.
 EXCLUDED = (
-    "skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate",
+    "skywrights.commands.install", "skywrights.commands.uninstall",
     "skywrights.commands.evaluate",
     "skywrights.commands.publish", "skywrights.commands.launch_providers",
     "skywrights.commands.eval_health", "skywrights.commands.released",

@@ -5,7 +5,7 @@ import sys
 
 def main():
     sys.stderr.write("feature-flow was renamed to Skywrights: pip install skywrights, then run `skywrights` "
-                     "(`skywrights migrate` moves an existing install)\n")
+                     "(`skywrights install --user` replaces an existing install)\n")
     return 2
 
 

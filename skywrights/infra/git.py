@@ -23,13 +23,6 @@ def show_text(revision_path, cwd=None):
     return result.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
 
 
-def git_dir(cwd=None):
-    result = _git("rev-parse", "--absolute-git-dir", check=False, cwd=cwd)
-    if result.returncode != 0:
-        return None
-    return Path(result.stdout.strip())
-
-
 def toplevel(cwd=None):
     result = _git("rev-parse", "--show-toplevel", check=False, cwd=cwd)
     if result.returncode != 0 or not result.stdout.strip():

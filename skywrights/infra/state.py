@@ -7,7 +7,6 @@ The state file is key=value lines. It is parsed as plain text, never run as code
 
 import hashlib
 import os
-import shutil
 import tempfile
 import time
 from pathlib import Path
@@ -106,21 +105,6 @@ def state_path(folder, feature):
 
 def log_path(folder, feature):
     return file_path(folder, feature, "log")
-
-
-def migrate(old_folder, new_folder, feature):
-    """Carry a run an earlier version kept under .git into the new folder, owner included, so the
-    owning session keeps its token. Only when the new folder has no state for the feature yet.
-    The state file is copied last, so a half-done copy is retried. The old files are left alone."""
-    if old_folder is None or state_path(new_folder, feature).is_file():
-        return False
-    if not state_path(old_folder, feature).is_file():
-        return False
-    for kind in reversed(KINDS):
-        old = file_path(old_folder, feature, kind)
-        if old.is_file():
-            shutil.copyfile(str(old), str(file_path(new_folder, feature, kind)))
-    return True
 
 
 def lines(text):

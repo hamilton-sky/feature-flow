@@ -189,6 +189,7 @@ Every `FLOW_*` name of 0.75 and what replaced it. None is read: setting one stop
 | 0.75 | Now |
 |---|---|
 | `FLOW_MODE` | `SKYWRIGHTS_MODE` |
+| `skywrights migrate` | removed: install with `skywrights install --user`, delete `~/.feature-flow` and a repo's `.feature-flow/` by hand; a run paused under 0.75 starts again from its plan |
 | `skywrights blocks ...` (`list`, `get`, `mode`, `validate`, `explain`, `diff`, `book`, `progress`, `consultations`, `replay`, `profiles`, `pending`, `add-check`, `propose`) | removed with Block Flow: the command stops with usage. Extra checks are `Check` lines in `commands.md` |
 | `decide`, `propose` and `add-check` of the conductor, `DECIDE` and `ASK-HUMAN` lines | removed with Block Flow |
 | `flow.json` in a plan, `pip install 'skywrights[blocks]'` | removed: a `flow.json` stops the run and fails lint. Extra steps come from a [flow plugin](plugins.md) |
