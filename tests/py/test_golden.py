@@ -104,7 +104,7 @@ class Session:
         self.repo.commit("plan")
         self.reply = Path(str(self.dir) + "-reply.txt")
         test.addCleanup(lambda: self.reply.unlink() if self.reply.exists() else None)
-        self.env = dict({"review": "ticket"}, **env)  # these scenarios script ticket reviews; test_review_cadence pins the modes
+        self.env = dict({} if "Mode:" in commands else {"review": "ticket"}, **env)  # plain scenarios script ticket reviews; a mode scenario keeps its own cadence
         self.tokens = []
         self.lines = ["# scenario %s" % test._testMethodName,
                       " ".join(["# env"] + ["%s=%s" % kv for kv in sorted(env.items())])]
