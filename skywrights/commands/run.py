@@ -14,7 +14,7 @@ from skywrights.commands import decisions, run_loop, drive_result, drive_session
 from skywrights.commands.run_agents import Agents, Stop, check_pending
 from skywrights.conductor.policy import engineering
 from skywrights.conductor import modefit, settings
-from skywrights.infra import git, plan_lock, state
+from skywrights.infra import git, plan_lock, proc, state
 from skywrights.plan import commands, proof
 from skywrights.plan import routing as plan_routing
 from skywrights.verify import checks, direct
@@ -529,6 +529,9 @@ def execute(top, args, task, plan, result, start):
         return finish(result, "blocked", str(err), exits.STOP)
     except Stop as err:
         code = finish(result, err.status, str(err), err.code)
+    except KeyboardInterrupt:  # Ctrl-C or a termination request: the started agent's process tree has ended
+        code = finish(result, "blocked", "the run was interrupted; its agent was stopped. Resume it to continue",
+                      exits.STOP)
     except (OSError, ValueError, RuntimeError, run_loop.Wake, drive_session.Refused) as err:
         code = finish(result, "blocked", str(err)[:500], exits.STOP)
     if args.dry_run:
@@ -637,7 +640,7 @@ def main(argv):
         if (top / state.STATE_DIR).resolve() != top / state.STATE_DIR:
             raise ValueError("state must be inside the repository")
         lock = contextlib.nullcontext() if args.dry_run else plan_lock.lock(top, "run/worktree", timeout=0)
-        with lock, contextlib.redirect_stdout(sys.stderr):
+        with lock, proc.terminate_as_interrupt(), contextlib.redirect_stdout(sys.stderr):
             if not args.dry_run:
                 state.state_dir(top)
             code = execute(top, args, task, plan, result, start)

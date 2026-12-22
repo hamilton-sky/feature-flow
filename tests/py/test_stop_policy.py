@@ -3,16 +3,19 @@ a fake launcher and a stdin that is not a terminal, so "the person" is the calle
 code are what it relays, and `run --resume <feature> --answer TEXT` is how it answers."""
 
 import json
+import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import helpers
-from test_drive import Fixture, T1, T2
+from test_drive import SLEEPY, Fixture, T1, T2
 from test_drive_unattended import WRAPPER, seen
 
 sys.path.insert(0, str(helpers.ROOT))
@@ -20,6 +23,29 @@ from skywrights.commands import decisions, stop_policy
 from skywrights.conductor.policy import engineering
 
 CI, PERSON = decisions.Mode.CI, decisions.Mode.INTERACTIVE
+
+
+def alive(pid):
+    if sys.platform == "win32":
+        found = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True).stdout
+        return str(pid) in found
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:  # a finished child of a finished parent can linger as a zombie until init reaps it
+        with open("/proc/%d/stat" % pid) as handle:
+            return handle.read().split(") ", 1)[1][:1] != "Z"
+    except OSError:
+        return True
+
+
+def stop_pid(pid):
+    if alive(pid):
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+        else:
+            os.kill(pid, signal.SIGKILL)
 
 
 def wake(reason, text="", line=""):
@@ -310,6 +336,45 @@ class Runs(unittest.TestCase):
         stopped = self.run_run(fx, "--resume", "f", *session, ci=False)
         self.assertEqual(stopped["exit_code"], 12, stopped)
         self.assertIn("02-b is resolved without completion evidence", fx.read(".skywrights/state/result-f.json"))
+
+    def test_cancelling_a_run_ends_its_builder_and_the_run_resumes(self):
+        # Promise: stopping `skywrights run` (SIGTERM, or Ctrl-Break on Windows) also ends the builder it started,
+        # and the run can be resumed at once. The fake builder writes its pid when it starts, then waits.
+        fx = fixture(self, {"builder_sleep": 120})
+        real = fx.fake_dir / "real_agent.py"
+        real.write_text(SLEEPY.replace(
+            'bump(agent)\n', 'bump(agent)\nif agent == "ticket-builder" and scenario.get("builder_sleep"):\n'
+            '    (BASE / "builder.pid").write_text(str(os.getpid()))\n', 1), encoding="utf-8")
+        digest = self.run_run(fx, "--plan", "plans/f", "--dry-run", ci=False)["approval_digest"]
+        windows = sys.platform == "win32"
+        parent = subprocess.Popen([sys.executable, "-m", "skywrights", "run", "--launcher", fx.fake(), "--plan", "plans/f",
+                                   "--approve", digest], env=fx.env(), cwd=fx.repo.dir, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                  creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if windows else 0)
+        self.addCleanup(lambda: parent.poll() is None and parent.kill())
+        marker = fx.fake_dir / "builder.pid"
+        for _ in range(600):
+            if marker.is_file() and marker.read_text():
+                break
+            if parent.poll() is not None:
+                self.fail("the run ended before its builder started: %s" % (parent.communicate(),))
+            time.sleep(0.1)
+        builder = int(marker.read_text())
+        self.addCleanup(stop_pid, builder)
+        self.assertTrue(alive(builder))
+        parent.send_signal(signal.CTRL_BREAK_EVENT if windows else signal.SIGTERM)
+        out, err = parent.communicate(timeout=60)
+        for _ in range(100):
+            if not alive(builder):
+                break
+            time.sleep(0.1)
+        self.assertFalse(alive(builder), "the builder outlived the cancelled run")
+        result = json.loads(out)
+        self.assertEqual((result["exit_code"], result["status"]), (12, "blocked"), out + err)
+        fx.scenario(builder_sleep=0)
+        marker.unlink()
+        done = self.run_run(fx, "--resume", "f", ci=False)
+        self.assertEqual((done["exit_code"], done["status"]), (0, "completed"), done)
 
     def test_a_repair_needs_a_resume_and_a_plan_gap(self):
         fx = Fixture(self)

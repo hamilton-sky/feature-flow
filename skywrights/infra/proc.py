@@ -1,8 +1,11 @@
 """Run a shell command with its output in a file and a time limit, and end the whole process tree on a timeout."""
 
+import contextlib
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 
 
@@ -23,11 +26,38 @@ def kill_tree(proc):
         subprocess.call(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
-        import signal
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except OSError:
             proc.kill()
+
+
+@contextlib.contextmanager
+def terminate_as_interrupt():
+    """While inside: a termination request (SIGTERM, SIGHUP, Ctrl-Break on Windows) raises KeyboardInterrupt, so the
+    code that ends a started agent's or check's whole process tree on any exception runs before this process exits.
+    Started agents lead their own session, so the default action (exit at once) would leave them running."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def stop(signum, frame):
+        raise KeyboardInterrupt("terminated by signal %d" % signum)
+
+    saved = []
+    for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
+        number = getattr(signal, name, None)
+        if number is None:
+            continue
+        try:
+            saved.append((number, signal.signal(number, stop)))
+        except (OSError, ValueError):
+            pass
+    try:
+        yield
+    finally:
+        for number, previous in saved:
+            signal.signal(number, previous)
 
 
 def run(args, use_shell, log, minutes, cwd=None, tick=None, every=60, env=None):
@@ -57,3 +87,7 @@ def run(args, use_shell, log, minutes, cwd=None, tick=None, every=60, env=None):
         kill_tree(proc)
         proc.wait()
         return None, True
+    except BaseException:  # an interrupt or termination: the check's process tree ends with this process
+        kill_tree(proc)
+        proc.wait()
+        raise
