@@ -202,8 +202,23 @@ def _leave(ws):
                    "review_sha": "", "scout_key": "", "checkpoint_sha": "", "verdict": ""})
 
 
+def keep_for_end(ws, items):
+    """In a "story" run, a story's (or a checkpoint's) reviewed tickets [(num, base)] stay on the `reviewed` list,
+    so the review of the whole delivery at the end covers them from the oldest base. Not when one review already
+    covered every ticket of the plan."""
+    if getattr(ws, "review", "") != "story":
+        return
+    c = _conductor(ws)
+    if len(items) >= len(tickets.ticket_files(c.at(tickets.ticket_folder(c.plan)).as_posix())):
+        return
+    nums = {num for num, _ in items}
+    held = [i for i in ws.all.get("reviewed", "").split() if i.split(":")[0] not in nums]
+    ws.all["reviewed"] = " ".join(held + ["%s:%s" % item for item in items])
+
+
 def passed(ws):
     """The story's review passed: its tickets leave the deferred list, its review state is cleared."""
+    keep_for_end(ws, review_items(ws))
     nums = {num for num, _ in review_items(ws)}
     ws.all.pop("story_review_base." + review(ws)[0], None)
     ws.all.pop("story_round." + review(ws)[0], None)

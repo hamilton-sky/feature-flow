@@ -24,8 +24,8 @@ class Final(Phase):
 
     @classmethod
     def round_tickets(cls, ws):
-        """[(NN, base)] of the tickets that had their own review in this run, when the whole round is reviewed at the
-        end (round review on), else []."""
+        """[(NN, base)] of the tickets a story or checkpoint review passed in a "story" run, which the review of the
+        whole delivery at the end covers again, else []."""
         if stories.review(ws):
             return []
         return [tuple(item.split(":", 1)) for item in ws.all.get("reviewed", "").split() if ":" in item]
@@ -107,6 +107,7 @@ class Final(Phase):
                     raise Stop("feature repair review does not cover the current revision")
                 fix_floor.record_verified(ws, "feature-review", review_sha)
             ws.write_due("feature review (left for later)")
+            mid = ws.all.get("checkpoint_mid") and ws.deferred() + cls.round_tickets(ws)
             if ws.all.pop("delivery_review", ""):
                 # Follow-up writes may commit plan metadata after the review.
                 head = git.head()
@@ -121,6 +122,8 @@ class Final(Phase):
             for key in ("checkpoint_sha", "checkpoint_round", "checkpoint_wait", "checkpoint_mid", "checkpoint_acceptance"):
                 if key in ws.all:
                     ws.all[key] = ""
+            if mid:
+                stories.keep_for_end(ws, mid)
             ws.save()
             ws.log("FEATURE-PASS")
             return Outcome(ws.scheduler().resume())
@@ -184,7 +187,7 @@ class Final(Phase):
 
     @classmethod
     def prompt(cls, ws):
-        nums = [num for num, _ in stories.review_items(ws)]
+        nums = list(dict.fromkeys(num for num, _ in stories.review_items(ws) + cls.round_tickets(ws)))
         if ws.all.get("delivery_review"):
             nums = sorted(key.split(".", 1)[1] for key in ws.all if key.startswith("ticket_pass."))
         tasks = tickets.ticket_folder(".").as_posix()
@@ -240,7 +243,7 @@ class Final(Phase):
             return ""
         round_no = ws.num("final_round")
         reviewed = [num for num, _ in cls.round_tickets(ws)]
-        note = ("tickets %s had their own review as they were built. this review is of the whole round: look for what "
+        note = ("tickets %s were reviewed with their story or checkpoint as they were built. this review is of the whole delivery: look for what "
                 "a review of one ticket cannot see, such as how the tickets fit together, a caller one ticket changed "
                 "and another relies on, and a check one ticket weakened" % ", ".join(reviewed)) if reviewed else ""
         if ws.all.get("delivery_review") and ws.all.get("review_repairs"):

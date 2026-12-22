@@ -22,6 +22,7 @@ MAX_BATCH = 5  # most tickets one builder takes at once in fast mode
 EACH, END = 1, 0  # gate_every: the full gate and a review after each ticket, or one checkpoint at the end
 GATE_DEFAULTS = {"fast": "end", "standard": "batch 3", "careful": "each"}  # a profile's Gate: when the plan names none
 MAX_GATE_BATCH = 20
+REVIEWS = ("end", "story", "ticket")  # when reviewers run: once at the end, per story then at the end, per ticket
 
 
 def gate_every(value, profile):
@@ -69,6 +70,13 @@ def _reviewers(environ):
     return value
 
 
+def _review(environ):
+    value = envvars.get("review", "end", environ=environ)
+    if value not in REVIEWS:
+        raise Stop("the review setting must be %s, not %s" % (", ".join(REVIEWS), value))
+    return value
+
+
 @dataclass(frozen=True)
 class Settings:
     root: Path
@@ -88,8 +96,8 @@ class Settings:
     scouts_on: bool
     relay: bool
     invoke: str
-    reviewers: int = 1  # 2: a quality and a ticket reviewer side by side, where one review would run
-    round_review: bool = False  # one review of the whole round at the end, after every ticket's own
+    reviewers: int = 1  # 2: a quality and a ticket reviewer side by side on a ticket's review (review "ticket")
+    review: str = "end"  # the mode's review cadence: end, story or ticket (plan.modes)
     base_gate: bool = False  # the whole gate once at the base, before the first ticket
     scout_code: str = "normal"  # off, light, normal or deep: how far the code scouts (flow-scout) look
     scout_web: str = "normal"  # the same for the web scouts (flow-web)
@@ -140,7 +148,7 @@ class Settings:
             relay=envvars.get("relay", "0", environ=environ) == "1",
             invoke=envvars.get("invoke", environ=environ) or "/skywrights",
             reviewers=_reviewers(environ),
-            round_review=envvars.get("round_review", "off", environ=environ) == "on",
+            review=_review(environ),
             base_gate=envvars.get("base_gate", "off", environ=environ) == "on",
             depth_lock=envvars.get("depth_lock", "0", environ=environ) == "1",
             scout_code=code,

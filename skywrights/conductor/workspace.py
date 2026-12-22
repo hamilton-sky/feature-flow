@@ -215,7 +215,7 @@ class Workspace:
                        % (source, self.ticket_name()))
         self.st["attempt"] = 0
         self.st["review_attempt"] = 0
-        self.st["review_pass"] = "spec"
+        self.st["review_pass"] = "single"
         if kind == "check" and used == 2:
             from skywrights.conductor.phases.ask import Ask
             line = Ask.diagnose(self, source)
@@ -256,9 +256,6 @@ class Workspace:
 
     def pass_ticket(self):
         self.write_due("%s (left for later)" % self.ticket_name())
-        if self.round_review and not self.get("deferring"):  # the whole round is reviewed once more at the end
-            items = [i for i in self.all.get("reviewed", "").split() if not i.startswith(self.get("num") + ":")]
-            self.all["reviewed"] = " ".join(items + ["%s:%s" % (self.get("num"), self.get("base"))])
         time_budget.note_slowest(self)
         return self.scheduler().on_passed(self)
 

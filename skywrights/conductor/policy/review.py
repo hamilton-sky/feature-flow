@@ -48,41 +48,31 @@ def may_defer_findings(level, round_no, review_pass):
     """The same threshold drives both the review instructions and verdict handling."""
     if review_pass == "pair":
         return level in (1, 2)
-    return level == 2 and round_no >= FULL_ROUNDS and review_pass != "spec"
+    return level == 2 and round_no >= FULL_ROUNDS
 
 
-def after_checks(level, fast, gate_on, checks_ran, small_note, review_mode, spec_ok, round_no, level_note, pair=False,
-                 checkpoint=False, story=False, managed=False):
-    """(decision, review_pass, notes, events) for a build whose checks passed. decision is "defer" (fast mode or a
-    checkpointed gate, below level 3 with the gate on: review it at the end or at the next checkpoint) or "review"; notes are the reviewer notes to add after the
-    checks' own, in order; events the log events (REVIEW-SMALL, REVIEW-SINGLE, REVIEW-PAIR). With pair, a level 1 to
-    3 ticket's one review becomes two reviewers side by side: quality, and the ticket's spec checklist. A level 3
-    ticket of a story (story) defers like a level 2 one: its review is the story's."""
-    if (fast or checkpoint) and (level < 3 or story) and gate_on:  # with the gate off, nothing but the review checks it
+def after_checks(cadence, level, fast, gate_on, checks_ran, small_note, round_no, level_note, pair=False, managed=False):
+    """(decision, review_pass, notes, events) for a build whose checks passed. The mode's review cadence decides:
+    only "ticket" (careful) reviews a ticket now; "story" and "end" defer it to its story's review or to the review
+    of the whole delivery. With the gate off nothing but the review checks a ticket, so it is reviewed now whatever
+    the cadence says. A budget's fast mode also defers a ticket below level 3 in a "ticket" run. notes are the
+    reviewer notes to add after the checks' own, in order; events the log events (REVIEW-SMALL, REVIEW-SINGLE,
+    REVIEW-PAIR). With pair, one review becomes two reviewers side by side: quality, and the ticket's spec checklist."""
+    if gate_on and (cadence != "ticket" or (fast and level < 3)):
         return "defer", "", [], []
-    review_pass = "spec"
     notes = []
-    events = []
-    if level == 0:
-        if gate_on and checks_ran and small_note:
-            review_pass = "single"
-            events.append("REVIEW-SMALL")
-            notes.append(small_note)
-    else:
+    if level:
         notes.append(level_note)
-        if review_mode != "full" and pair:
-            review_pass = "pair"
-            events.append("REVIEW-PAIR")
-        elif review_mode != "full":  # `Review: full` asks for both passes
-            # at level 3 too: in the field a separate spec pass never caught what the conductor's checks had not
-            review_pass = "single"
-            events.append("REVIEW-SINGLE")
-            notes.append("one review covers the spec and quality passes: do the spec checklist first" +
-                         (", then probe the change as a hostile caller, as the guide says for level 3"
-                          if level == 3 else ""))
-    if review_pass == "spec" and spec_ok:
-        review_pass = "quality"
-        notes.append("the spec review passed in an earlier round, so this round has the quality review only")
+    if pair:
+        review_pass, events = "pair", ["REVIEW-PAIR"]
+    elif level == 0 and gate_on and checks_ran and small_note:
+        review_pass, events = "single", ["REVIEW-SMALL"]
+        notes.append(small_note)
+    else:
+        review_pass, events = "single", ["REVIEW-SINGLE"]
+        notes.append("one review covers the spec and quality passes: do the spec checklist first" +
+                     (", then probe the change as a hostile caller, as the guide says for level 3"
+                      if level == 3 else ""))
     if managed:
         notes.append("This delivery requires rework for every major, blocker or unmet checklist item.")
         return "review", review_pass, notes, events

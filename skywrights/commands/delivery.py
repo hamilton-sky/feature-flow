@@ -108,7 +108,7 @@ def preview(result, folder, doc, revision, plan_digest, parent=None):
         existing_criteria=doc.value("Acceptance existing").replace(",", " ").split(),
         base_gate=effective.base_gate, gate_every=effective.gate_every,
         reviewers=effective.reviewers, whole_delivery_review=True,
-        round_review=effective.round_review, fast=envvars.get("fast", environ=env) == "1",
+        review=effective.review, fast=envvars.get("fast", environ=env) == "1",
         gate_full=envvars.get("gate_full", environ=env) == "1", gate_timeout=effective.gate_timeout,
         max_retries=effective.max_retries, max_review_rounds=effective.max_rounds,
         tickets_per_session=effective.session_limit("agent" if result["execution_mode"] == "ci" else "person"),
