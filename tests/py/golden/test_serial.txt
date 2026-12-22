@@ -85,6 +85,7 @@ exit 0
 Your task: review ticket 01 of the feature `f` (`f 01 <sha>`) (single pass). The ticket is `plans/f/tasks/01-a.md`, and the work started at commit `<sha>`.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit.
+Every reviewer, of a ticket, a story or the whole delivery, also answers three questions and reports a finding for each one that fails: (1) the design: does the change fit the plan and the code around it, without a shortcut the next change must undo? (2) missed cases: which inputs, failures and edge cases does the change not handle or test? (3) cross-ticket effects: does it break or duplicate what another ticket of this plan built?
 The conductor notes: the conductor ran 1 Done when check(s) and all passed
 The conductor notes: this ticket is level 2 (standard)
 The conductor notes: one review covers the spec and quality passes: do the spec checklist first
@@ -339,11 +340,13 @@ Reply in the shape your role gives, and change nothing.
 # scout 1 replied
 $ prompt
 exit 0
-Your task: review ticket 02 of the feature `f` (`f 02 <sha>`) (spec pass). The ticket is `plans/f/tasks/02-b.md`, and the work started at commit `<sha>`.
+Your task: review ticket 02 of the feature `f` (`f 02 <sha>`) (single pass). The ticket is `plans/f/tasks/02-b.md`, and the work started at commit `<sha>`.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit.
+Every reviewer, of a ticket, a story or the whole delivery, also answers three questions and reports a finding for each one that fails: (1) the design: does the change fit the plan and the code around it, without a shortcut the next change must undo? (2) missed cases: which inputs, failures and edge cases does the change not handle or test? (3) cross-ticket effects: does it break or duplicate what another ticket of this plan built?
 The conductor notes: the conductor ran 1 Done when check(s) and all passed
 The conductor notes: this ticket is level 3 (boundary)
+The conductor notes: one review covers the spec and quality passes: do the spec checklist first, then probe the change as a hostile caller, as the guide says for level 3
 The conductor notes: the conductor's gate ran the whole Test command (`"<python>" -c "pass"`) at commit <sha> and it passed. Count only this exact command and exit 0 as MET (conductor). Verify subsets, other flags, additional output requirements or changed inputs separately.
 
 ---
@@ -355,7 +358,7 @@ Status: `python3 scripts/flow-status.py <feature>`.
 
 The review guide follows. Follow it exactly.
 
-# Guide review (fixture)
+# Guide review-single (fixture)
 
 Feature f, ticket 02 at plans/f/tasks/02-b.md, sha <sha>, base <sha>, base commit <sha>, start <sha>, plan <plan>, tasks <tasks>, folder <folder>, acceptance <acceptance>.
 Run `python3 scripts/flow-status.py f --next`.
@@ -382,50 +385,6 @@ Cheap helper agents read the code before you started. Use what they found as lea
 ### Scout 1
 
 scout 1 found the code in src/
-# reply: fine | REVIEW: PASS
-$ verdict <repo>-reply.txt
-exit 0
-OK
-$ next
-exit 0
-REVIEW plans/f/tasks/02-b.md 02 <sha>
-$ prompt
-exit 0
-Your task: review ticket 02 of the feature `f` (`f 02 <sha>`) (quality pass). The ticket is `plans/f/tasks/02-b.md`, and the work started at commit `<sha>`.
-Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
-Do not edit any file or create a commit.
-The conductor notes: the conductor ran 1 Done when check(s) and all passed
-The conductor notes: this ticket is level 3 (boundary)
-The conductor notes: the conductor's gate ran the whole Test command (`"<python>" -c "pass"`) at commit <sha> and it passed. Count only this exact command and exit 0 as MET (conductor). Verify subsets, other flags, additional output requirements or changed inputs separately.
-
----
-
-You are the ticket-reviewer (fixture role).
-Status: `python3 scripts/flow-status.py <feature>`.
-
----
-
-The review guide follows. Follow it exactly.
-
-# Guide review-quality (fixture)
-
-Feature f, ticket 02 at plans/f/tasks/02-b.md, sha <sha>, base <sha>, base commit <sha>, start <sha>, plan <plan>, tasks <tasks>, folder <folder>, acceptance <acceptance>.
-Run `python3 scripts/flow-status.py f --next`.
-
----
-
-## Do and don't
-
-Do:
-- Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | fail | ask | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there. Only for ask, add `ASK: <role>` (architect, designer, po, tester, reviewer, user). For non-blocked replies finish with the matching last line for done -> `REVIEW: PASS`, fail -> `REVIEW: FAIL`, ask -> `REVIEW: ASK <role>`.
-- Inspect existing code and project rules first. Prefer simple reuse and focused refactoring. Preserve behavior, checks and user work. PROCEED silently for local low-risk changes. INFORM for meaningful in-scope choices, including exact changes already authorized. DEFER optional debt and continue. Before any unapproved change to scope, architecture, compatibility, production dependencies or material risk, ASK the human. BLOCK only for a required prerequisite. Advice never grants permission. Preserve partial work.
-Before the status lines, report each discovery flush left as ENGINEERING: {"action":"inform","summary":"...","reason":"..."} (short plain strings, no secrets). Use lowercase actions. For defer add "kind" of "recommendation" or "debt". For ask or block include "evidence". For ask also include "alternatives" (minimal, focused refactor or later), "impact" and "recommendation". With STATUS: blocked include exactly one ask or block report, then STATUS and EVIDENCE without a verdict or consultation. An inform report alone cannot explain a stop. If the worker cannot run a required check, use block and include the command and observed failure in the evidence field.
-- Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
-
-Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
-- Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
-- Edit a file or commit: your reply is your only output.
 # reply: fine | REVIEW: PASS
 $ verdict <repo>-reply.txt
 exit 0
@@ -471,10 +430,9 @@ DONE f is complete: 2 ticket(s) resolved in this run
 02,CHANGED ["work-02-b.txt"]
 02,DONEWHEN-PASS
 02,LEVEL-3
+02,REVIEW-SINGLE
 02,REVIEW
 02,SCOUTS-1
-02,VERDICT-PASS
-02,REVIEW
 02,VERDICT-PASS
 01,DONEWHEN-PASS
 02,DONEWHEN-PASS
@@ -519,7 +477,6 @@ scout_n
 seen
 session_done
 slowest
-spec_ok
 specialty_sha
 spent
 ticket

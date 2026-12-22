@@ -579,7 +579,7 @@ class RepairPrerequisite(unittest.TestCase):
                                           ("04-docs", "Docs", "—" if batched else "03"),
                                           ("05-acceptance", "Acceptance", "03, 04")))
         self.addCleanup(self.repo.close)
-        self.env = {"fast": "1"} if batched else {}
+        self.env = {"review": "ticket", "fast": "1"} if batched else {"review": "ticket"}
         self.repo.set_status("plans/f/tasks/01-backend.md", "resolved")
         self.repo.set_status("plans/f/tasks/02-ui.md", "resolved")
         for folder in ("agents", "guides"):
@@ -734,9 +734,7 @@ class RepairPrerequisite(unittest.TestCase):
         self.flow("next")
         reply = self.repo.path(".skywrights/state/pass.txt")
         reply.write_text("REVIEW: PASS\n", encoding="utf-8")
-        self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
-        self.flow("next")
-        self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
+        self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")  # one review: the prerequisite is level 3
         out = self.flow("next", code=1)
         self.assertIn("cannot replay ticket 03", out)
         self.assertIn("resume f 03 --from %s" % target[:12], out)

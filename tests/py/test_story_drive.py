@@ -294,7 +294,7 @@ class StoryDrive(unittest.TestCase):
         self.drive(until=lambda line: line.startswith("BUILD %s" % self.paths[4]))
         self.finish(4)
         rc, out = self.flow("next")
-        self.assertTrue(out.startswith("REVIEW %s 04 " % self.paths[4]), out)
+        self.assertTrue(out.startswith("REVIEW plans/f all "), out)  # no review of its own: the end review covers it
         self.assertEqual(self.repo.log().count("STORY-BUILD"), 1)
 
     def test_a_builder_stopping_mid_story_keeps_the_verified_prefix(self):

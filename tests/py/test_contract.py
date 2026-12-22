@@ -161,10 +161,12 @@ class Lines(unittest.TestCase):
 
 
 class Verdicts(unittest.TestCase):
-    """`verdict` in a session, as test_review_pass.py drives one."""
+    """`verdict` in a session that reviews each ticket (the review cadence of careful)."""
 
     def setUp(self):
         self.repo = Repo()
+        flow = self.repo.flow
+        self.repo.flow = lambda *args, **env: flow(*args, **dict({"review": "ticket"}, **env))
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(self.repo.path(folder)))
         self.repo.commit("prompts")

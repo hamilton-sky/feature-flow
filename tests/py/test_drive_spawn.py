@@ -32,15 +32,17 @@ def roles(wake):
 
 
 class Spawn(unittest.TestCase):
-    def begin(self, scouts=False, pair=False):
+    def begin(self, scouts=False, pair=False, review=""):
         self.fx = Fixture(self, {}, **({} if scouts else {"scouts": "off"}))
+        if review:
+            self.fx.extra.update({"internal": "1", "review": review})
         if pair:
             for rel in ("plans/f/tasks/01-a.md", "plans/f/tasks/02-b.md"):
                 path = self.fx.repo.path(rel)
                 path.write_text(path.read_text(encoding="utf-8").replace("Test first: no", "Test first: no\nLevel: 2"),
                                 encoding="utf-8")
             self.fx.repo.commit("level 2")
-            self.fx.extra.update({"internal": "1", "reviewers": "2"})
+            self.fx.extra.update({"internal": "1", "reviewers": "2", "review": "ticket"})
         self.fx.start()
 
     def drive(self, *args, **env):
@@ -85,7 +87,7 @@ class Spawn(unittest.TestCase):
             self.assertEqual(self.fx.repo.path(PENDING).stat().st_mode & 0o077, 0)
 
     def test_the_next_drive_carries_the_build_on_and_names_the_reviewer_not_the_builder(self):
-        self.begin()
+        self.begin(review="ticket")
         self.work(self.spawn(self.drive())[0])
         second = self.drive()
         self.assertEqual([r["agent"] for r in self.spawn(second)], ["ticket-reviewer"])

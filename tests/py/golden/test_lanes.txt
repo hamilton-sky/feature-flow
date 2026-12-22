@@ -96,6 +96,7 @@ Work in the folder `<repo>/.skywrights/lanes/f/lane-2`: a git worktree on the br
 Your task: review ticket 02 of the feature `f` (`f 02 <sha>`) (single pass). The ticket is `plans/f/tasks/02-b.md`, and the work started at commit `<sha>`.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit.
+Every reviewer, of a ticket, a story or the whole delivery, also answers three questions and reports a finding for each one that fails: (1) the design: does the change fit the plan and the code around it, without a shortcut the next change must undo? (2) missed cases: which inputs, failures and edge cases does the change not handle or test? (3) cross-ticket effects: does it break or duplicate what another ticket of this plan built?
 The conductor notes: the conductor ran 1 Done when check(s) and all passed
 The conductor notes: this ticket is level 2 (standard)
 The conductor notes: one review covers the spec and quality passes: do the spec checklist first

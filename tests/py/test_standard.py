@@ -1,5 +1,5 @@
 """The standard profile and the 0.30.0 run fixes, driven through the CLI the way the skill does: the gate once at
-the base, two reviewers side by side on each ticket, one review of the whole round at the end, prompts written to a
+the base, careful's two reviewers side by side on each ticket, prompts written to a
 file, an install refused while a run is open, and where the run's time went.
 """
 
@@ -71,7 +71,7 @@ class StandardDrive(unittest.TestCase):
         self.assertIn("BASE-GATE-FAIL", repo.log())
 
     def test_a_green_base_is_checked_once(self):
-        repo = self.setup(base_gate="on", two=True)
+        repo = self.setup(base_gate="on", review="ticket", two=True)
         self.assertTrue(self.flow("next")[1].startswith("BUILD %s" % T1))
         repo.resolve(T1)
         self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
@@ -85,7 +85,7 @@ class StandardDrive(unittest.TestCase):
         self.assertNotIn("BASE-GATE", repo.log())
 
     def pair(self, **env):
-        repo = self.setup(SKYWRIGHTS_MODE="feature", **env)
+        repo = self.setup(SKYWRIGHTS_MODE="careful", **env)
         self.flow("next")
         repo.resolve(T1)
         rc, line = self.flow("next")
@@ -172,18 +172,6 @@ class StandardDrive(unittest.TestCase):
         self.assertEqual(rc, 0, line)
         self.assertTrue(line.startswith("REVIEW ") and line.endswith(" pair"), line)
         self.assertEqual(self.flow("verdict", repo.paired_replies(passed, passed)), (0, "OK"))
-
-    def test_the_whole_round_is_reviewed_once_at_the_end(self):
-        repo = self.pair()
-        self.assertEqual(self.verdict("fine\nREVIEW: PASS\n\n=== SECOND REVIEWER ===\n\nfine\nREVIEW: PASS\n"),
-                         (0, "OK"))
-        rc, line = self.flow("next")
-        self.assertTrue(line.startswith("REVIEW plans/f all "), line)
-        self.assertIn("this review is of the whole round", self.flow("prompt")[1])
-        self.assertEqual(self.verdict("fine\nREVIEW: PASS\n"), (0, "OK"))
-        rc, out = self.flow("next")
-        self.assertTrue(out.startswith("DONE f is complete"), out)
-        self.assertIn("FEATURE-PASS", repo.log())
 
     def test_a_prompt_can_be_written_to_a_file(self):
         repo = self.setup()

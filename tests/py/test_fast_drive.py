@@ -1,7 +1,7 @@
 """Drive plans through the conductor in fast mode, the way the skill does.
 
-The bar of the fast path: level 1 and 2 tickets pass their checks with no review of their own, a level 3 or
-Sensitive ticket still gets its reviews, and once every ticket is resolved one REVIEW covers the whole feature.
+The bar of the fast path: tickets pass their checks with no review of their own (level 3 and Sensitive ones too),
+and once every ticket is resolved one REVIEW covers the whole feature.
 A FAIL there becomes a new fix ticket, built and then reviewed with the feature again. `fast on` mid-run defers
 the reviews from the next ticket on, `fast off` brings them back, and the lanes take part the same way.
 """
@@ -78,7 +78,7 @@ class FastDrive(unittest.TestCase):
                              if verdict == "FAIL" else "fine\nREVIEW: PASS\n", encoding="utf-8")
             self.assertEqual(repo.flow("verdict", str(reply), **env), (0, "OK"))
 
-    def test_only_level_3_and_sensitive_tickets_are_reviewed_then_the_feature_once(self):
+    def test_no_ticket_is_reviewed_of_its_own_and_the_feature_once(self):
         repo, env, reply = self.setup((
             ("01-light", ["Level: 1"], "a.txt"),
             ("02-standard", ["Level: 2"], "b.txt"),
@@ -88,10 +88,10 @@ class FastDrive(unittest.TestCase):
         ), fast="1")
         seen, done = self.drive(repo, env, reply)
         reviews = [(num, kind) for word, num, kind in seen if word == "REVIEW"]
-        self.assertEqual(reviews, [("03", "single"), ("04", "single"), ("all", "feature")])
+        self.assertEqual(reviews, [("all", "feature")])  # level 3 and Sensitive tickets are deferred too
         self.assertIn("DONE f is complete", done)
         log = repo.log()
-        self.assertEqual(len(re.findall(r",(0[125]),REVIEW-DEFERRED$", log, re.MULTILINE)), 3)
+        self.assertEqual(len(re.findall(r",(0[1-5]),REVIEW-DEFERRED$", log, re.MULTILINE)), 5)
         self.assertIn("FEATURE-PASS", log)
         self.assertEqual(repo.state().get("deferred"), "")
 
@@ -171,7 +171,7 @@ class FastDrive(unittest.TestCase):
             ("01-a", ["Level: 1"], "a.txt"),
             ("02-b", ["Level: 1"], "b.txt"),
             ("03-c", ["Level: 1"], "c.txt"),
-        ))
+        ), review="ticket")  # fast on|off only moves the reviews of a run that reviews each ticket
 
         def switch(num):
             if num == "01":  # switched before the conductor judges 01, so 01 is the first deferred
@@ -245,7 +245,8 @@ class FastDrive(unittest.TestCase):
         self.assertRegex(repo.log(), r",all,REVIEW\n")
 
     def test_without_fast_nothing_changes(self):
-        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"), ("02-b", ["Level: 2"], "b.txt")))
+        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"), ("02-b", ["Level: 2"], "b.txt")),
+                                     review="ticket")
         seen, _ = self.drive(repo, env, reply)
         self.assertNotIn("all", [num for _, num, _ in seen])
         self.assertNotIn("REVIEW-DEFERRED", repo.log())
