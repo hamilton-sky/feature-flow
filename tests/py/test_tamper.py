@@ -18,6 +18,7 @@ class Tamper:
 
     def setUp(self):
         self.repo = Repo()
+        self.repo.review_each_ticket()
         self.layout()
         if self.allow:
             path = self.repo.path(T1)

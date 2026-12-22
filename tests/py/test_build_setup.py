@@ -60,6 +60,7 @@ class CheckRounds(unittest.TestCase):
     def test_gate_send_backs_leave_the_review_rounds_alone(self):
         repo = Repo()
         self.addCleanup(repo.close)
+        repo.review_each_ticket()
         add_commands(repo, "Test: " + FAIL_IF % "FAILING")
         repo.path("FAILING").write_text("x\n", encoding="utf-8")
         repo.commit("failing test")

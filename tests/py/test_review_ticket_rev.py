@@ -30,7 +30,7 @@ class TicketRevision(unittest.TestCase):
     def setup(self, **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off", "review": "ticket"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(

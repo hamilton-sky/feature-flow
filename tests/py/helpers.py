@@ -132,6 +132,12 @@ class Repo:
                                 env=full)
         return result.returncode, result.stdout.strip()
 
+    def review_each_ticket(self):
+        """Make every later flow() call run with the per-ticket review cadence (review="ticket"). A run with no mode
+        reviews at the end of the delivery, so a test that judges one ticket's review opts in here."""
+        flow = self.flow
+        self.flow = lambda *args, **env: flow(*args, **dict({"review": "ticket"}, **env))
+
     def path(self, rel):
         return self.dir / rel
 

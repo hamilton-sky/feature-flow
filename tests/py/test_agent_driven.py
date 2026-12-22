@@ -17,6 +17,7 @@ FAILING = "%s -c \"raise SystemExit(1)\"" % sys.executable.replace("\\", "/")
 class AgentDriven(unittest.TestCase):
     def setUp(self):
         self.repo = Repo()
+        self.repo.review_each_ticket()
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(self.repo.path(folder)))
         self.repo.commit("prompts")
@@ -68,7 +69,7 @@ class AgentDriven(unittest.TestCase):
         self.assertIn("no verdict recorded for the review of 01-a: save the reviewer's whole reply", result.stderr)
         self.assertEqual(self.repo.state()["review_attempt"], before["review_attempt"])
         self.assertEqual(self.reply("fine\nREVIEW: PASS\n"), (0, "OK"))
-        self.assertTrue(self.repo.flow("next")[1].startswith("REVIEW "))
+        self.assertTrue(self.repo.flow("next")[1].startswith("BUILD %s 02 " % T2))
 
     def test_verdict_without_its_file_says_what_it_needs(self):
         result = subprocess.run([sys.executable, self.repo.script, "f", "verdict"], cwd=str(self.repo.dir),
@@ -87,24 +88,19 @@ class AgentDriven(unittest.TestCase):
         self.repo.resolve(T1)
         self.repo.flow("next")
         self.assertEqual(self.reply("1. minor work.txt: a nit - tidy it\n\nREVIEW: PASS\n"), (0, "OK"))
-        self.assertTrue(self.repo.flow("next")[1].startswith("REVIEW "))  # the quality pass
-        self.assertEqual(self.reply("1. minor work.txt: another - later\nREVIEW: PASS\n"), (0, "OK"))
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("BUILD %s 02 " % T2), out)
         text = self.repo.path("plans/f/followups.md").read_text(encoding="utf-8")
         self.assertIn("## 01-a (left for later)", text)
-        self.assertIn("- 1. minor work.txt: a nit - tidy it (spec review)", text)
-        self.assertIn("- 1. minor work.txt: another - later (quality review)", text)
+        self.assertIn("- 1. minor work.txt: a nit - tidy it (", text)
         self.assertEqual(self.repo.porcelain(), "")
-        self.assertIn("FOLLOWUPS 2", self.repo.log())
+        self.assertIn("FOLLOWUPS 1", self.repo.log())
 
     def test_a_failed_review_drops_the_minors_of_its_round(self):
         self.repo.flow("next")
         self.repo.resolve(T1)
         self.repo.flow("next")
-        self.reply("1. minor work.txt: a nit - tidy it\nREVIEW: PASS\n")
-        self.repo.flow("next")
-        self.reply("1. blocker work.txt: broken - fix it\nREVIEW: FAIL\n")
+        self.reply("1. blocker work.txt: broken - fix it\n2. minor work.txt: a nit - tidy it\nREVIEW: FAIL\n")
         self.assertTrue(self.repo.flow("next")[1].startswith("BUILD %s 01 " % T1))
         self.assertEqual(self.repo.state().get("due_minors", ""), "")
 

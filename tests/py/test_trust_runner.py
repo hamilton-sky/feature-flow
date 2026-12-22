@@ -74,6 +74,7 @@ class Base(unittest.TestCase):
     def env(self, **extra):
         full = helpers.clean_environ()
         full.update({k: str(v) for k, v in self.homes.items()})
+        full["review"] = "ticket"  # a run with no mode reviews at the end; these sessions review each ticket
         full.update(extra)
         return helpers.pack(full)
 
@@ -1093,16 +1094,15 @@ class Handoff(Base):
         self.assertEqual((rc, lines), (0, ["OK"]), err)
 
     def to_handoff(self):
-        """One ticket built, resolved and passed by both review passes; the next `next` hands off."""
+        """One ticket built, resolved and passed by its review; the next `next` hands off."""
         rc, lines, err = self.passed("start", **self.ONE)
         self.token = lines[0].split()[1]
         rc, lines, err = self.passed("next", **self.ONE)
         self.assertTrue(lines[0].startswith("BUILD "), (lines, err))
         self.repo.resolve(T1)
-        for review in ("spec", "quality"):
-            rc, lines, err = self.passed("next", **self.ONE)
-            self.assertTrue(lines[0].startswith("REVIEW "), (review, lines, err))
-            self.reply("fine\nREVIEW: PASS\n")
+        rc, lines, err = self.passed("next", **self.ONE)
+        self.assertTrue(lines[0].startswith("REVIEW "), (lines, err))
+        self.reply("fine\nREVIEW: PASS\n")
 
     def handoff(self):
         """The runner's HANDOFF call; returns the digest on its HANDOFF line."""

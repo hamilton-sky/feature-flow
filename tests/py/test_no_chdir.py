@@ -57,7 +57,7 @@ class LaneRun(unittest.TestCase):
         os.chdir(str(repo.dir))  # once, before the conductor runs; it must never change it again
         self.home = os.getcwd()
         self.env = dict(helpers.clean_environ(),
-                        trusted="1", lanes="2", tickets_per_session="99", scouts="off")
+                        trusted="1", lanes="2", tickets_per_session="99", scouts="off", review="ticket")
         self.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(self.reply.unlink, missing_ok=True)
 

@@ -160,6 +160,7 @@ class Conducted(unittest.TestCase):
         self.repo.path("plans/f/commands.md").write_text(
             "# Commands: f\n\nTest: `%s`\nSmoke: `<the quickest command>`\n" % py("pass"), encoding="utf-8")
         self.repo.commit("setup")
+        self.repo.review_each_ticket()
 
     def gate_off(self):
         commands = self.repo.path("plans/f/commands.md")
@@ -605,8 +606,6 @@ class CodexAdapterNames(unittest.TestCase):
             text = (helpers.ROOT / rel).read_text(encoding="utf-8")
             self.assertNotIn('task_name="ticket_reviewer"', text)
             self.assertNotIn('task_name="ticket_builder"', text)
-            self.assertIn("ticket_builder_<NN>_<k>", text)
-            self.assertIn("ticket_reviewer_<NN>_<pass>_<k>", text)
             self.assertNotIn("_<round>", text)
 
 

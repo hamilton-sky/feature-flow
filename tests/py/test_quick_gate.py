@@ -12,6 +12,7 @@ PLAN = (("01-a", "A", "—"), ("02-b", "B", "01"), ("03-c", "C", "02"))
 class QuickGateTests(unittest.TestCase):
     def setUp(self):
         self.repo = Repo(PLAN)
+        self.repo.review_each_ticket()
         self.aux = tempfile.TemporaryDirectory()
         self.logger = Path(self.aux.name) / "logger.py"
         self.logfile = Path(self.aux.name) / "ran.log"

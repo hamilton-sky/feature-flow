@@ -104,7 +104,7 @@ class Session:
         self.seen = {slot: "" for slot in SLOTS}
         self.moves = []  # (slot, before, after) each time a saved phase changed
         self.handed = []  # (word, phase before, phase after) for each hand-out
-        self.env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
+        self.env = dict({"tickets_per_session": "99", "scouts": "off", "review": "ticket"}, **env)
         rc, out = self.call("start")
         test.assertEqual(rc, 0, out)
         self.env["session"] = out.split()[1]
@@ -184,8 +184,6 @@ class Walks(unittest.TestCase):
         repo.path("work-01-a.txt").write_text("fixed\n", encoding="utf-8")
         repo.resolve(T1)
         self.assertTrue(s.next().startswith("REVIEW %s 01 " % T1))
-        s.verdict("fine\n\nREVIEW: PASS\n")
-        self.assertTrue(s.next().startswith("REVIEW %s 01 " % T1))  # the quality pass
         s.verdict("## Question\n\nCSV or JSON?\n\nREVIEW: ASK po\n")
         self.assertTrue(s.next().startswith("ASK po %s 01 " % T1))
         s.verdict("## Answer\n\nCSV.\n\nANSWER: GIVEN\n")
@@ -193,8 +191,6 @@ class Walks(unittest.TestCase):
         s.verdict("fine\n\nREVIEW: PASS\n")
         self.assertTrue(s.next().startswith("BUILD %s 02 " % T2))
         repo.resolve(T2)
-        self.assertTrue(s.next().startswith("REVIEW %s 02 " % T2))
-        s.verdict("fine\n\nREVIEW: PASS\n")
         self.assertTrue(s.next().startswith("REVIEW %s 02 " % T2))
         s.verdict("fine\n\nREVIEW: PASS\n")
         self.assertTrue(s.next().startswith("DONE f is complete"))

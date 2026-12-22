@@ -25,6 +25,7 @@ class BuildAndChecks(unittest.TestCase):
         self.assertEqual(self.repo.porcelain(), "")
 
     def test_resolved_ticket_goes_to_review_after_the_checks(self):
+        self.repo.review_each_ticket()
         sha = self.repo.head()
         self.repo.flow("next")
         self.repo.resolve(T1)
@@ -168,6 +169,7 @@ if __name__ == "__main__":
 class GuardWarning(unittest.TestCase):
     def setUp(self):
         self.repo = Repo()
+        self.repo.review_each_ticket()
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(self.repo.path(folder)))
         self.repo.path("tests").mkdir()
@@ -200,8 +202,6 @@ class GuardWarning(unittest.TestCase):
         self.build("def test_x():\n    pass\n")
         verdict = self.write_verdict()
         self.repo.flow("verdict", verdict)
-        self.assertTrue(self.repo.flow("next")[1].startswith("REVIEW %s 01 " % T1))
-        self.repo.flow("verdict", verdict)
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("BUILD %s 02 " % T2), out)
         self.assertEqual(self.repo.state().get("review_notes", ""), "")
@@ -218,6 +218,7 @@ class StateOutsideGit(unittest.TestCase):
 
     def setUp(self):
         self.repo = Repo()
+        self.repo.review_each_ticket()
         self.gitdir = self.repo.path(".git")
 
     def tearDown(self):
@@ -246,8 +247,6 @@ class StateOutsideGit(unittest.TestCase):
         self.assertEqual(self.flow("next", **env)[0], 1, "a call without the owner's token stops")
         self.assertTrue(self.flow("next", session=token, **env)[1].startswith("BUILD %s 01 " % T1))
         self.repo.resolve(T1)
-        self.assertTrue(self.flow("next", session=token, **env)[1].startswith("REVIEW %s 01 " % T1))
-        self.review_pass(token, **env)
         self.assertTrue(self.flow("next", session=token, **env)[1].startswith("REVIEW %s 01 " % T1))
         self.review_pass(token, **env)
         self.assertEqual(self.flow("next", session=token, **env), (0, "HANDOFF $skywrights f"))
@@ -282,6 +281,7 @@ class StateOutsideGit(unittest.TestCase):
 class RunLimit(unittest.TestCase):
     def setUp(self):
         self.repo = Repo()
+        self.repo.review_each_ticket()
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(self.repo.path(folder)))
         self.repo.commit("prompts")
@@ -301,8 +301,6 @@ class RunLimit(unittest.TestCase):
         path = self.repo.dir.parent / (self.repo.dir.name + "-verdict.txt")
         path.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")
         self.addCleanup(path.unlink)
-        self.repo.flow("verdict", str(path))
-        self.assertEqual(self.repo.flow("next")[1][:6], "REVIEW")
         self.repo.flow("verdict", str(path))
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("BUILD %s 02 " % T2), out)

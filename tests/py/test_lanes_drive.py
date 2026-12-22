@@ -40,7 +40,7 @@ class Drive:
         for slug, title, blocked, header in tickets:
             repo.path("plans/f/tasks/%s.md" % slug).write_text(ticket(title, blocked, header), encoding="utf-8")
         repo.commit("plan")
-        self.env = {"tickets_per_session": "99", "lanes": lanes}
+        self.env = {"tickets_per_session": "99", "lanes": lanes, "review": "ticket"}
         rc, out = repo.flow("start", **self.env)
         test.assertEqual(rc, 0, out)
         self.env["session"] = out.split()[1]
@@ -298,19 +298,17 @@ class LanesDrive(unittest.TestCase):
 
     def test_a_level_3_ticket_is_reviewed_again_when_another_merged_first(self):
         repo = self.repo()
-        drive = Drive(self, repo, (("01-a", "A", "—", ["Level: 3", "Review: full", "Touches: a/"]),
+        drive = Drive(self, repo, (("01-a", "A", "—", ["Level: 3", "Touches: a/"]),
                                    ("02-b", "B", "—", ["Level: 2", "Touches: b/"])))
         drive.fill()
         drive.build("01", {"a/x.txt": "x\n"})
         drive.build("02", {"b/y.txt": "y\n"})
-        self.assertEqual(drive.review("01"), "WAIT 1,2")  # spec passed, quality next
         self.assertEqual(drive.review("02"), "WAIT 1")  # 02 merges first
-        out = drive.review("01")  # quality passes, but its base is stale: reviewed again on the new head
+        out = drive.review("01")  # 01 passes, but its base is stale: reviewed again on the new head
         self.assertEqual(out, "WAIT 1")
         self.assertEqual(drive.pending[0][:2], ["REVIEW", "1"])
         self.assertIn("REFRESH", repo.log())
         prompt = drive.call("prompt", "1")[1]
-        self.assertIn("(quality pass)", prompt)
         self.assertIn("the feature branch moved since this level 3 ticket was built", prompt)
         self.assertIn(repo.head(), prompt)
         out = drive.review("01")

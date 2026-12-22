@@ -61,6 +61,7 @@ class FixtureDrive(unittest.TestCase):
     def flow(self, *args, **env):
         full = helpers.clean_environ()
         full["trusted"] = "1"
+        full["review"] = "ticket"
         full.update(env)
         result = subprocess.run([sys.executable, "scripts/flow.py", "f"] + list(args), cwd=str(self.dir),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,

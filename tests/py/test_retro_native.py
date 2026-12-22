@@ -13,7 +13,7 @@ import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from skywrights.commands import doctor, drive, drive_result, retro, retro_events
+from skywrights.commands import doctor, drive_result, retro, retro_events, run_loop
 from skywrights.conductor import role_events
 from unittest.mock import patch
 from skywrights.infra import state
@@ -23,6 +23,7 @@ class NativeRetrospective(unittest.TestCase):
     def setUp(self):
         self.repo = Repo(tickets=(("01-a", "A", "—"),))
         self.addCleanup(self.repo.close)
+        self.repo.review_each_ticket()
         self.folder = self.repo.dir / state.STATE_DIR
 
     def retro(self, *flags, fmt="json"):
@@ -61,10 +62,9 @@ class NativeRetrospective(unittest.TestCase):
         self.repo.set_status("plans/f/tasks/01-a.md", "resolved")
         self.repo.commit("fix: address the failed review")
         self.assertTrue(self.repo.flow("next")[1].startswith("REVIEW "))
-        for _ in range(2):
-            self.assertEqual(self.repo.flow("verdict", str(reply))[0], 0)
-            code, line = self.repo.flow("next")
-            self.assertEqual(code, 0)
+        self.assertEqual(self.repo.flow("verdict", str(reply))[0], 0)
+        code, line = self.repo.flow("next")
+        self.assertEqual(code, 0)
         self.assertTrue(line.startswith("DONE "))
         self.assertFalse(drive_result.path(self.folder, "f").exists())
         checked = self.retro("--strict")
@@ -113,7 +113,7 @@ class NativeRetrospective(unittest.TestCase):
         code, line = self.repo.flow("next", **flags)
         self.assertEqual(code, 0)
         self.assertTrue(line.startswith("WAIT "))
-        self.assertEqual(drive.wake_for(line, "f")[0], "waiting")
+        self.assertEqual(run_loop.wake_for(line, "f")[0], "waiting")
         self.assertEqual(drive_result.exit_code("waiting"), 18)
         report = json.loads(self.retro("--strict").stdout)
         self.assertEqual(report["status"], "waiting")

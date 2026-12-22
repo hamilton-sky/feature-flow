@@ -44,6 +44,7 @@ class Drive(unittest.TestCase):
 
     def setUp(self):
         self.repo = Repo()
+        self.repo.review_each_ticket()
         self.addCleanup(self.repo.close)
         self.runner = self.repo.path("scripts/flow-trust.py")
         shutil.copy(str(helpers.ROOT / "scripts" / "flow-trust.py"), str(self.runner))
@@ -75,6 +76,7 @@ class Drive(unittest.TestCase):
         env.update(self.homes)
         env["trust"] = self.digest
         env["invoke"] = "/skywrights"
+        env["review"] = "ticket"
         if self.token:
             env["session"] = self.token
         done = helpers.run_loader(self.loader, self.runner, args, self.repo.dir, env)
@@ -120,8 +122,8 @@ class Drive(unittest.TestCase):
         self.assertEqual(lines, ["BUILD %s 01 %s" % (T1, self.repo.head())])
 
     def review(self, ticket):
-        """Both review passes of one ticket, each as REVIEW -> prompt -> reply saved -> verdict."""
-        for name in ("spec", "quality"):
+        """The review of one ticket: REVIEW -> prompt -> reply saved -> verdict."""
+        for name in ("single",):
             lines = self.passed("next")
             self.assertTrue(lines[0].startswith("REVIEW %s " % ticket), (name, lines))
             prompt = self.passed("prompt")

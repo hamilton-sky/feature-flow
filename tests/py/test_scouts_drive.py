@@ -35,7 +35,7 @@ class ScoutsDrive(unittest.TestCase):
     def setup(self, headers, brainstorm="", **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"tickets_per_session": "99"}, **env)
+        env = dict({"tickets_per_session": "99", "review": "ticket"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(

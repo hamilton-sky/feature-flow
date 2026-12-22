@@ -58,7 +58,7 @@ class TesterDrive(unittest.TestCase):
     def setup(self, acceptance=True, test=None, floor="", criteria="", **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off", "review": "ticket"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         commands = "# Commands: f\n\nSmoke: `%s -c \"pass\"`\nTest: `%s`\n" % (PYTHON, test or "%s -c \"pass\"" % PYTHON)
