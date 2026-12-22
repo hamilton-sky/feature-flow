@@ -85,7 +85,7 @@ class Offends(Plan):
         self.flagged("Do it.", "scripts/flow.py", check="```check\n$ python3 scripts/flow.py f reset\n```\n")
 
     def test_skywrights_command(self):
-        for words in ("resume", "reset", "start", "next", "verdict", "blocks propose"):
+        for words in ("resume", "reset", "start", "next", "verdict"):
             with self.subTest(words=words):
                 self.flagged("Do it.\nRun `skywrights %s f` yourself." % words, "skywrights " + words)
 

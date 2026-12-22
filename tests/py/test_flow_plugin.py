@@ -83,7 +83,7 @@ class WithAPlugin(unittest.TestCase):
         self.addCleanup(interpreter.plugin.cache_clear)
 
     def test_extend_gets_the_mode_program_and_its_result_is_the_program(self):
-        plain = interpreter.compile_program(interpreter.block_modes_v3.mode_flow_v3("small"))
+        plain = interpreter.compile_program(interpreter.mode_steps.mode_flow_v3("small"))
         program = interpreter.program_for(conductor("small"))
         self.assertEqual([s["id"] for s in program.run_steps], [s["id"] for s in plain.run_steps] + ["extra"])
         self.assertEqual(sys.modules[interpreter.PLUGIN].CALLS, ["small"])
