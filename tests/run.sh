@@ -790,9 +790,11 @@ head6="$(sed -n 1,6p "$CS_SKILL")"
 expect_has "the Claude skill is named skywrights" "name: skywrights" "$head6"
 expect_has "it has an argument hint" "argument-hint:" "$head6"
 expect_has "and runs only when named" "disable-model-invocation: true" "$head6"
-for a in PLAN BUILD REVIEW DONE STOP HANDOFF prompt; do
-  if grep -q "$a" "$CS_SKILL"; then ok "the Claude skill handles $a"; else bad "the Claude skill handles $a"; fi
+CS_ALL="$(cat "$ROOT"/skills/skywrights/*.md)"
+for a in PLAN STOP PROGRESS --dry-run --approve --answer --repair --amend "run [--ci] --resume"; do
+  if grep -qF -- "$a" <<< "$CS_ALL"; then ok "the Claude skill handles $a"; else bad "the Claude skill handles $a"; fi
 done
+expect_rc "it never calls drive, next, prompt or verdict to run a plan" 0 "$(grep -cE 'skywrights drive|scripts/flow.py <feature> (next|prompt|verdict)' <<< "$CS_ALL")"
 expect_rc "it never runs the gate or the floor guard itself" 0 "$(grep -cE 'python3 scripts/(gate|floor-guard)\.py' "$CS_SKILL")"
 if [ "$(grep -c 'Done when' "$CS_SKILL")" -le 2 ]; then ok "it holds no copy of the build or review protocol"; else bad "it holds no copy of the build or review protocol"; fi
 if [ "$(wc -l < "$CS_SKILL")" -lt 90 ]; then ok "it is under 90 lines"; else bad "it is under 90 lines"; fi
@@ -809,16 +811,17 @@ mode="$(grep -E '^Codex mode: (subagents|relay)$' "$ROOT/plans/interactive-flow/
 relay="$(grep -c '"relay":"1"' "$CX_SKILL")"
 if { [ "$mode" = subagents ] && [ "$relay" = 0 ]; } || { [ "$mode" = relay ] && [ "$relay" -ge 1 ]; }; then ok "its mode matches ticket 02 ($mode)"; else bad "its mode matches ticket 02 ($mode)"; fi
 for n in Claude Codex; do
-  s="$CS_SKILL"; [ "$n" = Claude ] || s="$CX_SKILL"
+  s="$CS_ALL"; [ "$n" = Claude ] || s="$CX_ALL"
   for w in plan-prompt plan-review-prompt plan-accept feature-planner plan-reviewer guides/brief.md; do
-    if grep -q -- "$w" "$s"; then ok "the $n skill plans with $w"; else bad "the $n skill plans with $w"; fi
+    if grep -qF -- "$w" <<< "$s"; then ok "the $n skill plans with $w"; else bad "the $n skill plans with $w"; fi
   done
 done
-expect_has "the Codex planner never sees the conversation" 'task_name="feature_planner", fork_turns="none"' "$(cat "$CX_SKILL")"
+CX_ALL="$(cat "$ROOT"/adapters/codex/skywrights/*.md)"
+expect_has "the Codex planner never sees the conversation" 'task_name="feature_planner", fork_turns="none"' "$CX_ALL"
 for n in Claude Codex; do
-  s="$CS_SKILL"; [ "$n" = Claude ] || s="$CX_SKILL"
-  expect_rc "the $n skill writes nothing under .git" 0 "$(grep -cE '(>|-o) *\.git/' "$s")"
-  if grep -q 'verdict \.skywrights/state/flow-review-<feature>\.txt' "$s"; then ok "the $n skill saves the review reply in .skywrights/state/"; else bad "the $n skill saves the review reply in .skywrights/state/"; fi
+  s="$CS_ALL"; [ "$n" = Claude ] || s="$CX_ALL"
+  expect_rc "the $n skill writes nothing under .git" 0 "$(grep -cE '(>|-o) *\.git/' <<< "$s")"
+  if grep -q 'plan-review-<feature>\.txt' <<< "$s"; then ok "the $n skill saves the plan review reply in .skywrights/state/"; else bad "the $n skill saves the plan review reply in .skywrights/state/"; fi
 done
 
 echo "smoke-real.sh, prepare only"

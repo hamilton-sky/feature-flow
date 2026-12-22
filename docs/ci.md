@@ -24,7 +24,7 @@ Every stop has one kind and one answerer. The table is the same in both modes ex
 | Stop | Interactive | `--ci` |
 |---|---|---|
 | Question for the user (`ask-user`, exit 10) | The person | `SKYWRIGHTS_ON_ASK_USER=stop\|po` (default `stop`) |
-| Plan gap that needs a repair | The person | `SKYWRIGHTS_ON_REPAIR=stop\|allow` (default `stop`; at most 3 repairs, no check relaxed) |
+| Plan gap that needs a repair | The person (on a terminal, or `--resume <feature> --repair`) | `SKYWRIGHTS_ON_REPAIR=stop\|allow` (default `stop`; at most 3 repairs, no check relaxed); `--resume <feature> --repair` is the person's yes in either mode |
 | Re-plan (exit 11) | The person | Always stops with exit 11 |
 | Plan approval, and approval of added tickets | The person, then the digest | `--approve <digest>` only |
 | Engineering approval (exit 10) | The person | Stops with exit 10 |
@@ -37,11 +37,12 @@ To answer and continue, call `run` again with the feature:
 
 ```sh
 skywrights run --resume <feature> [--answer TEXT]            # answer a question, or continue after a limit, time or handoff stop
+skywrights run --resume <feature> --repair                   # the person's yes to the one plan repair the last run stopped on
 skywrights run --resume <feature> --amend --approve <digest> # approve the added tickets that `--resume <feature> --amend --dry-run` previewed
 skywrights run --plan plans/<feature> --approve <digest>     # approve a plan once, from the digest its `--dry-run` printed
 ```
 
-`--answer TEXT` appends the text under `## Consulted (user)` in the ticket that asked, commits that one file and carries on. It needs `--resume` and a run that stopped on a question. After a spawn stop, the controller saves the reply files and runs `--resume <feature>`. After a re-plan stop, change the plan (a skill's planner does it), then approve the added tickets with `--resume <feature> --amend`.
+`--answer TEXT` appends the text under `## Consulted (user)` in the ticket that asked, commits that one file and carries on. It needs `--resume` and a run that stopped on a question. `--repair` is the person's explicit yes to the one plan repair the run stopped on (a ticket still unresolved after its attempts, or a plan that needs fixing). It needs `--resume` and a stop that said so, the same way `--answer` needs a question. The planner repairs the plan once, `repair-check` must pass, no check may be relaxed, and the rebuild still runs the gate and the reviews. At most 3 repairs a run and one per ticket, as with `SKYWRIGHTS_ON_REPAIR=allow`; a refused repair leaves the plan as it was and the stop stands. It works in both modes: it is the person's yes, not a setting. After a spawn stop, the controller saves the reply files and runs `--resume <feature>`. After a re-plan stop, change the plan (a skill's planner does it), then approve the added tickets with `--resume <feature> --amend`.
 
 `run` builds the tickets of a plan one at a time. It does not run lanes: it refuses the lanes setting when it is not `1`, and it reads a plan's `Lanes:` line as `1`.
 

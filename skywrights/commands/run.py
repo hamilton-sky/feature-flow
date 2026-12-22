@@ -32,6 +32,8 @@ def options(argv):
     parser.add_argument("--launcher")
     parser.add_argument("--approve", help="reviewed plan digest, including the project commands")
     parser.add_argument("--answer", metavar="TEXT", help="with --resume: answer the question the last run stopped on")
+    parser.add_argument("--repair", action="store_true",
+                        help="with --resume: the person's yes to the one plan repair the last run stopped on")
     parser.add_argument("--amend", action="store_true", help="review added open tickets with --resume")
     parser.add_argument("--dry-run", action="store_true", help="preview without writing or launching agents")
     parser.add_argument("--ci", "--non-interactive", action="store_true", default=drive_result.unattended(os.environ),
@@ -252,11 +254,14 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
         delivery.approve(top, result, approval, layout)
     if resume and args.answer is not None:
         stop_policy.answer_pending(top, feature, args.answer)
+    if resume and args.repair:
+        stop_policy.repair_pending(top, feature)
     result["driver"] = "drive"
     path = drive_result.path(state.STATE_DIR, feature)
     previous = path.stat() if path.is_file() else None
     with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), retro.wrapper(result):
-        code = run_loop.main(feature, launcher, start=not resume, from_state=resume, exit_codes=True)
+        code = run_loop.main(feature, launcher, start=not resume, from_state=resume, exit_codes=True,
+                            repair=args.repair)
     status = drive_result.status(code)
     if code == 2 or not path.is_file() or path.is_symlink() or path.stat() == previous:
         return finish(result, "blocked", "driver did not produce a result, check launcher and project setup", code or exits.STOP)
@@ -593,6 +598,8 @@ def main(argv):
             envvars.put("private_diagnostics", args.private_diagnostics)
         if args.answer is not None and not args.resume:
             raise ValueError("--answer needs --resume: it answers the question a run stopped on")
+        if args.repair and not args.resume:
+            raise ValueError("--repair needs --resume: it answers the plan gap a run stopped on")
         if args.amend and not args.resume:
             raise ValueError("--amend requires --resume and a planned session")
         if (args.plan or args.resume) and (args.scope or args.assessment):

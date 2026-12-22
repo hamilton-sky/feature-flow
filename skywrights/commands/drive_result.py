@@ -7,7 +7,6 @@ with SKYWRIGHTS_UNATTENDED=1 or `drive --exit-codes`, since an orchestrating ses
 
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -71,17 +70,21 @@ def run_eval(top, feature, environ):
     if (not state.plain_feature(feature) or out.resolve() != out
             or found.is_symlink() or (out / "eval-verdict.md").is_symlink()):
         return None, "eval output path is redirected"
-    env = envvars.without(environ, envvars.SESSION_KEYS)
-    code = "import sys; sys.path.insert(0, %r); from skywrights.command import main; sys.exit(main(sys.argv[1:]))"
-    argv = [sys.executable, "-I", "-c", code % str(Path(skywrights.__file__).resolve().parents[1]),
-            "eval", feature, "--out", str(out)]
+    from io import StringIO
     try:
-        done = subprocess.run(argv, cwd=str(top), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              universal_newlines=True, encoding="utf-8", errors="replace", timeout=600)
-    except (OSError, subprocess.TimeoutExpired) as err:
-        return None, "eval did not run: %s" % err
-    if done.returncode != 0 or not found.is_file():
-        return None, "eval failed (exit %s): %s" % (done.returncode, " ".join((done.stderr or done.stdout).split())[:400])
+        from skywrights.commands import evaluate
+    except ImportError as missing:
+        return None, "eval did not run: %s" % missing
+    here, code, errors = os.getcwd(), 2, StringIO()
+    try:
+        os.chdir(str(top))
+        code = evaluate.main([feature, "--out", str(out)], out=StringIO(), err=errors)
+    except (OSError, ValueError) as problem:
+        return None, "eval did not run: %s" % problem
+    finally:
+        os.chdir(here)
+    if code != 0 or not found.is_file():
+        return None, "eval failed (exit %s): %s" % (code, " ".join(errors.getvalue().split())[:400])
     return found, None
 
 

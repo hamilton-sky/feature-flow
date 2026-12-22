@@ -32,7 +32,7 @@ class SkillTextTests(unittest.TestCase):
                 for old in ("ask for both yeses", "second yes", "with the brief approval in chat",
                             "ask the user the form's questions", "or the brainstorm guide calls for one"):
                     self.assertNotIn(old, text)
-                done = next(line for line in text.splitlines() if line.startswith("- `DONE "))
+                done = next(line for line in text.splitlines() if line.startswith("- `0`: done"))
                 self.assertIn("what changed", done)
                 self.assertIn("checks", done)
                 self.assertIn("optional", done)
@@ -61,12 +61,27 @@ class SkillTextTests(unittest.TestCase):
         self.assertIn("in chat by default", brainstorm)
         self.assertNotIn("When you can publish an artifact", brainstorm)
 
-    def test_both_skills_send_the_routine_run_to_drive(self):
+    def test_both_skills_wrap_run_with_its_exit_codes_answers_and_approvals(self):
         for rel in SKILLS:
             with self.subTest(skill=rel):
                 text = (helpers.ROOT / rel).read_text(encoding="utf-8")
-                for needle in ("skywrights drive", ".skywrights/state/handoff-<feature>.md", "WAKE", "SKYWRIGHTS_LAUNCHER=subagent"):
+                for needle in ("skywrights run --plan plans/<feature>", "--dry-run", "--approve <digest>", "PROGRESS",
+                               "--resume <feature> --answer", "--resume <feature> --amend --dry-run",
+                               "--amend --approve <digest>", "--resume <feature> --repair",
+                               "skywrights run [--ci] --resume <feature>", ".skywrights/state/handoff-<feature>.md",
+                               ".skywrights/state/spawn-<feature>.json", "Never approve a digest", "only on their yes",
+                               "`--ci`", "Every resume repeats", "a bare resume is refused"):
                     self.assertIn(needle, text)
+                for code in ("0", "10", "11", "12", "13`, `14`, `15", "16", "17", "18"):
+                    self.assertIn("- `%s`:" % code, text)
+                for gone in ("skywrights drive", "--start", "--from-state", "--print-timeout", "WAKE", "lanes.md", "block-flow.md"):
+                    self.assertNotIn(gone, whole_skill(rel))
+
+    def test_the_skill_body_stays_thin(self):
+        for rel in SKILLS:
+            with self.subTest(skill=rel):
+                body = (helpers.ROOT / rel).read_text(encoding="utf-8")
+                self.assertLess(len(body.split()) * 1.33, 2000)
 
     def test_the_codex_role_check_honors_the_home_override(self):
         text = (helpers.ROOT / "adapters/codex/skywrights/SKILL.md").read_text(encoding="utf-8")

@@ -104,10 +104,10 @@ def _utc_now():
 
 class Driver:
     def __init__(self, feature, top, runner, launcher, environ, interval=None, depths=(), exit_codes=False,
-                 start=False, keep_session=False, resume_handoff=False):
+                 start=False, keep_session=False, resume_handoff=False, repair=False):
         self.feature, self.top, self.runner, self.launcher = feature, top, runner, launcher
         self.exit_codes = exit_codes or drive_result.unattended(environ)  # one exit code per WAKE reason
-        self.released = resume_handoff
+        self.released, self.repair_yes = resume_handoff, repair  # repair: the person said yes to one plan repair
         self.start = start or resume_handoff
         if resume_handoff:  # Keep the pinned digest, but take a fresh lease after the previous owner released it.
             environ = environ.copy()
@@ -542,8 +542,8 @@ class Driver:
         script = scripts_folder(self.top, require_package=True) / "flow-status.py"
         argv = [sys.executable, "-I", str(script), self.feature]
         if not script.is_file():  # a personal install has no scripts/flow-status.py: the package prints the same table
-            code = "import sys; sys.path.insert(0, %r); from skywrights.command import main; sys.exit(main(sys.argv[1:]))"
-            argv = [sys.executable, "-I", "-c", code % str(Path(__file__).resolve().parents[2]), "status", self.feature]
+            code = "import sys; sys.path.insert(0, %r); from skywrights.commands.flow_status import main; sys.exit(main(sys.argv[1:]))"
+            argv = [sys.executable, "-I", "-c", code % str(Path(__file__).resolve().parents[2]), self.feature]
         env = envvars.without(self.environ)
         done = subprocess.run(argv, capture_output=True, encoding="utf-8",
                               errors="replace", cwd=str(self.top), env=env)
@@ -593,7 +593,7 @@ class Driver:
         return code
 
 
-def main(feature, name=None, *, start=False, from_state=False, depths=(), exit_codes=False):
+def main(feature, name=None, *, start=False, from_state=False, depths=(), exit_codes=False, repair=False):
     """Run the loop for one feature. Only `skywrights run` calls it: start takes the feature, from_state carries on a
     session read from .skywrights/state/session-<feature>. Returns the exit code, or 2 after a usage error."""
     try:
@@ -646,4 +646,4 @@ def main(feature, name=None, *, start=False, from_state=False, depths=(), exit_c
         sys.stderr.write("skywrights run: %s\n" % redaction.text(str(err), envvars.get("session")))
         return 2
     return Driver(feature, top, runner.resolve(), launcher, environ, interval, depths, exit_codes,
-                  start, from_state, resume_handoff).run()
+                  start, from_state, resume_handoff, repair).run()
