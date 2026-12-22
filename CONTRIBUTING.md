@@ -9,7 +9,7 @@ skywrights is a small, standard-library Python project with one maintainer. Issu
 
 - Code health is a report, not a gate. CI's "code health (report only)" job writes three things to its job summary and never fails the build: `pyrepnix audit` (which checks the repo has, and what it still misses), `pip-audit` over the optional extras `[blocks]` (the package itself has no dependencies), and the unit tests' coverage, child processes included. The tools are in `pyproject.toml`'s `dev` dependency group; locally: `pip install coverage pip-audit pyrepnix`, then `pyrepnix audit` or `coverage run tests/shard.py all 4 && coverage combine && coverage report`. CI splits the coverage run across two runners with four workers each and combines their reports. The normal unit jobs decide whether tests passed.
 - Tests must not skip by platform (`skipUnless`): the floor guard treats a new skip as weakening the bar. Write test commands that work everywhere, for example `python -c` scripts.
-- Editing `scripts/flow-trust.py` changes the sha256 its skills pin. Re-pin it in `skills/skywrights/SKILL.md` and `adapters/codex/skywrights/SKILL.md` and run the tests.
+- Editing `scripts/flow-trust.py` changes the sha256 its skills pin. Re-pin it in `skills/skywrights/SKILL.md` and `skywrights/infra/runner.py`, then run `python tools/sync_skills.py`: the Codex copy and the `.claude/` and `.agents/` copies are generated from `skills/` and `agents/`, and a test fails when one differs.
 - Keep to what a bug or an observed run shows. A new option multiplies the combinations the tests have to cover (`tests/py/test_mode_matrix.py`).
 - Describe the change in the pull request as before and after, in plain language.
 
