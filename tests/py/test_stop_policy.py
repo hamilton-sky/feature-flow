@@ -5,7 +5,9 @@ code are what it relays, and `run --resume <feature> --answer TEXT` is how it an
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -87,6 +89,47 @@ class Table(unittest.TestCase):
         with mock.patch.object(decisions, "ask", return_value=""):
             self.assertFalse(answers.handle(asked))
 
+    def test_the_persons_repair_yes_answers_the_one_repair_in_either_mode_and_is_used_once(self):
+        gap = wake("stop", "01 is still unresolved after 2 attempts")
+        for mode in (PERSON, CI):
+            with self.subTest(mode=mode):
+                answers = self.answers(mode, ask="stop", repair="stop")
+                answers.repair_yes = True
+                answers.repair = mock.Mock(return_value=True)
+                with mock.patch.object(decisions.sys, "stdin", mock.Mock(isatty=mock.Mock(side_effect=AssertionError))):
+                    self.assertTrue(answers.handle(gap))
+                answers.repair.assert_called_once_with(gap)
+                with mock.patch.object(decisions.sys, "stdin", mock.Mock(isatty=lambda: False)):
+                    self.assertFalse(answers.handle(gap))
+                answers.repair.assert_called_once_with(gap)
+
+    def test_the_repair_yes_answers_nothing_but_a_plan_gap(self):
+        asked = wake("ask-user", "01 asks you: which. answer it")
+        answers = self.answers(PERSON)
+        answers.repair_yes = True
+        answers.repair = mock.Mock()
+        with mock.patch.object(decisions.sys, "stdin", mock.Mock(isatty=lambda: False)):
+            for found in (asked, wake("replan", "re-plan"), wake("limit"), wake("stop", "x")):
+                self.assertFalse(answers.handle(found), found.reason)
+        answers.repair.assert_not_called()
+        self.assertTrue(answers.repair_yes)
+
+    def test_a_repair_needs_a_stop_that_said_the_plan_has_a_gap(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder) / ".skywrights" / "state"
+            state.mkdir(parents=True)
+            with self.assertRaises(ValueError):
+                stop_policy.repair_pending(folder, "f")
+            for line, waiting in (("STOP 01 is still unresolved after 2 attempts", True),
+                                  ("STOP 01 asks you: which. answer it", False),
+                                  ("DONE f is complete", False)):
+                (state / "result-f.json").write_text(json.dumps({"line": line}), encoding="utf-8")
+                if waiting:
+                    stop_policy.repair_pending(folder, "f")
+                else:
+                    with self.assertRaises(ValueError):
+                        stop_policy.repair_pending(folder, "f")
+
     def test_ci_does_not_wait_for_a_terminal(self):
         answers = self.answers(CI, ask="stop", repair="stop")
         with mock.patch.object(decisions.sys, "stdin", mock.Mock(isatty=mock.Mock(side_effect=AssertionError))):
@@ -162,6 +205,41 @@ class Runs(unittest.TestCase):
         self.assertEqual(self.run_run(fx, "--plan", "plans/f", "--answer", "x", ci=True)["exit_code"], 12)
         self.approved(fx, True)
         refused = self.run_run(fx, "--resume", "f", "--answer", "x", ci=True)
+        self.assertEqual(refused["exit_code"], 12)
+
+    def test_the_person_says_yes_to_one_repair_with_resume_and_repair(self):
+        for ci in (False, True):
+            with self.subTest(ci=ci):
+                fx = fixture(self, {"builder_noop": True}, max_retries="1")
+                stopped = self.approved(fx, ci)
+                self.assertEqual((stopped["exit_code"], stopped["status"]), (12, "blocked"))
+                self.assertFalse(any(call["agent"] == "feature-planner" for call in seen(fx)))
+                self.assertEqual(self.run_run(fx, "--resume", "f", ci=ci)["exit_code"], 12)
+                self.assertFalse(any(call["agent"] == "feature-planner" for call in seen(fx)))
+                done = self.run_run(fx, "--resume", "f", "--repair", ci=ci)
+                self.assertEqual((done["exit_code"], done["status"]), (0, "completed"), done)
+                self.assertIn("plan(f): repair the plan", subprocess.run(
+                    ["git", "log", "--format=%s"], cwd=fx.repo.dir, capture_output=True, text=True).stdout)
+                self.assertEqual(len(json.loads(fx.read(".skywrights/state/unattended-f.json"))["repairs"]), 1)
+
+    def test_a_repair_yes_keeps_the_repair_limit_and_the_no_relaxed_checks_rule(self):
+        fx = fixture(self, {"builder_noop": True, "planner": "relax"}, max_retries="1")
+        self.approved(fx, False)
+        refused = self.run_run(fx, "--resume", "f", "--repair", ci=False)
+        self.assertEqual(refused["exit_code"], 12)
+        self.assertIn("Smoke:", fx.read("plans/f/commands.md"))
+        fx = fixture(self, {"builder_noop": True}, max_retries="1", repair_max="0")
+        self.approved(fx, False)
+        capped = self.run_run(fx, "--resume", "f", "--repair", ci=False)
+        self.assertEqual(capped["exit_code"], 12)
+        self.assertFalse(any(call["agent"] == "feature-planner" for call in seen(fx)))
+
+    def test_a_repair_needs_a_resume_and_a_plan_gap(self):
+        fx = Fixture(self)
+        self.assertEqual(self.run_run(fx, "--plan", "plans/f", "--repair", ci=True)["exit_code"], 12)
+        fx = fixture(self, ASKS)
+        self.assertEqual(self.approved(fx, False)["exit_code"], 10)
+        refused = self.run_run(fx, "--resume", "f", "--repair", ci=False)
         self.assertEqual(refused["exit_code"], 12)
 
     def test_a_pause_ends_the_run_with_the_same_code_in_both_modes(self):

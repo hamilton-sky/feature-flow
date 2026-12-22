@@ -185,8 +185,11 @@ def relaxes(diff, feature):
 class Answers:
     """The answers of one run. handle(wake) returns True when the run can carry on."""
 
+    repair_yes = False  # the person's `--repair`: one yes to one plan repair
+
     def __init__(self, driver, mode, policy):
         self.d, self.mode, self.policy = driver, mode, policy
+        self.repair_yes = bool(getattr(driver, "repair_yes", False))
         self.path = driver.state / ("unattended-%s.json" % driver.feature)
         try:
             self.record = json.loads(self.path.read_text(encoding="utf-8"))
@@ -208,6 +211,9 @@ class Answers:
 
     def handle(self, wake):
         stop = kind(wake)
+        if stop == "repair" and self.repair_yes:  # said by the person in either mode, used once; the limits still hold
+            self.repair_yes = False
+            return self.repair(wake)
         who = answerer(self.mode, stop, self.policy)
         if who == "po":
             return self.assume(wake)
@@ -343,9 +349,8 @@ def from_driver(driver):
     return Answers(driver, decisions.Mode.CI if ci else decisions.Mode.INTERACTIVE, settings(driver.environ))
 
 
-def answer_pending(top, feature, text):
-    """`run --resume <feature> --answer TEXT`: write the person's answer to the question the last run stopped on, as a
-    committed `## Consulted (user)` section of that ticket. ValueError says why there is nothing to answer."""
+def saved_reason(top, feature):
+    """The reason text of the STOP line the last run saved in its result file, or ''."""
     from skywrights.commands import drive_result
 
     try:
@@ -353,7 +358,20 @@ def answer_pending(top, feature, text):
     except (OSError, ValueError):
         saved = None
     line = saved.get("line", "") if isinstance(saved, dict) else ""
-    reason = line[len("STOP"):].strip() if line.startswith("STOP") else ""
+    return line[len("STOP"):].strip() if line.startswith("STOP") else ""
+
+
+def repair_pending(top, feature):
+    """`run --resume <feature> --repair`: the person's yes to the plan repair the last run stopped on. ValueError says
+    why no repair is waiting. The run then repairs once, with the same limits as an unattended repair."""
+    if not GAP.search(saved_reason(top, feature)):
+        raise ValueError("no plan gap is waiting for a repair: --repair follows a stop that said the plan needs one")
+
+
+def answer_pending(top, feature, text):
+    """`run --resume <feature> --answer TEXT`: write the person's answer to the question the last run stopped on, as a
+    committed `## Consulted (user)` section of that ticket. ValueError says why there is nothing to answer."""
+    reason = saved_reason(top, feature)
     found, waiting = ASKED.match(reason), WAITING.search(reason)
     if found:
         ticket, _, rel = found.groups()
