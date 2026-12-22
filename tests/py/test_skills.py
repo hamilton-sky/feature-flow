@@ -6,6 +6,13 @@ import helpers
 SKILLS = ("skills/skywrights/SKILL.md", "adapters/codex/skywrights/SKILL.md")
 
 
+def whole_skill(rel):
+    """SKILL.md and the reference files next to it, which it links and Claude reads when it needs them."""
+    folder = (helpers.ROOT / rel).parent
+    others = sorted(path for path in folder.glob("*.md") if path.name != "SKILL.md")
+    return "\n".join(path.read_text(encoding="utf-8") for path in [folder / "SKILL.md"] + others)
+
+
 class SkillTextTests(unittest.TestCase):
     def test_both_skills_name_the_home_conductor_and_the_repo_one(self):
         for rel in SKILLS:
@@ -18,7 +25,7 @@ class SkillTextTests(unittest.TestCase):
     def test_routine_planning_has_one_chat_approval_in_both_adapters(self):
         for rel in SKILLS:
             with self.subTest(skill=rel):
-                text = (helpers.ROOT / rel).read_text(encoding="utf-8")
+                text = whole_skill(rel)
                 self.assertIn("one plan approval in chat", text)
                 self.assertIn("without asking for a separate brief approval", text)
                 self.assertIn("only after plan approval", text)
@@ -31,6 +38,16 @@ class SkillTextTests(unittest.TestCase):
                 self.assertIn("optional", done)
                 self.assertIn("--eval", done)
                 self.assertNotIn('"ok" takes the guess', text)
+
+    def test_the_body_links_every_reference_file_next_to_it_and_they_all_exist(self):
+        for rel in SKILLS:
+            with self.subTest(skill=rel):
+                folder = (helpers.ROOT / rel).parent
+                body = (folder / "SKILL.md").read_text(encoding="utf-8")
+                names = sorted(path.name for path in folder.glob("*.md") if path.name != "SKILL.md")
+                self.assertTrue(names)
+                linked = sorted(set(re.findall(r"`(?:\$\{CLAUDE_SKILL_DIR\}/)?([\w-]+\.md)` \(next to this file\)", body)))
+                self.assertEqual(linked, names)
 
     def test_the_shared_guides_keep_the_plan_boundary_and_chat_options(self):
         guide = (helpers.ROOT / "guides/brief.md").read_text(encoding="utf-8")

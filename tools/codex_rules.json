@@ -32,8 +32,8 @@
   "fuzzy idea). A "
  ],
  [
-  "tickets), spawn a `feature-planner` subagent with it, show ",
-  "tickets), start the planner with it as in planning, with a new `task_name`, show "
+  "read `${CLAUDE_SKILL_DIR}/modes.md` (next ",
+  "read `modes.md` (next "
  ],
  [
   "it (`.skywrights/skywrights/`, or ",
@@ -48,8 +48,16 @@
   "is):\n\n    SKYWRIGHTS_INTERNAL='{\"trust\":\"<digest>\",\"session\":\"<token>\",\"invoke\":\"$skywrights\"}' python3 "
  ],
  [
+  "edit), read `${CLAUDE_SKILL_DIR}/block-flow.md` (next to ",
+  "edit), read `block-flow.md` (next to "
+ ],
+ [
   "the subagent's prompt ",
   "the child agent's prompt "
+ ],
+ [
+  "read `${CLAUDE_SKILL_DIR}/trust-recovery.md` (next ",
+  "read `trust-recovery.md` (next "
  ],
  [
   "follow `guides/brief.md` with ",
@@ -102,6 +110,10 @@
  [
   "conductor command.\n\nIf ",
   "conductor command. The conductor keeps its state in `.skywrights/state/`, a git-ignored folder in the repo, so it never needs to write `.git`. If it prints `STOP cannot write the flow state`, tell the user this session must be allowed to write that folder.\n\nIf "
+ ],
+ [
+  "read `${CLAUDE_SKILL_DIR}/recovery.md` (next ",
+  "read `recovery.md` (next "
  ],
  [
   "run `SKYWRIGHTS_INTERNAL='{\"trust\":\"<digest>\",\"session\":\"<token>\",\"invoke\":\"/skywrights\"}' skywrights drive <feature>` in ",
@@ -164,6 +176,30 @@
   "but start a `flow_<role>_<NN>_<k>` child the same way with "
  ],
  [
+  "mid-run, read `${CLAUDE_SKILL_DIR}/block-flow.md` (next to ",
+  "mid-run, read `block-flow.md` (next to "
+ ],
+ [
+  "Read `${CLAUDE_SKILL_DIR}/lanes.md` (next ",
+  "Read `lanes.md` (next "
+ ],
+ [
+  "tickets), spawn a `feature-planner` subagent with it, show ",
+  "tickets), start the planner with it as in planning, with a new `task_name`, show "
+ ],
+ [
+  "and spawn the builder or reviewer with that output as its whole prompt, in the background (the prompt names ",
+  "and start the builder or reviewer with `spawn_agent` as above, with that output (it names "
+ ],
+ [
+  "the subagent works ",
+  "the child works "
+ ],
+ [
+  "busy: wait for the first subagent to finish, whichever it is.\n- ",
+  "busy: use `wait_agent` for whichever running child finishes first.\n- "
+ ],
+ [
   "the lane), spawn a fresh `<role>` subagent with that output as its whole prompt (never ",
   "the lane) and start a `<role>` child with `spawn_agent(task_name=\"flow_decide_<k>\", fork_turns=\"none\", model=..., reasoning_effort=..., message=...)` (never "
  ],
@@ -178,17 +214,5 @@
  [
   "flow.json>}` with Bash into a ",
   "flow.json>}` with the shell into a "
- ],
- [
-  "and spawn the builder or reviewer with that output as its whole prompt, in the background (the prompt names ",
-  "and start the builder or reviewer with `spawn_agent` as above, with that output (it names "
- ],
- [
-  "the subagent works ",
-  "the child works "
- ],
- [
-  "busy: wait for the first subagent to finish, whichever it is.\n- ",
-  "busy: use `wait_agent` for whichever running child finishes first.\n- "
  ]
 ]
