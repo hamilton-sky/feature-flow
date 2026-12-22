@@ -63,7 +63,7 @@ Skywrights comes in two profiles built from the same source, under the same dist
 | | Full (the default, `pip install skywrights`) | Lean engine (`python tools/build_engine.py`) |
 |---|---|---|
 | Decides, dispatches, verifies, records | yes | yes |
-| `run --ci`, `drive`, `retro`, `doctor`, `publish` verify-only, `status`, `resume`, `reset`, `config`, `models` | yes | yes |
+| `run --ci`, `retro`, `doctor`, `publish` verify-only, `status`, `resume`, `reset`, `config`, `models` | yes | yes |
 | Launchers | `claude`, `codex`, `subagent`, `fake:` | `subagent`, `fake:` |
 | `install`, `uninstall`, skills, plugin | yes | no: a driver-backed run lays out the runner scripts it ships itself, in `$SKYWRIGHTS_HOME/engine/` (default `~/.skywrights/engine/<version>-<hash>/`), on first use |
 | `import`, `eval`, `report`, `blocks` and `publish --draft` | yes | no: the command says it needs the full install and exits 2 |

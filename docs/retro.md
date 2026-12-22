@@ -14,7 +14,7 @@ skywrights retro customer-export --format json
 
 `retro` is part of the lean engine as well as the full install; its `--eval` view is not (it needs the full install). `--report`, `--usage` and `--models` print what a run did, the tokens it recorded and the role assignments, and take no `--format` or `--strict`. Omit the feature to select the newest report, drive result, or conductor log by file modification time. Always name the feature in CI, especially when multiple jobs share a checkout.
 
-Each `run` outcome and `drive` handoff can write a snapshot to `.skywrights/state/reports/<feature>.json`. The top-level metrics reflect current evidence when read through `skywrights retro`. Each saved driver result records the event cutoff, event digest and available commit revision at the handoff. The ordered `attempts` list preserves prior planning decisions, failures, pauses and resumes. The report command can also read a previous release's `result-<feature>.json` with its matching log. It never launches an agent or changes verification requirements.
+Each `run` outcome and handoff can write a snapshot to `.skywrights/state/reports/<feature>.json`. The top-level metrics reflect current evidence when read through `skywrights retro`. Each saved driver result records the event cutoff, event digest and available commit revision at the handoff. The ordered `attempts` list preserves prior planning decisions, failures, pauses and resumes. The report command can also read a previous release's `result-<feature>.json` with its matching log. It never launches an agent or changes verification requirements.
 
 ## Per-attempt reports
 

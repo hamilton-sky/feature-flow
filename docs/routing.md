@@ -22,7 +22,7 @@ Answers from the assessment and planning steps are private. A retry restores the
 
 The result includes `execution_mode` and, once routed, `strategy`. Direct edits use `quick`. Discovery uses `explore`. Planned work keeps the `fix`, `small`, `feature` and `careful` profiles so existing plans retain their checks. Normally let the router choose. An assessment must be a single JSON object with unique keys. A consultation cannot lower the assessed risk or change a known file list.
 
-Existing `--non-interactive` and `SKYWRIGHTS_UNATTENDED=1` callers select CI. The run command sets the driver and automatic block behavior from this choice. The standalone driver still accepts its existing settings. In CI, delegating a ticket question to the product owner and allowing bounded plan repairs remain separate opt-ins. Neither grants plan approval or permits a full replan.
+Existing `--non-interactive` and `SKYWRIGHTS_UNATTENDED=1` callers select CI. The run command sets the driver and automatic block behavior from this choice. The same table of [who answers a stop](ci.md#who-answers-a-stop) applies in both modes. In CI, delegating a ticket question to the product owner and allowing bounded plan repairs remain separate opt-ins. Neither grants plan approval or permits a full replan.
 
 ## Engineering decisions
 
