@@ -100,7 +100,7 @@ class StoryLanes(unittest.TestCase):
         self.addCleanup(repo.close)
         tasks = [("%02d-t" % i, "Task", "—", ["Level: 2", "Touches: w%d/" % (2 if overlap and i == 4 else i),
                                                "Story: " + ("a" if i < 3 else "b")]) for i in range(1, 5)]
-        return Drive(self, repo, tasks, lanes="2", extra="Story a: light\nStory b: light\n")
+        return Drive(self, repo, tasks, lanes="2", extra="Story a: light\nStory b: light\n", review=None)  # story cadence
 
     def test_future_overlap_prevents_parallel_claims(self):
         d = self.lanes(overlap=True)

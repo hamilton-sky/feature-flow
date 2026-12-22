@@ -30,7 +30,7 @@ class Drive:
     """A session: it keeps the builds and reviews it handed to subagents and finishes them in the order the
     test asks for, calling the conductor the way the skill says."""
 
-    def __init__(self, test, repo, tickets, test_command='-c "pass"', lanes="2", extra=""):
+    def __init__(self, test, repo, tickets, test_command='-c "pass"', lanes="2", extra="", review="ticket"):
         self.test, self.repo = test, repo
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
@@ -40,7 +40,8 @@ class Drive:
         for slug, title, blocked, header in tickets:
             repo.path("plans/f/tasks/%s.md" % slug).write_text(ticket(title, blocked, header), encoding="utf-8")
         repo.commit("plan")
-        self.env = {"tickets_per_session": "99", "lanes": lanes, "review": "ticket"}
+        # the lane tests judge per-ticket reviews; review=None keeps the mode's own cadence
+        self.env = dict({"tickets_per_session": "99", "lanes": lanes}, **({"review": review} if review else {}))
         rc, out = repo.flow("start", **self.env)
         test.assertEqual(rc, 0, out)
         self.env["session"] = out.split()[1]

@@ -262,7 +262,7 @@ class CheckpointDrive(unittest.TestCase):
             ("01-a", "A", "—", ["Level: 2", "Touches: a/"]),
             ("02-b", "B", "—", ["Level: 2", "Touches: b/"]),
             ("03-c", "C", "—", ["Level: 2", "Touches: c/"]),
-        ), extra="Gate: `batch 2`\n")
+        ), extra="Gate: `batch 2`\n", review=None)  # the checkpoint defers reviews: the default cadence
         self.assertEqual(drive.fill(), "WAIT 1,2")
         self.assertEqual(drive.build("01", {"a/x.txt": "x\n"}), "WAIT 1,2")  # merged, deferred, 03 leased to lane 1
         self.assertEqual(drive.build("02", {"b/y.txt": "y\n"}), "WAIT 1")  # two deferred: lane 1 drains first
