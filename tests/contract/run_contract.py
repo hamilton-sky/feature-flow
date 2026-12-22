@@ -100,6 +100,8 @@ class Harness:
         caller passes with --env (the engine's own import path, if it needs one)."""
         env = dict(PATH=self.path_value(), HOME=str(self.home), USERPROFILE=str(self.home), TMPDIR=str(self.root),
                    GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0", LANG="C.UTF-8", NO_COLOR="1")
+        # Windows needs these to start any shell or program; every real Windows session has them
+        env.update({key: os.environ[key] for key in ("SystemRoot", "ComSpec", "PATHEXT") if key in os.environ})
         env.update(self.env_pass)
         env.update(self.env_extra)
         env.update(extra)
