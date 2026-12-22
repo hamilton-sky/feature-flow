@@ -102,7 +102,7 @@ skywrights doctor <feature> --portable                  can this machine carry o
 skywrights config [<feature>] [--all]                   the mode and every setting a run will use, its value and where it came from, read-only (docs/modes.md)
 python3 scripts/flow-status.py <feature> --lint --baseline <commit>   a plan repair against the plan at <commit>: inherited problems (shown, not blocking), new ones (exit 1), footprint moves
 SKYWRIGHTS_INTERNAL='{"trust":"<digest>"}' python3 -I scripts/flow-trust.py <feature> --diagnose   why a digest does not match: ok, stale, changed or unknown; runs nothing
-SKYWRIGHTS_INTERNAL='{"trust":"<digest|new>","session":"<token>"}' python3 -I scripts/flow-trust.py <feature> next|prompt|verdict <file>|fast on|off|mode <mode>   loop commands by hand, through the runner: prints TRUST <digest> first (no hash check, see below)
+SKYWRIGHTS_INTERNAL='{"trust":"<digest|new>","session":"<token>"}' python3 -I scripts/flow-trust.py <feature> next|prompt|verdict <file>|fast on|off|mode <mode>   the run loop's own calls through the runner (internal: `skywrights run` makes them, a person or skill does not run a plan with them); prints TRUST <digest> first (no hash check, see below)
 SKYWRIGHTS_INTERNAL='{"trust":"<digest>","session":"<token>"}' python3 -I scripts/flow-trust.py <feature> replan-prompt repair [answers]|repair-check   a plan repair through the runner: the planner's prompt (with the consultants' answers), then the inherited and new problems against the repair's baseline
 python3 scripts/flow-status.py <feature>                  table of tickets and which are READY
 python3 scripts/flow-status.py <feature> --next           path of the next ready ticket (exit 10 = done, 11 = stuck)

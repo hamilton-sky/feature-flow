@@ -69,7 +69,7 @@ def _wake_text(agents):
         model = " (model %s)" % item["model"] if item.get("model") else ""
         parts.append("%s%s: Read %s in full (its sha256 is %s) and follow it as your whole prompt, and save its whole "
                      "reply to %s" % (item["agent"], model + effort, item["prompt"], item["sha256"], item["reply"]))
-    return "; ".join(parts + ["then run drive again"])
+    return "; ".join(parts + ["then resume with skywrights run --resume"])
 
 
 def write_private(path, text):
@@ -123,8 +123,8 @@ def hand_out(state, feature, digest, step, line, jobs, launcher, targets=None):
 
 
 def _refuse(path, why, line=""):
-    return Handback("stop", "the pending spawn file %s %s. Check it, then remove it or run drive again with the right "
-                    "trust digest" % (path, why), line)
+    return Handback("stop", "the pending spawn file %s %s. Check it, then remove it or resume with skywrights run --resume"
+                    " and the right session" % (path, why), line)
 
 
 def _read(path, state, top, digest, routine):

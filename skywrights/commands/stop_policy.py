@@ -43,6 +43,7 @@ from skywrights.conductor.policy import engineering
 POLICIES = {"SKYWRIGHTS_ON_ASK_USER": ("stop", "po"), "SKYWRIGHTS_ON_REPAIR": ("stop", "allow")}
 REPAIR_MAX = 3
 ASKED = re.compile(r"^(\S+) asks you: (.*)\. answer it at the end of (\S+) under `## Consulted \(user\)`", re.S)
+WAITING = re.compile(r"Waiting for a committed answer under `## Consulted \(user\)` in (\S+)")
 GAP = re.compile(r"is still unresolved after \d+ attempt|fix the plan \(replan-prompt repair\)")
 # kind: (who answers interactively, who answers in ci). A setting name is read in ci only; "digest" is `--approve`.
 TABLE = {
@@ -64,6 +65,8 @@ def kind(wake):
     text = wake.text or ""
     if text.startswith(engineering.APPROVAL):
         return "engineering_approval"
+    if text.startswith((engineering.BLOCKED, engineering.INVALID)):
+        return "stop"
     if wake.reason in ("stop", "replan") and GAP.search(text):
         return "repair"
     if wake.reason == "ask-user":
@@ -350,10 +353,17 @@ def answer_pending(top, feature, text):
     except (OSError, ValueError):
         saved = None
     line = saved.get("line", "") if isinstance(saved, dict) else ""
-    found = ASKED.match(line[len("STOP"):].strip() if line.startswith("STOP") else "")
-    if not found:
+    reason = line[len("STOP"):].strip() if line.startswith("STOP") else ""
+    found, waiting = ASKED.match(reason), WAITING.search(reason)
+    if found:
+        ticket, _, rel = found.groups()
+    elif waiting:
+        where = Path(top, waiting.group(1)).resolve()
+        if not where.is_relative_to(Path(top).resolve()):
+            raise ValueError("the question's ticket is not in this checkout: " + waiting.group(1))
+        rel, ticket = where.relative_to(Path(top).resolve()).as_posix(), where.stem
+    else:
         raise ValueError("no question is waiting for an answer: --answer follows a stop that asked you")
-    ticket, _, rel = found.groups()
     if not text.strip():
         raise ValueError("--answer needs text")
     if not write_answer(top, feature, rel, ticket, text, "Answered by the person: "):

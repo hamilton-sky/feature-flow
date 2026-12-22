@@ -39,7 +39,8 @@ class Table(unittest.TestCase):
                                 (wake("stop", gap), "repair"), (wake("replan", "fix the plan (replan-prompt repair)"), "repair"),
                                 (wake("replan", "re-plan"), "replan"), (wake("limit"), "pause"), (wake("time"), "pause"),
                                 (wake("handoff"), "pause"), (wake("spawn"), "spawn"), (wake("stop", "x"), "stop"),
-                                (wake("launcher"), "stop"), (wake("stop", engineering.BLOCKED), "stop")):
+                                (wake("launcher"), "stop"), (wake("stop", engineering.BLOCKED), "stop"),
+                                (wake("ask-user", engineering.INVALID), "stop")):
             self.assertEqual(stop_policy.kind(found), expected, (found.reason, found.text))
 
     def test_ci_follows_its_settings_and_a_person_is_never_answered_for(self):
@@ -145,6 +146,16 @@ class Runs(unittest.TestCase):
                 self.assertIn("## Consulted (user)\n\nAnswered by the person: Use the cache.", ticket)
                 self.assertEqual(subprocess.run(["git", "status", "--porcelain", "plans"], cwd=fx.repo.dir,
                                                 capture_output=True, text=True).stdout, "")
+
+    def test_an_answer_still_lands_after_a_resume_that_found_the_question_unanswered(self):
+        fx = fixture(self, ASKS)
+        self.assertEqual(self.approved(fx, False)["exit_code"], 10)
+        waiting = self.run_run(fx, "--resume", "f", ci=False)
+        self.assertEqual((waiting["exit_code"], waiting["status"]), (12, "blocked"))
+        self.assertIn("Waiting for a committed answer", fx.read(".skywrights/state/result-f.json"))
+        done = self.run_run(fx, "--resume", "f", "--answer", "Use the cache.", ci=False)
+        self.assertEqual((done["exit_code"], done["status"]), (0, "completed"), done)
+        self.assertIn("Answered by the person: Use the cache.", fx.read(T2))
 
     def test_an_answer_needs_a_question_and_a_resume(self):
         fx = Fixture(self)

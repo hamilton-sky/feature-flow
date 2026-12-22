@@ -522,7 +522,7 @@ class Driver:
     # -- the handoff file
 
     def resume_line(self):
-        return "skywrights run --resume %s" % self.feature
+        return "skywrights run %s--resume %s" % ("--ci " if drive_result.unattended(self.environ) else "", self.feature)
 
     def write_atomic(self, text):
         self.state.mkdir(parents=True, exist_ok=True)
