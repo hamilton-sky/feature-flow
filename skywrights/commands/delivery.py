@@ -160,7 +160,7 @@ def preview(result, folder, doc, revision, plan_digest, parent=None):
                     approved_inputs=engineering.plan_key(folder), approved_acceptance=engineering.acceptance_key(folder),
                     parent_digest=parent)
     if parent and result.get("revised_tickets"):
-        approval.update(revised_tickets=result["revised_tickets"], revised_from=result["revised_from"])
+        approval.update(revised_tickets=result["revised_tickets"], revised_from=result.pop("revised_from"))
     approval["approval_digest"] = digest(approval)
     result.update(reviewed_revision=revision, approval_digest=approval["approval_digest"],
                   approved_scope=scope, obligations=obligations)
