@@ -20,6 +20,10 @@ from skywrights.plan import commands as plan_commands
 from skywrights.infra.runner import environment as _environment
 
 WRITE_TOOLS = ("Edit", "Write")
+# The oldest Claude Code that has every flag the Claude launcher passes to `claude -p`. The flag that sets it is
+# `--permission-prompts none` (added in 2.1.259). The Manual default for -p, from 2.1.302, is not relied on: the
+# launcher gives --allowedTools and --disallowedTools itself.
+CLAUDE_MIN_VERSION = (2, 1, 259)
 # A read-only role is one whose role file lists neither of WRITE_TOOLS. Claude Code gets that limit as arguments, not
 # from the role file: plugin agent files ignore hooks, so the argv is what holds.
 DENIED = ("Write", "Edit", "MultiEdit", "NotebookEdit", "Bash(find * -delete*)", "Bash(find * -exec*)",
@@ -205,6 +209,17 @@ def __getattr__(name):
     if name in ("Claude", "Codex"):
         return getattr(_providers(name.lower()), name)
     raise AttributeError("module %r has no attribute %r" % (__name__, name))
+
+
+def claude_version():
+    """The (major, minor, patch) that `claude --version` prints, or None when there is no claude or it does not say."""
+    try:
+        done = subprocess.run(resolved(["claude", "--version"]), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              env=_environment(), universal_newlines=True, encoding="utf-8", timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = re.search(r"(\d+)\.(\d+)\.(\d+)", done.stdout or "") if done.returncode == 0 else None
+    return tuple(int(part) for part in found.groups()) if found else None
 
 
 def get(name):

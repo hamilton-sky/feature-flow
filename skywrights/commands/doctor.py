@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import skywrights
-from skywrights.commands import retro_events
+from skywrights.commands import launch, retro_events
 from skywrights.conductor import codehash, review_history
 from skywrights.conductor.policy import engineering
 from skywrights.plan import tickets
@@ -294,6 +294,16 @@ def diagnose(feature, top, digest=None, root=None):
     return out
 
 
+def claude_row():
+    """("claude code", text) when the claude on PATH is older than the launcher's flags need, else None."""
+    version = launch.claude_version()
+    if version is None or version >= launch.CLAUDE_MIN_VERSION:
+        return None
+    need = ".".join(map(str, launch.CLAUDE_MIN_VERSION))
+    return ("claude code", "%s is older than %s, the first version with every flag `claude -p` gets from the launcher "
+            "(--permission-prompts): update it with `claude update`" % (".".join(map(str, version)), need))
+
+
 def render(feature, found):
     width = max(len(label) for label, _ in found)
     lines = ["doctor for %s (read-only: nothing was changed)" % feature]
@@ -329,5 +339,9 @@ def main(argv, out=None, err=None):
         rows = doctor_portable.checks(args[0], Path(top), trust_check, scripts_folder(Path(top)))
         out.write(doctor_portable.render(args[0], rows))
         return 0 if all(ok for _, ok, _ in rows) else 1
-    out.write(render(args[0], diagnose(args[0], Path(top), digest or envvars.get("trust") or None)))
+    found = diagnose(args[0], Path(top), digest or envvars.get("trust") or None)
+    row = claude_row()
+    if row:
+        found.insert(next((at for at, (label, _) in enumerate(found) if label == "next"), len(found)), row)
+    out.write(render(args[0], found))
     return 0
