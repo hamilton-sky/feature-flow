@@ -15,8 +15,8 @@ from skywrights.plan import commands
 ROLES = {"ticket-builder": "builder", "ticket-reviewer": "reviewer", "flow-tester": "tester",
          "flow-scout": "scout", "flow-web": "web", "flow-architect": "architect", "flow-designer": "designer",
          "flow-po": "po", "flow-advisor": "advisor", "feature-planner": "planner", "plan-reviewer": "plan-reviewer",
-         "flow-lens": "lens", "flow-skeptic": "skeptic"}
-TIERS = {"lightweight": ("scout", "web"), "standard": ("builder", "reviewer", "tester"),
+         "flow-lens": "lens", "flow-skeptic": "skeptic", "flow-helper": "helper", "flow-review-helper": "review-helper"}
+TIERS = {"lightweight": ("scout", "web"), "standard": ("builder", "reviewer", "tester", "helper", "review-helper"),
          "smart": ("architect", "designer", "po", "advisor", "planner", "plan-reviewer", "lens", "skeptic", "decider")}
 TIER = {role: tier for tier, roles in TIERS.items() for role in roles}
 # Entries follow TIERS order. An explicit operator mapping can add a provider without changing the role table.

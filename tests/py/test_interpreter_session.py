@@ -63,8 +63,8 @@ def approved(flow):
 
 
 class HandoffTest(unittest.TestCase):
-    def pick(self, c, busy=()):
-        return guards.before_ticket(c, busy=busy, only=("session",))
+    def pick(self, c):
+        return guards.before_ticket(c, only=("session",))
 
     def test_the_template_hands_off_after_the_modes_limit(self):
         self.assertEqual(self.pick(Fake(per_session=2, session_done=2)), "HANDOFF flow f")

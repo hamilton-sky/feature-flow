@@ -145,7 +145,7 @@ class Retrospective(unittest.TestCase):
 
         run = {"story_review": "web light", "story_round.web": 2, "review_sha": "reviewed"}
         ws = SimpleNamespace(state_file=state.state_path(self.folder, "f"), feature="f", folder=self.top,
-                             lane=0, all=run, get=run.get, num=lambda key: run.get(key, 0))
+                             lane=0, reviewers=1, all=run, get=run.get, num=lambda key: run.get(key, 0))
         reply = self.folder / "reply.txt"
         reply.write_text("Blocked on inaccessible evidence", encoding="utf-8")
         with patch.object(engineering, "record", side_effect=Stop("blocked")), \

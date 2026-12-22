@@ -39,7 +39,7 @@ class Routing(unittest.TestCase):
                     self.assertNotRegex(choice["model"], "opus|astra")
                     if agent in ("flow-scout", "flow-web"):
                         self.assertIn(choice["model"], ("haiku", "gpt-6-luna"))
-                    elif agent in ("ticket-builder", "ticket-reviewer", "flow-tester"):
+                    elif agent in ("ticket-builder", "ticket-reviewer", "flow-tester", "flow-helper", "flow-review-helper"):
                         self.assertEqual(choice["effort"], "medium")
                     else:
                         self.assertEqual(choice["effort"], "high")

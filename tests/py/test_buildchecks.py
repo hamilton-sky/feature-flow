@@ -463,7 +463,7 @@ class RealChecks(unittest.TestCase):
         c.folder = None
         c.settings = mock.Mock(base_gate=True)
         with self.assertRaisesRegex(Stop, "base gate changed"):
-            guards.BaseGate().run(c, [])
+            guards.BaseGate().run(c)
         self.assertNotIn("base_gate", c.all)
         with mock.patch.dict(os.environ, helpers.pack(smoke=commit)), self.assertRaisesRegex(Stop, "smoke test changed"):
             guards.run_smoke(c)
