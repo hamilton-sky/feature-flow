@@ -2,9 +2,7 @@
 
 RunState is the whole run state: the dict `state.load` returns, with `num` and `save`. TicketState is one
 ticket's view of it: the run's keys pass through, a lane's keys are stored as `L<k>.<key>`. Both work on
-the same dict and the same file; the keys and the format never change. This module must not import
-`skywrights.conductor.lanes`, which imports from here.
-"""
+the same dict and the same file; the keys and the format never change. """
 
 import re
 
@@ -12,11 +10,11 @@ from skywrights.infra import state
 from skywrights.conductor.errors import Stop
 
 # the run's own state keys; every other key belongs to one lane and is stored as L<k>.<key>
-RUN_KEYS = frozenset(("owner", "limit", "runs", "done", "session_done", "followups", "lanes", "relay_handoff",
+RUN_KEYS = frozenset(("owner", "limit", "runs", "done", "session_done", "followups", "relay_handoff",
                       "findings_for"))
 # every phase a run or a lane can be in: phases.TRANSITIONS's keys ("" is between tickets); test_store keeps
 # the two the same. A state naming another phase was not written by this flow and must not schedule work.
-PHASES = ("", "build", "review", "ask", "test", "final", "merge")
+PHASES = ("", "build", "review", "ask", "test", "final")
 LANE_PHASE = re.compile(r"L(\d+)\.phase\Z")
 NOTE_SEP = "\t"  # the state file keeps one line per key, so the review notes are tab separated
 
@@ -53,12 +51,6 @@ class Scoped:
     def clear(self):
         for key in [k for k in self.root if k.startswith(self.prefix)]:
             del self.root[key]
-
-
-def busy_lanes(data, limit):
-    """Lane numbers holding unfinished work, including tickets awaiting integration."""
-    return [k for k in range(1, limit + 1)
-            if Scoped(data, k).get("phase") in ("build", "review", "ask", "merge")]
 
 
 def number(value, key, path):

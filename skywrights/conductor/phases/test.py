@@ -34,7 +34,7 @@ def _attempt_log(output):
 
 class Test(Phase):
     name = "test"
-    lane_scoped = False
+    ticket_scoped = False
     who = "tester"
     takes_verdict = False
 

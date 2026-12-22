@@ -13,28 +13,16 @@ import helpers
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights.infra import envvars
 from skywrights.conductor.errors import Stop  # the package under test, from this checkout
-from skywrights.conductor.settings import MAX_BATCH, MAX_LANES, MODE_RULES, Settings, mode_ok
+from skywrights.conductor.settings import MAX_BATCH, MODE_RULES, Settings, mode_ok
 
 TOP = Path("/repo")
-GOOD = {"lanes": 1, "relay": False, "cwd": TOP, "top": TOP, "driver": "", "fast": "",
+GOOD = {"relay": False, "cwd": TOP, "top": TOP, "driver": "", "fast": "",
         "size": 3, "fast_mode": True, "gate_on": True}
 
 
 class ModeRules(unittest.TestCase):
     # (rule, facts that differ from GOOD, the exact STOP text, or None for no STOP, or "" when the rule holds)
     ROWS = (
-        ("lanes_range", {"lanes": 1}, ""),
-        ("lanes_range", {"lanes": MAX_LANES}, ""),
-        ("lanes_range", {"lanes": 9}, "lanes must be 1 to 4, not 9"),
-        ("lanes_range", {"lanes": 0}, "lanes must be 1 to 4, not 0"),
-        ("lanes_relay", {"lanes": 2, "relay": True},
-         "relay hands off after every phase, which lanes cannot do. drop one of them"),
-        ("lanes_relay", {"lanes": 1, "relay": True}, ""),
-        ("lanes_relay", {"lanes": 2}, ""),
-        ("lanes_top", {"lanes": 2, "cwd": TOP / "sub"},
-         "run the conductor from the top of the repo (%s) to use lanes" % TOP),
-        ("lanes_top", {"lanes": 1, "cwd": TOP / "sub"}, ""),
-        ("lanes_top", {"lanes": 2}, ""),
         ("driver", {"driver": "robot"}, "driver must be person or agent, not robot"),
         ("driver", {"driver": ""}, ""),
         ("driver", {"driver": "person"}, ""),
@@ -48,13 +36,6 @@ class ModeRules(unittest.TestCase):
         ("batch", {"fast_mode": False}, None),
         ("batch", {"gate_on": False}, None),
         ("batch", {"relay": True}, None),
-        ("batch", {"lanes": 2}, None),
-        ("stories_lanes", {"stories": True, "lanes": 2},
-         "a single story needs one lane: commands.md's Lanes: above 1 cannot be "
-         "used with it. drop the lanes or the Story: lines"),
-        ("stories_lanes", {"stories": True, "lanes": 1}, ""),
-        ("stories_lanes", {"stories": False, "lanes": 2}, ""),
-        ("stories_lanes", {"lanes": 2}, ""),
         ("stories_relay", {"stories": True, "relay": True},
          "relay hands off after every phase, which a story's one build cannot do. drop relay or the "
          "Story: lines"),
@@ -62,11 +43,10 @@ class ModeRules(unittest.TestCase):
         ("stories_relay", {"stories": True}, ""),
     )
 
-    def test_the_table_has_the_eight_rules(self):
+    def test_the_table_has_the_four_rules(self):
         self.assertEqual([rule.name for rule in MODE_RULES],
-                         ["lanes_range", "lanes_relay", "lanes_top", "driver", "fast", "batch", "stories_lanes",
-                          "stories_relay"])
-        self.assertEqual([rule.stop is None for rule in MODE_RULES], [False] * 5 + [True, False, False])
+                         ["driver", "fast", "batch", "stories_relay"])
+        self.assertEqual([rule.stop is None for rule in MODE_RULES], [False, False, True, False])
 
     def test_each_row_gives_its_condition_and_stop_text(self):
         for name, change, want in self.ROWS:

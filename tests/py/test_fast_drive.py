@@ -12,7 +12,6 @@ import sys
 import unittest
 
 from helpers import ROOT, Repo
-from test_lanes_drive import Drive
 
 PYTHON = '"%s"' % sys.executable
 COMMANDS = ("# Commands: f\n\nSmoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\nSensitive: `src/auth/`\n"
@@ -110,7 +109,6 @@ class FastDrive(unittest.TestCase):
         self.assertIn("(feature pass), from commit `%s` to HEAD" % base, prompt)
         self.assertIn("without a review of their own: 01, 02.", prompt)
         self.assertIn("# Review a whole feature", prompt)
-        self.assertEqual(repo.flow("prompt", "1", **env)[0], 1)  # the feature review has no lane
 
     def test_a_failed_feature_review_becomes_a_fix_ticket_and_the_feature_is_reviewed_again(self):
         repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"), ("02-b", ["Level: 2"], "b.txt")),
@@ -250,55 +248,6 @@ class FastDrive(unittest.TestCase):
         seen, _ = self.drive(repo, env, reply)
         self.assertNotIn("all", [num for _, num, _ in seen])
         self.assertNotIn("REVIEW-DEFERRED", repo.log())
-
-
-class FeatureDrive(Drive):
-    """The lanes drive, but a REVIEW with no lane word (the feature review) ends a fill, as WAIT does."""
-
-    def take(self, rc, out):
-        if out.startswith("REVIEW ") and len(out.split()) == 4:
-            self.test.assertEqual(rc, 0, out)
-            return out
-        return Drive.take(self, rc, out)
-
-
-class FastLanes(unittest.TestCase):
-    def test_lanes_merge_deferred_tickets_and_the_feature_review_runs_without_a_lane(self):
-        repo = Repo(tickets=())
-        self.addCleanup(repo.close)
-        base = repo.head()
-        drive = FeatureDrive.__new__(FeatureDrive)  # Drive starts the run itself; start it with fast=1 instead
-        drive.test, drive.repo, drive.pending, drive.lines = self, repo, [], []
-        for folder in ("agents", "guides"):
-            shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
-        repo.path("plans/f/commands.md").write_text(
-            "# Commands: f\n\nSetup: `%s -c \"pass\"`\nSmoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\n"
-            % (PYTHON, PYTHON, PYTHON), encoding="utf-8")
-        for slug, touches in (("01-a", "a/"), ("02-b", "b/")):
-            repo.path("plans/f/tasks/%s.md" % slug).write_text(
-                ticket(1, ["Level: 2", "Touches: %s" % touches]), encoding="utf-8")
-        repo.commit("plan")
-        plan_head = repo.head()
-        drive.env = {"tickets_per_session": "99", "lanes": "2", "fast": "1"}
-        rc, out = repo.flow("start", **drive.env)
-        self.assertEqual(rc, 0, out)
-        drive.env["session"] = out.split()[1]
-        drive.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
-        self.addCleanup(drive.reply.unlink, missing_ok=True)
-
-        self.assertEqual(drive.fill(), "WAIT 1,2")
-        self.assertEqual(drive.build("01", {"a/x.txt": "a\n"}), "WAIT 2")
-        last = drive.build("02", {"b/y.txt": "b\n"})
-        self.assertEqual(last, "REVIEW plans/f all %s" % plan_head)
-        self.assertNotIn("REVIEW", " ".join(l for l in drive.lines if l != last))
-        self.assertEqual(repo.flow("next", "1", **drive.env)[0], 1)  # no lane for the feature review
-        drive.reply.write_text("ok\nREVIEW: PASS\n", encoding="utf-8")
-        self.assertEqual(repo.flow("verdict", str(drive.reply), **drive.env), (0, "OK"))
-        rc, out = repo.flow("next", **drive.env)
-        self.assertEqual(rc, 0, out)
-        self.assertTrue(out.startswith("DONE f is complete: 2 ticket(s)"), out)
-        self.assertTrue(repo.path("a/x.txt").is_file() and repo.path("b/y.txt").is_file())
-        self.assertNotEqual(base, plan_head)
 
 
 if __name__ == "__main__":

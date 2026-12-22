@@ -10,7 +10,7 @@ import json
 import re
 import shlex
 
-from skywrights.conductor import escalate, gateskip, lanes, ruledchecks
+from skywrights.conductor import escalate, gateskip, footprint, ruledchecks
 from skywrights.conductor.testfirst import TestFirst
 from skywrights.verify import checks, execution, gate, proof
 from skywrights.plan import tickets
@@ -113,7 +113,7 @@ EXTRA = re.compile(r"^(?:[ \t]*[-*+][ \t]+)?\**Extra file:\**[ \t]*`?([^`\s]+)`?
 
 class Footprint:
     def run(self, c):
-        patterns = lanes.touches(c.ticket_at_base())
+        patterns = footprint.touches(c.ticket_at_base())
         changed = changed_files(c, c.get("base"))
         c.log("CHANGED %s" % json.dumps(sorted(changed)[:200]))  # plan vs reality (skywrights/plan/reality.py) reads it
         if patterns is None:

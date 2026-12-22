@@ -5,7 +5,7 @@
 ## Start with the work
 
 - **One clear change with an existing test command.** Try `$skywrights csv-export small` in Codex or `/skywrights csv-export small` in Claude Code. Review the brief and plan together. Use `feature` when you want a separate tester to write acceptance tests before the build.
-- **Independent changes.** Ask for the primary fix first and for independent tickets to run in parallel. Before approving, check the proposed width, the first reason for any wait and whether the plan actually enables lanes. Tickets in a story share a builder and run sequentially. `skywrights run` builds one ticket at a time: it refuses the lanes setting when it is not `1` and reads a plan's `Lanes:` line as `1`.
+- **Independent changes.** Tickets are built one at a time. Ask for the primary fix first. Tickets in a story share a builder and run sequentially. `skywrights run` refuses a `lanes` setting other than `1` and ignores a plan's `Lanes:` line.
 - **Repeated review.** The next reviewer sees the revision of the last review and checks the fixes first. The full ticket and original scope still apply.
 
 In a three-ticket `feature` regression test, the batch checkpoint used to repeat the quick gate after each ticket. The run now performs three quick checks instead of six and still runs the full checkpoint. The test counts calls. Elapsed time depends on the test suite.
@@ -27,22 +27,9 @@ Pick one through its mode: `/skywrights <feature> careful` (or `small`, `feature
 
 The long `python3 -I -c ...` line the skill uses to call the conductor stays as it is: it is how the skill checks `flow-trust.py` against the sha256 it pins before running it, and a shorter wrapper would be one more file nothing checks. The session copies it from the skill; you never type it.
 
-## Tickets side by side (lanes)
+## The footprint check
 
-With `Lanes: auto` (or `2` to `4`) in the plan's `commands.md`, tickets that do not touch the same files are built at the same time, each with its own builder and reviewers in its own git worktree. Only the start and the end of a ticket change: the build, the gate, the floor guard and the reviews are the same as with one lane.
-
-- **How many.** `Lanes: auto` takes the plan's width (`flow-status.py <feature> --width`), capped by the profile ([The guided flow](guided-flow.md)).
-- **Plan.** Each ticket lists the paths it changes on a `Touches:` line (a folder ends with `/`, a `*` glob crosses folders). `commands.md` may name `Shared:` paths that many tickets change, and a `Setup:` command a fresh checkout needs. The plan reviewer checks the footprints; you approve them with the plan.
-- **Schedule.** The conductor leases a ready ticket to a free lane only when its `Touches:` (read from the feature branch, never from a builder) does not overlap any running ticket's, it touches nothing on `Shared:`, and, when either ticket is level 3, the two keep to different top-level folders. A ticket with no `Touches:` line runs alone. Distinct, explicitly named test files under `tests/` can share that directory at level 3. This applies to `test_*.py` and `*.test.js`, `*.test.jsx`, `*.test.ts` and `*.test.tsx` files. A wildcard, directory, shared helper, fixture, same file or shared production folder still prevents that pairing. Use `Shared: tests/` when your tests share mutable state.
-- **Review limit.** A lane that exhausts its review attempts keeps its branch, worktree and ticket. Read its final findings in `.skywrights/state/flow-<feature>.state.lane-<k>.findings`. Other lanes can still finish and take eligible work. `WAIT` lists active lanes only. A blocked ticket never merges, unlocks its dependents or counts as complete. When no other work can proceed or a checkpoint needs the blocked lane, the run stops for a decision. Preserve the lane commits and inspect the findings before choosing how to recover. A one-lane run stops immediately at the limit.
-- **Lanes.** The lanes are worktrees in `.skywrights/lanes/<feature>/` (git ignores the folder), created on first use, with `Setup:` run once in each. Each ticket gets a branch `ff/<feature>/<NN>` from the feature head.
-- **Footprint check.** After every build, with or without lanes, a change to a path outside the ticket's `Touches:` sends the ticket back (`FOOTPRINT-FAIL` in the log).
-- **Merge.** A ticket that passes its review is merged by the conductor, one at a time, in `.skywrights/lanes/<feature>/integrate` with `git merge --no-ff`, so the reviewed commits land unchanged. The gate runs on the merge (Quick mid-plan, the full Test for the last ticket). The conductor records the starting commit and the tested merge before fast-forwarding the feature branch. After an interruption, `next` counts a landed merge once, retries from the recorded starting commit, or stops with both commit IDs intact if the branch diverged. When two lanes both appended to `map.md`, `learnings.md` or `followups.md`, the conductor keeps both sides' lines; no agent ever resolves a conflict.
-- **Rebuild.** Any other conflict, or a gate that fails on the merge, sends the ticket back to be built again from the feature branch as it is now, with what went wrong and its earlier commit in the ticket. A second collision stops the run for you: the plan's `Touches:` are likely wrong.
-- **Level 3.** When another ticket merged after a level 3 ticket started, it is merged with the new feature head in its lane, gated, and given its quality review again before it merges.
-- **The end.** Completion and `reset` check every lane and the integration worktree before removing any. If a worktree contains unsaved work, including ignored files, save the reported files elsewhere. Retry `next` for completion or `reset` for a reset. Completed merges stay counted. Cleanup only deletes ticket branches that the run created and that still point at the recorded commit. If a ticket branch already exists when a lane starts, the run stops so you can inspect it.
-
-The session runs `prompt`, `next` and `verdict` with the lane from the `BUILD` or `REVIEW` line, and `next` answers `WAIT <lanes>` when every lane that can work is busy (see `## Lanes` in the skill).
+Each ticket lists the paths it changes on a `Touches:` line (a folder ends with `/`, a `*` glob crosses folders). After every build, a change to a path outside the ticket's `Touches:` sends the ticket back (`FOOTPRINT-FAIL` in the log). `commands.md` may name `Shared:` paths that many tickets change, which keep a ticket out of a fast-mode batch. Tickets are never built in parallel: there are no lanes, no extra worktrees and no merges.
 
 ## The fast path
 
@@ -58,7 +45,7 @@ The session runs `prompt`, `next` and `verdict` with the lane from the `BUILD` o
 
 For each new multi-ticket draft, put `Grouping: stories <reason>` or `Grouping: tickets <reason>` in `spec.md`. Group related work by putting `Story: <name>` in two or more consecutively numbered tickets and `Story <name>: <depth>` in `commands.md`. Existing supplied plans need no new field.
 
-- **One ticket at a time.** The session owns the story on one lane. The engine commits `claimed`, the builder commits `submitted`, and only the engine commits `resolved` after verification. Builders can change between tickets.
+- **One ticket at a time.** The session owns the story. The engine commits `claimed`, the builder commits `submitted`, and only the engine commits `resolved` after verification. Builders can change between tickets.
 - **Ticket checks.** Smoke, Quick, the floor guard, scope and applicable test-first proof must pass before the next assignment. When Quick is missing or its changed-file pattern matches nothing, Test runs instead. A failed check returns the same ticket for repair.
 - **Full run and review per story.** When the story's tickets are all resolved, the full Test runs once and one review follows, at the story's depth. A failure reopens the ticket named in the report and every later ticket of the story (`STORY-FAIL`), and the builder rebuilds from the failing ticket onward; a pass logs `STORY-DONE`.
 - **The four depths.** `strict` is a pair of reviewers (auth, money, data loss, a gate, the flow's own scheduling); `light` one reviewer (ordinary feature code); `lightest` one reviewer who reads the diff only (docs, tests, prompt text); `none` no story review, the final feature review still runs. 
@@ -66,9 +53,9 @@ For each new multi-ticket draft, put `Grouping: stories <reason>` or `Grouping: 
 - **The handoff note.** Each ticket's `## Answer` ends with `Handoff: <what is done; what the next ticket needs to know>`. When a fresh builder takes a story over, its prompt lists the `Handoff:` line of every resolved ticket (`no handoff note` when one is missing) and it starts at the first open ticket. A reopened story ticket keeps its recorded red commit and skips the red call (`TESTFIRST-RED` in the log).
 - **A repeated full run is skipped.** A full gate run on a clean tree at a commit already proved green, with the same `commands.md` and changed files, is skipped and logged (`GATE-SKIP-UNCHANGED`). Every new commit reruns the gate because even a plan file can be a test input.
 
-Only take over after the prior session has stopped. Preserve its state, worktree and commits. Use `"takeover":"1"` in `SKYWRIGHTS_INTERNAL` with `start` and the original lane settings. The old token expires. Inspect dirty edits and commit either a submission or an open ticket with an attempt note. Continue with `next` (and the lane number for a pending lane). The retrospective counts claims, resumptions, interruptions, verification attempts and reviews by story.
+Only take over after the prior session has stopped. Preserve its state, worktree and commits. Use `"takeover":"1"` in `SKYWRIGHTS_INTERNAL` with `start`. The old token expires. Inspect dirty edits and commit either a submission or an open ticket with an attempt note. Continue with `next`. The retrospective counts claims, resumptions, interruptions, verification attempts and reviews by story.
 
-Independent stories with disjoint combined footprints can run on separate lanes in the interactive conductor. `run` remains serial. Relay, disabled verification, `careful` and `fix` are incompatible with stories.
+Stories run one after another. Relay, disabled verification, `careful` and `fix` are incompatible with stories.
 
 ## Orchestrator depth
 
@@ -102,7 +89,7 @@ The defaults come from the profile: `fast` is `end`, `standard` is `batch 3`, `c
 
 - **Only attributable failures reopen tickets.** A failed Done when check identifies its ticket. For a combined gate failure the conductor compares the failure at HEAD with historical ticket endpoints. If it cannot identify the responsible ticket, it logs `CHECKPOINT-BLAME … UNSURE` and stops without spending a story review round. Inspect the combined gate and rerun verification. An attributed failure reopens the ticket and any dependent members of its story. Each active story retains its own review-round counter across interleaved reviews. The overall run limit still applies.
 - **The review.** A passing checkpoint (`CHECKPOINT-PASS`) hands out the feature review (`REVIEW <plan folder> all <sha>`) for the tickets since the last checkpoint. Its reviewer is told the full gate and the Done when checks just passed at HEAD, and, before the end, that tickets not built yet are not part of it. A failed review becomes a fix ticket as in [the fast path](#the-fast-path), and the next checkpoint waits for that fix.
-- **With lanes**, no new ticket is leased once a checkpoint is due. The busy lanes finish and merge, then the checkpoint runs. While tickets await a checkpoint, merges use `Quick` when available. When every ticket has its own review, the last merge runs the full gate on the combined commit. A resumed run also checks that the merged revision passed before it can finish. **With fast batches**, the batch's own gate at the end runs only `Quick`.
+- **With fast batches**, the batch's own gate at the end runs only `Quick`.
 - **The cost.** Between checkpoints a ticket can build on a mistake in the one before it that only the full Test would catch. That is why `batch 3` is the everyday default and `end` is for small, low-risk features.
 
 ## Who runs the full suite, and how long it takes

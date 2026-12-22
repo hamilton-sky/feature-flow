@@ -351,14 +351,13 @@ raise SystemExit(0 if built else 1)
         self.assertEqual(rc, 1)
         self.assertIn("STOP the acceptance tests of f still fail after 1 round(s) of fixes", out)
 
-    def test_the_tester_has_no_lane(self):
-        self.setup(lanes="2")
+    def test_the_tester_runs_before_the_first_build(self):
+        self.setup()
         rc, line = self.flow("next")
         self.assertTrue(line.startswith("TEST plans/f "), line)
-        self.assertEqual(self.flow("prompt", "1")[0], 1)
         self.write_tests()
         rc, line = self.flow("next")
-        self.assertTrue(line.startswith("BUILD %s 01 " % T1) and line.endswith(" 1"), line)
+        self.assertTrue(line.startswith("BUILD %s 01 " % T1), line)
 
 
 class FixFloor(unittest.TestCase):

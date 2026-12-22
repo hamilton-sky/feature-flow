@@ -26,8 +26,7 @@ GUIDES = {"build": "build.md", "review": "review.md", "review-quality": "review-
 def find_file(scripts, folder, name, top="."):
     """folder/name beside the scripts folder (a checkout), else in top's .skywrights/ (an install).
 
-    top is the main worktree's top: the working folder by default, the main worktree while a lane works, so
-    the guides and roles are never the lane's copies. A candidate counts only when it holds the file, so an
+    top is the working folder by default. A candidate counts only when it holds the file, so an
     unrelated guides/ or agents/ folder in the user's repo does not hide the installed one.
     """
     for root in (Path(scripts).parent, Path(top) / ".skywrights"):
@@ -61,7 +60,7 @@ def python_word(commands):
 
 def point_scripts(text, folder, python):
     """`python3 scripts/<name>` as `<python> <folder>/<name>`, or `<python> scripts/<name>` when folder is None.
-    The one rewrite _runner and phases.base.lane_runner share; a line it already gave python is rewritten again."""
+    A line it already gave python is rewritten again."""
     pattern = re.compile(r"(?:python3|%s) scripts/([\w.-]+)" % re.escape(python))
     if folder is None:
         return text if python == "python3" else pattern.sub(lambda m: python + " scripts/" + m.group(1), text)
@@ -176,7 +175,7 @@ def rules_note(commands, phase):
             "correctness issue. Never drop a real finding because no rule covers it.\n" % listed)
 
 
-def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, workdir=None, top=".", gate_on=True,
+def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, top=".", gate_on=True,
           *, specialty=None, approved_builder_notes=None, python="python3", ticket_rev=None,
           story=False, status_retry=False):
     """The build or review prompt of one ticket. sha is where its work started (the diff range); ticket_rev is the
@@ -214,27 +213,15 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
         for note in notes:
             task += "\nThe conductor notes: %s" % note
         intro = "The review guide follows. Follow it exactly."
-    if workdir is not None:
-        # Rewrite instructions once, before mixing in literal evidence and scoped notes.
-        role_text = point_scripts(role_text, scripts, python)
-        guide = point_scripts(guide, scripts, python)
-        folder, branch = workdir
-        task = ("Work in the folder `%s`: a git worktree on the branch `%s`, made for this ticket while other tickets "
-                "are built beside it in their own folders. Change to it first (`cd %s`) and run every command there. "
-                "The ticket, the plan and every path in this prompt are relative to it. %s outside it, and do not "
-                "switch its branch.\n%s" % (folder, branch, shlex.quote(folder),
-                                            "Never change a file" if phase == "build" else "Read only; never change a file",
-                                            task))
     parts = [task, "---", role_text, "---", intro, guide]
     if phase == "build":
         if approved_builder_notes is None:
-            approved_builder_notes = builder_note(scripts, Path(workdir[0]) / ticket
-                                                  if workdir is not None else Path(ticket), top)
+            approved_builder_notes = builder_note(scripts, Path(ticket), top)
         parts += approved_builder_notes
     parts += specialty_parts(specialty)
     parts += ["---", contract.block("builder" if phase == "build" else "reviewer", story=story)]
     if (phase == "build" and not retry and not status_retry
-            and is_fix(Path(workdir[0]) / ticket if workdir is not None else Path(top) / ticket)):
+            and is_fix(Path(top) / ticket)):
         parts += ["This ticket fixes a bug (`Type: fix`). The debugging guide follows: start at its step 2, reproduce, "
                   "and follow it before you change any code.",
                   _body(find_file(scripts, "guides", "debug.md", top))]

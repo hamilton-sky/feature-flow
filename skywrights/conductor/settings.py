@@ -2,7 +2,7 @@
 table of which modes may run together.
 
 Validation stays lazy: Settings reads only what `Conductor.__init__` always read, in the same order, and
-each mode rule is asked where its check ran before (`start`, `lane_next`, `batch_for`).
+each mode rule is asked where its check ran before (`start`, `batch_for`).
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from skywrights.infra import envvars, state
 from skywrights.conductor.errors import Stop
 
 
-MAX_LANES = 4
 MAX_BATCH = 5  # most tickets one builder takes at once in fast mode
 EACH, END = 1, 0  # gate_every: the full gate and a review after each ticket, or one checkpoint at the end
 GATE_DEFAULTS = {"fast": "end", "standard": "batch 3", "careful": "each"}  # a profile's Gate: when the plan names none
@@ -174,22 +173,12 @@ class ModeRule:
 
 
 MODE_RULES = (
-    ModeRule("lanes_range", lambda f: not 1 <= f["lanes"] <= MAX_LANES,
-             "lanes must be 1 to %d, not %%(lanes)d" % MAX_LANES),
-    ModeRule("lanes_relay", lambda f: f["lanes"] > 1 and f["relay"],
-             "relay hands off after every phase, which lanes cannot do. drop one of them"),
-    ModeRule("lanes_top", lambda f: f["lanes"] > 1 and f["cwd"] != f["top"],
-             "run the conductor from the top of the repo (%(top)s) to use lanes"),
     ModeRule("driver", lambda f: f["driver"] not in ("", "person", "agent"),
              "driver must be person or agent, not %(driver)s"),
     ModeRule("fast", lambda f: f["fast"] not in ("", "0", "1"),
              "fast must be 1 or 0, not %(fast)s"),
-    ModeRule("batch", lambda f: (f["size"] < 2 or not f["fast_mode"] or not f["gate_on"] or f["relay"]
-                                 or f["lanes"] > 1),
+    ModeRule("batch", lambda f: (f["size"] < 2 or not f["fast_mode"] or not f["gate_on"] or f["relay"]),
              None),
-    ModeRule("stories_lanes", lambda f: bool(f.get("stories")) and f["lanes"] > 1,
-             "a single story needs one lane: commands.md's Lanes: above 1 cannot be "
-             "used with it. drop the lanes or the Story: lines"),
     ModeRule("stories_relay", lambda f: bool(f.get("stories")) and f["relay"],
              "relay hands off after every phase, which a story's one build cannot do. drop relay or the "
              "Story: lines"),

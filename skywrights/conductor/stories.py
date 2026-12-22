@@ -262,15 +262,8 @@ def failed(ws, findings):
     c.log("STORY-FAIL %s" % name)
 
 
-def stops(c, lanes):
-    """Keep active stories on their assigned lanes when the run is resumed."""
+def stops(c):
+    """Stories need the gate on and no relay."""
     if not c.gate_on and _read(c)[0].story:
         raise Stop("story claims require verification. Enable the gate before starting")
-    found = active(c)
-    if found and lanes > 1:
-        mode_ok("stories_lanes", stories=len(load(c)) < 2, lanes=lanes)
-    if found:
-        for key, owner in c.all.items():
-            if key.startswith("story_lane.") and not (owner == "0" if lanes == 1 else 1 <= int(owner) <= lanes):
-                raise Stop("resume with the original lanes while story %s is claimed" % key.split(".", 1)[1])
-    mode_ok("stories_relay", stories=found, relay=c.relay)
+    mode_ok("stories_relay", stories=active(c), relay=c.relay)

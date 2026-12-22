@@ -22,7 +22,7 @@ from pathlib import Path
 from skywrights import __version__
 from skywrights.commands import eval_health, eval_counts, stop_kinds
 from skywrights.commands.log_summary import catch_ids, run_summary, timed, timing
-from skywrights.conductor import lanes
+from skywrights.conductor import footprint
 from skywrights.plan import brainstorm_mode, tickets
 from skywrights.infra import envvars, git, redaction, state, suggest, usage
 
@@ -216,7 +216,7 @@ def later(plan_dir, end):
     since = end.strftime("%Y-%m-%dT%H:%M:%SZ")
     found = {}
     for path in tickets.ticket_files(tickets.ticket_folder(plan_dir)):
-        patterns = lanes.touches(Path(path).read_text(encoding="utf-8", errors="replace")) or []
+        patterns = footprint.touches(Path(path).read_text(encoding="utf-8", errors="replace")) or []
         paths = [":(glob)" + (p + "**" if p.endswith("/") else p) for p in patterns]
         if not paths:
             continue

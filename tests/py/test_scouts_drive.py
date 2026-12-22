@@ -14,7 +14,6 @@ import unittest
 
 import helpers
 from helpers import ROOT, Repo
-from test_lanes_drive import Drive
 
 sys.path.insert(0, str(ROOT))
 from skywrights.commands import retro
@@ -197,27 +196,6 @@ class PlanScouts(unittest.TestCase):
         rc, prompt = flow("plan-prompt", str(brief))
         self.assertNotIn("Scout findings", prompt)  # the replies were for the other brief
         self.assertEqual(flow("plan-scout-prompt", "1")[0], 2)  # and so were the scouts listed
-
-
-class LaneScouts(unittest.TestCase):
-    def test_a_lane_scout_works_in_its_lane_and_saves_to_its_own_file(self):
-        repo = Repo(tickets=())
-        self.addCleanup(repo.close)
-        drive = Drive(self, repo, (("01-a", "A", "—", ["Level: 2", "Touches: a/"]),
-                                   ("02-b", "B", "—", ["Level: 2", "Touches: b/"])))
-        self.assertEqual(drive.fill(), "WAIT 1,2")
-        for lane in ("1", "2"):
-            rc, out = repo.flow("scouts", lane, **drive.env)
-            self.assertEqual(rc, 0, out)
-            k, agent, path = SCOUT.match(out).groups()
-            self.assertIn("scout-f-L%s-1.txt" % lane, path)
-            text = repo.flow("scout-prompt", k, lane, **drive.env)[1]
-            self.assertRegex(text, r"Work in the folder `[^`]*lane-%s`" % lane)
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write("lane %s finding\n" % lane)
-        prompt = repo.flow("prompt", "2", **drive.env)[1]
-        self.assertIn("lane 2 finding", prompt)
-        self.assertNotIn("lane 1 finding", prompt)
 
 
 if __name__ == "__main__":

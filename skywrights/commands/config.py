@@ -14,8 +14,7 @@ from skywrights.infra import envvars, git, state
 from skywrights.infra.paths import source_root
 from skywrights.plan import commands as plan_commands
 from skywrights.conductor.errors import Stop
-from skywrights.conductor.lane_policy import CAPS as LANE_CAPS
-from skywrights.conductor.settings import GATE_DEFAULTS, MAX_LANES, Settings
+from skywrights.conductor.settings import GATE_DEFAULTS, Settings
 
 MODE_SETS = ("fast", "reviewers", "review", "base_gate", "gate_full", "batch", "max_retries", "max_review_rounds")
 USAGE = "usage: skywrights config [<feature>] [--all]\n"
@@ -66,18 +65,6 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None):
                      else mode_from if s.profile in GATE_DEFAULTS else "built-in")
     out.append(("full gate and review", gate, gate_from))
     out.append(("gate at the base", "on" if s.base_gate else "off", _source("base_gate", user, s)))
-    lanes_line = commands.value("Lanes")
-    if user.get("lanes"):
-        lanes, lanes_from = user["lanes"], "lanes=%s (private)" % user["lanes"]
-    elif lanes_line.strip().lower() == "auto":
-        lanes = ("1, small tickets in batches of %d" % s.batch_size if s.profile == "fast"
-                 else "auto, the plan's width, at most %d" % LANE_CAPS.get(s.profile, MAX_LANES))
-        lanes_from = "commands.md (Lanes: auto)"
-    elif lanes_line:
-        lanes, lanes_from = lanes_line.strip(), "commands.md (Lanes: %s)" % lanes_line.strip()
-    else:
-        lanes, lanes_from = "1", "built-in"
-    out.append(("lanes", lanes, lanes_from))
     scouts = "off" if not s.scouts_on else "code %s, web %s" % (s.scout_code, s.scout_web)
     if user.get("scouts"):
         scouts_from = "scouts=%s (private)" % user["scouts"]

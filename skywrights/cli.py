@@ -15,9 +15,9 @@ from skywrights.conductor import depth as story_depth
 from skywrights.conductor import feature_lock
 from skywrights.conductor import budget as time_budget, repair as run_repair, resume as run_resume
 
-USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt [lane] [file] | verdict <file> [lane] | fast on|off | mode <mode>\n"
+USAGE = ("usage: python3 scripts/flow.py <feature> start | next | prompt [file] | verdict <file> | fast on|off | mode <mode>\n"
          "       python3 scripts/flow.py <feature> budget [<minutes>|+<minutes>|off] | replan-prompt [repair [<answers>]] | repair-check\n"
-         "       python3 scripts/flow.py <feature> scouts [lane] | scout-prompt <k> [lane] | plan-scouts <brief> | plan-scout-prompt <k>\n"
+         "       python3 scripts/flow.py <feature> scouts | scout-prompt <k> | plan-scouts <brief> | plan-scout-prompt <k>\n"
          "       python3 scripts/flow.py <feature> consult-prompt architect|designer|po <question file>\n"
          "       python3 scripts/flow.py <feature> brainstorm-prompt scout|web|architect|designer|po|skeptic <question file>\n"
          "       python3 scripts/flow.py <feature> asked setup|options|plan | reset [NN] | resume [NN] [--from <commit>]\n"
@@ -27,14 +27,14 @@ USAGE = ("usage: python3 scripts/flow.py <feature> start | next [lane] | prompt 
 COMMANDS = ("start", "next", "prompt", "verdict", "plan-prompt", "plan-review-prompt", "plan-accept", "reset", "resume", "fast", "scouts",
             "scout-prompt", "plan-scouts", "plan-scout-prompt", "consult-prompt", "budget", "replan-prompt",
             "brainstorm-prompt", "asked", "repair-check", "mode", "plan-steps", "depth", "mode-fit")
-ARGS = {"verdict": (3, 4), "plan-prompt": (3, 4), "reset": (2, 3), "resume": (2, 3, 4, 5, 6, 7), "next": (2, 3), "prompt": (2, 3, 4), "fast": (3,), "scouts": (2, 3), "scout-prompt": (3, 4),
+ARGS = {"verdict": (3,), "plan-prompt": (3, 4), "reset": (2, 3), "resume": (2, 3, 4, 5, 6, 7), "next": (2,), "prompt": (2, 3), "fast": (3,), "scouts": (2,), "scout-prompt": (3,),
         "plan-scouts": (3,), "plan-scout-prompt": (3,), "consult-prompt": (4,), "brainstorm-prompt": (4,), "asked": (3,), "budget": (2, 3),
         "replan-prompt": (2, 3, 4), "mode": (3,), "plan-steps": (2, 3), "mode-fit": (2, 4), "depth": (2,) + tuple(range(3, 400))}
-WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file> [lane]"),
+WANTS = {"verdict": ("the file the reviewer's whole reply was saved to", "<file>"),
          "plan-prompt": ("the brief file", "<brief> [findings]"),
          "fast": ("on or off", "on|off"),
          "mode": ("the mode to switch to", "small|<the plan's mode>"),
-         "scout-prompt": ("the scout's number from a SCOUT line", "<k> [lane]"),
+         "scout-prompt": ("the scout's number from a SCOUT line", "<k>"),
          "plan-scouts": ("the brief file", "<brief>"),
          "plan-scout-prompt": ("the scout's number from a SCOUT line", "<k>"),
          "consult-prompt": ("the role and the question file", "architect|designer|po <question file>"),
@@ -147,12 +147,10 @@ def run(args, scripts, trusted):
             line = conductor.plan_accept()
         elif command == "prompt":
             rest = args[2:]
-            to_file = "file" in rest
-            rest = [a for a in rest if a != "file"]
-            if len(rest) > 1:
+            if rest not in ([], ["file"]):
                 print(USAGE, file=sys.stderr)
                 return 2
-            line = conductor.prompt(*rest, to_file=to_file)
+            line = conductor.prompt(to_file=bool(rest))
         elif command == "reset":
             line = conductor.reset(args[2] if len(args) == 3 else None)
         elif command == "resume":

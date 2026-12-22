@@ -55,21 +55,19 @@ def feature(s):
 
 
 def careful(s):
-    s.start(lanes="2")
+    s.start()
     s.call("next")
+    s.scouts()
+    s.call("prompt")
+    s.build(T1, {"a/x.txt": "x\n"})
     s.call("next")
+    s.call("prompt")
+    s.verdict((PASS, PASS))
     s.call("next")
-    s.scouts("1")
-    s.call("prompt", "1")
-    s.build(T2, {"b/y.txt": "y\n"}, lane=2)
-    s.call("next", "2")
-    s.build(T1, {"a/x.txt": "x\n"}, lane=1)
-    s.call("next", "1")
-    s.call("prompt", "2")
-    s.verdict(PASS, "2")
-    s.call("next", "2")
-    s.verdict(PASS, "1")
-    s.call("next", "1")
+    s.build(T2, {"b/y.txt": "y\n"})
+    s.call("next")
+    s.call("prompt")
+    s.verdict((PASS, PASS))
     s.call("next")
 
 

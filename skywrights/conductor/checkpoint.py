@@ -11,39 +11,13 @@ of HEAD; the others stay deferred for the next checkpoint.
 import re
 
 from skywrights.verify import proof
-from skywrights.conductor.revisions import changed_files
 from skywrights.plan import tickets
 from skywrights.infra import git
-from skywrights.conductor import buildchecks, depth, gateskip, stories
+from skywrights.conductor import buildchecks, depth, stories
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.store import NOTE_SEP
 
 PASSED, REOPENED = "passed", "reopened"
-
-
-def lane_gate(ws, base, phase):
-    """Verify the combined revision. A full checkpoint is guaranteed only for deferred tickets."""
-    if not ws.gate_on:
-        return None, ""
-    if ws.checkpointing() and ws.deferred():
-        if not ws.has_quick():
-            return None, ""
-        quick = True
-    else:
-        quick = ws.gate_quick()
-    head = git.head(cwd=ws.folder)
-    changed = changed_files(ws, base, head)
-    key = gateskip.candidate(ws, changed)
-    result = buildchecks.run_gate(ws, quick, changed, base=base)
-    if git.head(cwd=ws.folder) != head or not git.is_clean(cwd=ws.folder):
-        raise Stop("the %s gate changed the checkout at %s. Inspect %s before retrying" %
-                   (phase.lower(), head, ws.folder))
-    buildchecks.record_gate(ws, result if result.ok and gateskip.record(ws, key, changed) else None, quick, head)
-    ws.log("%s-GATE-%s-%s" % (phase, "QUICK" if quick else "FULL", "PASS" if result.ok else "FAIL"))
-    if result.ok:
-        return None, ""
-    problem = "the gate on its merge failed" if phase == "MERGE" else "the gate failed on top of the feature branch"
-    return problem, result.out
 
 
 def due(c, at_end=False):

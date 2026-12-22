@@ -20,7 +20,6 @@ def select(ws, role, *, ticket=None, baseline=""):
     revision = approved_revision(ws, baseline)
     if not revision:
         return None
-    # Lanes share the main worktree's Git objects and use its plan paths.
     chosen = specialty_plan.read_selection(ws.top, Path.cwd(), revision, ws.plan, ws.commands, ticket).get(role)
     return (chosen, revision) if chosen else None
 
@@ -109,7 +108,7 @@ def stage(ws, phase, specialty, *, ticket=None, part=0, handoff=None):
     }))
 
 
-def deliver(ws, text, *, lane, to_file):
+def deliver(ws, text, *, to_file):
     jobs = []
     if ws.get("phase") in ("review", "final") and "\n%s\n" % SECOND in text:
         jobs = paired.paths(ws)
@@ -121,7 +120,7 @@ def deliver(ws, text, *, lane, to_file):
             text = ("\n%s\n" % SECOND).join(
                 part + "\nSession reply file (saved by the session): " + str(path.resolve())
                 for part, path in zip(parts, jobs))
-    result = prompt_files(ws.state_file, ws.feature, lane, text, jobs) if to_file else text
+    result = prompt_files(ws.state_file, ws.feature, text, jobs) if to_file else text
     record(ws, text, to_file=to_file)
     return result
 

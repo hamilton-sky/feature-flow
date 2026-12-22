@@ -41,7 +41,7 @@ def git(cwd, *args):
                           universal_newlines=True, check=True).stdout.strip()
 
 
-class LaneRun(unittest.TestCase):
+class SerialRun(unittest.TestCase):
     def setUp(self):
         self.repo = repo = Repo(tickets=())
         self.addCleanup(repo.close)
@@ -57,7 +57,7 @@ class LaneRun(unittest.TestCase):
         os.chdir(str(repo.dir))  # once, before the conductor runs; it must never change it again
         self.home = os.getcwd()
         self.env = dict(helpers.clean_environ(),
-                        trusted="1", lanes="2", tickets_per_session="99", scouts="off", review="ticket")
+                        trusted="1", tickets_per_session="99", scouts="off", review="ticket")
         self.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(self.reply.unlink, missing_ok=True)
 
@@ -70,54 +70,39 @@ class LaneRun(unittest.TestCase):
         self.assertEqual(got, rc, "%s: %s\n%s" % (args, out.getvalue(), err.getvalue()))
         return out.getvalue().strip()
 
-    def lane_dir(self, lane):
-        return self.repo.path(".skywrights/lanes/f/lane-%s" % lane)
-
-    def build(self, lane, path, folder):
-        where = self.lane_dir(lane)
+    def build(self, path, folder):
+        where = self.repo.dir
         (where / folder).mkdir(parents=True, exist_ok=True)
-        (where / folder / "x.txt").write_text("built in lane %s\n" % lane, encoding="utf-8")
+        (where / folder / "x.txt").write_text("built\n", encoding="utf-8")
         ticket_file = where / path
         ticket_file.write_text(re.sub(r"(?m)^Status: .*$", "Status: resolved", ticket_file.read_text(encoding="utf-8"),
                                       count=1), encoding="utf-8")
         git(where, "add", "-A")
         git(where, "commit", "-qm", "feat: %s" % path)
 
-    def test_two_lanes_build_review_and_merge_to_done(self):
+    def test_two_tickets_build_and_review_to_done_in_one_folder(self):
         self.env["session"] = self.call("start").split()[1]
-        pending, seen = [], []
+        seen = []
         line = self.call("next")
         for _ in range(40):
             seen.append(line)
             word = line.split()[0]
-            if word in ("BUILD", "REVIEW"):
-                pending.append(line.split())
-                line = self.call("next")
-                continue
-            if word != "WAIT" or not pending:
-                break
-            kind, path, _num, _base, lane = pending.pop(0)
-            self.assertIn("Work in the folder `%s`" % self.lane_dir(lane).resolve(), self.call("prompt", lane))
-            if kind == "BUILD":
-                self.build(lane, path, "a" if path.endswith("01-a.md") else "b")
-            else:
+            if word == "BUILD":
+                path = line.split()[1]
+                self.call("prompt")
+                self.build(path, "a" if path.endswith("01-a.md") else "b")
+            elif word == "REVIEW":
+                self.call("prompt")
                 self.reply.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")
-                self.assertEqual(self.call("verdict", str(self.reply), lane), "OK")
-            line = self.call("next", lane)
+                self.assertEqual(self.call("verdict", str(self.reply)), "OK")
+            else:
+                break
+            line = self.call("next")
         self.assertTrue(line.startswith("DONE f is complete: 2 ticket(s)"), seen + [line])
         self.assertEqual(sorted(l.split()[0] + " " + l.split()[2] for l in seen if l.split()[0] in ("BUILD", "REVIEW")),
                          ["BUILD 01", "BUILD 02", "REVIEW 01", "REVIEW 02"])
         self.assertTrue(self.repo.path("a/x.txt").is_file())
         self.assertTrue(self.repo.path("b/x.txt").is_file())
-        self.assertFalse(self.repo.path(".skywrights/lanes/f").exists())
-
-    def test_a_lane_folder_that_is_gone_stops_before_any_helper_runs_there(self):
-        self.env["session"] = self.call("start").split()[1]
-        self.assertTrue(self.call("next").startswith("BUILD plans/f/tasks/01-a.md 01 "))
-        git(self.repo.dir, "worktree", "remove", "--force", str(self.lane_dir(1)))
-        out = self.call("next", "1", rc=1)
-        self.assertEqual(out, "STOP lane 1 (%s) is gone. run reset to drop the lanes and start again"
-                         % self.lane_dir(1).resolve())
 
 
 class ProofElsewhere(unittest.TestCase):

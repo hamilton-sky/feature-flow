@@ -20,7 +20,7 @@ Run `git status --porcelain`. Files listed in `.skywrights/installed.txt`, and t
 
 ## Step 3: Confirm the assignment
 
-**Assigned ticket or batch** — Use the exact ticket paths, order, branch and worktree from the assignment. Check that blockers are resolved. Expect a claimed ticket for a story and an open ticket otherwise. Other lanes can see a different first ready ticket. Never substitute it. If the assignment is stale, report the conflict and stop.
+**Assigned ticket or batch** — Use the exact ticket paths and order from the assignment. Check that blockers are resolved. Expect a claimed ticket for a story and an open ticket otherwise. Another ticket may look ready. Never substitute it. If the assignment is stale, report the conflict and stop.
 
 **Unassigned manual session only** — Run `python3 scripts/flow-status.py <feature> --next`. Use the printed path on exit 0. Stop on exit 10 (complete) or explain the blockers on exit 11. Without the script, pick the lowest numbered open ticket with all blockers resolved.
 
@@ -35,8 +35,6 @@ Run `git status --porcelain`. Files listed in `.skywrights/installed.txt`, and t
 - Any `## Review findings` in the ticket. They are mandatory fixes from an independent review or the floor guard. Deal with every one first, then prove them again. If you think a finding is wrong, do not skip it silently: say why, with evidence, under **Review fixes** in the Answer.
 
 If the plan has acceptance tests under `plans/<feature>/acceptance/`, a tester wrote them from `spec.md` before the build. You may run them with commands.md's `Acceptance:` command to see where the feature stands, but never change them: the floor guard fails any change there. The conductor runs them once every ticket is resolved.
-
-If the conductor gave you a folder to work in (a lane: a worktree on its own branch while other tickets are built beside yours), change to it first and do everything there: read, edit, run, commit. Never touch a file outside it, never switch its branch, and never merge or rebase.
 
 On a retry, group outstanding findings by cause. Reproduce the reported failures and check for the same mistake in nearby code. Address the whole set in this attempt, within the approved scope. Keep every required check.
 

@@ -23,9 +23,7 @@ RANK = {name: rank for rank, name in enumerate(ORDER)}
 ENTRY = {"__init__", "__main__", "command", "cli"}
 
 # the upward imports allowed, (importer, imported)
-UPWARD = {
-    ("skywrights.plan.status", "skywrights.conductor.lanes"),  # --width, lazily
-}
+UPWARD = set()
 
 # modules allowed to import each other at module level: the build, review and ask phases hand a ticket to
 # one another

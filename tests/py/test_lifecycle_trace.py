@@ -639,16 +639,12 @@ class EngineSeam(unittest.TestCase):
         self.assertIn("FEATURE-PASS", events)
         self.assertIn("03-feature-review-fixes-1.md", rec("engine_feature").files["transcript"])
 
-    def test_careful_leases_two_lanes_and_merges_each_after_the_full_gate(self):
+    def test_careful_builds_one_ticket_at_a_time_with_the_full_gate_on_each(self):
         events = self.events("careful")
         self.assertEqual(events[:4], ["MODE-CAREFUL", "START", "DRIVER-PERSON", "PROFILE-CAREFUL"])
-        self.assertLess(events.index("BASE-GATE-PASS"), events.index("LEASE-1"))
-        self.assertEqual((events.count("LEASE-1"), events.count("LEASE-2")), (1, 1))
-        self.assertEqual(events.count("GATE-FULL"), 3)  # the full gate on each ticket and once more at the end
+        self.assertIn("BASE-GATE-PASS", events)
+        self.assertEqual(events.count("GATE-FULL"), 2)  # the full gate on each ticket
         self.assertEqual(events.count("FOOTPRINT-PASS"), 2)
-        self.assertEqual(events.count("MERGE-GATE-FULL-PASS"), 2)
-        self.assertEqual(sorted(e for e in events if e.startswith("MERGED-")), ["MERGED-1", "MERGED-2"])
-        self.assertIn("WAIT", events)
         self.assertEqual(events.count("VERDICT-PASS"), 2)  # a review of each ticket, and no round review
         self.assertNotIn("FEATURE-PASS", events)
 

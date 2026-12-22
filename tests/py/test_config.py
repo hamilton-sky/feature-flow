@@ -54,14 +54,13 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("Plan lines: none", out)
 
     def test_a_plan_with_mode_small_and_its_own_lines(self):
-        env = self.plan("tiny", "Mode: `small`\nBuild: `make`\nTest: `make test`\nLanes: `2`\nCheck web/: `npm t`\n")
+        env = self.plan("tiny", "Mode: `small`\nBuild: `make`\nTest: `make test`\nCheck web/: `npm t`\n")
         code, out, _ = run(["tiny"], env)
         self.assertEqual(code, 0, out)
         self.assertIn("Feature: tiny", out)
         self.assertRegex(out, r"Mode: small +commands.md \(Mode: small\)")
         self.assertEqual(row(out, "reviews"), "one of the whole delivery at the end mode small")
         self.assertEqual(row(out, "scouts"), "off mode small")
-        self.assertEqual(row(out, "lanes"), "2 commands.md (Lanes: 2)")
         self.assertIn("Plan lines: Build, Test, Check web/", out)
 
     def test_a_plan_from_before_modes(self):

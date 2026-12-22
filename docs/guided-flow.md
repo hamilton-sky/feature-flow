@@ -52,7 +52,6 @@ The planner drafts the tickets, and the session shows them, with one line that s
 What the Plan step shows:
 
 - **The tickets and their order**, as a diagram and a table with each ticket's level, its review and the paths it changes.
-- **The width**: how many tickets can build at once, and why each waiting ticket waits (`04 waits for 03: level 3 shares the folder app/`). The same comes from `python3 scripts/flow-status.py <feature> --width`.
 - **The checks** every ticket must pass: the gate's commands, the floor guard, the footprint, Done when and test first.
 
 
@@ -61,7 +60,6 @@ What you can change before you say yes:
 | Choice | Options | Written to the draft |
 |---|---|---|
 | Mode | `small`, `feature`, `careful` (and the plan's own, when it is `fix` or `explore`) | `Mode:` in `commands.md`, in place of an old `Profile:` line |
-| Tickets building at once | Auto (the plan's width, at most 4, at most 2 with `careful`, 1 with `fast`), or 1 to 4 | `Lanes:` in `commands.md` |
 | When the full gate and review run | `each`, `batch 2`, `batch 3`, `batch 5` or `end`; the profile's default is shown (`fast` end, `standard` batch 3, `careful` each) | `Gate:` in `commands.md`, left out when it is the profile's default |
 | Full review | any tickets, which are then treated as level 3 (the hostile caller probe) | `Review: full` in the ticket |
 | Role specialties | pick feature defaults and ticket overrides for builders, reviewers, testers, architects, designers and the PO | `<Role> default:` in commands.md and `<Role>:` in the ticket |
@@ -102,13 +100,11 @@ A guided brainstorm has **three stops**, including plan approval. Say "ok" to ac
 |---|---|---|---|
 | **Style** and **Team** (stop 1, the start card) | "Do you know the domain, the codebase, both, or are you just exploring?", then one line with the setup | the [mode](modes.md) the plan is built in (`feature` or `careful`), the [brainstorm type](brainstorm.md#brainstorm-before-planning), the code and web scout levels (off, light, normal, deep), the helpers (consultants, the skeptic, lenses), capped by the limits | the brainstorm's `Mode:`, `Type:`, `Scouts:` and `Helpers:` lines |
 | **Options** (stop 2) | two or three options, each with an editable diagram, pros, cons, size and risky areas, and the session's pick | an option, a mix, an edited diagram, or drop the brainstorm | the brainstorm's Chosen section, then the brief |
-| **Plan** (stop 3, the plan-yes card) | the drafted tickets, their order, each ticket's level and review, how many can build at once and why the others wait, and the checks | the mode, the lanes, which tickets get a full review, feature and ticket specialties, and adding or relaxing checks in the chat | the draft's `commands.md` (`Mode:`, `Lanes:`, check lines) and tickets (`Review: full`, `Builder:`) |
+| **Plan** (stop 3, the plan-yes card) | the drafted tickets, their order, each ticket's level and review, and the checks | the mode, which tickets get a full review, feature and ticket specialties, and adding or relaxing checks in the chat | the draft's `commands.md` (`Mode:`, check lines) and tickets (`Review: full`, `Builder:`) |
 | **Build** | each ticket's status as the run goes | nothing: the plan's yes froze the build setup | the run's log and state |
 
-**The plan-yes card sets up the build.** One yes approves the plan and its build flow together, and both are frozen with the plan, so a picked profile or lane count cannot change mid-run. The card says it in one line, for example "standard, up to 3 at once, gate + typecheck":
+**The plan-yes card sets up the build.** One yes approves the plan and its build flow together, and both are frozen with the plan, so a picked profile cannot change mid-run. The card says it in one line, for example "standard, up to 3 at once, gate + typecheck":
 
-- **Width.** `flow-status.py <feature> --width` prints how many tickets can build at once and, for each waiting ticket, what it waits for (a blocker, an overlapping `Touches:`, a `Shared:` path, or a level 3 ticket in the same folder).
-- **Lanes.** A new plan's `Lanes: auto` builds up to the plan's width side by side: at most 4, at most 2 with `careful`, and 1 with `fast` (which batches instead), in relay mode, or when the session is not at the top of the repo. `Lanes: 1` to `4` sets it yourself, and a plan with no line keeps one lane. The log records `LANES-AUTO-<n>`. See [Lanes](speed.md#tickets-side-by-side-lanes).
 - **Specialist profiles.** The planner suggests frontend, backend or docs builder notes from ticket paths. You can choose a registered specialty, set feature defaults, and override a role on one ticket.
 - **Adding checks.** Ask in the chat and the session adds the line to the draft's `commands.md`: `Typecheck:` and `Security:` run after Lint, and `Check <path>: <command>` runs only for a ticket that changes that path. The checks have their own 3 send-backs, so a flaky test does not use up a ticket's review rounds.
 - **Relaxing checks.** `Floor: allow <category>, reason: <why>` relaxes the floor guard for the whole plan, and the reason goes into `decisions.md`; a line without a reason stops the run (`FLOOR-RELAXED-<CAT>` in the log). The gate goes off from the plan only as `Gate: off unsafe`, and the report and eval then say "gate off (unsafe)" in their first line.

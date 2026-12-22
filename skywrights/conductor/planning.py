@@ -14,7 +14,6 @@ from skywrights.plan import brainstorm_mode, commands, routing, stories, tickets
 from skywrights.infra import git, plan_approval, plan_lock, state
 from skywrights.conductor.errors import NoPhase, Stop
 from skywrights.conductor.phases import specialty
-from skywrights.conductor.phases.base import lane_runner
 from skywrights.conductor.policy import engineering
 
 
@@ -24,7 +23,7 @@ HELPERS = dict({"scout": "scout", "web": "scout", "architect": "consult", "desig
                 "skeptic": "skeptic"}, **{lens: "lens" for lens in LENSES})  # a brainstorm helper and its limit's group
 
 
-def one_scout(c, found, k, workdir=None, top=".", ws=None, *, plan_key=None):
+def one_scout(c, found, k, top=".", ws=None, *, plan_key=None):
     """The whole prompt of scout k of found: a phase's scouts (the facade's scout_prompt) or the plan's."""
     if not k.isdigit() or not 1 <= int(k) <= len(found):
         raise Stop("no scout %s: there are %d" % (k, len(found)))
@@ -34,9 +33,7 @@ def one_scout(c, found, k, workdir=None, top=".", ws=None, *, plan_key=None):
         role_text = prompts.role(c.scripts, agent + ".md", top, python)
     except FileNotFoundError as err:
         raise Stop(str(err))
-    if workdir is not None:  # a lane's scout: its role text as prompts gave it from the lane's folder
-        role_text = lane_runner(role_text, c.scripts, python)
-    result = scouts.prompt(role_text, role, question, workdir)
+    result = scouts.prompt(role_text, role, question)
     role_events.scout(ws if ws is not None else c, k, plan_key=plan_key)
     return result
 

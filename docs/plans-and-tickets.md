@@ -37,7 +37,7 @@ The lines `commands.md` can hold ([template](../guides/templates/commands.md)); 
 | `Run:` | no | how to start what the feature builds |
 | `Acceptance:` | no | turns on the [tester](helpers.md#acceptance-tests-the-tester); runs only `plans/<feature>/acceptance/` |
 | `Sensitive:` | no | paths that make any ticket touching them level 3 |
-| `Shared:`, `Setup:` | no | for [lanes](speed.md#tickets-side-by-side-lanes): paths that keep a ticket alone, and what a fresh worktree needs |
+| `Shared:`, `Setup:` | no | `Shared:` paths keep a ticket out of a fast-mode batch; `Setup:` is what a fresh checkout needs |
 | `Rules:` | no | repo files the builder follows and the reviewers cite ([details](commands-and-settings.md#project-lines-in-commandsmd)) |
 | `Floorguard:` | no | a JSON file of the project's own floor guard patterns, added to the built-in ones ([details](commands-and-settings.md#project-lines-in-commandsmd)) |
 | `Python:` | no | the interpreter the prompts' script commands use, `python3` without it ([details](commands-and-settings.md#project-lines-in-commandsmd)) |

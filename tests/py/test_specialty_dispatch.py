@@ -3,7 +3,6 @@
 import hashlib
 import json
 import shutil
-import subprocess
 import unittest
 from pathlib import Path
 
@@ -85,26 +84,6 @@ class SpecialtyDispatch(unittest.TestCase):
             self.assertIn(b"Do not edit any file or create a commit.", data)
             self.assertEqual(row["prompt_sha256"], digest)
             self.assertEqual(digest, hashlib.sha256(data).hexdigest())
-
-    def test_lane_consultants_get_their_scope_without_changing_permissions(self):
-        self.setup([["Level: 2", "Touches: lane/", "Tester: security"]],
-                   "Architect default: backend\nDesigner default: frontend\n"
-                   "PO default: accessibility\nReviewer default: api-compatibility\n",
-                   lanes="2")
-        self.next("BUILD")
-        lane = self.repo.path(".skywrights/lanes/f/lane-1")
-        with (lane / T1).open("a", encoding="utf-8") as handle:
-            handle.write("\n## Ask: tester\n\nWhich outcome must the test assert?\n")
-        subprocess.run(["git", "add", T1], cwd=lane, check=True)
-        subprocess.run(["git", "commit", "-qm", "request tester advice"], cwd=lane, check=True)
-        self.next("ASK", "1")
-        text = self.command("prompt", "1")
-        self.assertIn("Authorization outcomes", text)
-        self.assertIn("Do not edit any file or create a commit.", text)
-        self.assertIn("the tester owns the tests", text)
-        self.assertIn(str(lane.resolve()), text)
-        row, = self.history()
-        self.assertEqual((row["phase"], row["lane"], row["ticket"]), ("ask-tester", 1, "01"))
 
     def test_tester_uses_feature_profile_and_feature_review_uses_feature_reviewer(self):
         self.setup([["Level: 1", "Tester: security", "Reviewer: security"], ["Level: 1", "Reviewer: none"]],

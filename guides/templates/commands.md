@@ -7,7 +7,7 @@ failure. Delete unused lines or leave their placeholders. Give each command once
 Use a project script for multiple suites. Repeat Check lines as needed.
 Quote paths containing spaces or commas in Rules, Sensitive, Shared and ticket Touches lists.
 
-`Mode:` says what kind of work this is and sets the reviews, the gate, the lanes and the
+`Mode:` says what kind of work this is and sets the reviews, the gate and the
 scouts for you (docs/modes.md): `fix` (one bug), `small` (a clear change, one review at the
 end), `feature` (the default: two reviewers side by side, a review of each round), `careful`
 (auth, money, data, shared code: the full gate and two reviewers on every ticket) or `explore`
@@ -27,7 +27,7 @@ Typecheck: `<the type checker, such as tsc --noEmit or mypy, run after Lint>`
 Security: `<a security scan, such as semgrep --config auto --error, run after Lint>`
 Check <path>: `<a command for one part of the repo, run only when a ticket changes a path under it. replace <path> with it, e.g. Check web/: npm run e2e>`
 Run: `<command, if the feature has something to start>`
-Setup: `<what a fresh checkout needs before Build and Test run, such as npm ci. run once in each lane worktree>`
+Setup: `<what a fresh checkout needs before Build and Test run, such as npm ci.>`
 Shared: `<paths many tickets change, comma separated, such as a changelog or a version file. a ticket touching one is never built beside another>`
 Sensitive: `<paths that make any ticket touching them level 3, comma separated. a folder ends with /, a * glob crosses folders. e.g. src/auth/, *token*>`
 Preflight: `<optional read-only project readiness command, run from the repository root before planning>`
@@ -36,7 +36,6 @@ Acceptance: `<the command that runs only the tests in plans/<feature>/acceptance
 Acceptance criteria: `<optional new criterion IDs for a mixed or custom suite, comma separated>`
 Acceptance existing: `<optional IDs for existing behavior that passes before and after implementation>`
 Acceptance missing: `<optional exact product module expected to be absent before implementation>`
-Lanes: `<choose auto for independent feature or careful tickets, up to 4 or 2 respectively. Use 1 for grouped stories or a serial choice and explain why. Without a setting the default is 1>`
 Gate: `<each, batch N or end: when the full gate and the review run. the mode picks without it: small end, feature batch 3, careful each. off unsafe only when the plan cannot run its commands at all>`
 Gate timeout: `<whole minutes one full gate may run, default 30, 0 for no limit>`
 Floor: `<allow <category>, reason: <why the bar moves for this plan>. categories: skip, suppress, empty-catch, test-delete, threshold, trivial-assert, config>`

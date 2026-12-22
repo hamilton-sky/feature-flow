@@ -16,7 +16,7 @@ from skywrights.conductor.store import RunState, TicketState
 
 # a state file as the old code wrote it: run keys, a ticket's keys, lane keys, an empty value, tabs and "="
 OLD = (b"owner=3f2a\nlimit=3\nruns=2\nnum=05\nphase=build\nbase=f9d716ac\nnotes=a\tb\nempty=\n"
-       b"L1.phase=review\nL1.round=2\nL2.phase=merge\nformula=a=b\ndone=1\n")
+       b"L1.phase=review\nL1.round=2\nL2.phase=build\nformula=a=b\ndone=1\n")
 
 
 class Folder(unittest.TestCase):
@@ -93,11 +93,6 @@ class TicketView(Folder):
             self.assertEqual(one.key(key), key)
         self.assertEqual(one.key("phase"), "L1.phase")
 
-    def test_busy_lanes_ignore_serial_and_incomplete_leases(self):
-        run = {"phase": "build", "L1.phase": "ask", "L2.owned_branch": "temp",
-               "L3.phase": "merge", "L4.phase": "review", "L5.phase": "build"}
-        self.assertEqual(store.busy_lanes(run, 4), [1, 3, 4])
-
     def test_clear_drops_only_the_lanes_keys(self):
         run = RunState(self.path, {"owner": "o", "L1.phase": "build", "L1.round": "2", "L12.phase": "x",
                                    "L2.phase": "review", "done": "5"})
@@ -121,7 +116,7 @@ class TicketView(Folder):
         TicketState(run)["phase"] = "review"
         run.save()
         self.assertEqual(self.path.read_bytes(),
-                         OLD.replace(b"L2.phase=merge", b"L2.phase=build").replace(b"\nphase=build", b"\nphase=review"))
+                         OLD.replace(b"\nphase=build", b"\nphase=review"))
 
 
 class DamagedStateFile(Folder):
@@ -156,7 +151,7 @@ class DamagedStateFile(Folder):
 
     def test_valid_old_idle_and_lane_states_pass(self):
         for data in (OLD, b"", b"owner=o\nlimit=3\nruns=0\ndone=0\n", b"phase=\nnum=\n",
-                     b"lanes=2\nL1.phase=merge\nL2.phase=\nphase=final\n",
+                     b"lanes=2\nL1.phase=build\nL2.phase=\nphase=final\n",
                      b"phase=test\ntest_base=abc\n", b"owner=o\r\nphase=ask\r\n",
                      "note=a\x0cb\u2028c\n".encode("utf-8")):
             self.path.write_bytes(data)

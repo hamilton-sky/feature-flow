@@ -13,7 +13,7 @@ Interactive and CI/CD runs use the same engineering and verification rules. Inte
 | Scope, commands and acceptance criteria | The repository and approved request define the work and the runnable checks. |
 | Route and review obligations | Assessment chooses direct work, diagnosis, planning or discovery. Discovery can raise risk. It preserves obligations established earlier. Renew review and approval if an assessment requires a stronger plan. |
 | Profile and mode | A mode selects defaults. Older profiles remain supported presets. The ticket level can require additional scrutiny after the diff is known. |
-| Cadence and scheduling | Serial, batch and lane execution distribute work. The effective gate cadence determines when to verify. It cannot erase a required ticket check. |
+| Cadence and scheduling | Serial and batch execution distribute work. The effective gate cadence determines when to verify. It cannot erase a required ticket check. |
 | Agent and provider | The engine names the role. The [launcher](model-routing.md) resolves a model and interprets its response. |
 
 Use [PROCEED, INFORM, ASK, DEFER and BLOCK](routing.md) for engineering decisions. Reuse existing code and tests where possible. Explain significant in-scope refactors, record optional debt as a follow-up and obtain approval for contract changes or expanded scope. CI must stop on a mandatory question or missing prerequisite.
@@ -41,7 +41,7 @@ Reviewers cannot read a builder's Answer. A mandatory Done when condition must b
 
 A successful test-first red run records the red commit and a digest of its test files. A reopened ticket skips the red call while that commit is still in its history, and the ticket is refused if those test files changed after it. Unknown checkpoint attribution stops the run without reopening an unrelated ticket. Retained review findings include the reviewed revision and survive a reset.
 
-Unattended runs through `skywrights run --ci` use one lane. In manual parallel runs, reset identifies ignored paths separately. Ignored files can include private user data. Preserve them outside the lane before retrying cleanup.
+Unattended runs through `skywrights run --ci` build one ticket at a time.
 
 Keep the entire `.skywrights/state/` directory private. It can contain raw local diagnostics, prompts and resume credentials. Share the result or retrospective after checking its contents. Masking recognizes common token formats and credential assignments. It cannot identify every project-specific secret or sanitize arbitrary agent commits.
 

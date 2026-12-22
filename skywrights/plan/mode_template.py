@@ -56,7 +56,7 @@ def _boundary_review(pair):
     if pair:
         reviewers = [
             _step("boundary-review", "parallel", {"steps": ["quality", "spec"], "limit": 2},
-                  "In serial scheduling, run quality and specification reviewers side by side. A lane uses one."),
+                  "Run quality and specification reviewers side by side."),
             _agent("quality", "ticket-reviewer", "review-quality", "Probe the boundary and assess quality."),
             _agent("spec", "ticket-reviewer", "review", "Check the ticket's scope and specification."),
         ]
@@ -79,15 +79,13 @@ def _boundary_review(pair):
 def _build_steps(mode):
     checkpointed = mode in ("small", "feature")
     paired = mode in ("feature", "careful")
-    default_lanes = {"feature": ("auto", 4), "careful": ("auto", 2)}.get(mode, (1, 1))
     per_session = {"fix": 4, "small": 6, "feature": 4, "careful": 3}[mode]
-    settings = {"lanes": default_lanes[0], "max_lanes": default_lanes[1]}
+    settings = {}
     if mode == "small":
         settings["batch_size"] = 5
     reason = (
         f"Build ready tickets and hand off after {per_session} tickets by default for a person. "
-        "Agent-driven runs hand off only with an explicit ticket limit. A legacy plan without Lanes uses one lane. "
-        "An approved lane setting can override the default. "
+        "Agent-driven runs hand off only with an explicit ticket limit. "
         "Dispatch a tester before the build when the plan names an Acceptance command and tests are due. "
         "Run the approved final Acceptance command when present. The approved Gate line can change cadence. "
         "Gate: off unsafe keeps the floor guard and footprint and calls for immediate review."
@@ -142,8 +140,7 @@ def _build_steps(mode):
             "reviewers": 2 if paired else 1, "rounds": "by-level", "scope": "ticket", "on_fail": "build",
         }, "Review the checked change. Review: full uses sequential specification and quality passes. "
            "Unlevelled tickets normally use those passes too, with a single pass for eligible small changes. "
-           + ("A lane uses one reviewer for an ordinary leveled ticket." if paired else
-              "Ordinary leveled tickets use one reviewer."), "test-first"))
+           + "Ordinary leveled tickets use one reviewer.", "test-first"))
         finalize = []
 
     end = []

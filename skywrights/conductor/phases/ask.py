@@ -3,7 +3,6 @@ stops the run): handed out, its answer recorded, then judged, and the build or r
 
 import json
 import re
-import shlex
 
 from skywrights.infra import envvars, redaction
 from skywrights.conductor import contract, prompts, scouts
@@ -14,7 +13,7 @@ from skywrights.conductor.errors import NoPhase, Stop
 from skywrights.conductor.phases import build as build_phase
 from skywrights.conductor.phases import review as review_phase
 from skywrights.conductor.phases import specialty
-from skywrights.conductor.phases.base import Outcome, Phase, lane_runner, read_reply
+from skywrights.conductor.phases.base import Outcome, Phase, read_reply
 from skywrights.conductor.replies import ANSWER, demote, section_after
 from skywrights.conductor.store import NOTE_SEP
 
@@ -28,11 +27,8 @@ class Ask(Phase):
 
     @classmethod
     def ask_file(cls, ws, kind):
-        """The question or answer of the pending ask, in the state folder (one pair per lane)."""
-        folder = ws.state_file.parent
-        if ws.lane:
-            folder = state.handoffs(folder, ws.feature)
-        return folder / ("ask-%s%s.%s" % (ws.feature, "-L%d" % ws.lane if ws.lane else "", kind))
+        """The question or answer of the pending ask, in the state folder."""
+        return ws.state_file.parent / ("ask-%s.%s" % (ws.feature, kind))
 
     @classmethod
     def write_part(cls, ws, kind, text):
@@ -122,8 +118,7 @@ class Ask(Phase):
 
     @classmethod
     def emit_ask(cls, ws):
-        return ws.emit("ASK %s %s %s %s%s" % (ws.get("ask_role"), ws.ticket(), ws.get("num"), ws.get("base"),
-                                              ws.lane_word()))
+        return ws.emit("ASK %s %s %s %s" % (ws.get("ask_role"), ws.ticket(), ws.get("num"), ws.get("base")))
 
     @classmethod
     def ask_user(cls, ws, source, question):
@@ -145,10 +140,8 @@ class Ask(Phase):
             ws.st["consult_user_pending"] = "1"
         ws.st.update({"phase": "build", "attempt": min(ws.num("attempt"), ws.max_retries - 1)})
         ws.save()
-        where = " (in the lane folder %s)" % ws.folder.resolve() if ws.lane else ""
-        raise Stop("%s asks you: %s. answer it at the end of %s%s under `## Consulted (user)`, commit, and run next%s"
-                   % (ws.ticket_name(), " ".join(question.split())[:600], proof.repo_relative(ws.ticket(), cwd=ws.folder), where,
-                      " %d" % ws.lane if ws.lane else ""))
+        raise Stop("%s asks you: %s. answer it at the end of %s under `## Consulted (user)`, commit, and run next"
+                   % (ws.ticket_name(), " ".join(question.split())[:600], proof.repo_relative(ws.ticket(), cwd=ws.folder)))
 
     @classmethod
     def accept_user_reply(cls, ws):
@@ -203,7 +196,7 @@ class Ask(Phase):
             verdict = ws.get("verdict")
             if not verdict:
                 raise NoPhase("no answer recorded from the %s for %s: save its whole reply to a file and run verdict "
-                              "<that file>%s, then next" % (role, ws.ticket_name(), ws.lane_word()))
+                              "<that file>, then next" % (role, ws.ticket_name()))
         ws.st["verdict"] = ""
         if verdict not in ("given", "user"):
             if ws.num("ask_attempt") >= ws.max_retries:
@@ -297,16 +290,11 @@ class Ask(Phase):
                      "three.")
         if ws.get("edit_note"):
             task += "\n\nThe conductor notes: %s" % ws.get("edit_note")
-        if ws.lane:
-            task = ("Work in the folder `%s` (`cd %s` first): the worktree of this ticket. Every path here is relative "
-                    "to it.\n\n%s" % (ws.folder.resolve(), shlex.quote(str(ws.folder.resolve())), task))
         try:
             python = prompts.python_word(ws.at(ws.commands))
             role_text = prompts.role(ws.scripts, prompts.ROLES["ask-" + role], ws.prompts_top, python)
         except FileNotFoundError as err:
             raise Stop(str(err))
-        if ws.lane:
-            role_text = lane_runner(role_text, ws.scripts, python)
         selected = specialty.select(ws, role, ticket=ws.ticket(), baseline=ws.plan_rev())
         focus = prompts.specialty_parts(selected[0] if selected else None,
                                        spec_only=role == "po" and cls.disputes_tests(ws))

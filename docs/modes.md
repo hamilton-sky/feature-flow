@@ -4,17 +4,17 @@
 
 [Automatic routing](routing.md) can select one of these modes or handle a low-risk edit directly. `quick` is a direct route with project verification. It has no plan mode or block template.
 
-The [managed CLI](managed-delivery.md) runs planned CI work in one lane, even when the skill supports parallel lanes. `--route auto` selects work based on the request. The skill’s `auto` argument controls who answers questions. Always inspect the effective policy before approval.
+The [managed CLI](managed-delivery.md) builds planned CI work one ticket at a time. `--route auto` selects work based on the request. The skill’s `auto` argument controls who answers questions. Always inspect the effective policy before approval.
 
-A mode says what kind of work a run is, and sets the reviews, the gate, the lanes and the scouts for you. There are five. `feature` is the default. The mode alone decides when reviewers run (the `review` setting: once at the end, per story then at the end, or on every ticket), and every reviewer is asked for the design, the missed cases and the effects across tickets.
+A mode says what kind of work a run is, and sets the reviews, the gate and the scouts for you. There are five. `feature` is the default. The mode alone decides when reviewers run (the `review` setting: once at the end, per story then at the end, or on every ticket), and every reviewer is asked for the design, the missed cases and the effects across tickets.
 
-| Mode | Pick it when | Before the build | Reviews | Gate | Lanes | Scouts | Tickets per session |
-|---|---|---|---|---|---|---|---|
-| `fix` | one bug with one cause ([how](fix.md)) | reproduce, diagnose, your yes, a plan of one ticket | one reviewer, once, at the end | each ticket | 1 | on | 4 |
-| `small` | a clear change, a few tickets, nothing risky | one plan approval, no brainstorm | one reviewer, once, at the end | at the end | batches of up to 5 | off | 6 |
-| `feature` | most work | one plan approval, optional brainstorm for an unclear idea | one reviewer per story, then one of the whole delivery | every 3 tickets | auto, up to 4 | on | 4 |
-| `careful` | auth, tokens, money, data loss, shared core code | brief, a brainstorm offered, acceptance tests with an `Acceptance:` line | two reviewers side by side on every ticket | each ticket | auto, up to 2 | on | 3 |
-| `explore` | you are not sure what to build yet | a brainstorm that ends in Go or No-go | then built as `feature`, or `careful` if you pick it | as `feature` | as `feature` | on | 4 |
+| Mode | Pick it when | Before the build | Reviews | Gate | Scouts | Tickets per session |
+|---|---|---|---|---|---|---|
+| `fix` | one bug with one cause ([how](fix.md)) | reproduce, diagnose, your yes, a plan of one ticket | one reviewer, once, at the end | each ticket | on | 4 |
+| `small` | a clear change, a few tickets, nothing risky | one plan approval, no brainstorm | one reviewer, once, at the end | at the end | off | 6 |
+| `feature` | most work | one plan approval, optional brainstorm for an unclear idea | one reviewer per story, then one of the whole delivery | every 3 tickets | on | 4 |
+| `careful` | auth, tokens, money, data loss, shared core code | brief, a brainstorm offered, acceptance tests with an `Acceptance:` line | two reviewers side by side on every ticket | each ticket | on | 3 |
+| `explore` | you are not sure what to build yet | a brainstorm that ends in Go or No-go | then built as `feature`, or `careful` if you pick it | as `feature` | on | 4 |
 
 Each mode is a fixed program of steps, from the pre-plan steps to the handoff. The brainstorm is a step of that document: `careful` has it, `explore` is a brainstorm that ends in Go or No-go, `feature` has it with `offer: true` (offered when the idea is fuzzy), and `small` and `fix` have none.
 
@@ -70,7 +70,7 @@ Each mode stands on one of the old profiles, so a plan made before modes runs ex
 
 Only the mode sets `fast`, `review`, `reviewers`, `base_gate`, `gate_full`, `small_lines`, `tickets_per_session` and `scouts` (the table in [commands and settings](commands-and-settings.md#settings-a-mode-sets)); no variable changes them. Only `Gate: off unsafe` in the approved `commands.md` turns the gate off, so it always shows in the plan.
 
-What stays yours to set: `SKYWRIGHTS_MODE`, and in `commands.md` `Lanes:`, `Gate timeout:`, `Smoke:` and `Health:` ([all settings](commands-and-settings.md)).
+What stays yours to set: `SKYWRIGHTS_MODE`, and in `commands.md` `Gate timeout:`, `Smoke:` and `Health:` ([all settings](commands-and-settings.md)).
 
 ## See what a run will use
 
@@ -85,7 +85,6 @@ setting               value                                       from
 reviews               one of the whole delivery at the end        mode small
 full gate and review  at the end                                  mode small
 gate at the base      off                                         mode small
-lanes                 1                                           built-in
 scouts                off                                         mode small
 ...
 Plan lines: Build, Test, Lint, Smoke

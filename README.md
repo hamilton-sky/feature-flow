@@ -142,7 +142,6 @@ Each ticket has a **level**, set by the planner and approved by you with the pla
 | [Acceptance tests](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md#acceptance-tests-the-tester) | a tester writes tests from the spec before any code; builders cannot change them |
 | [Ask the architect, designer or PO](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md#questions-for-the-architect-designer-or-product-owner) | agents answer design and product questions before they reach you |
 | [Read-ahead helpers](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md#scouts) | cheap agents read the code and the web ahead of each step |
-| [Side by side](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md#tickets-side-by-side-lanes) | tickets that touch different files build at the same time, in their own worktrees |
 | [Time budget](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md#a-time-budget) | switches to fast mode by itself when the run takes too long |
 | [Graph view](https://github.com/hamilton-sky/skywrights/blob/main/docs/how-it-works.md#see-the-graph) | an animated page of the tickets, with a replay of the run |
 | [Run record](https://github.com/hamilton-sky/skywrights/blob/main/docs/field-run.md#recording-a-run-eval) | `eval.json`: cost, time, and what each check caught |

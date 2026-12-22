@@ -52,7 +52,7 @@ def _tickets(c, step, ctx):
 def _gate(c, step, ctx):
     cadence, stage = step["inputs"].get("cadence"), ctx.get("stage")
     if stage == "before" and cadence == "each" and ctx.get("base_due"):
-        guards.before_ticket(c, ctx.get("busy", ()), only=("base",))  # before the tester too: its tests are judged by the gate
+        guards.before_ticket(c, only=("base",))  # before the tester too: its tests are judged by the gate
     elif stage == "end" and cadence == "end" and checkpoint.due(c, at_end=True):
         if checkpoint.run(c) == checkpoint.REOPENED:
             return Result(ctx["end"].scheduler.resume(), False)

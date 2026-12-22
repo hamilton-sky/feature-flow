@@ -17,7 +17,7 @@ sys.path.insert(0, str(helpers.ROOT))
 from skywrights.conductor import modefit
 from skywrights.infra import plan_approval, plan_lock
 from skywrights.plan import draft_edit
-from test_lanes_width import CSV, write_plan
+from helpers import CSV, write_plan
 
 
 class Draft(unittest.TestCase):

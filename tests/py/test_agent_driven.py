@@ -75,7 +75,7 @@ class AgentDriven(unittest.TestCase):
         result = subprocess.run([sys.executable, self.repo.script, "f", "verdict"], cwd=str(self.repo.dir),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(result.returncode, 2)
-        self.assertIn("verdict needs the file the reviewer's whole reply was saved to: verdict <file> [lane]",
+        self.assertIn("verdict needs the file the reviewer's whole reply was saved to: verdict <file>",
                       result.stderr)
         result = subprocess.run([sys.executable, self.repo.script, "f", "next", "--after-build", "x", "y"],
                                 cwd=str(self.repo.dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
