@@ -8,6 +8,7 @@ tools:
 - Edit
 - Write
 - Bash
+- Agent
 model: inherit
 ---
 

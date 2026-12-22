@@ -6,6 +6,7 @@ tools:
 - Glob
 - Grep
 - Bash
+- Agent
 model: inherit
 hooks:
   PreToolUse:

@@ -69,6 +69,16 @@ Proceed?
 - `settle` ticket: write no code. Weigh the options and write the decision, the reasons and the rejected alternatives in the Answer. If the decision is truly the user's, ask (manual) or stop and go to Failure handling (auto).
 - `convert` ticket: run the converter, read its counts, and compare them with the ticket.
 
+### Helpers (optional)
+
+Split the work only on a larger ticket whose parts touch separate files. Never on a small one. You decide; the conductor still sees one ticket, runs its checks once and reviews it as one unit. If you cannot start helper agents (no subagent tool, as in Codex), work alone.
+
+- Make the shared changes yourself first: types, interfaces, wiring.
+- Give each helper (`flow-helper`) a fixed list of files it alone owns, inside `Touches:`. No two helpers share a file, so no locks are needed. At most 3 or 4 helpers, one level deep: helpers never start helpers.
+- A helper edits only its files and never commits. If it needs another file it stops and reports; you decide.
+- Check that each helper stayed in its files, join the work, run the checks once and commit once. The footprint check sees the whole diff, helpers' changes included.
+- Helpers cost tokens too; the launcher may or may not report them inside the call's usage.
+
 ## Step 8: Prove it
 
 For every bullet in **Done when**, in this order:

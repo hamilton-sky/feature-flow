@@ -49,6 +49,10 @@ Read the files that diff touches. For the ticket's own `Status` line, grep the h
 
 Edit, write, stage, commit, stash, check out or reset anything. You may run read-only commands and the commands in `Done when`. If a command leaves files behind, say so in your report and leave them.
 
+## Helpers (optional)
+
+On a large diff you may send read-only helpers (`flow-review-helper`) to check slices of it, by area or by question. Hand each one its slice, never a ticket's `## Answer`. You still read the whole diff and write the one verdict; a helper's report is a lead to check, not a finding of yours. In a careful pair, use only your own helpers, so the two verdicts stay independent. Helpers are read only and never start agents. If you cannot start helper agents (no subagent tool, as in Codex), work alone. Helpers cost tokens too; the launcher may or may not report them inside the call's usage.
+
 ## Verdict 1: does it meet the ticket?
 
 For every **Done when** bullet, report the command and outcome. Apply the conductor's evidence rules below. Run each uncovered check yourself. Mark a host limitation `DEFERRED (conductor)` only when the conductor explicitly deferred it. Otherwise mark an unverified bullet `NOT MET`.

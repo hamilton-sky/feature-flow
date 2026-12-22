@@ -32,6 +32,10 @@ git diff "<base>..HEAD" -- . ':(exclude)<tasks>/'
 
 Edit, write, stage, commit, stash, check out or reset anything. Read the approved files and diff. Only run verification commands allowed by the assigned review depth. If a command leaves files behind, say so in your report and leave them. There is no ticket level to raise here, so write no `LEVEL:` line.
 
+## Helpers (optional)
+
+On a large diff you may send read-only helpers (`flow-review-helper`) to check slices of it, by area or by question. Hand each one its slice, never a ticket's `## Answer`. You still read the whole diff and write the one verdict; a helper's report is a lead to check, not a finding of yours. In a careful pair, use only your own helpers, so the two verdicts stay independent. Helpers are read only and never start agents. If you cannot start helper agents (no subagent tool, as in Codex), work alone. Helpers cost tokens too; the launcher may or may not report them inside the call's usage.
+
 ## What to check
 
 In this order:

@@ -25,7 +25,7 @@ PROMPT = "Read /x/prompt-f-1.md in full (its sha256 is %s) and follow it as your
 
 
 READ_ONLY = ("flow-advisor", "flow-architect", "flow-designer", "flow-lens", "flow-po", "flow-scout", "flow-skeptic",
-             "flow-web", "plan-reviewer", "ticket-reviewer")
+             "flow-web", "plan-reviewer", "ticket-reviewer", "flow-review-helper")
 
 
 def after(argv, flag):
@@ -52,10 +52,10 @@ class Launchers(unittest.TestCase):
         self.assertEqual(after(argv, "--model"), "sonnet")
         self.assertEqual(after(argv, "--output-format"), "json")
         self.assertEqual(after(argv, "--permission-prompts"), "none")
-        self.assertEqual(after(argv, "--allowedTools"), "Read,Glob,Grep,Edit,Write,Bash")
+        self.assertEqual(after(argv, "--allowedTools"), "Read,Glob,Grep,Edit,Write,Bash,Agent")
         agent = json.loads(after(argv, "--agents"))["ticket-builder"]
         self.assertIn("You are the builder", agent["prompt"])
-        self.assertEqual(agent["tools"], ["Read", "Glob", "Grep", "Edit", "Write", "Bash"])
+        self.assertEqual(agent["tools"], ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "Agent"])
         self.assertNotIn("hooks", agent)
 
     def test_claude_argv_for_the_reviewer_carries_the_role_files_hook(self):
@@ -69,7 +69,7 @@ class Launchers(unittest.TestCase):
         self.assertIn("it changes files", hook["command"])
         self.assertTrue(hook["command"].rstrip().endswith("'"))
         self.assertEqual(after(argv, "--allowedTools"), after(self.claude("ticket-reviewer"), "--allowedTools"))
-        self.assertTrue(after(argv, "--allowedTools").startswith("Read,Glob,Grep,Bash(git log:*),"))
+        self.assertTrue(after(argv, "--allowedTools").startswith("Read,Glob,Grep,Agent,Bash(git log:*),"))
 
     def test_a_read_only_role_gets_its_limit_as_arguments(self):
         for agent in READ_ONLY:
@@ -103,6 +103,37 @@ class Launchers(unittest.TestCase):
             self.assertNotIn("--disallowedTools", argv, agent)
             self.assertIn("Write", after(argv, "--allowedTools").split(","), agent)
             self.assertIn("Bash", after(argv, "--allowedTools").split(","), agent)
+
+    def test_only_the_builder_and_the_reviewer_may_start_helpers(self):
+        def tools(name):
+            return launch.role_file(ROOT / "scripts", name, ROOT)["tools"]
+
+        for name in ("ticket-builder", "ticket-reviewer"):
+            self.assertIn("Agent", tools(name), name)
+        for path in sorted((ROOT / "agents").glob("*.md")):
+            if path.stem not in ("ticket-builder", "ticket-reviewer"):
+                self.assertNotIn("Agent", tools(path.stem), path.stem)
+                self.assertNotIn("Task", tools(path.stem), path.stem)
+
+    def test_the_writing_helper_edits_and_the_review_helper_cannot(self):
+        helper = launch.role_file(ROOT / "scripts", "flow-helper", ROOT)
+        self.assertFalse(launch.read_only(helper))
+        self.assertIn("never commits", helper["body"].replace("Never commit", "never commits"))
+        reviewer = launch.role_file(ROOT / "scripts", "flow-review-helper", ROOT)
+        self.assertTrue(launch.read_only(reviewer))
+        argv = self.claude("flow-review-helper")
+        self.assertEqual(after(argv, "--disallowedTools").split(",")[:4], ["Write", "Edit", "MultiEdit", "NotebookEdit"])
+        text = (ROOT / "agents" / "flow-review-helper.md").read_text(encoding="utf-8")
+        self.assertIn("disallowedTools: Write, Edit, MultiEdit, NotebookEdit", text)
+
+    def test_the_guides_tell_builders_and_reviewers_about_helpers(self):
+        for name in ("build", "review", "review-single", "review-quality", "review-feature"):
+            text = (ROOT / "guides" / (name + ".md")).read_text(encoding="utf-8")
+            self.assertIn("Helpers (optional)", text, name)
+            self.assertIn("work alone", text, name)
+        build = (ROOT / "guides" / "build.md").read_text(encoding="utf-8")
+        self.assertIn("never commits", build)
+        self.assertIn("helpers never start helpers", build)
 
     def test_the_read_only_roles_are_exactly_the_files_without_write_tools(self):
         found = sorted(path.stem for path in (ROOT / "agents").glob("*.md")
