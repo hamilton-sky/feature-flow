@@ -120,7 +120,7 @@ class Codex(Launcher):
             argv += ["-m", model]
         if choice.effort:
             argv += ["-c", 'model_reasoning_effort="%s"' % choice.effort]
-        argv.append("--json")
+        argv += ["--json", "--ephemeral"]
         argv += ["-o", str(reply_file)]
         if any(tool in role["tools"] for tool in WRITE_TOOLS):
             return argv + ["--sandbox", "workspace-write", "--add-dir", self._git_dir(repo)]

@@ -167,6 +167,23 @@ class Launchers(unittest.TestCase):
         with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODELS": "builder=gpt-x"}):
             self.assertEqual(after(codex.command("ticket-builder", PROMPT, ROOT, self.reply), "-m"), "gpt-x")
 
+    def test_codex_exec_keeps_json_and_the_reply_file_and_leaves_no_session_behind(self):
+        codex = launch.get("codex")
+        for agent, sandbox in (("ticket-reviewer", "read-only"), ("ticket-builder", "workspace-write")):
+            argv = codex.command(agent, PROMPT, ROOT, self.reply)
+            with self.subTest(agent=agent):
+                self.assertEqual(argv.count("--ephemeral"), 1)
+                self.assertEqual(argv.count("--json"), 1)
+                self.assertEqual(after(argv, "-o"), str(self.reply))
+                self.assertEqual(after(argv, "--sandbox"), sandbox)
+                self.assertNotIn("danger-full-access", argv)
+                self.assertNotIn("--full-auto", argv)
+
+    def test_the_benchmark_wrapper_does_not_add_ephemeral_twice(self):
+        argv = launch.get("codex").command("ticket-reviewer", PROMPT, ROOT, self.reply)
+        self.assertEqual(provider.arguments("codex", argv).count("--ephemeral"), 1)
+        self.assertEqual(provider.arguments("codex", ["codex", "exec", "-"]).count("--ephemeral"), 1)
+
     def test_an_unknown_launcher_is_a_value_error(self):
         for name in ("nope", "fake:", ""):
             with self.assertRaises(ValueError):

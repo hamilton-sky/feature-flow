@@ -17,7 +17,8 @@ DENIED = re.compile(r"permission denied|operation not permitted|not allowed to|p
 
 def arguments(engine, argv):
     if engine == "codex":
-        return argv + ([] if "--json" in argv else ["--json"]) + ["--ephemeral", "--ignore-user-config"]
+        return (argv + ([] if "--json" in argv else ["--json"]) + ([] if "--ephemeral" in argv else ["--ephemeral"])
+                + ["--ignore-user-config"])
     tools = ",".join(dict.fromkeys(rule.split("(")[0] for rule in argv[argv.index("--allowedTools") + 1].split(",")))
     return argv + ["--no-session-persistence", "--strict-mcp-config", "--tools", tools] + (
         [] if "--model" in argv else ["--model", "sonnet"])
