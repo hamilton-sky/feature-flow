@@ -47,6 +47,9 @@ def summarize(rows):
             continue
         row = tickets.setdefault(num, {})
         row[event] = row.get(event, 0) + 1
+    for row in tickets.values():  # a test first ticket's fix call after its red call is no rebuild
+        if row.get("TESTFIRST-RED"):
+            row["BUILD"] = max(0, row.get("BUILD", 0) - row["TESTFIRST-RED"])
     return tickets, run, stops
 
 

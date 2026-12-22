@@ -780,6 +780,12 @@ class Timing(unittest.TestCase):
         self.assertEqual(fix["median_to_fix_minutes"], 20.0)
         self.assertEqual(tm["gate_runs"]["median_seconds"], 304)
 
+    def test_the_fix_call_after_a_red_call_is_not_a_rebuild(self):
+        rows = [("01", "BUILD", ""), ("01", "TESTFIRST-RED", "abc"), ("01", "BUILD", ""), ("01", "REVIEW", ""),
+                ("02", "BUILD", ""), ("02", "TESTFIRST-FAIL", ""), ("02", "BUILD", "")]
+        tickets, _, _ = log_summary.summarize(rows)
+        self.assertEqual((tickets["01"]["BUILD"], tickets["02"]["BUILD"]), (1, 2))
+
     def test_two_findings_fixed_by_one_pass_are_both_fixed(self):
         rows = self.rows(["2026-11-14T10:00:00Z,02,TESTFIRST-FAIL", "2026-11-14T10:02:00Z,02,GATE-FAIL",
                           "2026-11-14T10:10:00Z,02,REVIEW", "2026-11-14T10:12:00Z,02,VERDICT-PASS"])

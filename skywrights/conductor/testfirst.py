@@ -48,7 +48,7 @@ def recorded(c):
     try:
         data = json.loads(_ledger(c).get(KEY + c.get("num")) or "")
         ok = (isinstance(data, dict) and isinstance(data["red"], str) and isinstance(data["digest"], str)
-              and isinstance(data["tests"], list))
+              and isinstance(data["tests"], list) and isinstance(data["control"], str))
     except (ValueError, KeyError):
         return None
     return data if ok else None
@@ -87,6 +87,12 @@ def note(c):
     return ""
 
 
+def own_commits(start, prefix, cwd=None):
+    """How many commits since start change something outside the plan folder (its status and findings are no work)."""
+    return git._git("rev-list", "--count", "%s..HEAD" % start, "--", ":/", ":(top,exclude)%s" % prefix,
+                    cwd=cwd).stdout.strip()
+
+
 def accept_red(c):
     """Check the red call's commit, run its test once in place, and record it. "" when accepted, else the finding."""
     cwd = _folder(c)
@@ -96,8 +102,7 @@ def accept_red(c):
     start, head = c.get("base"), git.head(cwd=cwd)
     redo = REDO % start[:10]
     prefix = proof.repo_relative(_at(c, c.plan), cwd=cwd).rstrip("/") + "/"
-    count = git._git("rev-list", "--count", "%s..HEAD" % start, "--", ".", ":(exclude)%s" % prefix,
-                     cwd=cwd).stdout.strip()
+    count = own_commits(start, prefix, cwd)
     if not c.get("red_retry") and count != "1":
         return "the red call must make one new commit on top of %s, and it made %s. %s" % (start[:10], count, redo)
     paths = [p for p in git.changed_paths(start, head, cwd) if not p.startswith(prefix)]
@@ -116,8 +121,8 @@ def accept_red(c):
     if fast and quick.has(fast):
         filled = quick.fill(fast, paths, root=cwd)
     command = filled or test
-    red, category, detail = proof.red_run(command, c.gate_timeout, cwd=cwd, required=_required(c, document))
-    if not red:
+    kind, category, detail = proof.red_run(command, c.gate_timeout, cwd=cwd, required=_required(c, document))
+    if not kind:
         if category == "passed":
             return ("the test passes at the red commit %s, so it shows no failing test before the code. %s\n%s"
                     % (head[:10], redo, detail))
@@ -125,7 +130,7 @@ def accept_red(c):
                 "missing runner or setup failure cannot prove a failing test." % detail)
     _ledger(c)[KEY + c.get("num")] = json.dumps({
         "red": head, "tests": sorted(paths), "digest": proof.tests_digest(head, paths, cwd),
-        "via": "Quick" if filled else "Test"})
+        "control": command if kind == "unclassified" else "", "via": "Quick" if filled else "Test"})
     c.save()
     c.log("TESTFIRST-RED " + head[:10])
     return ""
@@ -133,7 +138,7 @@ def accept_red(c):
 
 class TestFirst:
     """The check after the fix, for a `Test first: yes` ticket: the engine's recorded red commit is still in the
-    history and its test files are as they were. The green half is the normal gate."""
+    history, its test files are as they were, and a red that showed only a failing exit now passes."""
 
     def run(self, c):
         ticket = c.ticket_at_base()
@@ -155,6 +160,12 @@ class TestFirst:
             return self.fail(c, "test files of the red commit %s changed after it: %s. Restore them with `git "
                                 "checkout %s -- <file>` and fix the code instead"
                              % (record["red"][:10], ", ".join(record["tests"]), record["red"][:10]))
+        if record["control"]:
+            ok, detail = proof.current_green(record["control"], c.gate_timeout, cwd=cwd,
+                                             required=_required(c, document))
+            if not ok:
+                c.log("TESTFIRST-GREEN-FAIL")
+                return "test first", detail, []
         c.log("TESTFIRST-PASS")
         return None, "", ["the conductor saw %s fail the %s command before the code"
                           % (record["red"][:10], record.get("via", "Test"))]

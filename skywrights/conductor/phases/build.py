@@ -133,7 +133,8 @@ class Build(Phase):
             report = block_routes.on_fail(ws, "test first", report)
             return Outcome(ws.send_back("test first", report, kind="check"))
         testfirst.forget(ws)
-        ws.st["attempt"] = ws.num("attempt") - 1  # the red call and the fix call are one attempt
+        ws.st["attempt"] = ws.num("attempt") - 1  # the red call and the fix call are one attempt and one run
+        ws.st["runs"] = ws.num("runs") - 1
         return Outcome(cls.hand_out(ws))
 
     @classmethod

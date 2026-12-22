@@ -34,8 +34,8 @@ class StoryDrive(unittest.TestCase):
         self.reply = Path(tmp.name) / "reply.txt"
         # red also where tests/red.txt is committed and w*/code.txt is not: the test of a Test first ticket
         test = ("%s -c \"import glob, sys; open(r'%s', 'a').write('x'); "
-                "sys.exit(1 if glob.glob('w*/bad.txt') or (glob.glob('tests/red.txt') and not glob.glob('w*/code.txt')) "
-                "else 0)\"" % (PYTHON, self.counts))
+                "red = glob.glob('tests/red.txt') and not glob.glob('w*/code.txt'); "
+                "red and print('AssertionError: red'); sys.exit(1 if glob.glob('w*/bad.txt') or red else 0)\"" % (PYTHON, self.counts))
         lines = ["# Commands: f\n", "Smoke: `%s -c \"pass\"`" % PYTHON, "Test: `%s`" % test, "Quick: `%s`" % QUICK,
                  "Sensitive: `src/auth/`"] + ["Story %s: %s" % depth for depth in depths]
         repo.path("plans/f/commands.md").write_text("\n".join(lines) + "\n" + extra, encoding="utf-8")

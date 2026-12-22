@@ -441,6 +441,19 @@ class RealChecks(unittest.TestCase):
         self.assertIn("no longer in the history", report)
         self.assertTrue(testfirst.red_due(c))
 
+    def test_a_red_that_only_failed_by_exit_is_confirmed_by_a_green_run_after_the_fix(self):
+        self.test_first_yes()
+        self.commands(test=py("import os,sys; sys.exit(0 if os.path.exists('code.txt') else 2)"))
+        c = self.base()
+        self.work("tests/t.txt", "test")
+        self.assertEqual(testfirst.accept_red(c), "")
+        self.assertTrue(json.loads(c.st["testfirst_red_01"])["control"])
+        source, report, _ = buildchecks.TestFirst().run(c)
+        self.assertEqual(source, "test first")
+        self.assertIn("failed green run", report)
+        self.work("code.txt", "code")
+        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
+
     def test_managed_checks_cannot_move_head(self):
         commit = "git commit --allow-empty -qm changed"
         self.commands(test=commit)
