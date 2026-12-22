@@ -26,6 +26,16 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(market["owner"]["name"], "hamilton-sky")
         self.assertEqual([(p["name"], p["source"]) for p in market["plugins"]], [("skywrights", "./")])
 
+    def test_both_manifests_carry_the_package_version_and_the_skywrights_repo(self):
+        repo = "https://github.com/hamilton-sky/skywrights"
+        entry = self.load("marketplace.json")["plugins"][0]
+        for name, manifest in (("plugin.json", self.load("plugin.json")), ("marketplace.json", entry)):
+            with self.subTest(manifest=name):
+                self.assertEqual(manifest["name"], "skywrights")
+                self.assertEqual(manifest["version"], __version__)
+                self.assertEqual(manifest["homepage"], repo)
+                self.assertEqual(manifest["repository"], repo)
+
     def test_the_default_folders_hold_what_the_skill_needs(self):
         root = helpers.ROOT
         for rel in ("skills/skywrights/SKILL.md", "agents/ticket-builder.md", "agents/ticket-reviewer.md",
