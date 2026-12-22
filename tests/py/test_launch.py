@@ -98,6 +98,25 @@ class Launchers(unittest.TestCase):
         self.assertIn("Bash(python -m pytest:*)", allowed)
         self.assertNotIn("Bash(python -m pytest tests -q:*)", after(scout, "--allowedTools").split(","))
 
+    def test_the_reviewer_may_run_the_checks_of_a_plan_local_commands_md(self):
+        # Promise: the reviewer is told to run the plan's Test: and Quick:, so it is allowed to. The plan's own
+        # commands.md wins over the project's, as it does for the gate; a repo with only a project file still works.
+        repo = self.tmp / "repo"
+        (repo / "plans" / "f").mkdir(parents=True)
+        (repo / ".skywrights").mkdir()
+        (repo / ".skywrights" / "commands.md").write_text("Test: `make check`\n", encoding="utf-8")
+        launcher = launch.get("claude")
+        launcher.checks = launch.checks_file(repo, "f", {})
+        self.assertIn("Bash(make check:*)", after(launcher.command("ticket-reviewer", PROMPT, ROOT, self.reply),
+                                                   "--allowedTools").split(","))
+        (repo / "plans" / "f" / "commands.md").write_text(
+            "Test: `npm test`\nQuick: `npx vitest run {changed}`\n", encoding="utf-8")
+        launcher.checks = launch.checks_file(repo, "f", {})
+        allowed = after(launcher.command("ticket-reviewer", PROMPT, ROOT, self.reply), "--allowedTools").split(",")
+        self.assertIn("Bash(npm test:*)", allowed)
+        self.assertIn("Bash(npx vitest run:*)", allowed)
+        self.assertNotIn("Bash(make check:*)", allowed)
+
     def test_a_role_that_writes_is_not_limited(self):
         for agent in ("ticket-builder", "flow-tester", "feature-planner"):
             argv = self.claude(agent)

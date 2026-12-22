@@ -57,7 +57,7 @@ class Entry(unittest.TestCase):
         env.update(private)
         env.update(SKYWRIGHTS_MODELS=models, PYTHONPATH=str(helpers.ROOT), session="never-echo-this")
         env["SKYWRIGHTS_LAUNCHER"] = launcher
-        p = subprocess.run([sys.executable, "-B", "-m", "skywrights", "run", *args, mode],
+        p = subprocess.run([sys.executable, "-B", "-m", "skywrights", "run", *args, *([mode] if mode else [])],
                            stdin=subprocess.DEVNULL, cwd=self.root, env=helpers.pack(env), capture_output=True, timeout=35,
                            text=True, encoding="utf-8")
         self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
@@ -187,6 +187,31 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["repair_attempts"], 0)
         self.assertEqual(result["verification"]["passed"], 0)
         self.assertEqual(result["verification"]["inconclusive"], 1)
+
+    def _unittest_suite(self, body):
+        (self.root / "suite.py").write_text(
+            "import unittest\n"
+            "class Suite(unittest.TestCase):\n" + body + "unittest.main()\n")
+        self.config.write_text(f'Test: "{sys.executable}" -B suite.py\n')
+        self.repo.commit("approved check")
+
+    def test_a_suite_whose_only_test_is_an_expected_failure_is_not_accepted(self):
+        # Promise: a delivery completes only when at least one test really passed.
+        # unittest exits 0 with "OK (expected failures=1)", which looks like success.
+        self._unittest_suite("    @unittest.expectedFailure\n    def test_behavior(self): self.fail('broken')\n")
+        result = self.invoke("--task", "fix", "--launcher", "fake:agent.py", mode="", expected=12)
+        self.assertEqual(result["execution_mode"], "interactive")
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("no checks executed", result["reason"])
+        self.assertFalse(result["outcome"]["scoped_success"])
+        self.assertEqual(result["repair_attempts"], 0)
+
+    def test_control_a_suite_with_one_passing_test_beside_an_expected_failure_completes(self):
+        self._unittest_suite("    @unittest.expectedFailure\n    def test_known(self): self.fail('broken')\n"
+                             "    def test_behavior(self): pass\n")
+        result = self.invoke("--task", "fix", "--launcher", "fake:agent.py", mode="")
+        self.assertEqual(result["status"], "completed")
+        self.assertTrue(result["outcome"]["scoped_success"])
 
     def test_structured_zero_execution_in_test_fallback_blocks(self):
         evidence = dict(status="passed", failure_type=None, executed=0, passed=0, failed=0, skipped=1, errors=0)

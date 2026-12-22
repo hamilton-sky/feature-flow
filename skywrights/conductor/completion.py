@@ -44,7 +44,9 @@ def finished(c):
         if status not in tickets.DONE and not parked:
             continue
         revision = c.all.get("ticket_pass." + tickets.number(path), "")
-        checked = approved_plan if parked else revision or baseline
+        # The approved plan showed it resolved at the delivery's baseline: earlier work, unchanged since.
+        before = approved and tickets.number(path) in c.all.get("done_before", "").split()
+        checked = approved_plan if parked else revision or (c.all.get("completion_base", "") if before else baseline)
         ancestor = ancestry.get(checked)
         if ancestor is None:
             ancestor = ancestry[checked] = bool(checked) and git.is_ancestor(checked, head)

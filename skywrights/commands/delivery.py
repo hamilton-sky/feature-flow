@@ -14,7 +14,7 @@ from skywrights.conductor.errors import Stop
 from skywrights.conductor.policy import engineering
 from skywrights.infra import envvars, exits, git, redaction, state
 from skywrights.plan import tickets
-from skywrights.verify import direct as direct_checks
+from skywrights.verify import direct as direct_checks, floorguard
 
 
 class CheckpointError(ValueError):
@@ -88,7 +88,7 @@ def read(top, feature):
                 or not isinstance(row.get("approved_scope"), list) or not row["approved_scope"]
                 or not all(isinstance(n, str) and n.isdigit() for n in row["approved_scope"])
                 or len(set(row["approved_scope"])) != len(row["approved_scope"])
-                or not set(previous.get("approved_scope", [])) < set(row["approved_scope"])
+                or not set(previous.get("approved_scope", [])) <= set(row["approved_scope"])
                 or not _sha(row.get("plan_digest"))
                 or (previous and row.get("execution_policy") != previous["execution_policy"])
                 or not isinstance(row.get("execution_policy"), dict) or not isinstance(row.get("obligations"), dict)
@@ -151,11 +151,16 @@ def preview(result, folder, doc, revision, plan_digest, parent=None):
         tickets_per_session=effective.session_limit("agent" if result["execution_mode"] == "ci" else "person"),
         repair_reviews=result.get("repair_reviews", []),
         parked=[tickets.number(p) for p in paths if tickets.status(p) in ("parked", "wontfix")],
+        # Tickets the reviewed plan already shows resolved are earlier work this delivery does not build again.
+        done_before=(result["obligations"].get("done_before", []) if parent else
+                     [tickets.number(p) for p in paths if tickets.status(p) in tickets.DONE]),
     )
     approval = dict(reviewed_revision=revision, plan_digest=plan_digest, approved_scope=scope,
                     execution_policy=result["execution_policy"], obligations=obligations,
                     approved_inputs=engineering.plan_key(folder), approved_acceptance=engineering.acceptance_key(folder),
                     parent_digest=parent)
+    if parent and result.get("revised_tickets"):
+        approval.update(revised_tickets=result["revised_tickets"], revised_from=result.pop("revised_from"))
     approval["approval_digest"] = digest(approval)
     result.update(reviewed_revision=revision, approval_digest=approval["approval_digest"],
                   approved_scope=scope, obligations=obligations)
@@ -286,29 +291,43 @@ def _restore_handoff(top, feature):
 
 
 def amendment(top, folder, result, binding):
-    """Only newly committed open tickets may extend the original plan between assignments."""
+    """Between assignments a reviewed amendment may add open tickets and revise approved tickets not built yet."""
     feature = result["feature"]
     run = state.load(state.state_path(top / state.STATE_DIR, feature))
-    if (run.get("phase") or run.get("review_conflict") or run.get("review_correction")
+    # A plan repair the person accepts revises the plan around the ticket it stopped on, mid-ticket.
+    repairing = bool(run.get("repair_sha") and run.get("repair_num") == run.get("num")
+                     and run.get("phase") in ("build", "ask"))
+    if ((run.get("phase") and not repairing) or run.get("review_conflict") or run.get("review_correction")
             or (top / state.STATE_DIR / ("spawn-" + feature + ".json")).exists()
             or not direct_checks.clean(top) or run.get("delivery_digest") != binding["approval_digest"]):
         raise ValueError("amend only at a clean ticket boundary without pending assignments")
     previous = set(binding["approved_scope"])
     paths = tickets.ticket_files(tickets.ticket_folder(folder))
-    added = [p for p in paths if tickets.number(p) not in previous]
-    numbers = [tickets.number(p) for p in added]
-    if (not added or any(tickets.status(p) != "open" for p in added)
-            or engineering.plan_key(folder, exclude=numbers) != binding["approved_inputs"]
-            or engineering.acceptance_key(folder) != run.get("approved_acceptance")):
-        raise ValueError("amendments may add open tickets only. Restore the previous tickets, checks and spec")
     saved = read(top, feature)
     last = next((a for a in reversed(saved["attempts"]) if a.get("event_digest")), None)
-    before = last["outcome"]["revision"] if last else None
-    if (not before or not git.is_ancestor(before, "HEAD", cwd=top)
-            or set(git.changed_paths(before, "HEAD", cwd=top)) != {Path(p).relative_to(top).as_posix() for p in added}):
-        raise ValueError("commit only the new ticket files after the last driver checkpoint")
-    result.update(added_tickets=numbers, parent_digest=binding["approval_digest"],
-                  repair_reviews=run.get("review_repairs", "").split())
+    before = run["repair_sha"] if repairing else last["outcome"]["revision"] if last else None
+    if not before or not git.is_ancestor(before, "HEAD", cwd=top):
+        raise ValueError("commit only the new or revised ticket files after the last driver checkpoint")
+    changed = set(git.changed_paths(before, "HEAD", cwd=top))
+    rel = {p: Path(p).relative_to(top).as_posix() for p in paths}
+    added = [p for p in paths if tickets.number(p) not in previous]
+    revised = [p for p in paths if tickets.number(p) in previous and rel[p] in changed]
+    built = {k.split(".", 1)[1] for k in run if k.startswith("ticket_pass.")}
+    numbers = [tickets.number(p) for p in added]
+    amended = numbers + [tickets.number(p) for p in revised]
+    # The approved part of a revised ticket as it was approved, so every other input must be unchanged.
+    approved = {Path(p).name: floorguard.frozen(git.show_text(binding["reviewed_revision"] + ":" + rel[p], top))
+                for p in revised}
+    if (not amended or any(tickets.status(p) != "open" for p in added + revised)
+            or any(tickets.number(p) in built for p in revised)
+            or engineering.plan_key(folder, exclude=numbers, approved=approved) != binding["approved_inputs"]
+            or engineering.acceptance_key(folder) != run.get("approved_acceptance")):
+        raise ValueError("amendments may add open tickets and revise open tickets not built yet only. "
+                         "Restore built tickets, checks and spec")
+    if changed != {rel[p] for p in added + revised}:
+        raise ValueError("commit only the new or revised ticket files after the last driver checkpoint")
+    result.update(added_tickets=numbers, revised_tickets=amended[len(numbers):], revised_from=approved,
+                  parent_digest=binding["approval_digest"], repair_reviews=run.get("review_repairs", "").split())
     return binding["approval_digest"]
 
 
@@ -328,10 +347,11 @@ def proof(top, result, run, head):
     if not events["event_cutoff"] or any(events.get(k) != result.get(k) for k in events):
         return False
     rules = binding["obligations"]
-    required = set(binding["approved_scope"]) - set(rules["parked"])
+    before = set(rules.get("done_before", []))  # earlier work: its evidence, if a reset run kept it, is optional
+    required = set(binding["approved_scope"]) - set(rules["parked"]) - before
     passed = {k.split(".", 1)[1]: v for k, v in run.items() if k.startswith("ticket_pass.")}
     verified = bool(head and run.get("completion_head") == result.get("revision") == head
-                    and run.get("completion_verified") and set(passed) == required
+                    and run.get("completion_verified") and set(passed) - before == required
                     and all(_sha(sha) and git.is_ancestor(sha, head, cwd=top) for sha in passed.values()))
     acceptance = run.get("accept_sha") == head if rules["acceptance"] else None
     reviewed = bool(run.get("delivery_review_head") == head and not any(run.get(k) for k in

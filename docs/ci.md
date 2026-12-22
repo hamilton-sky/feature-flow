@@ -43,7 +43,7 @@ skywrights run --plan plans/<feature> --approve <digest>     # approve a plan on
 skywrights run --resume <feature> --replan-prompt            # print the planner's re-plan prompt after exit 11: read-only, no token, exit 0
 ```
 
-`--answer TEXT` appends the text under `## Consulted (user)` in the ticket that asked, commits that one file and carries on. It needs `--resume` and a run that stopped on a question. `--repair` is the person's explicit yes to the one plan repair the run stopped on (a ticket still unresolved after its attempts, or a plan that needs fixing). It needs `--resume` and a stop that said so, the same way `--answer` needs a question. The planner repairs the plan once, `repair-check` must pass, no check may be relaxed, and the rebuild still runs the gate and the reviews. At most 3 repairs a run and one per ticket, as with `SKYWRIGHTS_ON_REPAIR=allow`; a refused repair leaves the plan as it was and the stop stands. It works in both modes: it is the person's yes, not a setting. After a spawn stop, the controller saves the reply files and runs `--resume <feature>`. After a re-plan stop, change the plan (a skill's planner does it, from the prompt `--replan-prompt` prints), then approve the added tickets with `--resume <feature> --amend`.
+`--answer TEXT` appends the text under `## Consulted (user)` in the ticket that asked, commits that one file and carries on. It needs `--resume` and a run that stopped on a question. `--repair` is the person's explicit yes to the one plan repair the run stopped on (a ticket still unresolved after its attempts, or a plan that needs fixing). It needs `--resume` and a stop that said so, the same way `--answer` needs a question. The planner repairs the plan once, `repair-check` must pass, no check may be relaxed, and the rebuild still runs the gate and the reviews. At most 3 repairs a run and one per ticket, as with `SKYWRIGHTS_ON_REPAIR=allow`; a refused repair leaves the plan as it was and the stop stands. A repair that changes approved inputs (such as a ticket's `Touches:`) is not applied: it is saved as `.skywrights/state/repair-<feature>.patch`, the plan stays as approved, and the run stops with exit 10 and an approval request. A plain `--resume` still runs the approved plan. To accept the repair, `git apply` the patch, commit it, then preview and approve it with `--resume <feature> --amend --dry-run` and `--amend --approve <digest>`. It works in both modes: it is the person's yes, not a setting. After a spawn stop, the controller saves the reply files and runs `--resume <feature>`. After a re-plan stop, change the plan (a skill's planner does it, from the prompt `--replan-prompt` prints), then approve the added tickets with `--resume <feature> --amend`.
 
 After `skywrights reset <feature>` the old delivery's records move to `.skywrights/state/reset-<feature>-<time>/` and `run --resume` no longer applies. Start again with `run --plan plans/<feature> --dry-run`, then `--approve <digest>`: committed tickets stay done and only the open ones are built.
 
@@ -142,7 +142,7 @@ Write `CI_RESULT_FILE` to a private location outside the checkout, or under the 
 
 ## Approve additional tickets
 
-At a clean ticket boundary, commit **only new open tickets**. Preserve existing tickets, checks, acceptance tests, spec and policy. Review the full inventory and `added_tickets` before supplying a fresh approval.
+At a clean ticket boundary, commit **only new open tickets and revisions of open tickets not built yet** (a re-plan revises and folds them). Preserve built tickets, checks, acceptance tests, spec and policy. Review the full inventory, `added_tickets` and `revised_tickets` before supplying a fresh approval. A plan repair the person accepted (below) is the one amendment allowed in the middle of a ticket: it revises the ticket the run stopped on.
 
 ```sh
 skywrights run --ci --resume "$FEATURE" --launcher "$LAUNCHER" --amend --dry-run
@@ -151,7 +151,7 @@ skywrights run --ci --resume "$FEATURE" --launcher "$LAUNCHER" --amend --approve
 
 When the final reviewer rejects an approved delivery, read the private findings named in `next_action.evidence`. Include the repair in the added ticket. Resuming alone cannot replace that verdict. The next whole-delivery review receives the earlier findings. An exhausted approved time budget stops the run without switching to lighter reviews.
 
-Approval links the amendment to its parent. The original delivery ID, baseline and completed tickets survive. The final checks and review cover the expanded delivery. Changes to existing obligations require a separately reviewed plan.
+Approval links the amendment to its parent. The original delivery ID, baseline and completed tickets survive. The final checks and review cover the expanded delivery. Changes to built tickets or existing obligations require a separately reviewed plan.
 
 ## Verify and optionally open a draft
 
