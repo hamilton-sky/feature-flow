@@ -203,7 +203,7 @@ class Build(Phase):
         in_story = level >= 3 and stories.of(ws, ws.ticket()) is not None
         if in_story:  # it is reviewed with its story, whose end runs the full gate and the Done when checks
             storylevel.record(ws, level)
-        if ws.checkpointing() and level >= 3 and not in_story:  # it keeps its own review, so the full gate and Done when run now too
+        if ws.checkpointing() and ws.review == "ticket" and level >= 3 and not in_story:  # it keeps its own review, so the full gate and Done when run now too
             source, report, own = buildchecks.run(ws, [buildchecks.Gate(quick=False), buildchecks.DoneWhen(),
                                                        buildchecks.TicketAcceptance()])
             if source:
@@ -219,9 +219,8 @@ class Build(Phase):
             storychecks.resolve(ws, head)
         specialty.judged(ws, "verified", "The ticket passed its configured build checks.")
         decision, review_pass, more, events = review.after_checks(
-            level, ws.fast(), ws.gate_on, ws.checks_ran, ws.small_note() if level == 0 else "",
-            proof.review_mode(ws.ticket_at_base()), ws.get("spec_ok"), ws.num("round"), ws.get("level_note"),
-            pair=ws.reviewers == 2 and not ws.lane, checkpoint=ws.checkpointing(), story=in_story,
+            ws.review, level, ws.fast(), ws.gate_on, ws.checks_ran, ws.small_note() if level == 0 else "",
+            ws.num("round"), ws.get("level_note"), pair=ws.reviewers == 2 and not ws.lane,
             managed=bool(ws.all.get("delivery_id")))
         if decision == "defer":
             return Outcome(ws.defer_review(), True)
@@ -230,7 +229,7 @@ class Build(Phase):
             if event == "REVIEW-SINGLE":
                 ws.st["level_raised"] = ""
             ws.log(event)
-        if review_pass in ("pair", "spec", "single"):  # every pass that judges the spec checklist
+        if review_pass in ("pair", "single"):  # every pass that judges the spec checklist
             more += cls.acceptance_note(ws)
         # Review.hand_out replaces review_sha with this revision. Keep the last reviewed
         # revision as a starting point for rechecking fixes, never as the scope boundary.

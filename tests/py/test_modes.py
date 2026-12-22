@@ -31,7 +31,7 @@ class PickTests(unittest.TestCase):
         self.assertEqual(envvars.get("tickets_per_session", environ=env), "9")
         self.assertEqual(envvars.get("gate_full", environ=env), "1")
         self.assertNotIn("tickets_per_session", filled)
-        self.assertEqual(modes.apply({}, "normal"), [])
+        self.assertEqual(modes.apply({}, "normal"), ["review"])
 
     def test_every_profile_sets_only_known_settings(self):
         # every setting a profile sets is in the settings table of docs/commands-and-settings.md

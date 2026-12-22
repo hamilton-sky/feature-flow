@@ -207,8 +207,7 @@ class RouteTable(unittest.TestCase):
         careful = final(rec("planned_preview_and_approval"), "preview_mode_careful")["obligations"]
         self.assertEqual([small["base_gate"], feature["base_gate"], careful["base_gate"]], [False, True, True])
         self.assertEqual([small["acceptance"], feature["acceptance"], careful["acceptance"]], [False, False, True])
-        self.assertEqual([small["round_review"], feature["round_review"], careful["round_review"]],
-                         [False, True, True])
+        self.assertEqual([small["review"], feature["review"], careful["review"]], ["end", "story", "ticket"])
 
     def test_fix_and_careful_reach_the_documented_stop_or_preview(self):
         pre = rec("planned_preview_and_approval")
@@ -295,7 +294,7 @@ class Checkpoints(unittest.TestCase):
         self.assertIn("Choose Feature or Careful", got["explore"]["reason"])
         order = ("small", "feature", "careful")
         obligations = [got[m]["obligations"] for m in order]
-        self.assertEqual([o["reviewers"] for o in obligations], [1, 2, 2])
+        self.assertEqual([o["reviewers"] for o in obligations], [1, 1, 2])
         self.assertEqual([o["gate_every"] for o in obligations], [0, 3, 1])
         self.assertEqual([o["fast"] for o in obligations], [True, False, False])
         self.assertTrue(all(o["whole_delivery_review"] for o in obligations))
@@ -589,10 +588,10 @@ class EngineSeam(unittest.TestCase):
         self.assertEqual(record.facts["events"].count("DONE"), 1)
         return record.facts["events"]
 
-    def test_fix_one_ticket_one_reviewer_full_gate_each_ticket(self):
+    def test_fix_one_ticket_one_reviewer_at_the_end_full_gate_each_ticket(self):
         events = self.events("fix")
         self.assertEqual(events[:4], ["MODE-FIX", "START", "DRIVER-PERSON", "PROFILE-NORMAL"])
-        for name in ("BUILD", "GATE-FULL", "GUARD-PASS", "DONEWHEN-PASS", "REVIEW-SINGLE", "VERDICT-PASS"):
+        for name in ("BUILD", "GATE-FULL", "GUARD-PASS", "DONEWHEN-PASS", "REVIEW-DEFERRED", "VERDICT-PASS", "FEATURE-PASS"):
             self.assertIn(name, events, name)
         self.assertNotIn("BASE-GATE-PASS", events)  # cp7: a fix needs no base gate; its plan must be test-first
         self.assertEqual(events.count("BUILD"), 1)
@@ -650,8 +649,8 @@ class EngineSeam(unittest.TestCase):
         self.assertEqual(events.count("MERGE-GATE-FULL-PASS"), 2)
         self.assertEqual(sorted(e for e in events if e.startswith("MERGED-")), ["MERGED-1", "MERGED-2"])
         self.assertIn("WAIT", events)
-        self.assertEqual(events.count("VERDICT-PASS"), 3)  # two ticket reviews and the whole-round review
-        self.assertIn("FEATURE-PASS", events)
+        self.assertEqual(events.count("VERDICT-PASS"), 2)  # a review of each ticket, and no round review
+        self.assertNotIn("FEATURE-PASS", events)
 
 
 class QuickVersusQuick(unittest.TestCase):
@@ -871,7 +870,7 @@ class Stories(unittest.TestCase):
         single = rec("single_tickets_engine")
         self.assertFalse([e for e in single.facts["events"] if e.startswith("STORY")])
         self.assertEqual(single.facts["events"].count("BUILD"), 3)
-        self.assertEqual(single.facts["events"].count("VERDICT-PASS"), 3)  # each ticket has its own review
+        self.assertEqual(single.facts["events"].count("VERDICT-PASS"), 1)  # no mode: one review, after the last ticket
         self.assertEqual(single.facts["events"].count("DONE"), 1)
         self.assertTrue(single.facts["seen"][-1].startswith("DONE"))
         small = rec("planned_small_run")  # one planned ticket, no story

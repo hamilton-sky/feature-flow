@@ -1,8 +1,8 @@
 """The same three-ticket plan driven to DONE in every combination of the options that change a run.
 
-Where the conductor lives (the repo's own install, or `install --user` in the home), the review
-(a small ticket's single pass, or `Review: full`), and the gate (a Quick line, or Test only). Each
-combination must finish and show the reviews and gate commands that combination promises.
+Where the conductor lives (the repo's own install, or `install --user` in the home) and the gate (a Quick
+line, or Test only). Each combination must finish and show the review and gate commands that combination
+promises.
 `install --private` is not a column: it only adds a line to .git/info/exclude and runs the same files.
 """
 
@@ -25,15 +25,14 @@ KEYS = ("HOME", "CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME")
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
 
 
-def ticket(index, review):
-    header = "Review: full\n" if review == "full" else ""
-    return ("# T%d\n\nType: task\nStatus: open\nBlocked by: %s\nTest first: no\n%s\nbody\n\n"
-            "## Done when\n\n- x\n\n%s## Answer\n" % (index, "—" if index == 1 else "%02d" % (index - 1), header, CHECK))
+def ticket(index):
+    return ("# T%d\n\nType: task\nStatus: open\nBlocked by: %s\nTest first: no\n\nbody\n\n"
+            "## Done when\n\n- x\n\n%s## Answer\n" % (index, "—" if index == 1 else "%02d" % (index - 1), CHECK))
 
 
 class ModeMatrix(unittest.TestCase):
-    def drive(self, where, review, gate):
-        """Drive to DONE; return (reviews per ticket, the Test/Quick commands that ran, the log)."""
+    def drive(self, where, gate):
+        """Drive to DONE; return (reviews after each ticket, the Test/Quick commands that ran, the log)."""
         aux = tempfile.TemporaryDirectory()
         self.addCleanup(aux.cleanup)
         saved = dict((k, os.environ.get(k)) for k in KEYS)
@@ -61,7 +60,7 @@ class ModeMatrix(unittest.TestCase):
             "# Commands: f\n\nSmoke: `%s -c \"pass\"`\nTest: `%s \"%s\" test \"%s\"`\n%s"
             % (PYTHON, PYTHON, logger, logfile, quick), encoding="utf-8")
         for index, slug in enumerate(SLUGS, 1):
-            repo.path("plans/f/tasks/%s.md" % slug).write_text(ticket(index, review), encoding="utf-8")
+            repo.path("plans/f/tasks/%s.md" % slug).write_text(ticket(index), encoding="utf-8")
         repo.commit("plan")
 
         env = {"tickets_per_session": "99"}
@@ -99,12 +98,11 @@ class ModeMatrix(unittest.TestCase):
                 os.environ[key] = value
 
     def test_every_combination_finishes_with_the_promised_reviews_and_gates(self):
-        for where, review, gate in itertools.product(("repo", "home"), ("auto", "full"), ("quick", "test")):
-            with self.subTest(where=where, review=review, gate=gate):
-                reviews, ran, log = self.drive(where, review, gate)
-                self.assertEqual(reviews, [1, 1, 1] if review == "auto" else [2, 2, 2])
+        for where, gate in itertools.product(("repo", "home"), ("quick", "test")):
+            with self.subTest(where=where, gate=gate):
+                reviews, ran, log = self.drive(where, gate)
+                self.assertEqual(reviews, [0, 0, 1])  # no mode: one review, after the last ticket
                 self.assertEqual(ran, ["quick", "quick", "test"] if gate == "quick" else ["test"] * 3)
-                self.assertEqual(log.count("REVIEW-SMALL"), 3 if review == "auto" else 0)
                 self.assertIn("DONE", log)
 
 

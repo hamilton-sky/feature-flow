@@ -35,6 +35,8 @@ class Levels(unittest.TestCase):
         self.addCleanup(self.repo.close)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(self.repo.path(folder)))
+        flow = self.repo.flow  # the review cadence of a run with no mode is the end of the delivery: these tickets are reviewed one by one
+        self.repo.flow = lambda *args, **env: flow(*args, **dict({"review": "ticket"}, **env))
 
     def plan(self, first, second=("Level: 2",), sensitive=""):
         commands = "# Commands: f\n\nSmoke: `%s -c \"pass\"`\n" % PYTHON
@@ -71,24 +73,11 @@ class Levels(unittest.TestCase):
 
     # ---- which reviews a level gets ---------------------------------------
 
-    def test_level_1_gets_one_review(self):
-        self.plan(["Level: 1"])
-        self.assertTrue(self.build()[1].startswith("REVIEW "))
-        self.assertEqual((self.repo.state()["level"], self.review_pass()), ("1", "single"))
-        self.assertIn("this ticket is level 1 (light)", self.repo.flow("prompt")[1])
-        self.assertIn("LEVEL-1", self.repo.log())
-
     def test_level_1_over_the_small_limits_becomes_level_2(self):
         self.plan(["Level: 1"])
         self.build(lines=61)
         self.assertEqual((self.repo.state()["level"], self.review_pass()), ("2", "single"))
         self.assertIn("raised because the diff (1 files, 61 lines) is over the small limits", self.repo.flow("prompt")[1])
-
-    def test_level_2_big_diff_still_gets_one_review(self):
-        self.plan(["Level: 2"])
-        self.build(lines=200)
-        self.assertEqual((self.repo.state()["level"], self.review_pass()), ("2", "single"))
-        self.assertIn("REVIEW-SINGLE", self.repo.log())
 
     def test_level_3_gets_one_review_that_probes_as_a_hostile_caller(self):
         self.plan(["Level: 3"])
@@ -99,14 +88,6 @@ class Levels(unittest.TestCase):
         self.assertIn("then probe the change as a hostile caller", prompt)
         self.assertEqual(self.reply("ok\nREVIEW: PASS\n"), (0, "OK"))
         self.assertTrue(self.repo.flow("next")[1].startswith("BUILD %s 02 " % T2))
-
-    def test_level_3_with_review_full_gets_spec_then_quality(self):
-        self.plan(["Level: 3", "Review: full"])
-        self.build()
-        self.assertEqual(self.review_pass(), "spec")
-        self.assertEqual(self.reply("ok\nREVIEW: PASS\n"), (0, "OK"))
-        self.assertTrue(self.repo.flow("next")[1].startswith("REVIEW "))
-        self.assertEqual(self.review_pass(), "quality")
 
     def test_sensitive_path_makes_level_3(self):
         self.plan(["Level: 2"], sensitive="src/auth/, *token*")
@@ -127,7 +108,7 @@ class Levels(unittest.TestCase):
     def test_review_full_makes_level_3(self):
         self.plan(["Level: 1", "Review: full"])
         self.build()
-        self.assertEqual((self.repo.state()["level"], self.review_pass()), ("3", "spec"))
+        self.assertEqual((self.repo.state()["level"], self.review_pass()), ("3", "single"))
 
     def test_flow_edit_alone_stays_level_2(self):
         self.plan(["Level: 2", "Floor: allow flow-edit"])
@@ -162,17 +143,6 @@ class Levels(unittest.TestCase):
         self.assertNotIn("LEVEL-", self.repo.log())
 
     # ---- a reviewer may raise, never lower --------------------------------
-
-    def test_reviewer_raises_to_3_and_a_quality_review_follows(self):
-        self.plan(["Level: 2"])
-        self.build()
-        self.assertEqual(self.reply("hole\nLEVEL: 3\nREVIEW: PASS\n"), (0, "OK"))
-        self.assertEqual(self.repo.state()["level"], "3")
-        self.assertTrue(self.repo.flow("next")[1].startswith("REVIEW "))
-        prompt = self.repo.flow("prompt")[1]
-        self.assertIn("(quality pass)", prompt)
-        self.assertIn("this ticket is level 3 (boundary), raised because a reviewer raised it", prompt)
-        self.assertIn("LEVEL-RAISE", self.repo.log())
 
     def test_reviewer_cannot_lower(self):
         self.plan(["Level: 2"])
@@ -253,26 +223,6 @@ class Levels(unittest.TestCase):
                                                      "level 3. the user decides what happens next"))
 
     # ---- a rebuild reruns only the pass that failed -----------------------
-
-    def test_quality_fail_rebuild_skips_the_spec_pass(self):
-        self.plan(["Level: 3", "Review: full"])
-        self.build()
-        self.reply("ok\nREVIEW: PASS\n")
-        self.repo.flow("next")
-        self.reply(MAJOR)
-        self.repo.flow("next")
-        self.rebuild(1)
-        prompt = self.repo.flow("prompt")[1]
-        self.assertIn("(quality pass)", prompt)
-        self.assertIn("the spec review passed in an earlier round", prompt)
-
-    def test_spec_fail_rebuild_starts_at_spec(self):
-        self.plan(["Level: 3", "Review: full"])
-        self.build()
-        self.reply("SPEC\n- x: NOT MET\n\nREVIEW: FAIL\n")
-        self.repo.flow("next")
-        self.rebuild(1)
-        self.assertEqual(self.review_pass(), "spec")
 
     def test_done_line_counts_followups(self):
         self.plan(["Level: 2"], ["Level: 1"])

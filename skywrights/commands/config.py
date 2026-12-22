@@ -21,7 +21,7 @@ from skywrights.infra.block_evidence import KEY
 from skywrights.conductor.lane_policy import CAPS as LANE_CAPS
 from skywrights.conductor.settings import GATE_DEFAULTS, MAX_LANES, Settings
 
-MODE_SETS = ("fast", "reviewers", "round_review", "base_gate", "gate_full", "batch", "max_retries", "max_review_rounds")
+MODE_SETS = ("fast", "reviewers", "review", "base_gate", "gate_full", "batch", "max_retries", "max_review_rounds")
 USAGE = "usage: skywrights config [<feature>] [--all]\n"
 PLAN_LINES = ("Build", "Test", "Quick", "Lint", "Typecheck", "Security", "Smoke", "Run", "Setup", "Shared", "Sensitive",
               "Acceptance", "Acceptance criteria", "Acceptance existing", "Acceptance missing", "Floor", "Rules", "Floorguard", "Python", "Health", "Model policy", "Gate timeout", "Agent timeout")
@@ -53,12 +53,13 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None, program=
     commands = plan_commands.optional(commands)
     mode_from = "mode %s" % (s.mode or s.profile) if s.profile else "built-in"
     out = []
-    if s.profile == "fast":
-        reviews = "one review of the whole feature at the end"
+    if s.review == "ticket":
+        reviews = "two side by side on every ticket" if s.reviewers == 2 else "one on every ticket"
+    elif s.review == "story":
+        reviews = "one per story, then one of the whole delivery"
     else:
-        reviews = "two side by side" if s.reviewers == 2 else "one"
-    out.append(("reviews per ticket", reviews, _source("reviewers", user, s)))
-    out.append(("round review", "on" if s.round_review else "off", _source("round_review", user, s)))
+        reviews = "one of the whole delivery at the end"
+    out.append(("reviews", reviews, _source("review", user, s)))
     gate_line = commands.value("Gate")
     if not s.gate_on:
         gate, gate_from = "off (unsafe)", "commands.md (Gate: %s)" % gate_line

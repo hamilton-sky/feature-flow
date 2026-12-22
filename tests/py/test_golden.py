@@ -104,7 +104,7 @@ class Session:
         self.repo.commit("plan")
         self.reply = Path(str(self.dir) + "-reply.txt")
         test.addCleanup(lambda: self.reply.unlink() if self.reply.exists() else None)
-        self.env = dict(env)
+        self.env = dict({} if "Mode:" in commands else {"review": "ticket"}, **env)  # plain scenarios script ticket reviews; a mode scenario keeps its own cadence
         self.tokens = []
         self.lines = ["# scenario %s" % test._testMethodName,
                       " ".join(["# env"] + ["%s=%s" % kv for kv in sorted(env.items())])]
@@ -295,10 +295,7 @@ class Golden(unittest.TestCase):
         s.call("next")
         s.scouts()
         s.call("prompt")
-        s.verdict(PASS)
-        s.call("next")  # the quality pass
-        s.call("prompt")
-        s.verdict(PASS)
+        s.verdict(PASS)  # level 3: one review, spec checklist then hostile caller probe
         s.call("next")
         s.check()
 

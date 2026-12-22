@@ -3,6 +3,9 @@
 The word comes from SKYWRIGHTS_MODE, else a `Mode:` line in the plan's commands.md, else a `Profile:` line
 (approved with the plan, and frozen like the rest of it). Each mode stands on one of the profiles below, which
 hold the settings: `fix` on normal, `small` on fast, `feature` and `explore` on standard, `careful` on careful.
+The profile's `review` setting is the one place that decides when reviewers run: `end` (one review of the whole
+delivery, after the last ticket), `story` (one review at the end of each story, then one of the whole delivery) or
+`ticket` (a pair of reviewers on every ticket, careful only).
 The old profile names are still read in commands.md (fast is small, standard is feature). A mode only fills
 settings that are not set: a value in the private channel (envvars.CHANNEL, for tests and debugging) wins.
 Only `Gate: off unsafe` in the approved commands.md turns the gate off.
@@ -14,19 +17,19 @@ PROFILES = {
     "careful": {  # every ticket gets the full gate and its own two reviewers, shorter sessions
         "gate_full": "1",
         "reviewers": "2",
-        "round_review": "on",
+        "review": "ticket",
         "base_gate": "on",
         "fast": "0",
         "small_lines": "0",
         "tickets_per_session": "3",
     },
-    "normal": {},
-    "standard": {  # a quality and a ticket reviewer side by side on each ticket, one review of the whole round
-        "reviewers": "2",
-        "round_review": "on",
+    "normal": {"review": "end"},
+    "standard": {  # one reviewer per story, then one of the whole delivery
+        "review": "story",
         "base_gate": "on",
     },
-    "fast": {  # reviews below level 3 deferred to one feature review, no scouts, longer sessions
+    "fast": {  # one review of the whole delivery at the end, no scouts, longer sessions
+        "review": "end",
         "fast": "1",
         "scouts": "off",
         "tickets_per_session": "6",

@@ -1,10 +1,9 @@
-"""A small run that keeps failing its full suite gets its per-ticket reviews back, by itself.
+"""A small run that keeps failing its full suite stops going fast, by itself.
 
-`small` defers the reviews of level 1-2 tickets to one review of the whole feature at the end (fast on). That is
-cheap while the work goes well. When the full suite fails twice in one run, the plan was lighter on paper than in
-practice: fast goes off, so each ticket from then on gets its own review, as in the plan's heavier modes. This is a
-stricter change, so it needs no yes; it is logged as MODE-ESCALATE and survives a new session's `start`. Fast
-mode the time budget switched on is left alone: the budget is the user's choice.
+`small` runs fast (batches of small tickets, longer sessions) and reviews once, at the end. When the full suite
+fails twice in one run, the plan was lighter on paper than in practice: fast goes off, so tickets are built one at a
+time again. The reviews stay as the mode set them. It is logged as MODE-ESCALATE and survives a new session's
+`start`. Fast mode the time budget switched on is left alone: the budget is the user's choice.
 """
 
 RED_LIMIT = 2
@@ -20,5 +19,5 @@ def after_gate(c, ok, quick):
     if red >= RED_LIMIT:
         c.all["fast"] = ""
         c.all["escalated"] = "1"
-        c.log("MODE-ESCALATE the full suite failed %d times: fast off, each ticket gets its own review again" % red)
+        c.log("MODE-ESCALATE the full suite failed %d times: fast off, tickets are built one at a time again" % red)
     c.save()

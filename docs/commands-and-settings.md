@@ -182,8 +182,8 @@ A [mode](modes.md) fills these; there is no variable for them. `skywrights confi
 
 | Setting | Meaning | Careful | Feature, explore | Small | Fix |
 |---|---|---|---|---|---|
-| `reviewers` | `2` runs a quality and a ticket reviewer side by side where one review would run (not in lanes) | 2 | 2 | 1 | 1 |
-| `round_review` | `on` reviews the whole round once at the end, after every ticket's own review | on | on | off | off |
+| `review` | when reviewers run: `ticket` (on every ticket), `story` (one per story, then one of the whole delivery) or `end` (one of the whole delivery, after the last ticket) | ticket | story | end | end |
+| `reviewers` | `2` runs a quality and a ticket reviewer side by side on a ticket's review (not in lanes); only `ticket` reviews are per ticket | 2 | 1 | 1 | 1 |
 | `base_gate` | `on` runs the whole gate once at the base, before the first ticket, and stops if it is red | on | on | off | off |
 | `gate_full` | `1` runs the full Build, Test and Lint after every ticket, even with a `Quick:` line | 1 | unset | unset | unset |
 | `fast` | `1` defers the reviews of tickets below level 3 to one feature review at the end | 0 | unset | 1 | unset |
@@ -225,7 +225,8 @@ Every `FLOW_*` name of 0.75 and what replaced it. None is read: setting one stop
 | `FLOW_CLAUDE_STRUCTURED` | `run --claude-structured` |
 | `FLOW_GATE_TIMEOUT` | `Gate timeout:` in `commands.md` |
 | `FLOW_GATE` | removed: only `Gate: off unsafe` in the approved `commands.md` turns the gate off |
-| `FLOW_GATE_FULL`, `FLOW_REVIEWERS`, `FLOW_ROUND_REVIEW`, `FLOW_BASE_GATE`, `FLOW_FAST`, `FLOW_SCOUTS`, `FLOW_SMALL_LINES` | the mode sets them ([settings a mode sets](#settings-a-mode-sets)) |
+| `FLOW_GATE_FULL`, `FLOW_REVIEWERS`, `FLOW_BASE_GATE`, `FLOW_FAST`, `FLOW_SCOUTS`, `FLOW_SMALL_LINES` | the mode sets them ([settings a mode sets](#settings-a-mode-sets)) |
+| `FLOW_ROUND_REVIEW` | removed: the mode's `review` setting decides when reviewers run, and a `feature` run ends with one review of the whole delivery |
 | `FLOW_BATCH`, `FLOW_MAX_RETRIES`, `FLOW_MAX_REVIEW_ROUNDS`, `FLOW_SMALL_FILES` | removed: the built-in values |
 | `FLOW_RELAY`, `FLOW_DEPTH_LOCK` | removed |
 | `FLOW_BUDGET` | removed: the conductor's `budget <minutes>` command |

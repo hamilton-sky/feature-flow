@@ -252,11 +252,11 @@ sys.exit(run.main(sys.argv[1:]))
 
     def test_preview_resolves_actual_review_and_gate_policy(self):
         self.fx.extra.update(internal="1", base_gate="on", reviewers="2",
-                             round_review="on", gate_timeout="45")
+                             review="ticket", gate_timeout="45")
         preview = self.invoke(self.fx, *self.plan, "--dry-run")
         rules = preview["obligations"]
         self.assertTrue(rules["base_gate"])
-        self.assertTrue(rules["round_review"])
+        self.assertEqual(rules["review"], "ticket")
         self.assertEqual(rules["reviewers"], 2)
         self.assertEqual(rules["gate_timeout"], 45)
         self.assertEqual(rules["tickets_per_session"], 1)

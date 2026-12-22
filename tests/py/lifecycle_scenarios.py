@@ -417,7 +417,7 @@ def planned_pause_resume(scope):
     ticket-limit pause (exit 15), a resume that completes (exit 0) and a second resume that does no new work."""
     rec = Record("planned_pause_resume")
     fx = planned_fixture(scope, scenario={"review_fails": [1]}, tickets_per_session="1",
-                         gate_inputs="[]")
+                         gate_inputs="[]", review="ticket")  # the narrative is a ticket's own review failing
     top = fx.repo.dir
     env = clean_env()
     digest = run_planned(rec, "preview", fx, "--plan", "plans/f", "--dry-run")["json"]["approval_digest"]
@@ -682,9 +682,6 @@ def engine_mode(scope, mode):
     scenario, plan, commands, spec, env = golden.SCENARIOS[mode]
     session = test_golden.Session(host, plan, commands="Mode: %s\n%s" % (mode, commands), spec=spec, **env)
     scenario(session)
-    if mode == "careful":  # the golden scenario stops at the whole-round review; answer it
-        session.verdict(test_golden.PASS)
-        session.call("next")
     text = session.text()
     head, log = text.split(test_golden.LOG_MARK + "\n")
     log = log.split(test_golden.KEYS_MARK)[0]

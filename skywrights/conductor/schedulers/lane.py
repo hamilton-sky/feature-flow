@@ -295,7 +295,7 @@ class LaneScheduler(SerialScheduler):
                 lanes.git_in(ws.folder, "checkout", "-q", "-B", name, "HEAD")
                 moved = ws.get("base")
                 ws.st["base"] = head
-                ws.st["review_pass"] = "quality"
+                ws.st["review_pass"] = "single"
                 ws.st["review_attempt"] = 0
                 ws.st["review_notes"] = NOTE_SEP.join([n for n in (
                     ws.get("level_note"),

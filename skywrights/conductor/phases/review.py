@@ -1,4 +1,4 @@
-"""The review of a ticket, in its spec, quality or single pass: handed out, its verdict recorded, then judged."""
+"""The review of a ticket, in its single or pair pass: handed out, its verdict recorded, then judged."""
 
 
 from skywrights.conductor.gatenote import gate_note
@@ -145,7 +145,7 @@ def record_verdict(ws, reply, final=False):
     if found == "fail":
         state.write_text(ws.findings_file, text.rstrip("\n") + "\n", "findings")  # whole: the policy reads every line
     if found == "pass":
-        source = "feature review" if final else "%s review" % ws.get("review_pass", "spec")
+        source = "feature review" if final else "%s review" % ws.get("review_pass", "single")
         story = stories.review(ws) if final else None
         findings = {}
         for index, part in enumerate(parts, 1):
@@ -174,7 +174,7 @@ class Review(Phase):
     def hand_out(cls, ws):
         ws.count_run()
         ws.st["phase"] = "review"
-        ws.st["review_pass"] = ws.get("review_pass") or "spec"
+        ws.st["review_pass"] = ws.get("review_pass") or "single"
         ws.st["review_attempt"] = ws.num("review_attempt") + 1
         ws.st["review_sha"] = git.head(cwd=ws.folder)
         if ws.get("review_pass") == "pair":
@@ -199,14 +199,8 @@ class Review(Phase):
                            % (ws.lane, ws.lane))
             line = block_targets.reviewed(ws, verdict, state.read_text(ws.findings_file, "findings") or "")
             return Outcome(line) if line else Outcome(ws.pass_ticket(), True)
-        review_pass = ws.get("review_pass", "spec")
-        raised = review_pass == "single" and ws.get("level_raised") == "1"  # a reviewer raised it to 3 in this pass
+        review_pass = ws.get("review_pass", "single")
         ws.st["level_raised"] = ""
-        if verdict == "pass" and (review_pass == "spec" or raised):
-            ws.st["review_pass"] = "quality"
-            ws.st["review_attempt"] = 0
-            ws.st["spec_ok"] = "1"
-            return Outcome(cls.hand_out(ws))
         if verdict == "pass":
             rerouted = block_routes.at(ws, "after_review")
             return Outcome(rerouted) if rerouted else Outcome(ws.pass_ticket(), True)
@@ -218,8 +212,7 @@ class Review(Phase):
                 raise Stop("the review findings on file are not lane %d's: run verdict for this lane, then next %d"
                            % (ws.lane, ws.lane))
             findings = state.read_text(ws.findings_file, "findings") or ""
-            source = {"quality": "quality review", "single": "single review",
-                      "pair": "pair review"}.get(review_pass, "spec review")
+            source = {"pair": "pair review"}.get(review_pass, "single review")
             if not ws.all.get("delivery_id") and review.on_fail(ws.num("level"), ws.num("round"), review_pass, findings) == "followups":
                 return Outcome(ws.pass_with_followups(source, findings), True)
             findings = block_routes.on_fail(ws, source, findings)
@@ -240,8 +233,8 @@ class Review(Phase):
                     + "\n%s\n\n" % SECOND
                     + ticket_prompt(ws, "review", notes + [
                         "a second reviewer checks the code's quality at the same time: do the spec checklist only"]))
-        if ws.get("review_pass") in ("quality", "single"):
-            word = "review-" + ws.get("review_pass")
+        if ws.get("review_pass") == "single":
+            word = "review-single"
         return ticket_prompt(ws, word, review_notes(ws) + block_targets.review_notes(ws)
                              + [gate_note(ws, ws.get("review_sha"))])
 
@@ -256,7 +249,7 @@ class Review(Phase):
 
         if not ticket_agents.scouts_on(ws, "review") or ws.num("round") or ws.num("asks"):
             return []
-        if ws.num("level") == 3 and ws.get("review_pass") in ("spec", "single", "pair") and ws.num("review_attempt") == 1:
+        if ws.num("level") == 3 and ws.get("review_pass") in ("single", "pair") and ws.num("review_attempt") == 1:
             tasks = tickets.ticket_folder(ws.plan).as_posix()
             return scouts.review(ws.get("base"), tasks)
         return []

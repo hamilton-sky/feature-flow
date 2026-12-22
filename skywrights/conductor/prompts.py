@@ -210,6 +210,7 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
                 "work started at commit `%s`.\n%s\nDo not edit any file or create a commit."
                 % (num, feature, feature, num, sha, {"review-quality": "quality", "review-single": "single"}.get(phase, "spec"), ticket, sha,
                    fresh))
+        task += "\n" + REVIEW_CHECKLIST
         for note in notes:
             task += "\nThe conductor notes: %s" % note
         intro = "The review guide follows. Follow it exactly."
@@ -245,6 +246,13 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
     return "\n\n".join(parts) + "\n"
 
 
+REVIEW_CHECKLIST = ("Every reviewer, of a ticket, a story or the whole delivery, also answers three questions "
+                    "and reports a finding for each one that fails: (1) the design: does the change fit the plan and "
+                    "the code around it, without a shortcut the next change must undo? (2) missed cases: which "
+                    "inputs, failures and edge cases does the change not handle or test? (3) cross-ticket effects: "
+                    "does it break or duplicate what another ticket of this plan built?")
+
+
 def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", top=".",
                    *, specialty=None, deferred=(), python="python3", context="", ticket_rev=None, story=None):
     """The prompt for the one review of a whole feature that fast mode defers the reviews of tickets nums to. base
@@ -260,6 +268,7 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
             "Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began "
             "can be stale.\nDo not edit any file or create a commit."
             % (scope, feature, base, plan, ", ".join(nums) or "none"))
+    task += "\n" + REVIEW_CHECKLIST
     for note in notes:
         task += "\nThe conductor notes: %s" % note
     parts = [task, "---", role_text, "---", "The feature review guide follows. Follow it exactly.", guide]

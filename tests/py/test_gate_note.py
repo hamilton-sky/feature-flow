@@ -1,5 +1,5 @@
 """Every REVIEW prompt tells the reviewer whether the conductor's gate passed the whole Test command at the commit
-under review, driven through `next` and `prompt` of scripts/flow.py as tests/py/test_review_pass.py drives it."""
+under review, driven through `next` and `prompt` of scripts/flow.py."""
 
 import re
 import shutil
@@ -43,7 +43,7 @@ class GateNote(unittest.TestCase):
         for slug, title, blocked, header in plan:
             self.write("plans/f/tasks/%s.md" % slug, ticket(title, blocked, header, check))
         self.repo.commit("plan")
-        self.env = dict(env, scouts="off", tickets_per_session="99")
+        self.env = dict({"review": "ticket"}, **dict(env, scouts="off", tickets_per_session="99"))  # these tests judge ticket reviews
         rc, out = self.repo.flow("start", **self.env)
         self.assertEqual(rc, 0, out)
         self.env["session"] = out.split()[1]

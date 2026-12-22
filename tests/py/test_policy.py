@@ -16,7 +16,6 @@ CONVERT = "the ticket is Type: convert"
 NOTE = "this ticket is level 2 (standard)"
 ONE = "one review covers the spec and quality passes: do the spec checklist first"
 HOSTILE = ", then probe the change as a hostile caller, as the guide says for level 3"
-QUALITY = "the spec review passed in an earlier round, so this round has the quality review only"
 MAJOR = "QUALITY\n1. major work.txt: could be tidier - tidy it\n\nREVIEW: FAIL\n"
 BLOCKER = "QUALITY\n1. blocker work.txt: loses data - keep it\n2. major work.txt: tidy\n\nREVIEW: FAIL\n"
 
@@ -82,26 +81,24 @@ class Describe(unittest.TestCase):
 
 
 class AfterChecks(unittest.TestCase):
-    # (level, fast, gate_on, checks_ran, small_note, review_mode, spec_ok, round_no, level_note)
+    # (cadence, level, fast, gate_on, checks_ran, small_note, round_no, level_note)
     #   -> (decision, review_pass, notes, events)
     ROWS = (
-        ((2, True, True, True, "", "auto", "", 0, NOTE), ("defer", "", [], [])),
-        ((0, True, True, True, "S", "auto", "", 0, ""), ("defer", "", [], [])),
-        ((3, True, True, True, "", "auto", "", 0, NOTE), ("review", "single", [NOTE, ONE + HOSTILE], ["REVIEW-SINGLE"])),
-        ((2, True, False, True, "", "auto", "", 0, NOTE), ("review", "single", [NOTE, ONE], ["REVIEW-SINGLE"])),
-        ((0, False, True, True, "", "auto", "", 0, ""), ("review", "spec", [], [])),
-        ((0, False, True, True, "S", "auto", "", 0, ""), ("review", "single", ["S"], ["REVIEW-SMALL"])),
-        ((0, False, True, False, "S", "auto", "", 0, ""), ("review", "spec", [], [])),
-        ((0, False, False, True, "S", "auto", "", 0, ""), ("review", "spec", [], [])),
-        ((0, False, True, True, "", "auto", "1", 0, ""), ("review", "quality", [QUALITY], [])),
-        ((1, False, True, True, "", "auto", "", 0, NOTE), ("review", "single", [NOTE, ONE], ["REVIEW-SINGLE"])),
-        ((3, False, True, True, "", "full", "", 0, NOTE), ("review", "spec", [NOTE], [])),
-        ((3, False, True, True, "", "full", "1", 0, NOTE), ("review", "quality", [NOTE, QUALITY], [])),
-        ((2, False, True, True, "", "auto", "1", 2, NOTE),
-         ("review", "single", [NOTE, ONE, rounds(3)], ["REVIEW-SINGLE"])),  # single never turns into quality
-        ((2, False, True, True, "", "full", "1", 3, NOTE), ("review", "quality", [NOTE, QUALITY, rounds(4)], [])),
-        ((2, False, True, True, "", "full", "", 1, NOTE), ("review", "spec", [NOTE], [])),
-        ((3, False, True, True, "", "full", "", 2, NOTE), ("review", "spec", [NOTE], [])),  # the round note is level 2's
+        (("end", 2, False, True, True, "", 0, NOTE), ("defer", "", [], [])),
+        (("story", 2, False, True, True, "", 0, NOTE), ("defer", "", [], [])),
+        (("end", 3, False, True, True, "", 0, NOTE), ("defer", "", [], [])),  # no level adds a review of its own
+        (("story", 0, False, True, True, "S", 0, ""), ("defer", "", [], [])),
+        (("end", 2, False, False, True, "", 0, NOTE), ("review", "single", [NOTE, ONE], ["REVIEW-SINGLE"])),  # gate off
+        (("ticket", 2, True, True, True, "", 0, NOTE), ("defer", "", [], [])),  # a budget's fast mode
+        (("ticket", 3, True, True, True, "", 0, NOTE), ("review", "single", [NOTE, ONE + HOSTILE], ["REVIEW-SINGLE"])),
+        (("ticket", 3, False, True, True, "", 0, NOTE), ("review", "single", [NOTE, ONE + HOSTILE], ["REVIEW-SINGLE"])),
+        (("ticket", 1, False, True, True, "", 0, NOTE), ("review", "single", [NOTE, ONE], ["REVIEW-SINGLE"])),
+        (("ticket", 0, False, True, True, "", 0, ""), ("review", "single", [ONE], ["REVIEW-SINGLE"])),
+        (("ticket", 0, False, True, True, "S", 0, ""), ("review", "single", ["S"], ["REVIEW-SMALL"])),
+        (("ticket", 0, False, True, False, "S", 0, ""), ("review", "single", [ONE], ["REVIEW-SINGLE"])),
+        (("ticket", 0, False, False, True, "S", 0, ""), ("review", "single", [ONE], ["REVIEW-SINGLE"])),
+        (("ticket", 2, False, True, True, "", 2, NOTE), ("review", "single", [NOTE, ONE, rounds(3)], ["REVIEW-SINGLE"])),
+        (("ticket", 3, False, True, True, "", 2, NOTE), ("review", "single", [NOTE, ONE + HOSTILE], ["REVIEW-SINGLE"])),
     )
 
     def test_rows(self):
@@ -109,33 +106,29 @@ class AfterChecks(unittest.TestCase):
             decision, review_pass, notes, events = review.after_checks(*args)
             self.assertEqual((decision, review_pass, list(notes), list(events)), want, args)
 
+    def test_a_pair_reviews_a_ticket_of_every_level_and_level_0(self):
+        for level in (0, 1, 2, 3):
+            decision, review_pass, _, events = review.after_checks("ticket", level, False, True, True, "S", 0, NOTE,
+                                                                   pair=True)
+            self.assertEqual((decision, review_pass, events), ("review", "pair", ["REVIEW-PAIR"]), level)
 
-    def test_notes_agree_with_decision_for_paired_and_full_reviews(self):
-        for mode, pair, passed_spec in (("auto", True, ""), ("full", False, ""), ("full", False, "1")):
+    def test_notes_agree_with_decision_for_paired_and_single_reviews(self):
+        for pair in (True, False):
             for level in (1, 2, 3):
                 for turn in (0, 2):
-                    _, stage, notes, _ = review.after_checks(level, False, True, True, "", mode, passed_spec,
-                                                            turn, NOTE, pair=pair)
+                    _, stage, notes, _ = review.after_checks("ticket", level, False, True, True, "", turn, NOTE,
+                                                            pair=pair)
                     defer = review.on_fail(level, turn, stage, MAJOR) == "followups"
                     self.assertEqual(defer, any("followups.md" in note for note in notes))
                     self.assertEqual(review.on_fail(level, turn, stage, BLOCKER), "send_back")
-
-    def test_a_level_3_ticket_of_a_story_defers_like_a_level_2_one(self):
-        self.assertEqual(review.after_checks(3, False, True, True, "", "auto", "", 0, NOTE, checkpoint=True,
-                                             story=True), ("defer", "", [], []))
-        self.assertEqual(review.after_checks(3, False, False, True, "", "auto", "", 0, NOTE, checkpoint=True,
-                                             story=True)[0], "review")
-        self.assertEqual(review.after_checks(3, False, True, True, "", "auto", "", 0, NOTE, checkpoint=True)[0],
-                         "review")
 
 
 class OnFail(unittest.TestCase):
     # (level, round_no, review_pass, findings) -> decision
     ROWS = (
         ((2, 2, "single", MAJOR), "followups"),
-        ((2, 3, "quality", MAJOR), "followups"),
+        ((2, 3, "single", MAJOR), "followups"),
         ((2, 1, "single", MAJOR), "send_back"),
-        ((2, 2, "spec", MAJOR), "send_back"),
         ((2, 2, "single", BLOCKER), "send_back"),
         ((2, 2, "single", "- AC 1: NOT MET\n" + MAJOR), "send_back"),
         ((2, 2, "single", "- scope: src/extra.py\n" + MAJOR), "send_back"),

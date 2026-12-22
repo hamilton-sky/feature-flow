@@ -71,7 +71,7 @@ class SpecialtyDispatch(unittest.TestCase):
         self.assertEqual(len(self.history()), 2)
 
     def test_pair_review_keeps_two_prompts_and_records_the_exact_file_digests(self):
-        self.setup([["Level: 2", "Reviewer: security"]], reviewers="2")
+        self.setup([["Level: 2", "Reviewer: security"]], reviewers="2", review="ticket")
         self.next("BUILD")
         self.repo.resolve(T1)
         self.next("REVIEW")

@@ -40,7 +40,7 @@ class Conductor(Workspace):
         if self.commands == commands.project().absolute():
             self.commands = commands.project()
         for name in ("profile", "max_retries", "max_rounds", "gate_timeout", "gate_on", "small_files",
-                     "small_lines", "batch_size", "scouts_on", "relay", "invoke", "reviewers", "round_review"):
+                     "small_lines", "batch_size", "scouts_on", "relay", "invoke", "reviewers", "review"):
             setattr(self, name, getattr(settings, name))
         self.checks_ran = False
         top = git.toplevel()

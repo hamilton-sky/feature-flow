@@ -187,15 +187,15 @@ class CheckpointDrive(unittest.TestCase):
         self.assertEqual(seen, [("BUILD", "01"), ("BUILD", "02"), ("REVIEW", "all"),
                                 ("BUILD", "03"), ("REVIEW", "all")])
 
-    def test_a_level_3_ticket_keeps_its_own_review(self):
+    def test_a_level_3_ticket_is_deferred_like_the_others(self):
         self.setup([("01-a", ["Level: 3"], None), ("02-b", ["Level: 2"], None)], gate="end")
         seen = self.drive()
-        self.assertEqual(seen, [("BUILD", "01"), ("REVIEW", "01"), ("BUILD", "02"), ("REVIEW", "all")])
-        self.assertEqual(self.events("GATE-FULL"), ["01", "all"])  # with its own review, its own full gate too
+        self.assertEqual(seen, [("BUILD", "01"), ("BUILD", "02"), ("REVIEW", "all")])
+        self.assertEqual(self.events("GATE-FULL"), ["all"])  # no review of its own, so no full gate of its own
         self.assertEqual(self.events("DONEWHEN-PASS"), ["01", "02"] * 2)
 
     def test_each_keeps_a_review_and_the_full_gate_per_ticket(self):
-        self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], gate="each")
+        self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], gate="each", review="ticket")
         seen = self.drive()
         self.assertEqual(seen, [("BUILD", "01"), ("REVIEW", "01"), ("BUILD", "02"), ("REVIEW", "02")])
         self.assertEqual(self.events("CHECKPOINT-PASS"), [])
@@ -219,6 +219,7 @@ class CheckpointDrive(unittest.TestCase):
             ("01-a", "A", "—", ["Level: 3", "Touches: a/"]),
             ("02-b", "B", "—", ["Level: 3", "Touches: b/"]),
         ), test_command=both, extra="Mode: feature\nLanes: 2\n")
+        drive.env["review"] = "ticket"  # a level 3 lane ticket is merged after its own review: only a run that reviews tickets
         drive.fill()
         drive.build("01", {"a/x.txt": "x\n"})
         drive.build("02", {"b/y.txt": "y\n"})
@@ -230,10 +231,9 @@ class CheckpointDrive(unittest.TestCase):
         drive.build("02", {"b/z.txt": "z\n"})
         drive.reply.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")
         self.assertEqual(drive.call("verdict", str(drive.reply), "2")[0], 0)
-        self.assertTrue(drive.call("next", "2")[1].startswith("REVIEW plans/f all "))
+        out = drive.call("next", "2")[1]
+        self.assertTrue(out.startswith("DONE"), out)  # no review of the whole round: the tickets had their own
         self.assertEqual(repo.state()["gate_at"], "full " + repo.head())
-        self.assertEqual(drive.call("verdict", str(drive.reply))[0], 0)
-        self.assertTrue(drive.call("next")[1].startswith("DONE"))
 
     def test_merge_and_refresh_quick_checks_receive_changed_files(self):
         repo = Repo(tickets=())
@@ -244,6 +244,7 @@ class CheckpointDrive(unittest.TestCase):
             ("02-b", "B", "—", ["Level: 3", "Touches: b/"]),
             ("03-c", "C", "01, 02", ["Level: 2", "Touches: c/"]),
         ), extra="Gate: batch 3\nQuick: " + quick + "\n")
+        drive.env["review"] = "ticket"
         drive.fill()
         drive.build("01", {"a/x.txt": "x\n"})
         drive.build("02", {"b/y.txt": "y\n"})
