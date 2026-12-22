@@ -36,51 +36,15 @@ def result(fx):
 
 
 class ResultFile(unittest.TestCase):
-    def test_done_writes_the_result_and_exits_0(self):
-        fx = Fixture(self)
-        fx.start()
-        done = fx.drive("--launcher", fx.fake())
-        self.assertEqual(done.returncode, 0, brief(done))
-        found = result(fx)
-        self.assertEqual(found["schema"], 1)
-        self.assertEqual(found["reason"], "done")
-        self.assertEqual(found["exit_code"], 0)
-        self.assertEqual([(t["num"], t["status"]) for t in found["tickets"]], [("01", "resolved"), ("02", "resolved")])
-        self.assertTrue(found["line"].startswith("DONE"), found)
-        text = fx.read(RESULT)
-        self.assertNotIn(fx.token, text)
-        self.assertNotIn(fx.digest, text)
-        self.assertNotIn("session", text)
+    """The done run's result file is asserted in test_drive.Runs.test_done_gives_one_wake_and_resolves_both_tickets,
+    and the ask-user one (with and without exit codes) in test_drive.Runs and test_drive_unattended.AskUser."""
 
-    def test_ask_user_exits_10_only_with_exit_codes(self):
-        scenario = {"builder_asks": {"01-a.md": "user"}, "po_last": "ANSWER: USER"}
-        fx = Fixture(self, scenario)
-        fx.start()
-        done = fx.drive("--launcher", fx.fake(), "--exit-codes")
-        self.assertEqual(done.returncode, 10, brief(done))
-        self.assertTrue(wakes(done)[0].startswith("WAKE ask-user: "), brief(done))
-        self.assertEqual(result(fx)["reason"], "ask-user")
-        self.assertEqual(result(fx)["exit_code"], 10)
-        plain = Fixture(self, scenario)
-        plain.start()
-        done = plain.drive("--launcher", plain.fake())
-        self.assertEqual(done.returncode, 0, brief(done))
-        self.assertEqual(result(plain)["exit_code"], 0)
-
-    def test_unattended_turns_exit_codes_on_and_evaluates_a_done_run(self):
+    def test_unattended_turns_exit_codes_on_for_a_stopped_run(self):
         fx = Fixture(self, {"builder_noop": True})
         fx.start()
         done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1", max_retries="1")
         self.assertEqual(done.returncode, 12, brief(done))
         self.assertEqual(result(fx)["reason"], "stop")
-        ok = Fixture(self)
-        ok.start()
-        done = ok.drive("--launcher", ok.fake(), SKYWRIGHTS_UNATTENDED="1")
-        self.assertEqual(done.returncode, 0, brief(done))
-        found = result(ok)
-        self.assertEqual(found["eval"], ".skywrights/state/eval/f/eval.json", found)
-        self.assertTrue(ok.repo.path(found["eval"]).is_file(), found)
-        self.assertEqual(ok.repo.porcelain(), "")
 
 
 class Limit(unittest.TestCase):

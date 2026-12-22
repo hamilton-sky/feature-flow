@@ -21,10 +21,18 @@ SKYWRIGHTS_INTERNAL="$(chan $HERMETIC)"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
-trap 'rm -rf -- "${TMP:?}"' EXIT
+UNIT_PID=""
+trap '[ -z "$UNIT_PID" ] || kill "$UNIT_PID" 2> /dev/null; rm -rf -- "${TMP:?}"' EXIT
 
 PASS=0
 FAILS=0
+
+# the unit tests (tests/shard.py, one shard per CPU, each in its own process and temp folder) start now and run
+# beside the script checks below; their result is read at the end
+if [ "${UNIT_IN_SHARDS:-}" != 1 ]; then
+  (cd "$ROOT" && exec python3 tests/shard.py all > "$TMP/unit.out" 2>&1) &
+  UNIT_PID=$!
+fi
 
 ok() { PASS=$((PASS + 1)); echo "  ok    $1"; }
 bad() { FAILS=$((FAILS + 1)); echo "  FAIL  $1${2:+ ($2)}"; }
@@ -471,14 +479,8 @@ out="$(bash "$ROOT/examples/demo.sh" "$TMP/demo" 2>&1)"; rc=$?
 expect_rc "the demo builds a project and reads its plan" 0 $rc
 expect_has "the demo shows 10 tickets: 5 resolved, 1 in progress, 2 ready" "total=10 resolved=5 open=4 claimed=1 waiting=0 parked=0 unknown=0 ready=2" "$(cd "$TMP/demo" && python3 "$ROOT/scripts/flow-status.py" demo --counts)"
 
-echo "flow.py, unit tests"
 if [ "${UNIT_IN_SHARDS:-}" = 1 ]; then
   echo "  note  the unit tests run in CI's own shard jobs (tests/shard.py), not here"
-else
-  # the same four shards as CI, side by side (tests/shard.py all): each in its own process and temp folder
-  out="$(cd "$ROOT" && python3 tests/shard.py all 4 2>&1)"; rc=$?
-  expect_rc "the unit tests in tests/py pass (python3 tests/shard.py all 4)" 0 $rc
-  [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -60
 fi
 out="$(cd "$ROOT" && python3 -c 'import ast,sys; [ast.parse(open(f).read(), f, feature_version=(3, 9)) for f in sys.argv[1:]]' $(find skywrights -name '*.py' -not -path '*/__pycache__/*') scripts/flow.py 2>&1)"
 expect_rc "the conductor parses as Python 3.9" 0 $?
@@ -904,6 +906,14 @@ expect_has "with a test first finding" "test first" "$(cat plans/hello/tasks/01-
 expect_has "and TESTFIRST-FAIL in the log" ",01,TESTFIRST-FAIL" "$(drive_log)"
 SESSION=""
 cd "$ROOT" || exit 1
+
+if [ -n "$UNIT_PID" ]; then
+  echo "flow.py, unit tests (started at the top, beside the script checks)"
+  wait "$UNIT_PID"; rc=$?
+  UNIT_PID=""
+  expect_rc "the unit tests in tests/py pass (python3 tests/shard.py all)" 0 $rc
+  [ "$rc" = 0 ] || tail -60 "$TMP/unit.out"
+fi
 
 echo
 echo "$PASS passed, $FAILS failed"

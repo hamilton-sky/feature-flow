@@ -5,6 +5,7 @@ import subprocess
 import sys
 import unittest
 
+from helpers import slow
 from test_drive import Fixture, T1, T2
 
 
@@ -56,6 +57,7 @@ class RunCompletion(unittest.TestCase):
         self.assertIn("FEATURE-PASS", fx.read(".skywrights/state/flow-f.log"))
         self.assertEqual(final["outcome"]["revision"], fx.repo.head())
 
+    @slow
     def test_resume_rechecks_a_new_revision_without_rebuilding_tickets(self):
         for cadence, ci in (("each", True), ("end", False)):
             with self.subTest(cadence=cadence, ci=ci):
@@ -80,6 +82,7 @@ class RunCompletion(unittest.TestCase):
                 self.assertEqual(fx.counts(), agents)
                 self.assertIn("Status: resolved", fx.read(T1))
 
+    @slow
     def test_resume_rechecks_changed_environment_at_unchanged_revision(self):
         fx = Fixture(self)
         fx.repo.path(T2).unlink()
@@ -94,6 +97,7 @@ class RunCompletion(unittest.TestCase):
         self.assertEqual(fx.repo.head(), head)
         self.assertGreater(self.checks(fx), before)
 
+    @slow
     def test_unchanged_ci_run_reuses_current_verification(self):
         fx = Fixture(self, gate_inputs="[]")
         fx.repo.path(T2).unlink()
@@ -105,6 +109,7 @@ class RunCompletion(unittest.TestCase):
         self.assertEqual(again["status"], "completed", again)
         self.assertEqual(self.checks(fx), before)
 
+    @slow
     def test_ci_resume_reruns_checks_with_unknown_external_inputs(self):
         fx = Fixture(self)
         fx.repo.path(T2).unlink()
@@ -114,6 +119,7 @@ class RunCompletion(unittest.TestCase):
         self.assertGreater(self.checks(fx), before)
         self.assertEqual(fx.counts(), workers)
 
+    @slow
     def test_resume_rechecks_ticket_behavior_even_when_the_full_gate_passes(self):
         fx = Fixture(self)
         fx.repo.path(T2).unlink()
@@ -129,6 +135,7 @@ class RunCompletion(unittest.TestCase):
         self.assertFalse(resumed.get("feature_accepted"), resumed)
         self.assertIn("ticket 01-a failed done when", fx.read(".skywrights/state/result-f.json"))
 
+    @slow
     def test_first_completion_rechecks_earlier_ticket_on_integrated_revision(self):
         fx = Fixture(self)
         path = fx.repo.path(T1)
@@ -140,6 +147,7 @@ class RunCompletion(unittest.TestCase):
         self.assertNotEqual(result["exit_code"], 0)
         self.assertIn("ticket 01-a failed done when", fx.read(".skywrights/state/result-f.json"))
 
+    @slow
     def test_a_manual_resolution_during_handoff_cannot_skip_a_ticket(self):
         for cadence in ("each", "end"):
             with self.subTest(cadence=cadence):
@@ -167,6 +175,7 @@ class RunCompletion(unittest.TestCase):
                 self.assertTrue(fx.repo.path("work-02-b.txt").is_file())
 
     @unittest.skipIf(sys.platform == "win32", "POSIX executable")
+    @slow
     def test_resume_rechecks_a_replaced_ticket_verifier(self):
         import tempfile
         from pathlib import Path

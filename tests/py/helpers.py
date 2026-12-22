@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +17,10 @@ from skywrights.infra import envvars  # noqa: E402
 # A fixture run never calls a pyrepnix this machine has installed.
 HERMETIC = {"health": "off"}
 envvars.put("health", "off")
+
+
+# The multi-process resume and restore variants: run on push to main, nightly and on demand, not on a pull request.
+slow = unittest.skipUnless(os.environ.get("SKYWRIGHTS_SLOW_TESTS") == "1", "slow group: nightly and main")
 
 
 def clean_environ():
@@ -81,8 +86,7 @@ class Repo:
         if local:
             (self.dir / "scripts").mkdir()
             shutil.copy(ROOT / "scripts" / "flow.py", self.dir / "scripts")
-            shutil.copytree(ROOT / "skywrights", self.dir / "skywrights",
-                            ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "skywrights", self.dir / "skywrights")  # with the .pyc files tests/shard.py compiled
         tasks = self.dir / "plans" / "f" / "tasks"
         tasks.mkdir(parents=True)
         for slug, title, blocked in tickets:

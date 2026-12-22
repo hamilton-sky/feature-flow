@@ -28,8 +28,9 @@ Then `cd` into it, start the agent and type `/skywrights hello` (Codex: `$skywri
 Where each part of the code lives, and which way imports may point, is in [CONTRIBUTING.md](../CONTRIBUTING.md#where-code-lives).
 
 ```bash
-bash tests/run.sh                                                    # runs the unit tests below as four shards side by side
-python3 tests/shard.py all 4                                         # only the unit tests in tests/py, four shards side by side
+bash tests/run.sh                                                    # runs the unit tests below, one shard per CPU, beside the script checks
+python3 tests/shard.py all                                           # only the unit tests in tests/py, one shard per CPU (at least four) side by side
+SKYWRIGHTS_SLOW_TESTS=1 python3 tests/shard.py all                   # the same plus the slow group (resume and restore runs), which CI runs on main and nightly
 python3 tests/shard.py time                                          # re-time each test file into tests/py/timings.json, which balances the shards
 python3 -m unittest discover -s tests/py                             # the same tests, one after another
 ```

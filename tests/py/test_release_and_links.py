@@ -84,6 +84,13 @@ class ReleaseGate(unittest.TestCase):
 
 
 class WorkflowChanges(unittest.TestCase):
+    def test_the_push_run_the_release_gate_waits_for_runs_the_slow_group(self):
+        workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+        self.assertIn("SKYWRIGHTS_SLOW_TESTS: ${{ github.event_name != 'pull_request' && '1' || '0' }}", workflow)
+        self.assertIn("schedule:", workflow)
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("push", release_gate.COUNTED)
+
     @unittest.skipUnless(os.name != "nt" and shutil.which("bash"), "requires the workflow's Bash shell")
     def test_git_diff_failure_never_reports_a_docs_only_change(self):
         workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")

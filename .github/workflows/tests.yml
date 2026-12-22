@@ -4,12 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  # a nightly or manual run on main must never cancel the push run the release gate waits for
+  group: tests-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -56,6 +60,10 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    env:
+      # the slow group (helpers.slow) runs on push to main, nightly and on demand: the release gate waits for this
+      # push run, so it counts. A pull request runs the core tests only.
+      SKYWRIGHTS_SLOW_TESTS: ${{ github.event_name != 'pull_request' && '1' || '0' }}
     strategy:
       fail-fast: false
       matrix:

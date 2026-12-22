@@ -54,6 +54,16 @@ class Names(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+    def test_the_slow_group_switch_is_a_test_only_variable_no_product_file_reads(self):
+        """SKYWRIGHTS_SLOW_TESTS turns on helpers.slow in tests/ and CI. It is allowed there and nowhere else: not a user
+        setting, and no file of the product names it."""
+        self.assertNotIn("SKYWRIGHTS_SLOW_TESTS", envvars.USER)
+        found = [str(path.relative_to(helpers.ROOT)) for folder in ("skywrights", "scripts")
+                 for path in (helpers.ROOT / folder).rglob("*.py")
+                 if "SKYWRIGHTS_SLOW_TESTS" in path.read_text(encoding="utf-8")]
+        self.assertEqual(found, [])
+
+
 class Channel(unittest.TestCase):
     def test_put_get_and_drop_round_trip_text(self):
         env = {}

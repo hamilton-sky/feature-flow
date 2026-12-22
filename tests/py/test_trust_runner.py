@@ -288,88 +288,52 @@ class Trips(Base):
         self.write(self.homes["CLAUDE_HOME"] / "skills" / "skywrights" / "SKILL.md", "# skill\n")
         self.write(self.homes["AGENTS_HOME"] / "skills" / "skywrights" / "SKILL.md", "# skill\n")
 
-    def test_an_edited_conductor(self):
+    def test_each_edit_between_calls_stops_the_next_call_naming_the_path(self):
+        """One session for all the edits: each is made, must stop the next call naming its path, and is undone
+        (the call after the undo goes through, so the next edit starts from the digest the session holds)."""
+        homes = self.homes
+        edits = [
+            ("an edited conductor", "append", self.repo.path("skywrights/conductor/__init__.py"), "skywrights/conductor/__init__.py"),
+            ("a new package file", "new", self.repo.path("skywrights/extra.py"), "skywrights/extra.py"),
+            ("an edited guide", "append", self.repo.path(".skywrights/guides/build.md"), ".skywrights/guides/build.md"),
+            ("an edited role", "append", self.repo.path(".claude/agents/ticket-builder.md"), ".claude/agents/ticket-builder.md"),
+            ("an edited skill", "append", self.repo.path(".claude/skills/skywrights/SKILL.md"), ".claude/skills/skywrights/SKILL.md"),
+            ("a line added to the state", "append", self.repo.path(STATE), STATE),
+            ("an edited guide in the root", "append", self.repo.path("guides/build.md"), "guides/build.md"),
+            ("an edited template in the root", "append", self.repo.path("guides/templates/ticket.md"), "guides/templates/ticket.md"),
+            ("an edited skill guide in the root", "append", self.repo.path("guides/brief.md"), "guides/brief.md"),
+            ("a missing guide in the root", "delete", self.repo.path("guides/build.md"), "guides/build.md"),
+            ("an edit under skywrights home", "append", homes["SKYWRIGHTS_HOME"] / "guides" / "build.md",
+             "<skywrights-home>/guides/build.md"),
+            ("an edited agents skill", "append", self.repo.path(".agents/skills/skywrights/SKILL.md"),
+             ".agents/skills/skywrights/SKILL.md"),
+            ("an edited flow role under agents", "append", self.repo.path(".agents/flow-roles/ticket-builder.md"),
+             ".agents/flow-roles/ticket-builder.md"),
+            ("an edited role under skywrights agents", "append", self.repo.path(".skywrights/agents/ticket-builder.md"),
+             ".skywrights/agents/ticket-builder.md"),
+            ("an edited skill under claude home", "append", homes["CLAUDE_HOME"] / "skills" / "skywrights" / "SKILL.md",
+             "<claude-home>/skills/skywrights/SKILL.md"),
+            ("an edited skill under agents home", "append", homes["AGENTS_HOME"] / "skills" / "skywrights" / "SKILL.md",
+             "<agents-home>/skills/skywrights/SKILL.md"),
+        ]
         self.begin()
-        self.append(self.repo.path("skywrights/conductor/__init__.py"))
-        self.assertStops("skywrights/conductor/__init__.py")
-
-    def test_a_new_package_file(self):
-        self.begin()
-        self.write(self.repo.path("skywrights/extra.py"), "x = 1\n")
-        self.assertStops("skywrights/extra.py")
-
-    def test_an_edited_guide(self):
-        self.begin()
-        self.append(self.repo.path(".skywrights/guides/build.md"))
-        self.assertStops(".skywrights/guides/build.md")
-
-    def test_an_edited_role(self):
-        self.begin()
-        self.append(self.repo.path(".claude/agents/ticket-builder.md"))
-        self.assertStops(".claude/agents/ticket-builder.md")
-
-    def test_an_edited_skill(self):
-        self.begin()
-        self.append(self.repo.path(".claude/skills/skywrights/SKILL.md"))
-        self.assertStops(".claude/skills/skywrights/SKILL.md")
-
-    def test_a_line_added_to_the_state(self):
-        self.begin()
-        self.append(self.repo.path(STATE), "extra=1\n")
-        self.assertStops(STATE)
-
-    def test_an_edited_guide_in_the_root(self):
-        self.begin()
-        self.append(self.repo.path("guides/build.md"))
-        self.assertStops("guides/build.md")
-
-    def test_an_edited_template_in_the_root(self):
-        self.begin()
-        self.append(self.repo.path("guides/templates/ticket.md"))
-        self.assertStops("guides/templates/ticket.md")
-
-    def test_an_edited_skill_guide_in_the_root(self):
-        self.begin()
-        self.append(self.repo.path("guides/brief.md"))
-        self.assertStops("guides/brief.md")
-
-    def test_a_missing_guide_in_the_root(self):
-        self.begin()
-        self.repo.path("guides/build.md").unlink()
-        self.assertStops("guides/build.md")
-
-    def test_an_edit_under_skywrights_home(self):
-        self.begin()
-        path = self.homes["SKYWRIGHTS_HOME"] / "guides" / "build.md"
-        self.append(path)
-        self.assertStops("<skywrights-home>/guides/build.md")
-
-    def test_an_edited_agents_skill(self):
-        self.begin()
-        self.append(self.repo.path(".agents/skills/skywrights/SKILL.md"))
-        self.assertStops(".agents/skills/skywrights/SKILL.md")
-
-    def test_an_edited_flow_role_under_agents(self):
-        self.begin()
-        self.append(self.repo.path(".agents/flow-roles/ticket-builder.md"))
-        self.assertStops(".agents/flow-roles/ticket-builder.md")
-
-    def test_an_edited_role_under_skywrights_agents(self):
-        self.begin()
-        self.append(self.repo.path(".skywrights/agents/ticket-builder.md"))
-        self.assertStops(".skywrights/agents/ticket-builder.md")
-
-    def test_an_edited_skill_under_claude_home(self):
-        self.begin()
-        path = self.homes["CLAUDE_HOME"] / "skills" / "skywrights" / "SKILL.md"
-        self.append(path)
-        self.assertStops("<claude-home>/skills/skywrights/SKILL.md")
-
-    def test_an_edited_skill_under_agents_home(self):
-        self.begin()
-        path = self.homes["AGENTS_HOME"] / "skills" / "skywrights" / "SKILL.md"
-        self.append(path)
-        self.assertStops("<agents-home>/skills/skywrights/SKILL.md")
+        for label, kind, path, named in edits:
+            with self.subTest(edit=label):
+                original = None if kind == "new" else path.read_bytes()
+                if kind == "append":
+                    self.append(path)
+                elif kind == "new":
+                    self.write(path, "x = 1\n")
+                else:
+                    path.unlink()
+                try:
+                    self.assertStops(named)
+                finally:
+                    if original is None:
+                        path.unlink()
+                    else:
+                        path.write_bytes(original)
+                self.assertGoesOn()
 
     def test_hole_a_a_committed_return_in_check_code(self):
         self.begin()

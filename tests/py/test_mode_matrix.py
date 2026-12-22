@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import ROOT, Repo
+from helpers import ROOT, Repo, slow
 
 sys.path.insert(0, str(ROOT))
 from skywrights.commands import install  # the package under test, from this checkout
@@ -97,6 +97,7 @@ class ModeMatrix(unittest.TestCase):
             else:
                 os.environ[key] = value
 
+    @slow
     def test_every_combination_finishes_with_the_promised_reviews_and_gates(self):
         for where, gate in itertools.product(("repo", "home"), ("quick", "test")):
             with self.subTest(where=where, gate=gate):
