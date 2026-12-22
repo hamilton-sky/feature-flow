@@ -6,7 +6,7 @@
 
 - **One clear change with an existing test command.** Try `$skywrights csv-export small` in Codex or `/skywrights csv-export small` in Claude Code. Review the brief and plan together. Use `feature` when you want a separate tester to write acceptance tests before the build.
 - **Independent changes.** Ask for the primary fix first and for independent tickets to run in parallel. Before approving, check the proposed width, the first reason for any wait and whether the plan actually enables lanes. Tickets in a story share a builder and run sequentially. `skywrights run` builds one ticket at a time: it refuses the lanes setting when it is not `1` and reads a plan's `Lanes:` line as `1`.
-- **Repeated review.** The next reviewer sees the revision of the last review and checks the fixes first. The full ticket and original scope still apply. In a version 3 flow you can [adjust a step](block-flow.md#change-a-running-flow) for upcoming prompts.
+- **Repeated review.** The next reviewer sees the revision of the last review and checks the fixes first. The full ticket and original scope still apply.
 
 In a three-ticket `feature` regression test, the batch checkpoint used to repeat the quick gate after each ticket. The run now performs three quick checks instead of six and still runs the full checkpoint. The test counts calls. Elapsed time depends on the test suite.
 

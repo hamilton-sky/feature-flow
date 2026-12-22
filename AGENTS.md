@@ -28,6 +28,10 @@ Skywrights is a stdlib-only Python (3.9 or later) SDLC engine, shipped as a PyPI
 - State files under `.skywrights/`, `SKYWRIGHTS_*` settings, the `run --ci` result file and the exit codes in `docs/ci.md` are an interface other tools read: change them only on purpose.
 - The plugin manifests (`.claude-plugin/`) carry the package version; `tests/py/test_plugin.py` checks it.
 
+## No user flows in the core
+
+The core runs the five modes from fixed templates (`skywrights/plan/mode_template.py, mode_steps.py and step_program.py`, `skywrights/conductor/interpreter.py`). It has no `flow.json` runner, block catalog or `blocks` command. The one hook for extra steps is the optional `skywrights_flows` module, documented in `docs/plugins.md`; do not add another.
+
 ## Git
 
 Commit on a branch, and never push, tag or publish: a `v*` tag triggers the PyPI release.

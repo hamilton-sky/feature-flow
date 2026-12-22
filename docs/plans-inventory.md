@@ -10,4 +10,4 @@ One file stays: `plans/interactive-flow/tasks/02-probe-codex-sessions.md`. `test
 
 The 11 standalone `acceptance/` suites were not run by `tests/run.sh` or CI and all failed against the code when last run, so they were deleted with their plans.
 
-Design decisions that still govern the code are in maintained docs: layering in `CONTRIBUTING.md`, modes in [modes.md](modes.md), the Block Flow book in [block-flow-lifecycle.md](block-flow-lifecycle.md), verification in [verification-contract.md](verification-contract.md). `docs/research/dynamic-block-flows.md` cites `plans/dynamic-flow`; read that plan at commit 7d048bb.
+Design decisions that still govern the code are in maintained docs: layering in `CONTRIBUTING.md`, modes in [modes.md](modes.md), verification in [verification-contract.md](verification-contract.md).

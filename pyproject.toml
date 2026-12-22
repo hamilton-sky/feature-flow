@@ -22,7 +22,6 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-blocks = ["jsonschema>=4.20,<5"]
 # pyrepnix, which skywrights/conductor/health.py runs at a run's start and end when it is on PATH; never imported
 health = ["pyrepnix>=0.2.1; python_version >= '3.10'"]
 
@@ -63,7 +62,6 @@ include-package-data = false
 "skywrights._bundle.scripts" = "scripts"
 
 [tool.setuptools.package-data]
-"skywrights.plan" = ["block_data/v1/*.json", "block_data/v1/blocks/*.json", "block_data/v1/examples/*.json", "block_data/v2/*.json", "block_data/v2/blocks/*.json", "block_data/v3/*.json", "block_data/v3/blocks/*.json"]
 "skywrights._bundle.skills" = ["**/*"]
 "skywrights._bundle.agents" = ["*.md"]
 "skywrights._bundle.guides" = ["**/*"]
@@ -83,7 +81,6 @@ select = ["E9", "F"]  # syntax errors and real mistakes: unused or undefined nam
 # names kept importable from where they used to live (tests and older callers import them from here)
 "skywrights/conductor/facade.py" = ["F401"]
 "skywrights/conductor/lanes.py" = ["F401"]
-"skywrights/conductor/block_add_check.py" = ["F401"]
 
 # tools for working on skywrights itself, never installed with the package. The "code health" job in
 # .github/workflows/tests.yml runs them as a report that does not fail the build (see CONTRIBUTING.md)
