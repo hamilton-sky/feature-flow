@@ -50,7 +50,7 @@ the exit code; a result file inside the repository dirties the checkout and the 
 | stderr | empty on success. |
 | Exits | 0 ok. 2 for an unknown command or a usage error. |
 | Files | `install --user` writes `$HOME/.skywrights/{scripts,guides,agents,skywrights}`, `$HOME/.claude/{skills,agents}`. Planned runs read the runner scripts from `$HOME/.skywrights/scripts/flow-trust.py`. |
-| Without install | Quick runs, previews, approval requests, `publish` and `retro` work. A driver-backed planned run exits **2** with `status: "blocked"`, `reason: "driver did not produce a result, check launcher and project setup"` and stderr `skywrights drive: flow-trust.py is not installed: ...`. |
+| Without install | Quick runs, previews, approval requests, `publish` and `retro` work. A driver-backed planned run exits **2** with `status: "blocked"`, `reason: "driver did not produce a result, check launcher and project setup"` and stderr `skywrights run: flow-trust.py is not installed: <path to flow-trust.py>`. |
 
 ### 2. Plan (preview and request)
 
