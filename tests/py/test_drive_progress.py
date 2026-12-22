@@ -1,67 +1,62 @@
 """drive prints a PROGRESS line every `progress` seconds and logs it, with the WAKE
 line last in both."""
 
+import io
+import tempfile
+import types
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
 
 import helpers
-from test_drive import FAKE, Fixture, brief, wakes
 
-LOG = ".skywrights/state/progress-f.log"
 assert helpers.ROOT.is_dir()
-SLEEPY = FAKE.replace("bump(agent)\n", 'bump(agent)\nif agent == "ticket-builder":\n'
-                      '    import time\n    time.sleep(scenario.get("builder_sleep", 0))\n', 1)
-
-
-def sleepy(test, **env):
-    fx = Fixture(test, {"builder_sleep": 3})
-    fx.script.write_text(SLEEPY, encoding="utf-8")
-    fx.start()
-    return fx, fx.drive("--launcher", fx.fake(), **env)
 
 
 def progress(text):
     return [line for line in text.splitlines() if line.startswith("PROGRESS ")]
 
 
-class ProgressLines(unittest.TestCase):
-    def test_a_slow_builder_gives_progress_lines_on_stdout_and_in_the_log_with_the_wake_last(self):
-        fx, done = sleepy(self, progress="1")
-        self.assertEqual(done.returncode, 0, brief(done))
-        printed = progress(done.stdout)
-        self.assertGreaterEqual(len([l for l in printed if " ticket 01 build " in l]), 2, brief(done))
-        log = fx.read(LOG).splitlines()
-        logged = [line.split(" ", 1)[1] for line in log if " PROGRESS " in line]
-        self.assertEqual(printed, logged)
-        found = wakes(done)
-        self.assertEqual(len(found), 1, brief(done))
-        self.assertEqual(done.stdout.rstrip("\n").splitlines()[-1], found[0])
-        self.assertEqual(log[-1].split(" ", 1)[1], found[0])
-        self.assertRegex(log[-1], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ WAKE done: ")
+class ProgressLog(unittest.TestCase):
+    """The progress writer itself. The run that prints PROGRESS lines to stdout and the log with the WAKE last is
+    test_drive.Runs.test_done_gives_one_wake_and_resolves_both_tickets."""
+
+    def writer(self, **fields):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        log = Path(folder.name) / "progress-f.log"
+        return types.SimpleNamespace(feature="f", ticket="01", step="build", since=0.0, progress_log=log, **fields), log
 
     def test_the_log_is_appended_across_runs(self):
-        fx, done = sleepy(self, progress="0")
-        first = fx.read(LOG)
-        self.assertIn(" WAKE done: ", first)
-        again = fx.drive("--launcher", fx.fake(), progress="0")
-        self.assertEqual(again.returncode, 0, brief(again))
-        self.assertTrue(fx.read(LOG).startswith(first))
-        self.assertGreater(len(fx.read(LOG)), len(first))
+        from skywrights.commands import run_loop as drive
+
+        first, log = self.writer()
+        drive.Driver.log(first, "WAKE done: f is complete")
+        before = log.read_text(encoding="utf-8")
+        self.assertRegex(before, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ WAKE done: ")
+        again, _ = self.writer()
+        again.progress_log = log  # a second run of the same feature
+        drive.Driver.log(again, "WAKE done: f is complete")
+        after = log.read_text(encoding="utf-8")
+        self.assertTrue(after.startswith(before))
+        self.assertGreater(len(after), len(before))
 
     def test_flow_progress_zero_prints_no_progress_line(self):
-        fx, done = sleepy(self, progress="0")
-        self.assertEqual(done.returncode, 0, brief(done))
-        self.assertEqual(progress(done.stdout), [])
-        self.assertNotIn(" PROGRESS ", fx.read(LOG))
+        from skywrights.commands import run_loop as drive
+
+        fake, log = self.writer(interval=drive.progress_interval(helpers.pack({"progress": "0"})), due=0.0, logged=[])
+        fake.log = fake.logged.append
+        with mock.patch.object(drive.time, "monotonic", lambda: 10000.0), redirect_stdout(io.StringIO()) as out:
+            drive.Driver.tick(fake)
+        self.assertEqual(progress(out.getvalue()), [])
+        self.assertEqual(fake.logged, [])
+        self.assertFalse(log.exists())
 
 
 class ShortSteps(unittest.TestCase):
     def test_short_steps_do_not_push_the_next_line_back(self):
         """A run of steps each shorter than the interval still prints a line once the interval has passed."""
-        import io
-        import types
-        from contextlib import redirect_stdout
-        from unittest import mock
-
         from skywrights.commands import run_loop as drive
 
         clock = [100.0]

@@ -80,10 +80,14 @@ class AskUser(unittest.TestCase):
         self.assertEqual(done.returncode, 10, brief(done))
         self.assertNotIn("Assumed by the product owner", fx.read(T1))
 
-    def test_unattended_alone_stops_on_a_question(self):
+    def test_a_question_with_exit_codes_stops_with_exit_10_and_no_unattended_prompt(self):
         fx = wrapped(self, ASKS)
-        done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1")
+        done = fx.drive("--launcher", fx.fake(), "--exit-codes", SKYWRIGHTS_UNATTENDED="1")
         self.assertEqual(done.returncode, 10, brief(done))
+        self.assertTrue(wakes(done)[0].startswith("WAKE ask-user: "), brief(done))
+        found = json.loads(fx.read(RESULT))
+        self.assertEqual(found["reason"], "ask-user")
+        self.assertEqual(found["exit_code"], 10)
         self.assertFalse(any(item["unattended"] for item in seen(fx)), seen(fx))
 
 

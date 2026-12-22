@@ -26,6 +26,8 @@ T1 = "plans/f/tasks/01-a.md"
 T2 = "plans/f/tasks/02-b.md"
 HANDOFF = ".skywrights/state/handoff-f.md"
 LOG = ".skywrights/state/flow-f.log"
+RESULT = ".skywrights/state/result-f.json"
+PROGRESS_LOG = ".skywrights/state/progress-f.log"
 TRUST = re.compile(r"^TRUST ([0-9a-f]{16}\.[0-9a-f]{16})$")
 PYTHON = '"%s"' % sys.executable
 COMMANDS = ("# Commands: f\n\n"
@@ -369,6 +371,10 @@ class Fixture:
         return self.repo.path(rel).read_text(encoding="utf-8")
 
 
+SLEEPY = FAKE.replace("bump(agent)\n", 'bump(agent)\nif agent == "ticket-builder":\n'
+                      '    import time\n    time.sleep(scenario.get("builder_sleep", 0))\n', 1)
+
+
 def wakes(done):
     return [line for line in done.stdout.splitlines() if line.startswith("WAKE ")]
 
@@ -383,7 +389,7 @@ class Runs(unittest.TestCase):
         fx.start()
         return fx, fx.drive("--launcher", fx.fake(), **env)
 
-    def one_wake(self, fx, done, reason):
+    def one_wake(self, fx, done, reason, ci=False):
         """Exactly one WAKE line, of this reason, last, right after a TRUST line; the handoff file holds both."""
         self.assertEqual(done.returncode, 0, brief(done))
         found = wakes(done)
@@ -395,13 +401,20 @@ class Runs(unittest.TestCase):
         self.assertIsNotNone(match, lines[-3:])
         text = fx.read(HANDOFF)
         self.assertIn(found[0], text)
-        self.assertIn("## Resume\n\nskywrights run --launcher %s --resume f\n" % shlex.quote(fx.fake()), text)  # the run's launcher is repeated
+        self.assertIn("## Resume\n\nskywrights run %s--launcher %s --resume f\n" % ("--ci " if ci else "", shlex.quote(fx.fake())),
+                      text)  # the run's launcher is repeated
         self.assertNotIn(fx.token, text)
         return found[0]
 
     def test_done_gives_one_wake_and_resolves_both_tickets(self):
-        fx, done = self.run_drive(review="ticket")  # judges per-ticket reviews
-        self.one_wake(fx, done, "done")
+        """The one run that ends in done (per-ticket reviews, a slow builder with progress lines, SKYWRIGHTS_UNATTENDED=1):
+        what the wake, the tickets, the agents' environment and prompts, the result file, the evaluation and the
+        progress log each say."""
+        fx = Fixture(self, {"builder_sleep": 3})
+        fx.script.write_text(SLEEPY, encoding="utf-8")
+        fx.start()
+        done = fx.drive("--launcher", fx.fake(), review="ticket", progress="1", SKYWRIGHTS_UNATTENDED="1")
+        self.one_wake(fx, done, "done", ci=True)  # SKYWRIGHTS_UNATTENDED=1 resumes with --ci
         for ticket in (T1, T2):
             self.assertIn("Status: resolved", fx.read(ticket))
         self.assertEqual(fx.counts().get("ticket-builder"), 2, fx.counts())
@@ -410,6 +423,31 @@ class Runs(unittest.TestCase):
         self.assertIn("REVIEW: PASS", reply.read_text(encoding="utf-8"))
         if os.name != "nt":
             self.assertEqual(reply.stat().st_mode & 0o077, 0)
+        self.assertTrue(fx.calls())
+        for call in fx.calls():
+            self.assertFalse(call["has_session"] or call["has_trust"], call["agent"])
+            if call["agent"] != "flow-scout":
+                self.assertRegex(call["prompt"], r"^Read \S+\.md in full \(its sha256 is [0-9a-f]{64}\) and follow it "
+                                                 r"as your whole prompt\.\s*$")
+        found = json.loads(fx.read(RESULT))
+        self.assertEqual(found["schema"], 1)
+        self.assertEqual(found["reason"], "done")
+        self.assertEqual(found["exit_code"], 0)
+        self.assertEqual([(t["num"], t["status"]) for t in found["tickets"]], [("01", "resolved"), ("02", "resolved")])
+        self.assertTrue(found["line"].startswith("DONE"), found)
+        text = fx.read(RESULT)
+        self.assertNotIn(fx.token, text)
+        self.assertNotIn(fx.digest, text)
+        self.assertNotIn("session", text)
+        self.assertEqual(found["eval"], ".skywrights/state/eval/f/eval.json", found)
+        self.assertTrue(fx.repo.path(found["eval"]).is_file(), found)
+        self.assertEqual(fx.repo.porcelain(), "")
+        printed = [line for line in done.stdout.splitlines() if line.startswith("PROGRESS ")]
+        self.assertGreaterEqual(len([line for line in printed if " ticket 01 build " in line]), 2, brief(done))
+        log = fx.read(PROGRESS_LOG).splitlines()
+        self.assertEqual(printed, [line.split(" ", 1)[1] for line in log if " PROGRESS " in line])
+        self.assertEqual(log[-1].split(" ", 1)[1], wakes(done)[0])
+        self.assertRegex(log[-1], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ WAKE done: ")
 
     def test_a_reviewer_fail_is_rebuilt_and_still_one_wake(self):
         fx, done = self.run_drive({"review_fails": [1]}, review="ticket")  # judges a per-ticket rebuild
@@ -426,27 +464,15 @@ class Runs(unittest.TestCase):
     def test_a_user_question_gives_one_ask_user_wake(self):
         fx, done = self.run_drive({"builder_asks": {"01-a.md": "user"}, "po_last": "ANSWER: USER"})
         self.one_wake(fx, done, "ask-user")
+        found = json.loads(fx.read(RESULT))  # without --exit-codes the run still exits 0
+        self.assertEqual(found["reason"], "ask-user")
+        self.assertEqual(found["exit_code"], 0)
 
     def test_a_builder_that_never_resolves_gives_one_stop_wake_with_the_reason(self):
         fx, done = self.run_drive({"builder_noop": True}, max_retries="1")
         wake = self.one_wake(fx, done, "stop")
         self.assertIn("01-a is still unresolved", wake)
         self.assertIn("STOP 01-a is still unresolved", fx.read(HANDOFF))
-
-    def test_agents_have_no_session_and_no_trust_in_their_environment(self):
-        fx, done = self.run_drive()
-        self.one_wake(fx, done, "done")
-        self.assertTrue(fx.calls())
-        for call in fx.calls():
-            self.assertFalse(call["has_session"] or call["has_trust"], call["agent"])
-
-    def test_every_role_but_a_scout_gets_only_a_prompt_file_and_its_sha256(self):
-        fx, done = self.run_drive()
-        self.one_wake(fx, done, "done")
-        for call in fx.calls():
-            if call["agent"] != "flow-scout":
-                self.assertRegex(call["prompt"], r"^Read \S+\.md in full \(its sha256 is [0-9a-f]{64}\) and follow it "
-                                                 r"as your whole prompt\.\s*$")
 
 
 class Hardening(unittest.TestCase):
