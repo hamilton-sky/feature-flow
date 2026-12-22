@@ -399,7 +399,7 @@ class Runs(unittest.TestCase):
         return found[0]
 
     def test_done_gives_one_wake_and_resolves_both_tickets(self):
-        fx, done = self.run_drive()
+        fx, done = self.run_drive(review="ticket")  # judges per-ticket reviews
         self.one_wake(fx, done, "done")
         for ticket in (T1, T2):
             self.assertIn("Status: resolved", fx.read(ticket))
@@ -411,7 +411,7 @@ class Runs(unittest.TestCase):
             self.assertEqual(reply.stat().st_mode & 0o077, 0)
 
     def test_a_reviewer_fail_is_rebuilt_and_still_one_wake(self):
-        fx, done = self.run_drive({"review_fails": [1]})
+        fx, done = self.run_drive({"review_fails": [1]}, review="ticket")  # judges a per-ticket rebuild
         self.one_wake(fx, done, "done")
         self.assertEqual(fx.counts().get("build:01-a.md"), 2, fx.counts())
 
