@@ -57,3 +57,5 @@ python3 benchmarks/paired.py --run --output /tmp/skywrights-new-results.json
 ```
 
 The runner starts the Flow condition with `skywrights run --plan plans/sample --launcher <engine> --dry-run`, reads the `approval_digest` from its result, then runs the same command with `--approve <digest>` and scores the exit code and the receipts. The recorded trials predate that: they ran `feature-flow drive sample --start (0.75)`, a command that no longer exists, so a new set is not a like for like repeat of the recorded one in its driver. The original trials used the runner at commit `feb99e0`. Subsequent changes tightened receipt validation, isolated Git inspection, preserved whitespace and Unicode, and kept diagnostic prints out of scoring. The recorded table reconciles with the current runner. No trials were replaced. This is one observation per condition on two tasks, with no statistical significance claim. Setup cost, planning effort and defects beyond the hidden cases remain unmeasured.
+
+The raw trial data and the 0.69.0 Baatra trial report are not in this repository; they are kept outside it.

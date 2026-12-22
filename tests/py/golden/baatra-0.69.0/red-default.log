@@ -1,0 +1,55 @@
+[city-search] AssertionError [ERR_ASSERTION]: GET / returned HTTP 500
+    at <anonymous> (<benchmark>/red/plans/discovery/acceptance/support.mjs:154:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async TestContext.<anonymous> (<benchmark>/red/plans/discovery/acceptance/story_2_1_homepage_city_category_search.test.ts:13:16)
+    at async Test.run (node:internal/test_runner/test:1454:7)
+    at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+[data-city] AssertionError [ERR_ASSERTION]: GET / returned HTTP 500
+    at <anonymous> (<benchmark>/red/plans/discovery/acceptance/support.mjs:154:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async TestContext.<anonymous> (<benchmark>/red/plans/discovery/acceptance/story_2_1_homepage_city_category_search.test.ts:76:18)
+    at async Test.run (node:internal/test_runner/test:1454:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+[approved-only] AssertionError [ERR_ASSERTION]: GET /search?city=%D7%99%D7%A8%D7%95%D7%A9%D7%9C%D7%99%D7%9D&category=%D7%9E%D7%96%D7%95%D7%9F returned HTTP 500
+    at <anonymous> (<benchmark>/red/plans/discovery/acceptance/support.mjs:154:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async TestContext.<anonymous> (<benchmark>/red/plans/discovery/acceptance/story_2_2_search_results_page_visual_economic_mode.test.ts:20:16)
+    at async Test.run (node:internal/test_runner/test:1454:7)
+    at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+[visual] AssertionError [ERR_ASSERTION]: GET /search?city=%D7%99%D7%A8%D7%95%D7%A9%D7%9C%D7%99%D7%9D&category=%D7%9E%D7%96%D7%95%D7%9F returned HTTP 500
+    at <anonymous> (<benchmark>/red/plans/discovery/acceptance/support.mjs:154:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async TestContext.<anonymous> (<benchmark>/red/plans/discovery/acceptance/story_2_2_search_results_page_visual_economic_mode.test.ts:36:16)
+    at async Test.run (node:internal/test_runner/test:1454:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+[economic] AssertionError [ERR_ASSERTION]: GET /search?city=%D7%99%D7%A8%D7%95%D7%A9%D7%9C%D7%99%D7%9D&category=%D7%9E%D7%96%D7%95%D7%9F&open=1 returned HTTP 500
+    at <anonymous> (<benchmark>/red/plans/discovery/acceptance/support.mjs:154:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async TestContext.<anonymous> (<benchmark>/red/plans/discovery/acceptance/story_2_2_search_results_page_visual_economic_mode.test.ts:62:20)
+    at async Test.run (node:internal/test_runner/test:1454:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+[open-now] AssertionError [ERR_ASSERTION]: GET /search?city=%D7%99%D7%A8%D7%95%D7%A9%D7%9C%D7%99%D7%9D&category=%D7%9E%D7%96%D7%95%D7%9F returned HTTP 500
+    at <anonymous> (<benchmark>/red/plans/discovery/acceptance/support.mjs:154:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async <anonymous> (<benchmark>/red/plans/discovery/acceptance/story_2_2_search_results_page_visual_economic_mode.test.ts:104:21)
+    at async Object.withListings (<benchmark>/red/plans/discovery/acceptance/support.mjs:173:7)
+    at async TestContext.<anonymous> (<benchmark>/red/plans/discovery/acceptance/story_2_2_search_results_page_visual_economic_mode.test.ts:100:3)
+    at async Test.run (node:internal/test_runner/test:1454:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+[friday] AssertionError [ERR_ASSERTION]: GET /search?city=%D7%A2%D7%99%D7%A8+%D7%91%D7%93%D7%99%D7%A7%D7%94&category=%D7%9E%D7%96%D7%95%D7%9F returned HTTP 500
+    at <anonymous> (<benchmark>/red/plans/discovery/acceptance/support.mjs:154:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async <anonymous> (<benchmark>/red/plans/discovery/acceptance/story_2_2_search_results_page_visual_economic_mode.test.ts:135:20)
+    at async Object.withListings (<benchmark>/red/plans/discovery/acceptance/support.mjs:173:7)
+    at async TestContext.<anonymous> (<benchmark>/red/plans/discovery/acceptance/story_2_2_search_results_page_visual_economic_mode.test.ts:134:3)
+    at async Test.run (node:internal/test_runner/test:1454:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+[empty-invalid] AssertionError [ERR_ASSERTION]: GET /search?city=%D7%99%D7%A8%D7%95%D7%A9%D7%9C%D7%99%D7%9D&q=%D7%97%D7%99%D7%A4%D7%95%D7%A9+%D7%A9%D7%90%D7%99%D7%9F+%D7%9C%D7%95+%D7%90%D7%A3+%D7%94%D7%AA%D7%90%D7%9E%D7%94 returned HTTP 500
+    at <anonymous> (<benchmark>/red/plans/discovery/acceptance/support.mjs:154:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async TestContext.<anonymous> (<benchmark>/red/plans/discovery/acceptance/story_2_2_search_results_page_visual_economic_mode.test.ts:152:17)
+    at async Test.run (node:internal/test_runner/test:1454:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+FLOW-ACCEPTANCE {"passed":[],"failed":["city-search","data-city","approved-only","visual","economic","open-now","friday","empty-invalid"]}
+
+EXIT=1

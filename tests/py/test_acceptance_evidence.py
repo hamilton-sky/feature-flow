@@ -5,7 +5,6 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from zipfile import ZipFile
 
 from helpers import ROOT
 
@@ -251,9 +250,7 @@ class AcceptanceProof(unittest.TestCase):
             self.assertTrue(acceptance.report_problem(checks.Result(0, output), "", before=False), output)
 
     def test_real_red_default_log_rejects_http_500_harness_failures(self):
-        archive = ROOT / "docs/benchmarks/0.69.0/baatra/readiness.zip"
-        with ZipFile(archive) as evidence:
-            output = evidence.read("evidence/red-default.log").decode()
+        output = (ROOT / "tests/py/golden/baatra-0.69.0/red-default.log").read_text(encoding="utf-8")
         commands = ("Acceptance criteria: city-search data-city approved-only visual economic "
                     "open-now friday empty-invalid")
         self.assertIn("harness", acceptance.initial_problem(checks.Result(1, output), commands))

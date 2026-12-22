@@ -105,7 +105,7 @@ Upgrade between features, not in the middle of a run (see [Upgrading](install.md
 - Inspect [attempt history and recovery guidance](retro.md) in CI. Detailed reviewer findings and tester diagnostics stay local. Tester retries retain a link to private output on Windows when the checkout path uses an alias.
 - [Verification reuse](performance.md) checks ignored local inputs within bounded limits. Large input sets trigger fresh verification.
 
-In a follow-up to the [0.69.0 Baatra trial](benchmarks/0.69.0/baatra/report.md), independent browser checks passed, but the driver withheld acceptance after a test changed during implementation. Keep human review in place for similar runs. Require both exit code zero and `status == "completed"` before treating a run as delivered.
+In a follow-up to the 0.69.0 Baatra trial (its report lives outside the repository), independent browser checks passed, but the driver withheld acceptance after a test changed during implementation. Keep human review in place for similar runs. Require both exit code zero and `status == "completed"` before treating a run as delivered.
 
 ## 0.69.0 — Unified routing, direct edits and retrospectives
 

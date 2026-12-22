@@ -163,7 +163,7 @@ class Retrospective(unittest.TestCase):
         result = {"schema": 1, "feature": "f", "reason": "stop",
                   "text": "the feature review of f still fails after 5 round(s). PRIVATE",
                   "tickets": [{"num": f"0{i}", "status": "resolved", "title": "PRIVATE"} for i in range(1, 6)]}
-        benchmark = helpers.ROOT / "docs/benchmarks/0.69.0/baatra/evidence/final-review.txt"
+        benchmark = helpers.ROOT / "tests/py/golden/baatra-0.69.0/final-review.txt"
         (self.folder / "flow-review-f.txt").write_bytes(benchmark.read_bytes())
         drive_result.write(self.folder, "f", result)
         data = json.loads(self.cli("f", "--format", "json"))
