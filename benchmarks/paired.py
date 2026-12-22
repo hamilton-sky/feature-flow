@@ -304,13 +304,23 @@ def launch(root, cell, tools, env):
                    BENCH_STATUS=str(home / ".skywrights/scripts/flow-status.py"))
         if engine == "claude":
             env["SKYWRIGHTS_MODELS"] = ",".join(name + "=sonnet" for name in provider.ROLES[:-1] + ("decider",))
-        return [tools["skywrights"], "drive", "sample", "--launcher", engine, "--start", "--exit-codes"], None
+        return [tools["skywrights"], "run", "--plan", "plans/sample", "--launcher", engine], None
     env["BENCH_DIRECT"] = "1"
     prompt = public(cell["task"])["TASK.md"]
     if engine == "codex":
         return [str(wrapper), "exec", "-", "--sandbox", "workspace-write", "--add-dir", str(root / "repo/.git")], prompt
     return [str(wrapper), "-p", "--output-format", "json", "--permission-prompts", "none",
             "--allowedTools", "Read,Glob,Grep,Edit,Write,Bash"], prompt
+
+
+def approval(argv, repo, env):
+    """The plan digest `run --dry-run` prints for the committed sample plan: the benchmark's own yes is `--approve` with it."""
+    done = subprocess.run(argv + ["--dry-run"], cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                          text=True, timeout=120)
+    digest = json.loads(done.stdout).get("approval_digest")
+    if not isinstance(digest, str) or not digest:
+        raise ValueError("the dry run printed no approval digest")
+    return digest
 
 
 def session(argv, repo, env, prompt, timeout):
@@ -373,7 +383,9 @@ def trial(cell, tools):
         try:
             base = prepare(repo, env, cell, tools)
             argv, prompt = launch(root, cell, tools, env)
-        except (OSError, subprocess.SubprocessError):
+            if cell["condition"] == "flow":
+                argv += ["--approve", approval(argv, repo, env)]
+        except (OSError, subprocess.SubprocessError, ValueError):
             return record
         start = time.monotonic()
         try:

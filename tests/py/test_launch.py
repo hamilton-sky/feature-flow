@@ -546,7 +546,8 @@ class PairedRuns(unittest.TestCase):
             raise subprocess.TimeoutExpired(argv, seconds)
 
         for broken in ("{", '{"prompt":"private"}'):
-            with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", timeout):
+            with mock.patch.object(paired, "install"), mock.patch.object(paired, "approval", return_value="d" * 64), \
+                    mock.patch.object(paired, "session", timeout):
                 result = paired.trial(cell, {"skywrights": "fake", "claude": "fake"})
             self.assertEqual((result["outcome"], result["calls"], result["evaluated"]), ("timeout", [call], 0))
             paired.validate(result, cell)
@@ -787,20 +788,34 @@ class PairedRuns(unittest.TestCase):
         cell = next(t for t in paired.matrix() if t["condition"] == "flow")
 
         def timeout(argv, repo, env, prompt, seconds):
-            self.assertEqual(argv, ["fake-flow", "drive", "sample", "--launcher", cell["engine"],
-                                    "--start", "--exit-codes"])
+            self.assertEqual(argv, ["fake-flow", "run", "--plan", "plans/sample", "--launcher", cell["engine"],
+                                    "--approve", "d" * 64])
             self.assertEqual({k: json.loads(env["SKYWRIGHTS_INTERNAL"])[k] for k in ("lanes", "scouts")}, {"lanes": "1", "scouts": "off"})
             self.assertIsNone(prompt)
             self.assertGreater(seconds, 0)
             raise subprocess.TimeoutExpired(argv, seconds)
 
-        with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", timeout):
+        with mock.patch.object(paired, "install"), mock.patch.object(paired, "approval", return_value="d" * 64), \
+                mock.patch.object(paired, "session", timeout):
             trial = paired.trial(cell, {"skywrights": "fake-flow", cell["engine"]: "fake"})
         self.assertEqual((trial["outcome"], trial["evaluated"], trial["failed"]), ("timeout", 0, 0))
 
+    def test_the_flow_condition_approves_the_digest_its_dry_run_printed(self):
+        argv = ["fake-flow", "run", "--plan", "plans/sample", "--launcher", "claude"]
+        digest = "a" * 64
+        done = subprocess.CompletedProcess(argv, 0, json.dumps({"approval_digest": digest, "status": "preview"}), "")
+        with mock.patch.object(subprocess, "run", return_value=done) as run:
+            self.assertEqual(paired.approval(argv, Path("repo"), {}), digest)
+        self.assertEqual(run.call_args.args[0], argv + ["--dry-run"])
+        for printed in ("{}", json.dumps({"approval_digest": ""}), "not json"):
+            with mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(argv, 0, printed, "")):
+                with self.assertRaises(ValueError):
+                    paired.approval(argv, Path("repo"), {})
+
     def test_flow_handoff_and_missing_review_are_distinct_from_hidden_failures(self):
         cell = next(t for t in paired.matrix() if t["condition"] == "flow")
-        with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", return_value=10):
+        with mock.patch.object(paired, "install"), mock.patch.object(paired, "approval", return_value="d" * 64), \
+                mock.patch.object(paired, "session", return_value=10):
             trial = paired.trial(cell, {"skywrights": "fake-flow", cell["engine"]: "fake"})
         self.assertEqual((trial["outcome"], trial["interventions"], trial["failed"]), ("ask-user", 1, 0))
         paired.validate(trial, cell)
