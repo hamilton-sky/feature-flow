@@ -126,7 +126,7 @@ def execution_policy(mode, launcher, router, environ):
            if envvars.get(key, environ=environ) == "1"},
         "limits": {**{key: envvars.get(key, environ=environ) for key in (
             "gate_timeout", "tickets_per_session", "budget", "agent_timeout", "scouts", "max_review_rounds",
-            "max_retries", "reviewers", "round_review", "base_gate", "gate_full", "fast", "batch", "health",
+            "max_retries", "reviewers", "review", "base_gate", "gate_full", "fast", "batch", "health",
             "relay", "depth_lock", "small_files", "small_lines")},
             "drive_minutes": environ.get("SKYWRIGHTS_DRIVE_MINUTES", "")},
         "smoke_digest": hashlib.sha256(envvars.get("smoke", "", environ=environ).encode()).hexdigest(),
