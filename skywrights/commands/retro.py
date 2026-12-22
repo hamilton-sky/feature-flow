@@ -648,6 +648,8 @@ def main(argv, front=importlib.import_module):
         if not state.plain_feature(feature) or not feature.isprintable():
             parse.error("expected a plain feature name")
         report = _read(folder, feature)
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")  # the markdown title holds non-ASCII text a Windows code page cannot print
         print(render(report, args.format))
         missing_log = report.get("operation") in ("drive", "conductor") and not report.get("event_cutoff")
         if args.strict and (report["status"] in ("stale", "unknown") or missing_log):

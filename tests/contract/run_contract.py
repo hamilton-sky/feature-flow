@@ -72,8 +72,11 @@ class Result:
         return (self.json or {}).get(key, default)
 
     def brief(self):
-        return "exit %s argv=%s\nstdout=%s\nstderr=%s" % (self.code, " ".join(self.argv[-8:]),
-                                                           self.out[:600], self.err[:400])
+        why = ""
+        if isinstance(self.json, dict):  # the fields that say why a run stopped, which a cut stdout can lose
+            why = "\nwhy=%s" % json.dumps({k: self.json.get(k) for k in ("status", "reason", "verification", "outcome")})[:1200]
+        return "exit %s argv=%s%s\nstdout=%s\nstderr=%s" % (self.code, " ".join(self.argv[-8:]), why,
+                                                             self.out[:600], self.err[:400])
 
 
 class Harness:

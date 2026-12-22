@@ -213,8 +213,8 @@ def run(args, scripts, trusted):
     finally:
         stack.close()
     out = sys.stdout
-    if command in ("plan-prompt", "plan-review-prompt", "plan-scout-prompt", "consult-prompt", "replan-prompt", "retro") and hasattr(out, "reconfigure"):
-        # the plan guides and the retro title hold non-ASCII text, which a Windows console code page cannot print
+    if command in ("plan-prompt", "plan-review-prompt", "plan-scout-prompt", "consult-prompt", "replan-prompt") and hasattr(out, "reconfigure"):
+        # the plan guides hold non-ASCII text, which a Windows console code page cannot print
         out.reconfigure(encoding="utf-8")
     print(line, end="" if line.endswith("\n") else "\n", file=out)
     return 0

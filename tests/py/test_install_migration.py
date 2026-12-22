@@ -205,7 +205,7 @@ class MigrationTests(unittest.TestCase):
         _, out, _ = self.uninstall()
         self.assertTrue(flow.exists() and mine.exists())
         self.assertFalse(self.pkg("old.py").exists())
-        self.assertIn("kept    %s (edited since the install" % self.shown(flow), out)
+        self.assertIn("kept    %s (edited since the install" % flow, out)  # uninstall prints the native path
         flow.unlink()
         self.uninstall()
         self.assertFalse((self.repo / install_manifest.MANIFEST_REL).exists())
