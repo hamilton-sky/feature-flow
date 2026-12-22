@@ -542,8 +542,8 @@ class Driver:
         script = scripts_folder(self.top, require_package=True) / "flow-status.py"
         argv = [sys.executable, "-I", str(script), self.feature]
         if not script.is_file():  # a personal install has no scripts/flow-status.py: the package prints the same table
-            code = "import sys; sys.path.insert(0, %r); from skywrights.command import main; sys.exit(main(sys.argv[1:]))"
-            argv = [sys.executable, "-I", "-c", code % str(Path(__file__).resolve().parents[2]), "status", self.feature]
+            code = "import sys; sys.path.insert(0, %r); from skywrights.commands.flow_status import main; sys.exit(main(sys.argv[1:]))"
+            argv = [sys.executable, "-I", "-c", code % str(Path(__file__).resolve().parents[2]), self.feature]
         env = envvars.without(self.environ)
         done = subprocess.run(argv, capture_output=True, encoding="utf-8",
                               errors="replace", cwd=str(self.top), env=env)

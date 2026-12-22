@@ -102,6 +102,14 @@ class Failures(unittest.TestCase):
             code = driver.run()
         return code, out.getvalue().splitlines()
 
+    def test_the_handoff_reads_where_the_run_stands_without_the_removed_status_command(self):
+        with tempfile.TemporaryDirectory() as outer:
+            driver = self.driver(Path(outer).resolve())
+            with unittest.mock.patch("skywrights.commands.run_loop.scripts_folder", return_value=Path(outer) / "no-scripts"):
+                stands = driver.stands()
+            self.assertTrue(stands)
+            self.assertNotIn("unknown command", stands)
+
     def test_an_unexpected_error_still_gives_one_stop_wake_and_a_handoff(self):
         with tempfile.TemporaryDirectory() as outer:
             driver = self.driver(Path(outer).resolve())
