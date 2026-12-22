@@ -1,13 +1,11 @@
 """Required ticket checks follow the approved cadence across build schedulers."""
 
-import json
 import sys
 import unittest
 
 from helpers import ROOT
 from test_golden import CHECK, Session
 sys.path.insert(0, str(ROOT))
-from skywrights.plan.block_modes_v3 import mode_flow_v3
 
 
 class VerificationCadence(unittest.TestCase):
@@ -21,7 +19,6 @@ class VerificationCadence(unittest.TestCase):
             ("small", {"batch": "1"}, False),
             ("feature", {"lanes": "2"}, False),
             ("small", {"fast": "1", "batch": "2"}, False),
-            ("feature", {"batch": "1"}, True),
         ]
         for mode, scheduler, custom in cases:
             with self.subTest(mode=mode, scheduler=scheduler, custom=custom):
@@ -30,10 +27,6 @@ class VerificationCadence(unittest.TestCase):
                 first = "plans/f/tasks/01-a.md"
                 ticket = session.repo.path(first).read_text()
                 session.write(first, ticket.replace(CHECK, "```check\n$ exit 1\n```\n\n"))
-                if custom:
-                    flow = mode_flow_v3(mode)
-                    next(step for step in flow["steps"] if step["id"] == "tester")["inputs"]["after_ticket"] = "01"
-                    session.write("plans/f/flow.json", json.dumps(flow))
                 session.repo.commit("approve the failing check")
                 self.assertTrue(session.start().startswith("OK "))
                 rc, action = session.call("next")

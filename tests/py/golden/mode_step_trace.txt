@@ -191,37 +191,3 @@ feature-on-go when
 feature-planning agent
 careful-on-go when
 careful-planning agent
-== v3 custom
-pre_plan: brainstorm brainstorm
-pre_plan: plan-scouts scout
-pre_plan: plan agent
-pre_plan: plan-review agent
-pre_plan: plan-approval ask_human
-run_steps: base-gate gate
-run_steps: tester tester
-run_steps: tickets for_each_ticket
-run_steps: remainder-checkpoint gate
-run_steps: acceptance-run acceptance_run
-run_steps: acceptance-fixes fix_tickets
-run_steps: feature-review review
-run_steps: feature-review-fixes fix_tickets
-run_steps: plan-repair plan_repair
-run_steps: handoff handoff
-run_steps: audit consult
-ticket_steps: smoke command
-ticket_steps: build-scouts scout
-ticket_steps: build agent
-ticket_steps: quick-gate gate
-ticket_steps: floor-guard run_check
-ticket_steps: footprint run_check
-ticket_steps: test-first run_check
-ticket_steps: ticket-ask consult
-ticket_steps: review-scouts scout
-ticket_steps: boundary when
-ticket_steps: checkpoint gate
-ticket_steps: checkpoint-review agent
-== v1 example export
-tickets for_each_ticket
-build agent
-verify run_check
-review review

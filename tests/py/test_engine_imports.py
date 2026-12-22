@@ -19,8 +19,7 @@ ENTRIES = ("skywrights.command", "skywrights.commands.run", "skywrights.commands
            "skywrights.commands.retro")
 OPTIONAL = ("skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate",
             "skywrights.commands.evaluate",
-            "skywrights.commands.blocks", "skywrights.commands.block_api", "skywrights.commands.publish",
-            "skywrights.commands.launch_providers")
+            "skywrights.commands.publish", "skywrights.commands.launch_providers")
 
 BLOCKER = """
 import sys

@@ -21,7 +21,7 @@ SCRIPTS = ROOT / "scripts"
 OLD = {"builder": (), "tester": (), "scout": (), "reviewer": ("REVIEW: PASS", "REVIEW: FAIL"),
        "consultant": ("ANSWER: GIVEN", "ANSWER: USER"), "planner": ("PLAN: READY", "PLAN: QUESTIONS"),
        "plan-reviewer": ("PLAN-REVIEW: PASS", "PLAN-REVIEW: FAIL"), "lens": ("LENS: DONE",),
-       "skeptic": ("SKEPTIC: DONE",), "decider": ()}
+       "skeptic": ("SKEPTIC: DONE",)}
 
 
 class Case(unittest.TestCase):
@@ -56,7 +56,7 @@ class Direct(Case):
                 text = contract.ending(role)
                 self.assertIn("final reply must end", text)
                 self.assertIn("`STATUS:", text)
-                for old in OLD[role] or (("DECIDE: <option id> <reason>",) if role == "decider" else ()):
+                for old in OLD[role]:
                     self.assertIn("`%s`" % old, text)
                 self.assertLessEqual(len(contract.block(role).splitlines()), 14)
 

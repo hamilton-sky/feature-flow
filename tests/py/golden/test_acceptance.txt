@@ -34,7 +34,7 @@ Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, `skywrights blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py` and `skywrights resume`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 # the tester wrote plans/f/acceptance/check.py
 $ next

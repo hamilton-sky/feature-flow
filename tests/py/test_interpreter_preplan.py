@@ -18,8 +18,8 @@ from skywrights import cli
 from skywrights.conductor import interpreter
 from skywrights.conductor.handlers import HANDLERS
 from skywrights.conductor.plan_steps import plan_steps
-from skywrights.plan.block_modes_v3 import mode_flow_v3
-from skywrights.plan.block_program import compile_program
+from skywrights.plan.mode_steps import mode_flow_v3
+from skywrights.plan.step_program import compile_program
 
 EXPECTED = {
     "careful": ["STEP brainstorm brainstorm", "STEP plan-scouts scout", "STEP plan agent", "STEP plan-review agent",
@@ -143,8 +143,7 @@ class Handlers(unittest.TestCase):
             with self.subTest(mode=mode):
                 c = mock.Mock()
                 c.settings.mode = mode
-                with mock.patch.object(interpreter, "active", return_value=None):
-                    self.assertIsNone(interpreter.walk(c, "pre_plan", {}))
+                self.assertIsNone(interpreter.walk(c, "pre_plan", {}))
 
 
 if __name__ == "__main__":

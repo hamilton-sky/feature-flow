@@ -1,34 +1,22 @@
-"""The ordered step trace of every supported mode and example flow stays identical.
+"""The ordered step trace of every mode's program stays identical.
 
-`python3 tests/py/test_block_step_trace.py --record` rewrites tests/py/golden/block_step_trace.txt.
+`python3 tests/py/test_mode_step_trace.py --record` rewrites tests/py/golden/mode_step_trace.txt.
 """
 
-import json
 import sys
 import unittest
-from copy import deepcopy
 from pathlib import Path
 
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
 from skywrights.conductor import plan_steps
-from skywrights.plan.block_modes import mode_flow
-from skywrights.plan.block_modes_v3 import mode_flow_v3
-from skywrights.plan.block_program import compile_program
+from skywrights.plan.mode_template import mode_flow
+from skywrights.plan.mode_steps import mode_flow_v3
+from skywrights.plan.step_program import compile_program
 from skywrights.plan.modes import ORDER
 
-GOLDEN = Path(__file__).resolve().parent / "golden" / "block_step_trace.txt"
-EXAMPLE = ROOT / "skywrights" / "plan" / "block_data" / "v1" / "examples" / "export.flow.json"
-
-
-def custom_flow():
-    """A feature template with one added tester hook and one added run step, wired by `needs`."""
-    flow = deepcopy(mode_flow_v3("feature"))
-    flow["steps"].append({"id": "audit", "type": "consult", "version": 3, "reason": "custom",
-                          "inputs": {"role": "architect", "from": "agent", "question": "Audit?"},
-                          "needs": ["feature-review"]})
-    return flow
+GOLDEN = Path(__file__).resolve().parent / "golden" / "mode_step_trace.txt"
 
 
 def line(step):
@@ -51,9 +39,6 @@ def trace():
         out.append("plan-steps: " + " | ".join(plan_steps.plan_steps(mode)))
         out.append("== v1 %s" % mode)
         out.extend(line(step) for step in mode_flow(mode)["steps"])
-    out += program_lines("v3 custom", compile_program(custom_flow()))
-    out.append("== v1 example export")
-    out.extend(line(step) for step in json.loads(EXAMPLE.read_text(encoding="utf-8"))["steps"])
     return "\n".join(out) + "\n"
 
 

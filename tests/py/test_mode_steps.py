@@ -3,23 +3,19 @@
 import json
 import sys
 import unittest
-from importlib.util import find_spec
 
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from skywrights.plan.block_catalog import validate_flow
-from skywrights.plan.block_modes import mode_flow
-from skywrights.plan.block_modes_v3 import mode_flow_v3
+from skywrights.plan.mode_template import mode_flow
+from skywrights.plan.mode_steps import mode_flow_v3
 from skywrights.plan.modes import ORDER
 
-needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 BUILD = tuple(mode for mode in ORDER if mode != "explore")
 NEW_RUN = ("tester", "acceptance-run", "acceptance-fixes", "plan-repair", "handoff")
 NEW_TICKET = ("build-scouts", "ticket-ask", "review-scouts")
 # Named exception to "a kept step keeps its inputs": step id -> input -> (version 1 value, version 3 value).
-# validate_flow checks a version 3 flow with no template ids, so every review counts as an appended one and
-# may only fail to "build" or "stop". The failure path of the feature review is the explicit
+# The failure path of the feature review is the explicit
 # "feature-review-fixes" step (asserted below), not a jump back to the tickets loop.
 CHANGED_INPUTS = {"feature-review": {"on_fail": ("tickets", "build")}}
 
@@ -37,15 +33,11 @@ def ancestors(flow, name, found=None):
     return found
 
 
-@needs_jsonschema
 class ModeDocuments(unittest.TestCase):
-    def test_every_mode_is_a_valid_version_three_flow(self):
+    def test_every_mode_is_a_version_three_document(self):
         for mode in ORDER:
-            with self.subTest(mode=mode):
-                flow = mode_flow_v3(mode)
-                self.assertEqual((flow["flow"], flow["version"]), (mode, 3))
-                self.assertEqual(validate_flow(flow), {
-                    "valid": True, "checks": ["schema", "local_graph", "rules", "floor"], "issues": []})
+            flow = mode_flow_v3(mode)
+            self.assertEqual((flow["flow"], flow["version"]), (mode, 3))
 
     def test_step_ids_are_unique(self):
         for mode in ORDER:
