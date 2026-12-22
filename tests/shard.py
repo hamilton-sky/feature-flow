@@ -30,10 +30,21 @@ HERE = Path(__file__).resolve().parent / "py"
 # test has already added it to sys.path. Prefer it over an installed release.
 sys.path.insert(0, str(HERE.parents[1]))
 TIMINGS = HERE / "timings.json"
-from skywrights.infra import envvars  # noqa: E402
 
-if not envvars.get("health"):  # no run calls the pyrepnix this machine has installed
-    envvars.put("health", "off")
+
+def _health_off():
+    """No run calls the pyrepnix this machine has installed. Written into the private channel by hand, because
+    the timing test copies this file to a folder that has no skywrights package."""
+    try:
+        data = json.loads(os.environ.get("SKYWRIGHTS_INTERNAL") or "{}")
+    except ValueError:
+        data = {}
+    if isinstance(data, dict) and not data.get("health"):
+        data["health"] = "off"
+        os.environ["SKYWRIGHTS_INTERNAL"] = json.dumps(data)
+
+
+_health_off()
 DEFAULT_SHARDS = 4
 TICK = 30  # seconds between the "still running" lines of `all`
 TAIL = 60
