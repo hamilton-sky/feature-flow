@@ -1,12 +1,12 @@
-"""The five built-in modes written out fully as Block Flow version 3 documents.
+"""The five built-in modes written out fully as step documents.
 
-Built from the frozen version 1 projection: every step of `mode_flow(mode)` keeps its id, type and inputs,
+Built from the version 1 projection of plan/mode_template.py: every step of `mode_flow(mode)` keeps its id, type and inputs,
 the pre-plan, run-level and ticket steps of the interpreter are added around them.
 """
 
 from copy import deepcopy
 
-from skywrights.plan.block_modes import mode_flow
+from skywrights.plan.mode_template import mode_flow
 
 _FEATURE_REVIEW = ("small", "feature", "careful")
 

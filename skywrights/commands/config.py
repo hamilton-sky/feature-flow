@@ -8,16 +8,12 @@ import os
 import shutil
 import sys
 import tempfile
-from dataclasses import dataclass
 from pathlib import Path
 
 from skywrights.infra import envvars, git, state
 from skywrights.infra.paths import source_root
 from skywrights.plan import commands as plan_commands
-from skywrights.conductor import interpreter
 from skywrights.conductor.errors import Stop
-from skywrights.conductor.handlers.session_steps import handoff_override
-from skywrights.infra.block_evidence import KEY
 from skywrights.conductor.lane_policy import CAPS as LANE_CAPS
 from skywrights.conductor.settings import GATE_DEFAULTS, MAX_LANES, Settings
 
@@ -46,7 +42,7 @@ def _source(key, user, s):
     return "built-in"
 
 
-def rows(user, s, commands, everything=False, loaded=None, driver=None, program=None):
+def rows(user, s, commands, everything=False, loaded=None, driver=None):
     """[(setting, value, from)] for the settings s holds, read with the environment user; loaded is the environment
     after Settings.load filled the mode in, for the settings the conductor reads from it as it runs. driver is
     (who drives the run, where that came from), as run_driver gives it."""
@@ -98,18 +94,6 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None, program=
     limit_from = _source("tickets_per_session", user, s)
     if limit != s.per_session:
         limit_from = "the agent driver (%s)" % driver_from
-    if program and program.approved:
-        # The first handoff that becomes due ends the session. Later by-mode steps inherit c.per_session.
-        current, source, due = limit, limit_from, []
-        for step in program.run_steps:
-            if step["type"] != "handoff":
-                continue
-            override = handoff_override(s, step)
-            if override is not None:
-                current, source = override, "approved flow.json (step %s)" % step["id"]
-            if current:
-                due.append((current, source))
-        limit, limit_from = min(due, key=lambda item: item[0], default=(0, source))
     out.append(("tickets per session", str(limit) if limit else "no handoffs", limit_from))
     timeout_line = commands.value("Gate timeout").strip()
     out.append(("gate timeout", "%d min" % s.gate_timeout if s.gate_timeout else "no limit",
@@ -131,14 +115,6 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None, program=
     return out
 
 
-@dataclass(frozen=True)
-class SavedRun:
-    """The read-only inputs needed to load the interpreter's approved program."""
-    top: Path
-    settings: Settings
-    all: dict
-
-
 def run_driver(user, saved):
     """The private channel's driver, else the one the run saved."""
     if user.get("driver"):
@@ -157,7 +133,7 @@ def _toplevel():
         return None
 
 
-def render(feature, user, s, commands, everything=False, loaded=None, driver=None, program=None):
+def render(feature, user, s, commands, everything=False, loaded=None, driver=None):
     doc = plan_commands.optional(commands)
     mode = s.mode or ("fix" if s.profile == "normal" else "")
     source = _mode_source(user, doc)
@@ -165,7 +141,7 @@ def render(feature, user, s, commands, everything=False, loaded=None, driver=Non
         if not user.get("SKYWRIGHTS_MODE"):
             source = "spec.md" if plan_commands.optional(s.root / feature / "spec.md").value("Mode") else "project default"
     lines = ["%s%-12s %s" % ("Mode: ", mode or "none", source), ""]
-    table = [("setting", "value", "from")] + rows(envvars.private(user), s, doc, everything, loaded, driver, program)
+    table = [("setting", "value", "from")] + rows(envvars.private(user), s, doc, everything, loaded, driver)
     w1 = max(len(r[0]) for r in table)
     w2 = max(len(r[1]) for r in table)
     lines += ["%-*s  %-*s  %s" % (w1, a, w2, b, c) for a, b, c in table]
@@ -212,9 +188,8 @@ def main(argv, out=None, err=None):
             saved = state.load(state.state_path(Path(top) / state.STATE_DIR, feature)) if top else {}
         except (OSError, UnicodeError) as err:
             raise Stop("cannot read the run state: %s" % err) from err
-        program = interpreter.program_for(SavedRun(top, s, saved)) if KEY in saved else None
         out.write(render(feature, user, s, plan_commands.resolve(s.root / feature), everything, env,
-                         run_driver(envvars.private(user), saved), program))
+                         run_driver(envvars.private(user), saved)))
         return 0
     except Stop as stop:
         err.write("skywrights config: %s\n" % stop)

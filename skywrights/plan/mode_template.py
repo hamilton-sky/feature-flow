@@ -1,7 +1,7 @@
-"""Read-only projections of the five built-in modes into the Block Flow v1 schema.
+"""The five built-in modes as step documents (the version 1 projection mode_steps.py builds on).
 
-The block inputs show the default path. Reasons carry legacy overrides and
-dispatch details for which the authoring schema has no condition or action.
+The step inputs show the default path. Reasons carry legacy overrides and
+dispatch details for which a step has no condition or action.
 """
 
 from skywrights.plan.modes import ORDER

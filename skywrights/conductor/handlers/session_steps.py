@@ -1,7 +1,6 @@
 """The run steps that end a session or repair the plan: the handoff and the plan repair.
 
-`handoff` hands the session off once `after_tickets` tickets are done: "by-mode" is the mode's limit
-(`c.per_session`), a number is the document's own limit, and the tickets_per_session setting still wins when set.
+`handoff` hands the session off once the mode's limit (`c.per_session`) of tickets is done.
 `plan_repair` runs under the stage its caller names in `ctx["stage"]`: "repair" marks that the document has the
 step (a flow without it has no repair), "after_repair" accepts the committed repair and returns the line that
 builds the ticket again. A step the stage does not name does nothing.
@@ -14,22 +13,9 @@ from skywrights.plan import tickets
 from skywrights.conductor.errors import Stop
 
 
-def handoff_override(settings, step):
-    """An approved step can specify a limit unless the session supplied one explicitly."""
-    after = step["inputs"].get("after_tickets")
-    if isinstance(after, float) and after.is_integer():
-        after = int(after)
-    if type(after) is int and not settings.per_session_given:
-        return after
-    return None
-
-
 def _handoff(c, step, ctx):
     if ctx.get("stage") != "handoff":
         return None
-    after = handoff_override(c.settings, step)
-    if after is not None:
-        c.per_session = after
     limit, busy = c.per_session, ctx.get("busy", [])
     if limit > 0 and c.num("session_done") + len(busy) >= limit:
         return Result(c.emit("WAIT %s" % ",".join(map(str, busy))) if busy else c.handoff(), True)

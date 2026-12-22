@@ -7,7 +7,7 @@ from skywrights.verify import checks, proof
 from skywrights.conductor.revisions import changed_files
 from skywrights.plan import tickets
 from skywrights.infra import git
-from skywrights.conductor import block_runtime, buildchecks, completion, escalate, gateskip, repair, stories
+from skywrights.conductor import buildchecks, completion, escalate, gateskip, repair, stories
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.phases import specialty
 from skywrights.conductor.phases.ask import Ask
@@ -41,16 +41,13 @@ class BatchScheduler(SerialScheduler):
         if not mode_ok("batch", size=size, fast_mode=c.fast(), gate_on=c.gate_on, relay=c.relay,
                        lanes=c.num("lanes")):
             return []
-        standalone_checks = block_runtime.ticket_numbers(c)
-        if tickets.number(first) in standalone_checks:
-            return []
         text = c.show_head(c.commands)
         sensitive = tickets.sensitive_patterns(text)
         shared = lanes.touches("Touches: " + tickets.commands_text_value(text, "Shared")) or []
         chosen = []
         alone = set(c.all.get("no_batch", "").split()) | repair.suspended(c).keys()
         for path in [first] + [p for p in checks.flow_status(c.scripts, c.feature, "--ready").out.split()
-                               if p != first and tickets.number(p) not in standalone_checks]:
+                               if p != first]:
             touched, level = self.footprint(path)
             if (touched is None or level not in (1, 2) or not lanes.disjoint(touched, sensitive)
                     or lanes.touches_shared(touched, shared) or tickets.number(path) in alone

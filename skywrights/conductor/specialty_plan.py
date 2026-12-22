@@ -1,12 +1,37 @@
 """Read specialty metadata directly from the approved plan commit."""
 
 import os
+import subprocess
 from pathlib import Path
 
-from skywrights.conductor.block_admission import _git_blobs
 from skywrights.conductor.errors import Stop
 from skywrights.infra import git
 from skywrights.plan import specialties, tickets
+
+
+def _git_blobs(objects, *, cwd):
+    if not objects:
+        return {}
+    result = subprocess.run(
+        ["git", "--no-replace-objects", "cat-file", "--batch"], cwd=cwd,
+        input=("".join(obj + "\n" for obj in objects.values())).encode("ascii"),
+        capture_output=True, check=False,
+    )
+    if result.returncode:
+        raise Stop("cannot read the committed plan files")
+    files = {}
+    offset = 0
+    for name, obj in objects.items():
+        sep = result.stdout.find(b"\n", offset)
+        header = result.stdout[offset:sep].split()
+        if sep < 0 or len(header) != 3 or header[:2] != [obj.encode("ascii"), b"blob"] or not header[2].isdigit():
+            raise Stop("cannot read the committed plan file %s" % name)
+        end = sep + 1 + int(header[2])
+        if result.stdout[end:end + 1] != b"\n":
+            raise Stop("cannot read the committed plan file %s" % name)
+        files[name] = result.stdout[sep + 1:end]
+        offset = end + 1
+    return files
 
 
 def relative_path(top, cwd, path):

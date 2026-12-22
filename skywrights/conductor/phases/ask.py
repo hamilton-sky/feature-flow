@@ -6,11 +6,10 @@ import re
 import shlex
 
 from skywrights.infra import envvars, redaction
-from skywrights.conductor import block_routes, block_targets, contract, prompts, scouts, step_context
+from skywrights.conductor import contract, prompts, scouts
 from skywrights.verify import proof
 from skywrights.plan import tickets
 from skywrights.infra import consultations, git, state
-from skywrights.infra.block_evidence import KEY
 from skywrights.conductor.errors import NoPhase, Stop
 from skywrights.conductor.phases import build as build_phase
 from skywrights.conductor.phases import review as review_phase
@@ -83,27 +82,18 @@ class Ask(Phase):
         question for the user goes to the product owner first, once per ticket: the user is kept for scope, cost
         and steps outside the project, which the product owner hands on. A question the product owner handed on,
         or one past MAX_ASKS, goes into the ticket as `## Ask: user` and stops the run."""
-        if KEY in ws.all:
-            # Independent topics can reach different specialists in the same ticket.
-            topic = " ".join(question.casefold().split())
-            repeats = sum(1 for item in consultations.entries(ws.all)
-                          if item["ticket"] == ws.get("num") and item["role"] == role
-                          and " ".join(item["question"].casefold().split()) == topic)
-            escalate = repeats >= MAX_ASKS
-        else:
-            escalate = ws.num("asks") >= MAX_ASKS
+        escalate = ws.num("asks") >= MAX_ASKS
         routed = role == "user" and ws.get("user_routed") != ws.get("num") and not escalate
         if routed:
             ws.st["user_routed"] = ws.get("num")
             ws.log("ASK-USER-TO-PO")
             role = "po"
         if role == "user" or escalate:
-            ws.st["ask_step"] = ""  # no consult step is waiting for an answer: a later ask must not take its id
             if role != "user":
                 question = "(for the %s, but this ticket asked its consultants %d times already)\n\n%s" % (
                     role, MAX_ASKS, question)
             return cls.ask_user(ws, source, question)
-        if source in ("build", "block"):  # a Block Flow route's consult is no attempt either
+        if source == "build":
             ws.st["attempt"] = ws.num("attempt") - 1
         else:
             ws.st["review_attempt"] = ws.num("review_attempt") - 1
@@ -113,7 +103,7 @@ class Ask(Phase):
         ws.st.update({"phase": "ask", "asks": ws.num("asks") + 1, "ask_role": role, "ask_from": source,
                       "ask_attempt": 1, "verdict": "", "ask_sha": git.head(cwd=ws.folder),
                       "ask_routed": "1" if routed else ""})
-        consultations.open_question(ws, "build" if source == "block" else source, role, question, ws.get("ask_sha"))
+        consultations.open_question(ws, source, role, question, ws.get("ask_sha"))
         ws.save()
         return cls.emit_ask(ws)
 
@@ -139,25 +129,21 @@ class Ask(Phase):
     def ask_user(cls, ws, source, question):
         """Stop for the user. The question goes into the ticket as `## Ask: user` (once), which keeps the run
         stopped until the user answers under `## Consulted (user)`; the ticket is then built again."""
-        if source == "block":
-            block_targets.abandon(ws)  # a consult sent to the user leaves no route parked behind it
         role, _ = cls.open_ask(ws)
         if role != "user":
             tickets.append_section(ws.at(ws.ticket()), "Ask: user", demote(question))
-            if source in ("review", "block"):
+            if source == "review":
                 tickets.set_open(ws.at(ws.ticket()))
             if not git.commit_file(ws.ticket(), "chore(%s): %s question for the user" % (ws.feature, ws.get("num")),
                                    cwd=ws.folder):
                 raise Stop("cannot commit the question to %s. this session must be allowed to run git commit"
                            % ws.ticket_name())
         if not ws.get("consult_user_pending"):
-            consultations.open_question(ws, "build" if source == "block" else source, "user", question,
+            consultations.open_question(ws, source, "user", question,
                                         git.head(cwd=ws.folder))
             consultations.answered(ws, "user", "", "A user decision is required.")
             ws.st["consult_user_pending"] = "1"
         ws.st.update({"phase": "build", "attempt": min(ws.num("attempt"), ws.max_retries - 1)})
-        if KEY in ws.all:
-            ws.st["block_wait_user"] = "1"
         ws.save()
         where = " (in the lane folder %s)" % ws.folder.resolve() if ws.lane else ""
         raise Stop("%s asks you: %s. answer it at the end of %s%s under `## Consulted (user)`, commit, and run next%s"
@@ -229,14 +215,11 @@ class Ask(Phase):
         question = cls.part(ws, "question").strip("\n")
         answer = cls.part(ws, "answer").strip("\n")
         source = ws.get("ask_from")
-        step = ws.get("ask_step")
-        ws.st["ask_step"] = ""
         why = cls.part(ws, "why").strip()
         consultations.answered(ws, verdict, answer, why)
         specialty.judged(ws, "advised" if verdict == "given" else "user_required",
                          "Consultation " + ws.get("consultation_id", "") + ": " + why, revision=ws.get("ask_sha"))
         ws.log("ASK-%s-%s" % (role.upper(), verdict.upper()))
-        block_targets.answered(ws, verdict)
         if verdict == "user":
             return Outcome(cls.ask_user(ws, source, "%s\n\nThe %s says only you can decide. Its options:\n\n%s"
                                         % (question, role, answer)))
@@ -246,10 +229,6 @@ class Ask(Phase):
             notes.append("you asked the %s: %s. the answer: %s" % (role, " ".join(question.split())[:400],
                                                                   " ".join(answer.split())[:1500]))
             ws.st["review_notes"] = NOTE_SEP.join(notes)
-            if step:  # a consult step of the flow: the walk goes on at the next step
-                from skywrights.conductor.handlers import ticket_agents
-
-                return Outcome(ticket_agents.hand_review(ws))
             return Outcome(review_phase.Review.hand_out(ws))
         ruling = ws.get("ruling")
         ws.st["ruling"] = ""
@@ -271,8 +250,7 @@ class Ask(Phase):
             raise Stop("cannot commit the %s's answer to %s. this session must be allowed to run git commit"
                        % (role, ws.ticket_name()))
         ws.st["phase"] = "build"
-        rerouted = block_routes.resume(ws)  # what a Block Flow route still had to do after its consult
-        return Outcome(rerouted or build_phase.Build.hand_out(ws))
+        return Outcome(build_phase.Build.hand_out(ws))
 
     @classmethod
     def log_decision(cls, ws, role, question, answer):
@@ -297,7 +275,7 @@ class Ask(Phase):
         role = ws.get("ask_role")
         question = cls.part(ws, "question").strip("\n")
         rel = proof.repo_relative(ws.ticket(), cwd=ws.folder)
-        asker = {"build": "builder", "review": "reviewer", "block": "Block Flow route"}.get(ws.get("ask_from"), "builder")
+        asker = {"build": "builder", "review": "reviewer"}.get(ws.get("ask_from"), "builder")
         task = ("Your question comes from the %s of ticket %s of the feature `%s`. Read the plan in `%s` (`spec.md`, "
                 "`map.md`, and the mock-ups if there are any) and the ticket as it was planned, with `git show %s:%s`. "
                 "The work started at commit `%s`.\n\nThe question:\n\n%s\n\nDo not edit any file or create a "
@@ -332,8 +310,7 @@ class Ask(Phase):
         selected = specialty.select(ws, role, ticket=ws.ticket(), baseline=ws.plan_rev())
         focus = prompts.specialty_parts(selected[0] if selected else None,
                                        spec_only=role == "po" and cls.disputes_tests(ws))
-        context = step_context.of(ws.c, "consult", ws.get("ask_step") or "ticket-ask")
-        text = "\n\n".join([role_text, "---", *focus, *([context] if context else []),
+        text = "\n\n".join([role_text, "---", *focus,
                           contract.block("consultant"), "---", task]) + "\n" + ws.scout_findings()
         specialty.stage(ws, "ask-" + role, selected)
         return text

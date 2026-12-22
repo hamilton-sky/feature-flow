@@ -5,24 +5,13 @@ Each handler wraps the call the scheduler made in that place before the order mo
 runs under a stage in `ctx["stage"]`: "before" (the tickets are about to be picked: the base gate and the tester),
 "end" (no ticket is left: the last checkpoint, the acceptance run, the feature review), "accept-fail" (the acceptance
 run failed: its fix tickets) and "review-fail" (the feature review failed: its fix tickets). A step the stage does not
-name does nothing. `ctx["end"]` is the run's `EndOfRun`. A step that passes returns None and logs its own
-`BLOCK-STEP` before it acts, when a version 3 flow is approved; one whose line is handed out returns it as a `Result`.
+name does nothing. `ctx["end"]` is the run's `EndOfRun`. A step that passes returns None; one whose line is handed out returns it as a `Result`.
 A tester with `after_ticket` is not a run step: the `tickets` step hands it out once that ticket is resolved.
 """
 
-from skywrights.conductor import block_runtime, checkpoint, guards
+from skywrights.conductor import checkpoint, guards
 from skywrights.conductor.handlers._result import Result
 from skywrights.plan import tickets
-
-
-def _log(c, step, ctx):
-    """BLOCK-STEP for a step that acts, only under an approved version 3 flow."""
-    if "approved" not in ctx:
-        from skywrights.conductor import interpreter
-
-        ctx["approved"] = interpreter.program_for(c).approved
-    if ctx["approved"]:
-        c.log("BLOCK-STEP %s" % step["id"])
 
 
 def lacks_gate(c, cadence):
@@ -40,7 +29,6 @@ def _tester(c, step, ctx):
     line = ctx["end"].tester()
     if line is None:
         return None
-    _log(c, step, ctx)
     return Result(line, False)
 
 
@@ -64,12 +52,8 @@ def _tickets(c, step, ctx):
 def _gate(c, step, ctx):
     cadence, stage = step["inputs"].get("cadence"), ctx.get("stage")
     if stage == "before" and cadence == "each" and ctx.get("base_due"):
-        was = c.all.get("base_gate")
         guards.before_ticket(c, ctx.get("busy", ()), only=("base",))  # before the tester too: its tests are judged by the gate
-        if not was and c.all.get("base_gate"):
-            _log(c, step, ctx)
     elif stage == "end" and cadence == "end" and checkpoint.due(c, at_end=True):
-        _log(c, step, ctx)
         if checkpoint.run(c) == checkpoint.REOPENED:
             return Result(ctx["end"].scheduler.resume(), False)
     return None
@@ -79,8 +63,6 @@ def _acceptance_run(c, step, ctx):
     if ctx.get("stage") != "end":
         return None
     end = ctx["end"]
-    if end.acceptance_command():
-        _log(c, step, ctx)
     line = end.check_acceptance()
     return None if line is None else Result(line, False)
 
@@ -88,12 +70,10 @@ def _acceptance_run(c, step, ctx):
 def _fix_tickets(c, step, ctx):
     source, stage = step["inputs"].get("source"), ctx.get("stage")
     if (stage, source) == ("accept-fail", "acceptance"):
-        _log(c, step, ctx)
         return Result(ctx["end"].fix_acceptance(), False)
     if (stage, source) == ("review-fail", "feature-review"):
         from skywrights.conductor.phases.final import Final
 
-        _log(c, step, ctx)
         return Result(Final.fix_ticket(c, ctx["round"], ctx["findings"]).as_posix(), False)
     return None
 
@@ -103,10 +83,7 @@ def _review(c, step, ctx):
         return None
     from skywrights.conductor.phases.final import Final
 
-    block_runtime.finish(c)  # added feature checks run before the feature review or DONE
-    ctx["finished"] = True
     if c.deferred() or Final.round_tickets(c):
-        _log(c, step, ctx)
         return Result(Final.hand_out(c), False)
     return None
 

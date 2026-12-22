@@ -3,8 +3,7 @@
 The ticket steps run the checks selected by the build policy for the effective gate cadence.
 `ctx["stage"]` says when the walk runs: "start" (the smoke, before the ticket is handed out) or "judge" (the
 gate and the checks, after the build). A failure is stored in `ctx["failed"]` as (source, report) and returned
-as a `Result`, which ends the walk; a pass adds its notes to `ctx["notes"]` and goes on. A `run_check` with a
-registered check id is not built in: it keeps going through `block_runtime.routed_check`.
+as a `Result`, which ends the walk; a pass adds its notes to `ctx["notes"]` and goes on.
 """
 
 from skywrights.conductor import buildchecks, guards
@@ -12,26 +11,10 @@ from skywrights.conductor.handlers._result import Result
 from skywrights.conductor.errors import Stop
 
 
-def _approved(c, ctx):
-    if "approved" not in ctx:
-        from skywrights.conductor import interpreter
-
-        ctx["approved"] = interpreter.program_for(c).approved
-    return ctx["approved"]
-
-
-def _log(c, step, ctx):
-    """BLOCK-STEP for a step that ran and passed, only under an approved version 3 flow (the walk logs a failure)."""
-    if _approved(c, ctx):
-        c.log("BLOCK-STEP %s" % step["id"])
-
-
 def _smoke(c, step, ctx):
     if ctx.get("stage") != "start":
         return None
     guards.run_smoke(c)
-    if _approved(c, ctx) and guards.smoke_command(c):
-        c.log("BLOCK-STEP %s" % step["id"])
     return None
 
 
@@ -44,7 +27,6 @@ def _run(c, step, ctx, check):
         ctx["failed"] = (source, report)
         return Result(source, True)
     ctx.setdefault("notes", []).extend(notes)
-    _log(c, step, ctx)
     return None
 
 
@@ -100,14 +82,13 @@ def judge(c, gate):
     due = buildchecks.required(c, gate)
     explicit = {step["inputs"].get("check_id") for step in program.ticket_steps if step["type"] == "run_check"}
     missing = [name for name in ("done-when", "ticket-acceptance") if name in due and name not in explicit]
-    ctx = {"stage": "judge", "due": due, "missing_behavior": missing, "notes": [], "approved": program.approved,
-           "has_ticket_gate": any(s["type"] == "gate" and s["id"] == "quick-gate" for s in program.ticket_steps)}
+    ctx = {"stage": "judge", "due": due, "missing_behavior": missing, "notes": [], "has_ticket_gate": any(s["type"] == "gate" and s["id"] == "quick-gate" for s in program.ticket_steps)}
     interpreter.walk(c, "ticket", ctx, program=program)
     if "failed" in ctx:
         return ctx["failed"][0], ctx["failed"][1], []
     for name in FLOOR:
         if name not in ctx.get("reached", ()):
-            raise Stop("Block Flow ticket step %s was not reached" % name)
+            raise Stop("ticket step %s was not reached" % name)
     if due:
-        raise Stop("Block Flow required ticket step %s was not reached" % next(iter(due)))
+        raise Stop("required ticket step %s was not reached" % next(iter(due)))
     return None, "", ctx["notes"]

@@ -4,7 +4,7 @@ reviewed once. It is no ticket's phase and has no lane; a failure becomes a fix 
 from pathlib import Path
 
 from skywrights.infra import redaction
-from skywrights.conductor import completion, fix_floor, paired, prompts, review_history, scouts, step_context, stories
+from skywrights.conductor import completion, fix_floor, paired, prompts, review_history, scouts, stories
 from skywrights.plan import tickets
 from skywrights.infra import git, state
 from skywrights.conductor import guards
@@ -202,7 +202,7 @@ class Final(Phase):
                              ws.all.get("edit_note", "")] + stories.notes(ws, part) if n],
                 tasks, ws.prompts_top, specialty=selected[0] if selected else None,
                 deferred=[(num, pick[0] if pick else None) for num, pick in deferred],
-                python=prompts.python_word(ws.at(ws.commands)), context=step_context.of(ws.c, "feature-review"),
+                python=prompts.python_word(ws.at(ws.commands)),
                 ticket_rev=cls.ticket_rev(ws), story=stories.review(ws))
             return text + guidance
         try:

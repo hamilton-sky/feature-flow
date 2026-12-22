@@ -93,12 +93,11 @@ def gate(scripts, feature, timeout=None, quick=False, cwd=None, changed=None, lo
     return result
 
 
-def floor_guard(scripts, feature, num, base, cwd=None, plan="", *, approved_flow=""):
+def floor_guard(scripts, feature, num, base, cwd=None, plan=""):
     """skywrights.floorguard in-process; stdout and stderr are folded together in order. cwd: see floorguard.run.
     plan: the commit the plan is read at, when not base."""
     chunks = []
-    code = floorguard.run([str(feature), str(num), str(base), str(plan or "")], chunks.append, chunks.append, cwd=cwd,
-                          approved_flow=approved_flow)
+    code = floorguard.run([str(feature), str(num), str(base), str(plan or "")], chunks.append, chunks.append, cwd=cwd)
     out = "".join(chunks).encode("utf-8", "surrogateescape").decode("utf-8", "replace")
     return Result(code, out)
 

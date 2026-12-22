@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from skywrights import __version__
-from skywrights.commands import eval_blocks, eval_counts, stop_kinds
+from skywrights.commands import eval_health, eval_counts, stop_kinds
 from skywrights.commands.log_summary import catch_ids, run_summary, timed, timing
 from skywrights.conductor import lanes
 from skywrights.plan import brainstorm_mode, tickets
@@ -297,7 +297,7 @@ def build(feature, top, out_dir, home, with_later):
         "verdict": read_verdict(out_dir / VERDICT_FILE),
         "wakes": wakes(folder, feature),
     }
-    record.update(eval_blocks.summary(top, feature))
+    record.update(eval_health.summary(top, feature))
     if record["tokens"] and totals["lanes"]:
         record["tokens"].pop("by_ticket", None)
         record["tokens"]["by_ticket_note"] = "not split: lanes ran tickets at the same time"
@@ -361,7 +361,7 @@ def render(record, out_dir, wrote_form):
                                                           _num(fix["median_to_fix_minutes"]),
                                                           _num(fix["longest_to_fix_minutes"]), fix["open"]))
     lines.extend(usage.eval_lines(record["tokens"]))
-    lines += eval_blocks.lines(record)
+    lines += eval_health.lines(record)
     you = record["you"]
     if you.get("guided_stops"):
         lines.append("  guided stops: %d (%s; the aim is 3 or fewer)" % (len(you["guided_stops"]), ", ".join(you["guided_stops"])))

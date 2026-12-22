@@ -8,7 +8,7 @@ import os
 import shutil
 from pathlib import Path
 
-from skywrights.conductor import contract, modefit, plan_steps, prompts, role_events, scouts, step_context
+from skywrights.conductor import contract, modefit, plan_steps, prompts, role_events, scouts
 from skywrights.verify import checks
 from skywrights.plan import brainstorm_mode, commands, routing, stories, tickets
 from skywrights.infra import git, plan_approval, plan_lock, state
@@ -36,8 +36,7 @@ def one_scout(c, found, k, workdir=None, top=".", ws=None, *, plan_key=None):
         raise Stop(str(err))
     if workdir is not None:  # a lane's scout: its role text as prompts gave it from the lane's folder
         role_text = lane_runner(role_text, c.scripts, python)
-    result = scouts.prompt(role_text, role, question, workdir,
-                           context=step_context.of(c, "scout", step_context.scout_phase(ws)) if ws else "")
+    result = scouts.prompt(role_text, role, question, workdir)
     role_events.scout(ws if ws is not None else c, k, plan_key=plan_key)
     return result
 

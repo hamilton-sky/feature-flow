@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from skywrights.conductor import block_targets, lanes, prompts, step_context
+from skywrights.conductor import lanes, prompts
 from skywrights.conductor.errors import NoPhase, Stop
 from skywrights.conductor.phases import specialty
 from skywrights.conductor.store import NOTE_SEP
@@ -83,11 +83,6 @@ def ticket_prompt(ws, word, notes=(), *, story=False):
     approved_notes = specialty.builder_notes(ws, selected) if word == "build" else ()
 
     python = prompts.python_word(ws.at(ws.commands))
-    if word == "build":
-        context = step_context.of(ws.c, "build")
-    else:  # an extra review parked by a route has its own step's context
-        found = block_targets.extra(ws)
-        context = step_context.of(ws.c, "review", found["step"] if found else None)
 
     retry = ws.num("round") > 0 or ws.num("attempt") > 1
     try:
@@ -97,7 +92,7 @@ def ticket_prompt(ws, word, notes=(), *, story=False):
                              workdir=(str(ws.folder.resolve()), lanes.branch(ws.feature, ws.get("num"))) if ws.lane else None,
                              top=ws.prompts_top, gate_on=bool(ws.gate_on),
                              specialty=selected[0] if selected else None, approved_builder_notes=approved_notes,
-                             python=python, context=context, ticket_rev=ws.plan_rev())
+                             python=python, ticket_rev=ws.plan_rev())
         text += prompts.rules_note(ws.at(ws.commands), word) + ws.scout_findings()
         specialty.stage(ws, word, selected, part=int(ws.get("review_pass") == "pair" and word == "review"))
         return text

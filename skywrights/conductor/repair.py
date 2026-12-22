@@ -6,7 +6,6 @@ repair is pending. The comparison itself is skywrights/plan/repaircheck.py."""
 from skywrights.verify import proof
 from skywrights.plan import repaircheck, tickets
 from skywrights.infra import git
-from skywrights.conductor import block_repair, block_runtime
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.planning import Planner
 
@@ -43,15 +42,11 @@ def repair_problems(c, extra=()):
 def repair_check(c):
     """`repair-check`: the repaired plan against its baseline, before the session shows it to the user and commits
     it: the footprint each ticket gains or loses, the problems the plan already had (shown, never blocking) and the
-    ones the repair adds (blocking), and whether a resolved ticket changed.
-    For Block Flow, save the digest of the exact draft presented for approval."""
+    ones the repair adds (blocking), and whether a resolved ticket changed."""
     c.check_owner()
     from skywrights.conductor import guards  # the guards import this module
 
     guards.require_plan_repair(c)
-    data = block_runtime.active(c)
-    if data is not None:
-        return block_repair.repair_check(c, data)
     resolved = resolved_changed(c, c.all["repair_sha"], worktree=True)
     extra = ["resolved ticket changed: %s (put it back: git checkout %s -- %s)"
              % (resolved, c.all["repair_sha"][:12], resolved)] if resolved else []

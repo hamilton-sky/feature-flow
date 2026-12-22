@@ -29,11 +29,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # optional front ends (tests/py/test_engine_imports.py OPTIONAL); the second is what only those use.
 EXCLUDED = (
     "skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate",
-    "skywrights.commands.evaluate", "skywrights.commands.blocks",
-    "skywrights.commands.block_api",
+    "skywrights.commands.evaluate",
     "skywrights.commands.publish", "skywrights.commands.launch_providers",
-    "skywrights.commands.eval_blocks", "skywrights.commands.released",
-    "skywrights.plan.block_book", "skywrights.plan.block_history",
+    "skywrights.commands.eval_health", "skywrights.commands.released",
 )
 KEPT_SECTIONS = ("build-system", "project", "project.urls", "project.scripts", "tool.setuptools.dynamic")
 SCRIPT_FILES = ("flow.py", "flow-status.py", "gate.py", "floor-guard.py", "flow-trust.py")
@@ -53,7 +51,6 @@ include-package-data = false
 
 [tool.setuptools.package-data]
 "skywrights" = ["ENGINE"]
-"skywrights.plan" = ["block_data/v1/*.json", "block_data/v1/blocks/*.json", "block_data/v1/examples/*.json", "block_data/v2/*.json", "block_data/v2/blocks/*.json", "block_data/v3/*.json", "block_data/v3/blocks/*.json"]
 "skywrights._bundle.guides" = ["**/*"]
 "skywrights._bundle.agents" = ["*.md"]
 "skywrights._bundle.scripts" = ["*.py"]
@@ -61,7 +58,6 @@ include-package-data = false
 MANIFEST = """graft guides
 graft agents
 include scripts/*.py
-recursive-include skywrights/plan/block_data *.json
 include LICENSE README.md skywrights/ENGINE
 global-exclude .DS_Store *.pyc
 """

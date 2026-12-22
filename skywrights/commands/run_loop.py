@@ -2,7 +2,7 @@
 line when the run needs the orchestrator: a question for the user, a STOP, a re-plan, a handoff, DONE, or what the loop
 cannot run itself. run is its only caller; there is no public command for it.
 
-The loop is a client of the conductor, as `skywrights blocks propose` is: every conductor call goes through flow-trust.py
+The loop is a client of the conductor: every conductor call goes through flow-trust.py
 with the release's pin and loader, and the TRUST digest of one call is passed to the next. It keeps the digest and token
 in .skywrights/state/session-<feature> (drive_session.py), so a later `run --resume` can carry on, even on a fresh machine.
 SKYWRIGHTS_DRIVE_MINUTES=<n> ends the run with WAKE time, between steps, once n minutes have passed.
@@ -32,7 +32,7 @@ call_timeout = drive_session.call_timeout
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
 ADVISED = ("tester", "reviewer")  # an ASK for these goes to flow-advisor
 MAX_CALLS = 2000  # conductor calls one run may make before it hands back
-ASK_WORDS, DECIDE_WORDS = 5, 4  # words of an ASK / DECIDE line without a lane word
+ASK_WORDS = 5  # words of an ASK line without a lane word
 PROGRESS_SECONDS = 180  # default progress setting
 TICKET_PATH = re.compile(r"/(\d\d)-[^/\s]*\.md")
 
@@ -53,13 +53,11 @@ def wake_for(line, feature):
     words = line.split()
     kind = words[0] if words else ""
     lane = {"BUILD": len(words) > 4, "REVIEW": len(words) > 4 and words[-1] != "pair", "TEST": False,
-            "ASK": len(words) > ASK_WORDS, "DECIDE": len(words) > DECIDE_WORDS}
+            "ASK": len(words) > ASK_WORDS}
     if kind == "DONE":
         return "done", "%s. Record the run with flow-status.py %s --eval and report it, as the skill says" % (line, feature)
     if kind == "HANDOFF":
         return "handoff", "%s. Tell the user to open a new session and type exactly the line after HANDOFF" % line
-    if kind == "ASK-HUMAN":
-        return "ask-user", "%s. Run decide <step> prompt, ask the user its question, and carry on as the skill says" % line
     if kind == "STOP":
         reason = line[len("STOP"):].strip()
         if reason.startswith(engineering.APPROVAL):
@@ -73,8 +71,7 @@ def wake_for(line, feature):
         return "waiting", "Wait for the active worker, then check the conductor again"
     if kind in lane and lane[kind]:
         return "lanes", "%s. run is serial: set commands.md's Lanes: to 1" % line
-    if kind in ("BUILD", "REVIEW", "ASK", "TEST", "DECIDE") and len(words) >= {"BUILD": 4, "REVIEW": 4, "ASK": 5,
-                                                                               "TEST": 3, "DECIDE": 4}[kind]:
+    if kind in ("BUILD", "REVIEW", "ASK", "TEST") and len(words) >= {"BUILD": 4, "REVIEW": 4, "ASK": 5, "TEST": 3}[kind]:
         return None
     return "unknown", "the conductor said %r, which run does not know" % line
 
@@ -438,22 +435,8 @@ class Driver:
                 role = words[1]
                 self.agent_step("flow-advisor" if role in ADVISED else "flow-" + role,
                                 "flow-ask-%s.txt" % self.feature, step="ask")
-            elif kind == "TEST":
-                self.agent_step("flow-tester", scouts=False, step="test")
             else:
-                self.decide(words[1], words[3])
-
-    def decide(self, role, step):
-        feed, self.feed = self.feed, None
-        self.mark("decide")
-        if feed:
-            reply = feed.replies[0]
-        else:
-            text = "\n".join(self.checked(self.call("decide", step, "prompt"))) + "\n"
-            reply = self.start_all([(role, text)])[0]
-        path = self.state / ("flow-decide-%s.txt" % self.feature)
-        path.write_text(reply, encoding="utf-8")
-        self.checked(self.call("decide", step, str(path)))
+                self.agent_step("flow-tester", scouts=False, step="test")
 
     def run(self):
         try:

@@ -1,7 +1,7 @@
 """`plan-steps`: the pre-plan steps of a mode's version 3 template, one `STEP <id> <type>` line each.
 
-The brainstorm, the plan scouts, the plan, the plan review and the approvals run before a feature's `flow.json`
-exists, so the mode's template is their only source. The mode is SKYWRIGHTS_MODE, else the brief's
+The brainstorm, the plan scouts, the plan, the plan review and the approvals run before the plan exists, so the
+mode's template is their only source. The mode is SKYWRIGHTS_MODE, else the brief's
 `Mode:` line, else the plan's commands.md `Mode:` line, else `feature`.
 """
 
@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 from skywrights.plan import commands as plan_commands, modes
-from skywrights.plan.block_modes_v3 import mode_flow_v3
-from skywrights.plan.block_program import compile_program
+from skywrights.plan.mode_steps import mode_flow_v3
+from skywrights.plan.step_program import compile_program
 from skywrights.plan.tickets import commands_text_value, commands_value
 from skywrights.infra import envvars
 

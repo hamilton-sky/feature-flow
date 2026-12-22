@@ -1,4 +1,4 @@
-"""Compile a valid Block Flow version 3 document into a program the interpreter walks.
+"""Compile a mode's template document into a program the interpreter walks.
 
 Pure: no I/O. The pre-plan steps come before `build-approved`, the run-level steps after it in the
 topological order of `needs` (ties by document position), and the ticket steps are the ids named by
@@ -18,7 +18,6 @@ class Program:
     run_steps: tuple = ()
     ticket_steps: tuple = ()
     hooks: dict = field(default_factory=dict)  # ticket number -> tester steps run after that ticket
-    approved: bool = False  # set by the interpreter when a version 3 flow is approved for the run
 
 
 def _owned(steps):
@@ -51,7 +50,7 @@ def _ordered(steps):
 
 
 def compile_program(flow):
-    """Return the Program of a valid version 3 flow."""
+    """Return the Program of a mode template."""
     steps = flow["steps"]
     owned = _owned(steps)
     top = [step for step in steps if step["id"] not in owned]

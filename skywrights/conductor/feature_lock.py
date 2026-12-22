@@ -5,11 +5,9 @@ import json
 import os
 import re
 from contextlib import contextmanager
-from pathlib import Path
 
 from skywrights.conductor.errors import Stop
 from skywrights.infra import envvars, git, state
-from skywrights.infra.block_evidence import KEY
 
 _TRUST = re.compile(r"[0-9a-f]{16}\.([0-9a-f]{16})\Z")
 
@@ -35,7 +33,7 @@ def _state_half(top, folder, feature):
     paths = sorted(state.file_path(folder, feature, kind) for kind in ("state", "findings"))
     for path in paths:
         if path.is_symlink() or (path.exists() and not path.is_file()):
-            raise Stop("Block Flow requires regular trusted state files")
+            raise Stop("The feature lock requires regular trusted state files")
         value = state.read_bytes(path)
         if value is not None:
             whole.update(path.relative_to(top).as_posix().encode("utf-8") + b"\0")
@@ -53,19 +51,17 @@ def serialized(feature, command, trusted):
         yield
         return
     top = top.resolve()
-    path = Path(envvars.get("dir") or "plans") / feature / "flow.json"
     folder = top / state.STATE_DIR
     saved = state.read_bytes(state.state_path(folder, feature))
-    has_pin = any(line.startswith((KEY + "=").encode()) for line in (saved or b"").splitlines())
     # Legacy-mode sessions can also write a specialty handoff when reading a prompt.
-    # Serialize newly pinned runs (and their initial start) against peer state updates.
+    # Serialize trusted steps and the initial start against peer state updates.
     specialty_run = any(line.startswith(b"specialty_sha=") for line in (saved or b"").splitlines())
     step = envvars.get("trust_step")
-    if not (step or command == "start" or specialty_run or path.exists() or path.is_symlink() or has_pin):
+    if not (step or command == "start" or specialty_run):
         yield
         return
     if folder.resolve() != folder:
-        raise Stop("Block Flow requires a trusted state directory without symlinks")
+        raise Stop("The feature lock requires a trusted state directory without symlinks")
     try:
         folder = state.state_dir(top)
     except OSError as err:
@@ -73,10 +69,10 @@ def serialized(feature, command, trusted):
     lock = state.file_path(folder, feature, "lock")
     try:
         if lock.is_symlink():
-            raise Stop("Block Flow requires a regular feature lock")
+            raise Stop("The feature lock requires a regular feature lock")
         handle = lock.open("a+b")
     except OSError as err:
-        raise Stop("cannot open the Block Flow feature lock") from err
+        raise Stop("cannot open the feature lock") from err
     with handle:
         handle.seek(0)
         try:
@@ -102,6 +98,4 @@ def serialized(feature, command, trusted):
             raise CheckpointChanged(
                 "the trusted state changed while acquiring the feature lock; use the latest TRUST digest"
             )
-        if trust == "new" and command != "start" and has_pin:
-            raise Stop("use the last TRUST digest for this Block Flow, or explicitly take over with start")
         yield
