@@ -309,7 +309,9 @@ class Answers:
                 return self.undo(False)
         plan = self.plan_rel()
         sha = run_state.load(self.d.state / ("flow-%s.state" % self.d.feature)).get("repair_sha") or "HEAD"
-        diff = self.git("diff", sha, "--", plan).stdout
+        # Whole files as context: whether a changed line is inside a ```check block or `## Done when` depends on
+        # lines a default 3-line hunk leaves out.
+        diff = self.git("diff", "--unified=1000000", sha, "--", plan).stdout
         bad = relaxes(diff, self.d.feature)
         if bad:
             self.note("REPAIR-REFUSED %s %s" % (ticket, bad))

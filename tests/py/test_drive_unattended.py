@@ -39,6 +39,15 @@ if agent == "feature-planner":
     if scenario.get("planner") == "widen":
         p = Path("plans/f/tasks/01-a.md")
         p.write_text(re.sub(r"(?m)^(Status: .*)$", r"\1\nTouches: work-01-a.txt", p.read_text(), count=1))
+    elif scenario.get("planner") in ("late", "exit"):  # weaken the last check of 01's long check block
+        p = Path("plans/f/tasks/01-a.md")
+        lines = p.read_text().split("\n")
+        last = max(i for i, line in enumerate(lines) if line == "exit 0")
+        if scenario["planner"] == "late":
+            del lines[last]
+        else:
+            lines[last] = "exit 1"
+        p.write_text("\n".join(lines))
     elif scenario.get("planner") == "relax":
         p = Path("plans/f/commands.md")
         p.write_text("\n".join(l for l in p.read_text().splitlines() if not l.startswith("Smoke:")) + "\n")

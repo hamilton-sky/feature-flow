@@ -376,6 +376,24 @@ class Runs(unittest.TestCase):
         done = self.run_run(fx, "--resume", "f", ci=False)
         self.assertEqual((done["exit_code"], done["status"]), (0, "completed"), done)
 
+    def test_a_repair_that_weakens_a_check_late_in_a_long_block_is_refused(self):
+        # Promise: a plan repair never relaxes a check. The weakened line sits far from the block's opening fence,
+        # so a diff hunk alone does not show it is inside a check block.
+        check = "$ %s t.py\nexit 0\nprints ok\n" % sys.executable
+        for planner, kept in (("late", "exit 0\nprints ok\n```"), ("exit", "exit 0\nprints ok\n```")):
+            with self.subTest(planner=planner):
+                fx = fixture(self, {"builder_noop": True, "planner": planner}, max_retries="1")
+                text = fx.read(T1).replace("## Done when", "```check\n" + check * 3 + "```\n\n## Done when", 1)
+                fx.repo.path(T1).write_text(text, encoding="utf-8")
+                fx.repo.commit("01 has a long check block")
+                self.assertEqual(self.approved(fx, False)["exit_code"], 12)
+                refused = self.run_run(fx, "--resume", "f", "--repair", ci=False)
+                self.assertEqual((refused["exit_code"], refused["status"]), (12, "blocked"), refused)
+                self.assertIn("REPAIR-REFUSED 01", fx.read(".skywrights/state/progress-f.log"))
+                self.assertEqual(fx.read(T1), text)
+                self.assertIn(kept, fx.read(T1))
+                self.assertFalse(fx.repo.path(".skywrights/state/repair-f.patch").exists())
+
     def test_a_repair_needs_a_resume_and_a_plan_gap(self):
         fx = Fixture(self)
         self.assertEqual(self.run_run(fx, "--plan", "plans/f", "--repair", ci=True)["exit_code"], 12)
