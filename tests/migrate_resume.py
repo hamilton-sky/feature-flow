@@ -46,6 +46,7 @@ def main(old_source):
         rc.check(old_state and (h.home / ".feature-flow").is_dir(), "the old layout exists before migrate")
 
         h.cli, h.env_pass = [sys.executable, "-m", "skywrights"], {"PYTHONPATH": str(ROOT)}
+        h.env_extra.pop("FLOW_TICKETS_PER_SESSION")  # Skywrights refuses FLOW_* settings; the flag carries it
         for args in (("migrate", "--home-only"), ("migrate", "--repo", str(h.repo))):
             done = h.cli_run(*args)
             rc.check(done.code == 0, "%s\n%s" % (" ".join(args), done.brief()))
@@ -53,7 +54,7 @@ def main(old_source):
         session = (h.repo / ".skywrights" / "state" / "session-two-story").read_text(encoding="utf-8")
         rc.check(re.search(r"^trust=new$", session, re.M) and re.search(r"^HANDOFF=1$", session, re.M), "session set to a fresh start")
 
-        final = h.one_json(h.run("--resume", "two-story"), 0)
+        final = h.one_json(h.run("--tickets-per-session", "2", "--resume", "two-story"), 0)
         rc.check(final["status"] == "completed" and final["feature_accepted"] is True, "resume completes: %s" % final["status"])
         rc.check(final["delivery_id"] == paused["delivery_id"] and final["attempt"] == 2, "same delivery, attempt 2")
         retro = h.cli_run("retro", "two-story", "--strict", "--format", "json")
