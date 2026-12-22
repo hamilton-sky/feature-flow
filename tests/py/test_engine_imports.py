@@ -17,7 +17,7 @@ from helpers import ROOT
 PACKAGE = ROOT / "skywrights"
 ENTRIES = ("skywrights.command", "skywrights.commands.run", "skywrights.commands.run_loop",
            "skywrights.commands.retro")
-OPTIONAL = ("skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate",
+OPTIONAL = ("skywrights.commands.install", "skywrights.commands.uninstall",
             "skywrights.commands.evaluate",
             "skywrights.commands.publish", "skywrights.commands.launch_providers")
 

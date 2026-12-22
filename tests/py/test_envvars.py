@@ -43,7 +43,7 @@ class Names(unittest.TestCase):
             self.assertIn("`%s`" % name, text, name)
 
     def test_no_source_file_reads_a_flow_variable(self):
-        skip = {"envvars.py", "flow-trust.py", "migrate.py", "migrate_policy.py"}  # migrate translates the old names
+        skip = {"envvars.py", "flow-trust.py"}
         found = []
         for folder in ("skywrights", "scripts"):
             for path in (helpers.ROOT / folder).rglob("*.py"):

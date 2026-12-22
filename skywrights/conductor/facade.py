@@ -51,7 +51,6 @@ class Conductor(Workspace):
             raise Stop("run from the repository root to use .skywrights/commands.md")
         try:
             folder = state.state_dir(top)
-            state.migrate(git.git_dir(), folder, feature)
         except OSError as err:
             raise Stop("cannot write the flow state in %s: %s. this session must be allowed to write there"
                        % (top / state.STATE_DIR, err.strerror or err))

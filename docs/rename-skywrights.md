@@ -22,7 +22,7 @@ Kept because they name the mechanism and not the product: `FLOW-VERIFICATION`, `
 
 ## Moving an existing install
 
-`skywrights migrate --dry-run` lists what would happen and changes nothing; `skywrights migrate` does it. See [install.md](install.md#migrating-from-feature-flow).
+There is no migrate command. Install with `skywrights install --user`, delete `~/.feature-flow` and a repo's `.feature-flow/` by hand, and start a run paused under 0.75 again from its plan. See [install.md](install.md#coming-from-feature-flow).
 
 ## Name inventory
 
@@ -34,11 +34,11 @@ Counts are from `git grep -I` on the tree before the rename (fe57bf8), excluding
 | Compatibility interfaces (the `feature_flow` package, `.feature-flow/`, `FEATURE_FLOW_*`, `feature-flow-cli`, the skill, the plugin) | 1,827 `feature_flow`, 895 `.feature-flow`, 61 `FEATURE_FLOW`, 47 `feature-flow-cli` | renamed everywhere in tracked files; nothing answers to the old names |
 | Historical records | `docs/releases.md` entries 0.1.0 to 0.75.11, 67 files under `plans/` that executed the old names (acceptance scripts, `commands.md`) were updated; the rest of `plans/` is prose history | kept as written (about 3,000 hits) |
 
-Remaining old-name hits after the rename are the pointer package (`packaging/feature-flow-cli-pointer/`), the migration code and its tests, this page, the release workflow's pointer job, the `formerly Feature Flow` line in the README and `docs/releases.md` and `plans/` history.
+Remaining old-name hits after the rename are the pointer package (`packaging/feature-flow-cli-pointer/`), this page, the release workflow's pointer job, the `formerly Feature Flow` line in the README and `docs/releases.md` and `plans/` history.
 
 ## Rolling back
 
-Install `feature-flow-cli==0.75.11` from PyPI and, if you ran `migrate`, follow the rollback line it printed (it keeps the old folders renamed to `*.migrated-<UTC time>`).
+Install `feature-flow-cli==0.75.11` from PyPI; your old `~/.feature-flow` and `.feature-flow/` are untouched unless you deleted them.
 
 ## Owner decisions not done in code
 
