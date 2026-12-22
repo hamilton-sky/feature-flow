@@ -87,7 +87,7 @@ class SettingsLoad(unittest.TestCase):
 
     def test_the_defaults(self):
         s, _ = self.load()
-        self.assertEqual((s.root, s.profile, s.max_retries, s.max_rounds, s.gate_timeout, s.gate_on, s.per_session,
+        self.assertEqual((s.root, s.mode, s.max_retries, s.max_rounds, s.gate_timeout, s.gate_on, s.per_session,
                           s.small_files, s.small_lines, s.batch_size, s.scouts_on, s.relay, s.invoke),
                          (self.dir, "", 2, 3, 30, True, 4, 3, 60, MAX_BATCH, True, False, "/skywrights"))
         self.assertEqual(Settings.load("f", {}).root, Path("plans"))
@@ -101,18 +101,18 @@ class SettingsLoad(unittest.TestCase):
                          (5, 6, 7, True, 2, 1, 0, MAX_BATCH, False, True, "$skywrights"))
         self.assertEqual(self.load(batch="3")[0].batch_size, 3)
 
-    def test_the_profile_comes_from_commands_md_and_fills_the_environment(self):
+    def test_the_mode_comes_from_commands_md_and_fills_the_environment(self):
         (self.dir / "f").mkdir()
-        (self.dir / "f" / "commands.md").write_text("Profile: fast\n", encoding="utf-8")
+        (self.dir / "f" / "commands.md").write_text("Mode: small\n", encoding="utf-8")
         s, env = self.load()
-        self.assertEqual(s.profile, "fast")
+        self.assertEqual(s.mode, "small")
         self.assertEqual((s.per_session, s.scouts_on), (6, False))
         self.assertEqual(envvars.get("fast", environ=env), "1")  # filled for the code that reads it later, as before
 
     def test_the_agent_driver_has_no_session_limit_unless_it_set_one(self):
         self.assertEqual(self.load()[0].session_limit("person"), 4)
         self.assertEqual(self.load()[0].session_limit("agent"), 0)
-        self.assertEqual(self.load(SKYWRIGHTS_MODE="small")[0].session_limit("agent"), 0)  # a profile's 6 does not count
+        self.assertEqual(self.load(SKYWRIGHTS_MODE="small")[0].session_limit("agent"), 0)  # a mode's 6 does not count
         self.assertEqual(self.load(SKYWRIGHTS_MODE="small")[0].session_limit("person"), 6)
         self.assertEqual(self.load(tickets_per_session="2")[0].session_limit("agent"), 2)
 

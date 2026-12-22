@@ -6,7 +6,7 @@ The file is `.skywrights/state/brainstorm-<feature>.md`, in the git-ignored stat
 
 ## When
 
-- **`careful`** (the word, `SKYWRIGHTS_MODE=careful`, or `Mode: careful` in the conversation; the old `Profile:` line too): always.
+- **`careful`** (the word, `SKYWRIGHTS_MODE=careful`, or `Mode: careful` in the conversation): always.
 - **`brainstorm`** in the arguments: always.
 - **Otherwise**, offer it in one line when the idea is fuzzy: there is no bar yet, there are two real ways to build it, or the brief would carry more than two Unsure lines. On a no, go to the brief.
 - **Never** with `fast` (unless the user typed `brainstorm`), or when a plan exists.
@@ -24,7 +24,7 @@ A brainstorm has a **type**, which says who it is for. The user names it after `
 | `quick` | knows both and wants it short | light | light | one look, one or two options, no lens and no skeptic |
 | `explore` | is not sure it is worth building | light | normal | it ends in a Go or No-go Verdict, and only a Go goes on to the brief |
 
-A scout level is `off`, `light` (one helper, a quick pass), `normal` (the profile's count) or `deep` (as many as `careful` allows, each asking a different question). The user's `code=<level>` and `web=<level>` words win over the type's.
+A scout level is `off`, `light` (one helper, a quick pass), `normal` (the mode's count) or `deep` (as many as `careful` allows, each asking a different question). The user's `code=<level>` and `web=<level>` words win over the type's.
 
 ### The start card (stop 1 of 3)
 

@@ -57,14 +57,7 @@ Every agent call has a wall-clock limit that the mode sets: 60 minutes for `care
 
 ## Older names
 
-Each mode stands on one of the old profiles, so a plan made before modes runs exactly as before:
-
-| Old | Now |
-|---|---|
-| `fast`, `Profile: fast` | `small` |
-| `standard` | `feature` (and `explore`, once built) |
-| `careful` | `careful` |
-| `normal` | `fix` (and a plan with no `Mode:` or `Profile:` line) |
+The profile names of 0.75 and before are gone. `Profile:` in `commands.md`, and `fast`, `standard` or `normal` as a mode, stop the run and name the mode to use: `fast` is `small`, `standard` is `feature`, `normal` is `fix`, `careful` is `careful`.
 
 ## Settings the mode sets alone
 

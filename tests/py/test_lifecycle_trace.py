@@ -590,7 +590,7 @@ class EngineSeam(unittest.TestCase):
 
     def test_fix_one_ticket_one_reviewer_at_the_end_full_gate_each_ticket(self):
         events = self.events("fix")
-        self.assertEqual(events[:4], ["MODE-FIX", "START", "DRIVER-PERSON", "PROFILE-NORMAL"])
+        self.assertEqual(events[:3], ["MODE-FIX", "START", "DRIVER-PERSON"])
         for name in ("BUILD", "GATE-FULL", "GUARD-PASS", "DONEWHEN-PASS", "REVIEW-DEFERRED", "VERDICT-PASS", "FEATURE-PASS"):
             self.assertIn(name, events, name)
         self.assertNotIn("BASE-GATE-PASS", events)  # cp7: a fix needs no base gate; its plan must be test-first
@@ -612,7 +612,6 @@ class EngineSeam(unittest.TestCase):
     def test_explore_is_built_as_feature_after_discovery(self):
         events = self.events("explore")
         self.assertEqual(events[0], "MODE-EXPLORE")
-        self.assertIn("PROFILE-STANDARD", events)  # standard profile, i.e. Feature
         self.assertLess(events.index("BASE-GATE-PASS"), events.index("BUILD"))
         for name in ("REVIEW-DEFERRED", "CHECKPOINT-PASS", "FEATURE-PASS"):
             self.assertIn(name, events, name)
@@ -620,7 +619,6 @@ class EngineSeam(unittest.TestCase):
     def test_small_defers_ticket_reviews_to_one_review_of_the_whole_feature(self):
         events = self.events("small")
         self.assertEqual(events[:2], ["MODE-SMALL", "GATE-END"])
-        self.assertIn("PROFILE-FAST", events)
         self.assertNotIn("BASE-GATE-PASS", events)
         self.assertEqual(events.count("REVIEW-DEFERRED"), 2)
         self.assertEqual(events.count("REVIEW"), 1)
@@ -641,7 +639,7 @@ class EngineSeam(unittest.TestCase):
 
     def test_careful_builds_one_ticket_at_a_time_with_the_full_gate_on_each(self):
         events = self.events("careful")
-        self.assertEqual(events[:4], ["MODE-CAREFUL", "START", "DRIVER-PERSON", "PROFILE-CAREFUL"])
+        self.assertEqual(events[:3], ["MODE-CAREFUL", "START", "DRIVER-PERSON"])
         self.assertIn("BASE-GATE-PASS", events)
         self.assertEqual(events.count("GATE-FULL"), 2)  # the full gate on each ticket
         self.assertEqual(events.count("FOOTPRINT-PASS"), 2)

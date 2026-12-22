@@ -20,7 +20,7 @@ Both modes write JSON to stdout. Interactive prompts use stderr and require both
 
 Answers from the assessment and planning steps are private. A retry restores them only for the same feature, task, starting commit and execution mode. A resolved discovery question can proceed to implementation while retaining the original risk and file constraints. An answer never authorizes a plan.
 
-The result includes `execution_mode` and, once routed, `strategy`. Direct edits use `quick`. Discovery uses `explore`. Planned work keeps the `fix`, `small`, `feature` and `careful` profiles so existing plans retain their checks. Normally let the router choose. An assessment must be a single JSON object with unique keys. A consultation cannot lower the assessed risk or change a known file list.
+The result includes `execution_mode` and, once routed, `strategy`. Direct edits use `quick`. Discovery uses `explore`. Planned work keeps the `fix`, `small`, `feature` and `careful` modes so existing plans retain their checks. Normally let the router choose. An assessment must be a single JSON object with unique keys. A consultation cannot lower the assessed risk or change a known file list.
 
 Existing `--non-interactive` and `SKYWRIGHTS_UNATTENDED=1` callers select CI. The run command sets the driver from this choice. The same table of [who answers a stop](ci.md#who-answers-a-stop) applies in both modes. In CI, delegating a ticket question to the product owner and allowing bounded plan repairs remain separate opt-ins. Neither grants plan approval or permits a full replan.
 

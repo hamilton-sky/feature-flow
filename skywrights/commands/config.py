@@ -36,8 +36,8 @@ def _source(key, user, s):
     """Where one setting's value came from: the private channel, else the mode for a setting the mode governs."""
     if user.get(key) and key not in s.filled:
         return "%s=%s (private)" % (key, user[key])
-    if key in s.filled or (s.profile and key in MODE_SETS):
-        return "mode %s" % (s.mode or s.profile)
+    if key in s.filled or (s.mode and key in MODE_SETS):
+        return "mode %s" % s.mode
     return "built-in"
 
 
@@ -46,7 +46,7 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None):
     after Settings.load filled the mode in, for the settings the conductor reads from it as it runs. driver is
     (who drives the run, where that came from), as run_driver gives it."""
     commands = plan_commands.optional(commands)
-    mode_from = "mode %s" % (s.mode or s.profile) if s.profile else "built-in"
+    mode_from = "mode %s" % s.mode if s.mode else "built-in"
     out = []
     if s.review == "ticket":
         reviews = "two side by side on every ticket" if s.reviewers == 2 else "one on every ticket"
@@ -62,7 +62,7 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None):
         gate = "each ticket" if s.gate_every == 1 else "at the end" if s.gate_every == 0 else "every %d tickets" \
             % s.gate_every
         gate_from = ("commands.md (Gate: %s)" % gate_line if gate_line
-                     else mode_from if s.profile in GATE_DEFAULTS else "built-in")
+                     else mode_from if s.mode in GATE_DEFAULTS else "built-in")
     out.append(("full gate and review", gate, gate_from))
     out.append(("gate at the base", "on" if s.base_gate else "off", _source("base_gate", user, s)))
     scouts = "off" if not s.scouts_on else "code %s, web %s" % (s.scout_code, s.scout_web)
@@ -122,7 +122,7 @@ def _toplevel():
 
 def render(feature, user, s, commands, everything=False, loaded=None, driver=None):
     doc = plan_commands.optional(commands)
-    mode = s.mode or ("fix" if s.profile == "normal" else "")
+    mode = s.mode
     source = _mode_source(user, doc)
     if commands == plan_commands.project() or commands == plan_commands.project().absolute():
         if not user.get("SKYWRIGHTS_MODE"):

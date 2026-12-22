@@ -110,5 +110,5 @@ def agent_timeout(environ, top=None, feature=None):
         if not value.isascii() or not value.isdigit() or not int(value):
             raise ValueError("commands.md's Agent timeout: line must be a whole number of minutes above 0, not %s" % value)
         return int(value) * 60
-    _, profile = modes.resolve(environ, plan_commands.mode(plan, top or ".") if feature else "", document.value("Profile"))
-    return modes.AGENT_MINUTES.get(profile, modes.AGENT_MINUTES["standard"]) * 60
+    mode = modes.resolve(environ, plan_commands.mode(plan, top or ".") if feature else "", document.value("Profile"))
+    return modes.AGENT_MINUTES.get(mode, modes.AGENT_MINUTES["feature"]) * 60

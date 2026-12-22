@@ -61,8 +61,8 @@ def resolve_mode(feature, brief=None, environ=None):
     folder = Path(envvars.get("dir", environ=environ) or "plans") / feature
     commands = plan_commands.resolve(folder)
     try:
-        mode, _ = modes.resolve(environ, written or plan_commands.mode(folder),
+        mode = modes.resolve(environ, written or plan_commands.mode(folder),
                                       commands_value(commands, "Profile"))
-    except modes.UnknownProfile as err:
+    except modes.UnknownMode as err:
         raise ValueError(str(err)) from err
     return mode or DEFAULT

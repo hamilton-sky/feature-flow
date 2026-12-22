@@ -35,7 +35,7 @@ class Draft(unittest.TestCase):
         shutil.move(str(state / "draft-root" / "plans" / "csv"), str(state / "draft" / "csv"))
         self.draft = state / "draft" / "csv"
         self.commands = self.draft / "commands.md"
-        self.commands.write_text(self.commands.read_text(encoding="utf-8") + "Profile: `standard`\n", encoding="utf-8")
+        self.commands.write_text(self.commands.read_text(encoding="utf-8") + "Mode: `feature`\n", encoding="utf-8")
         self.accepted = self.dir / "plans" / "csv"
 
     def digest(self):

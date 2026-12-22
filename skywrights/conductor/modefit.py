@@ -59,15 +59,14 @@ def facts(folder):
 
 
 def plan_mode(folder):
-    """The mode on the plan's `Mode:` line (an old `Profile:` line is read too), "" for none."""
+    """The mode on the plan's `Mode:` line (an old `Profile:` line is refused), "" for none."""
     commands = plan_commands.resolve(folder)
     if not commands.is_file():
         return ""
     text = commands.read_text(encoding="utf-8")
     try:
-        return modes.resolve({}, plan_commands.mode(folder),
-                             tickets.commands_text_value(text, "Profile"))[0]
-    except modes.UnknownProfile:
+        return modes.resolve({}, plan_commands.mode(folder), tickets.commands_text_value(text, "Profile"))
+    except modes.UnknownMode:
         return ""
 
 

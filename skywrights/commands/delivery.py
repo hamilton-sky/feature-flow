@@ -122,7 +122,7 @@ def preview(result, folder, doc, revision, plan_digest, parent=None):
     if not scope or not all(n.isdigit() for n in scope) or len(scope) != len(set(scope)):
         raise ValueError("expected a nonempty, unique ticket inventory")
     mode = result["selected_route"]
-    # Resolve overrides using the same profile code as the conductor, including
+    # Resolve overrides using the same mode code as the conductor, including
     # in a private draft folder. Never modify the launcher's real environment.
     env = dict(os.environ)
     envvars.put("dir", str(folder.parent), env)

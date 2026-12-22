@@ -39,7 +39,7 @@ class Conductor(Workspace):
         self.commands = commands.resolve(self.plan)
         if self.commands == commands.project().absolute():
             self.commands = commands.project()
-        for name in ("profile", "max_retries", "max_rounds", "gate_timeout", "gate_on", "small_files",
+        for name in ("max_retries", "max_rounds", "gate_timeout", "gate_on", "small_files",
                      "small_lines", "batch_size", "scouts_on", "relay", "invoke", "reviewers", "review"):
             setattr(self, name, getattr(settings, name))
         self.checks_ran = False
@@ -143,8 +143,6 @@ class Conductor(Workspace):
         self.log("TAKEOVER" if takeover else "START")
         guards.log_resumes(self)
         self.log("DRIVER-%s" % self.driver().upper())
-        if self.profile:
-            self.log("PROFILE-%s" % self.profile.upper())
         return "OK %s" % token
 
     def next(self):

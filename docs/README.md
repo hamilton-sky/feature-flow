@@ -25,7 +25,7 @@ The README covers what skywrights is and how to start. These pages hold the rest
 | | [Files are the truth](source-of-truth.md) | you want to know what the page can and cannot change, and what Plan vs reality shows |
 | | [Plans and tickets](plans-and-tickets.md) | you are reading or editing a plan |
 | | [Modes](modes.md) | you want to pick fix, small, feature, careful or explore, and know what each sets |
-| | [Speed and long runs](speed.md) | you want the profiles behind the modes, side-by-side lanes, the fast path, checkpoints, a time budget, handoffs, or a run that stopped (`doctor`, `resume`, plan repairs) |
+| | [Speed and long runs](speed.md) | you want what each mode sets, the fast path, checkpoints, a time budget, handoffs, or a run that stopped (`doctor`, `resume`, plan repairs) |
 | | [Scouts and helper agents](helpers.md) | you want the scouts, the architect, designer and product owner, or the tester |
 | | [Limits and safety](limits.md) | you want to know what the checks cannot stop, and what is protected |
 | **Reference** | [Commands and settings](commands-and-settings.md) | you need a script command or a setting |

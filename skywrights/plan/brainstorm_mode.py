@@ -140,7 +140,7 @@ def read(plan_dir, state_dir, feature):
 def helper_profile(environ, brainstorm):
     """The row of LIMITS a brainstorm's helpers count against: careful when SKYWRIGHTS_MODE says
     careful, or, with neither set, when the brainstorm's own `Mode:` line does; else normal."""
-    named = modes.env_profile(environ)
+    named = modes.env_mode(environ)
     if named:
         return "careful" if named == "careful" else "normal"
     return "careful" if (brainstorm or {}).get("mode") == "careful" else "normal"

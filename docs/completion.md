@@ -12,7 +12,7 @@ Interactive and CI/CD runs use the same engineering and verification rules. Inte
 |---|---|
 | Scope, commands and acceptance criteria | The repository and approved request define the work and the runnable checks. |
 | Route and review obligations | Assessment chooses direct work, diagnosis, planning or discovery. Discovery can raise risk. It preserves obligations established earlier. Renew review and approval if an assessment requires a stronger plan. |
-| Profile and mode | A mode selects defaults. Older profiles remain supported presets. The ticket level can require additional scrutiny after the diff is known. |
+| Mode | A mode selects defaults. The ticket level can require additional scrutiny after the diff is known. |
 | Cadence and scheduling | Serial and batch execution distribute work. The effective gate cadence determines when to verify. It cannot erase a required ticket check. |
 | Agent and provider | The engine names the role. The [launcher](model-routing.md) resolves a model and interprets its response. |
 
