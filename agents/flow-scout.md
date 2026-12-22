@@ -6,6 +6,7 @@ tools:
 - Glob
 - Grep
 - Bash
+disallowedTools: Write, Edit, MultiEdit, NotebookEdit
 model: haiku
 hooks:
   PreToolUse:

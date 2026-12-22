@@ -108,6 +108,16 @@ class Launchers(unittest.TestCase):
                        if launch.read_only(launch.role_file(ROOT / "scripts", path.stem, ROOT)))
         self.assertEqual(found, sorted(READ_ONLY))
 
+    def test_a_read_only_role_file_denies_the_write_tools_and_few_keep_bash(self):
+        # a plugin's agents run without their hooks, so Bash only stays where the role runs commands to do its job:
+        # the reviewer runs the Done when checks, the plan reviewer the plan lint, the scout git show, diff and log
+        keeps_bash = {"ticket-reviewer", "plan-reviewer", "flow-scout"}
+        for name in READ_ONLY:
+            text = (ROOT / "agents" / ("%s.md" % name)).read_text(encoding="utf-8")
+            front = text.split("\n---\n", 1)[0]
+            self.assertIn("\ndisallowedTools: Write, Edit, MultiEdit, NotebookEdit\n", front, name)
+            self.assertEqual("\n- Bash\n" in front + "\n", name in keeps_bash, name)
+
     def test_codex_runs_a_read_only_role_in_the_read_only_sandbox(self):
         argv = launch.get("codex").command("ticket-reviewer", PROMPT, ROOT, self.reply)
         self.assertEqual(after(argv, "--sandbox"), "read-only")

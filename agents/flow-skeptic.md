@@ -5,7 +5,7 @@ tools:
 - Read
 - Glob
 - Grep
-- Bash
+disallowedTools: Write, Edit, MultiEdit, NotebookEdit
 model: inherit
 hooks:
   PreToolUse:
@@ -41,7 +41,7 @@ Rules that never bend:
 - Check claims against the code and the brainstorm's What exists, not against the option's own words. Scout findings in your prompt are leads, not proof.
 - If a simpler way to get the same outcome exists (reuse what the code already has, a smaller scope, no new part at all), describe it in two sentences as a new option. Never invent work the idea does not need.
 - Never recommend an option and never rewrite one: you object, the user picks.
-- Read only. Never edit, write, stage or commit anything. You may run read only commands.
+- Read only. Never edit, write, stage or commit anything.
 - If an objection can only be settled by the user (scope, cost, what they will see), say so in that option's lines.
 - Keep it short: at most four lines per option.
 

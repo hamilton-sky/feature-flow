@@ -5,7 +5,7 @@ tools:
 - Read
 - Glob
 - Grep
-- Bash
+disallowedTools: Write, Edit, MultiEdit, NotebookEdit
 model: inherit
 hooks:
   PreToolUse:
