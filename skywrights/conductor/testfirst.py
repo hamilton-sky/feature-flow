@@ -48,7 +48,7 @@ def recorded(c):
     try:
         data = json.loads(_ledger(c).get(KEY + c.get("num")) or "")
         ok = (isinstance(data, dict) and isinstance(data["red"], str) and isinstance(data["digest"], str)
-              and isinstance(data["tests"], list) and isinstance(data["control"], str))
+              and isinstance(data["tests"], list))
     except (ValueError, KeyError):
         return None
     return data if ok else None
@@ -116,8 +116,8 @@ def accept_red(c):
     if fast and quick.has(fast):
         filled = quick.fill(fast, paths, root=cwd)
     command = filled or test
-    kind, category, detail = proof.red_run(command, c.gate_timeout, cwd=cwd, required=_required(c, document))
-    if not kind:
+    red, category, detail = proof.red_run(command, c.gate_timeout, cwd=cwd, required=_required(c, document))
+    if not red:
         if category == "passed":
             return ("the test passes at the red commit %s, so it shows no failing test before the code. %s\n%s"
                     % (head[:10], redo, detail))
@@ -125,7 +125,7 @@ def accept_red(c):
                 "missing runner or setup failure cannot prove a failing test." % detail)
     _ledger(c)[KEY + c.get("num")] = json.dumps({
         "red": head, "tests": sorted(paths), "digest": proof.tests_digest(head, paths, cwd),
-        "control": command if kind == "unclassified" else "", "via": "Quick" if filled else "Test"})
+        "via": "Quick" if filled else "Test"})
     c.save()
     c.log("TESTFIRST-RED " + head[:10])
     return ""
@@ -133,7 +133,7 @@ def accept_red(c):
 
 class TestFirst:
     """The check after the fix, for a `Test first: yes` ticket: the engine's recorded red commit is still in the
-    history, its test files are as they were, and a red that showed only a failing exit now passes."""
+    history and its test files are as they were. The green half is the normal gate."""
 
     def run(self, c):
         ticket = c.ticket_at_base()
@@ -155,12 +155,6 @@ class TestFirst:
             return self.fail(c, "test files of the red commit %s changed after it: %s. Restore them with `git "
                                 "checkout %s -- <file>` and fix the code instead"
                              % (record["red"][:10], ", ".join(record["tests"]), record["red"][:10]))
-        if record["control"]:
-            ok, detail = proof.current_green(record["control"], c.gate_timeout, cwd=cwd,
-                                             required=_required(c, document))
-            if not ok:
-                c.log("TESTFIRST-GREEN-FAIL")
-                return "test first", detail, []
         c.log("TESTFIRST-PASS")
         return None, "", ["the conductor saw %s fail the %s command before the code"
                           % (record["red"][:10], record.get("via", "Test"))]

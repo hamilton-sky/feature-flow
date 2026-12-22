@@ -48,6 +48,10 @@ def claim(ws):
     owner = "story_lane." + name
     if ws.all.get(owner, lane) != lane:
         raise Stop("story %s is already assigned to lane %s" % (name, ws.all[owner]))
+    held = ws.get("story_claim")
+    if (held and tickets.status(ws.at(ws.ticket())) == "claimed"
+            and git.is_ancestor(held, "HEAD", cwd=ws.folder)):  # the fix call after the red call: still claimed
+        return
     sha = transition(ws, ("open", "ready-for-agent"), "claimed")
     if owner not in ws.all:
         ws.all[owner] = lane

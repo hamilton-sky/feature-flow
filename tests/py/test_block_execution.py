@@ -677,21 +677,21 @@ class BlockExecution(unittest.TestCase):
         self.assertIsNone(attempts[0]["evidence"])
         self.assertEqual(self.marks(), ["compat", "compat"])
 
-    def test_takeover_restores_historical_checkout_before_pin_check(self):
+    def test_takeover_restores_a_batch_checkout_before_pin_check(self):
         earlier = self.repo.head()
         self.write_flow(extra("compatibility", "compat"))
         approved = self.repo.head()
         home = self.repo.git("symbolic-ref", "--short", "HEAD")
         self.start()
-        # A test-first proof saves its restore target before detaching to the failing test commit.
+        # Judging a batch saves its restore target before it checks out a ticket's own commit.
         with self.repo.path(STATE).open("a", encoding="utf-8") as handle:
-            handle.write("restore=%s\n" % home)
+            handle.write("batch_restore=%s\n" % home)
         self.repo.git("checkout", "-q", "--detach", earlier)
         self.trust = "new"
         self.environment["takeover"] = "1"
         self.start()
         self.assertEqual(self.repo.head(), approved)
-        self.assertFalse(self.repo.state().get("restore"))
+        self.assertFalse(self.repo.state().get("batch_restore"))
         self.assertIn("DONE f", self.run_flow("next"))
 
     def wait_for(self, path):

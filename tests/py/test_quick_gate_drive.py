@@ -106,6 +106,8 @@ class QuickPlaceholderTestFirst(unittest.TestCase):
             if step == len(files) - 1:
                 repo.set_status("plans/f/tasks/01-a.md", "resolved")
             repo.commit("step %d" % step)
+            if step == 0:  # the red call ends: the engine runs the filled Quick command on the new test file
+                self.assertTrue(repo.flow("next", **env)[1].startswith("BUILD"))
         repo.flow("next", **env)
         return repo
 

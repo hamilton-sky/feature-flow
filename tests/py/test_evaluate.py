@@ -148,7 +148,6 @@ class StopKindTests(unittest.TestCase):
     def test_each_kind(self):
         cases = {"01 still fails the gate (full) after 3 round(s)": "work",
                  "02 is still unresolved after 2 attempt(s)": "work",
-                 "03 failed the test-first check the same way twice: x": "work",
                  "the ticket needs a file. fix the plan (replan-prompt repair), not the build": "plan",
                  "04 passed its review but touched y, and it was rebuilt once already. its Touches line is likely "
                  "too narrow": "plan",

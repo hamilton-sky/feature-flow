@@ -232,7 +232,7 @@ class StoryDrive(unittest.TestCase):
         self.assertEqual(self.repo.state()["checkpoint_round"], "1")
         self.assertIn("CHECKPOINT-FAIL", self.events())
 
-    def test_a_reopened_story_ticket_keeps_its_test_first_pass(self):
+    def test_a_reopened_story_ticket_keeps_its_red_commit_and_skips_the_red_call(self):
         self.setup([("s1", []), ("s1", ["Touches: w2/, tests/"]), ("s1", []), ("s2", []), ("s2", []), ("s2", [])], first=(2,))
         self.flow("next")
         self.finish(1)
@@ -240,6 +240,8 @@ class StoryDrive(unittest.TestCase):
         self.repo.path("tests").mkdir(exist_ok=True)
         self.repo.path("tests/red.txt").write_text("red\n", encoding="utf-8")
         self.repo.commit("test(f): 02 failing test")
+        rc, out = self.flow("next")  # the engine saw the test fail: the fix call is out
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
         self.finish(2, "bad.txt")
         self.advance(3)
         self.finish(3)
@@ -254,8 +256,7 @@ class StoryDrive(unittest.TestCase):
         self.advance(3)
         self.finish(3)
         rc, out = self.flow("next")
-        self.assertNotIn("TESTFIRST-LOST-START", self.events())
-        self.assertIn("TESTFIRST-KEPT", self.events())
+        self.assertEqual(self.events().count("TESTFIRST-RED"), 1)
         self.assertNotIn("STOP", out.split()[0], out)
 
     def test_a_red_full_run_at_the_last_ticket_reopens_only_that_ticket(self):

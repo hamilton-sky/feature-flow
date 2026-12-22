@@ -871,6 +871,8 @@ pyflow hello next
 BASE="$(git rev-parse HEAD)"
 expect_has "the demo drive: next hands out BUILD for 01" "BUILD plans/hello/tasks/01-greet-function.md 01" "$OUT"
 printf '%s' "$HELLO_TEST" > test_hello.py; git add -A; git commit -qm "test: greet"
+pyflow hello next
+expect_has "the red call ends and the fix call is handed out" "BUILD plans/hello/tasks/01-greet-function.md 01 $BASE" "$OUT"
 printf '%s' "$HELLO_CODE" > hello.py; resolve_hello; git add -A; git commit -qm "feat: greet"
 pyflow hello next
 expect_has "the demo reaches REVIEW with the checks on" "REVIEW plans/hello/tasks/01-greet-function.md 01 $BASE" "$OUT"

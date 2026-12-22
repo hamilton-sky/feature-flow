@@ -242,10 +242,9 @@ def test_commit(feature, num, cwd=None, depth=1000):
 
 
 def red_run(command, timeout, *, cwd=None, required=False):
-    """Run command once, in place, at HEAD (the red test commit). Returns (kind, category, detail). kind is
-    "assertion" when the failure shows an assertion, "unclassified" for a plain failing exit that the green
-    control must confirm after the fix, and "" when the run cannot show a failing test. category and detail
-    say what happened, with a bounded, redacted output tail."""
+    """Run command once, in place, at HEAD (the red test commit). Returns (red, category, detail): red is True
+    when it failed like a test (an assertion, or a plain failing exit that `required` evidence does not allow),
+    and category and detail say what happened, with a bounded, redacted output tail."""
     head = git.head(cwd=cwd)
     began = time.monotonic()
     with tempfile.TemporaryFile() as log:
@@ -254,7 +253,7 @@ def red_run(command, timeout, *, cwd=None, required=False):
             code, timed_out = proc.run(args, use_shell, log, timeout, cwd=cwd)
         except OSError as err:
             category = "runner launch failure"
-            return "", category, _diagnostic(head, None, str(err), time.monotonic() - began, category)
+            return False, category, _diagnostic(head, None, str(err), time.monotonic() - began, category)
         log.seek(0)
         evidence, issue = execution.replay_lines(
             (line.decode("utf-8", "replace") for line in log), success=code == 0, required=required)
@@ -274,38 +273,12 @@ def red_run(command, timeout, *, cwd=None, required=False):
         category = "assertion failure" if evidence or _ASSERTION.search(output) else "unclassified failure"
     detail = _diagnostic(head, code, output, time.monotonic() - began, category)
     if git.head(cwd=cwd) != head or git.changes(cwd=cwd):
-        return "", "changed the checkout", "the test command changed HEAD or the working tree"
-    if category == "assertion failure":
-        return "assertion", category, detail
-    if category == "unclassified failure" and not required:
-        return "unclassified", category, detail
-    return "", category, detail
+        return False, "changed the checkout", "the test command changed HEAD or the working tree"
+    red = category == "assertion failure" or (category == "unclassified failure" and not required)
+    return red, category, detail
 
 
 def tests_digest(revision, paths, cwd=None):
     """One digest of the blob ids and modes the paths have at revision (a missing path counts as missing)."""
     listing = git._git("ls-tree", "-r", "-z", revision, "--", *sorted(paths), cwd=cwd).stdout
     return hashlib.sha256(listing.encode("utf-8", "surrogateescape")).hexdigest()
-
-
-def current_green(command, timeout, *, cwd=None, required=False):
-    """Run the current Test command before reusing historical red evidence."""
-    head = git.head(cwd=cwd)
-    began = time.monotonic()
-    with tempfile.TemporaryFile() as log:
-        args, use_shell = gate.shell(command)
-        try:
-            code, timed_out = proc.run(args, use_shell, log, timeout, cwd=cwd)
-        except OSError as err:
-            return False, _diagnostic(head, None, str(err), time.monotonic() - began, "runner launch failure")
-        log.seek(0)
-        issue = execution.problem_lines((line.decode("utf-8", "replace") for line in log), success=code == 0,
-                                        required=required)
-        log.seek(max(0, log.seek(0, os.SEEK_END) - 65536))
-        output = log.read().decode("utf-8", "replace")
-    if git.head(cwd=cwd) != head or git.changes(cwd=cwd):
-        return False, "the current Test command changed HEAD or the working tree"
-    if not timed_out and code == 0 and not issue:
-        return True, ""
-    category = "timeout" if timed_out else issue or "failed green run"
-    return False, _diagnostic(head, code, output, time.monotonic() - began, category)

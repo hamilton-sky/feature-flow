@@ -413,15 +413,6 @@ class TestFirst(unittest.TestCase):
         self.assertSentBack(out)
         self.assertIn("no red commit was recorded", self.findings())
 
-    def test_a_red_that_only_failed_by_exit_needs_the_command_green_after_the_fix(self):
-        self.prepare(test_cmd=py("import os,sys; sys.exit(0 if os.path.exists('code.txt') else 2)"))
-        self.fix_call()
-        record = self.repo.state()["testfirst_red_01"]
-        self.assertIn('"control": "', record)
-        self.resolve_with("code.txt")
-        rc, out = self.repo.flow("next")
-        self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
-
     def test_gate_off_skips_test_first(self):
         self.prepare(extra="Gate: off unsafe\n")
         self.resolve_with("tests/t.txt", "code.txt")
@@ -457,27 +448,27 @@ class RedRun(unittest.TestCase):
         return proof.red_run(command, timeout, cwd=str(self.repo.dir), **kw)
 
     def test_a_missing_runner_is_not_a_failing_test(self):
-        kind, category, detail = self.red(".venv/bin/unavailable-python tests/t.txt")
-        self.assertEqual((kind, category), ("", "setup or runner failure"))
+        red, category, detail = self.red(".venv/bin/unavailable-python tests/t.txt")
+        self.assertEqual((red, category), (False, "setup or runner failure"))
 
     def test_setup_errors_and_a_passing_run_cannot_prove_red(self):
         for code in ("raise SystemExit(127)", "import sys; sys.exit('setup failed')", "pass"):
             with self.subTest(code=code):
-                self.assertEqual(self.red(py(code))[0], "")
+                self.assertFalse(self.red(py(code))[0])
 
-    def test_a_plain_failing_exit_is_red_only_after_the_green_control(self):
+    def test_a_plain_failing_exit_is_red_unless_assertion_evidence_is_required(self):
         for code in ("raise SystemExit(1)", "raise SystemExit(2)"):
             with self.subTest(code=code):
-                self.assertEqual(self.red(py(code))[0], "unclassified")
-        self.assertEqual(self.red(py("raise SystemExit(1)"), required=True)[0], "")
+                self.assertEqual(self.red(py(code))[:2], (True, "unclassified failure"))
+        self.assertFalse(self.red(py("raise SystemExit(1)"), required=True)[0])
 
     def test_a_discovery_import_error_does_not_prove_red(self):
         self.repo.path("test_example.py").write_text(
             "import unittest\nimport module_added_by_implementation\nclass T(unittest.TestCase):\n"
             "    def test_value(self): self.assertEqual(module_added_by_implementation.value, 7)\n")
         self.repo.commit("test")
-        kind, category, detail = self.red("%s -m unittest test_example" % PY)
-        self.assertEqual((kind, category), ("", "setup or runner failure"))
+        red, category, detail = self.red("%s -m unittest test_example" % PY)
+        self.assertEqual((red, category), (False, "setup or runner failure"))
         self.assertIn("ModuleNotFoundError", detail)
 
     def test_structured_red_is_evidence(self):
@@ -485,26 +476,27 @@ class RedRun(unittest.TestCase):
                   '"executed":1,"passed":0,"failed":1,"skipped":0,"errors":0}')
         command = py("print(bytes.fromhex(%r).decode()); print('x' * 70000); raise SystemExit(1)"
                      % report.encode().hex())
-        self.assertEqual(self.red(command)[:2], ("assertion", "assertion failure"))
+        self.assertEqual(self.red(command)[:2], (True, "assertion failure"))
 
     def test_an_assertion_failure_is_evidence(self):
-        self.assertEqual(self.red(py("print('AssertionError: missing feature'); raise SystemExit(1)"))[0], "assertion")
+        self.assertEqual(self.red(py("print('AssertionError: missing feature'); raise SystemExit(1)"),
+                                  required=True)[:2], (True, "assertion failure"))
 
     def test_setup_diagnostics_are_bounded_and_sanitized(self):
         code = "print('x' * 5000); print('setup failed password=secret-value'); raise SystemExit(1)"
-        kind, category, detail = self.red(py(code))
-        self.assertEqual((kind, category), ("", "setup or runner failure"))
+        red, category, detail = self.red(py(code))
+        self.assertEqual((red, category), (False, "setup or runner failure"))
         self.assertIn("password=[redacted]", detail)
         self.assertNotIn("secret-value", detail)
         self.assertLess(len(detail), 1600)
 
     def test_a_timed_out_red_run_does_not_count(self):
-        kind, category, detail = self.red(py("import time; time.sleep(30)"), timeout=0.02)
-        self.assertEqual((kind, category), ("", "timed out after 0.02 minutes"))
+        red, category, detail = self.red(py("import time; time.sleep(30)"), timeout=0.02)
+        self.assertEqual((red, category), (False, "timed out after 0.02 minutes"))
 
     def test_a_run_that_leaves_the_checkout_changed_does_not_count(self):
-        kind, category, detail = self.red(py("open('left-over.txt', 'w').write('x'); raise SystemExit(1)"))
-        self.assertEqual(kind, "")
+        red, category, detail = self.red(py("open('left-over.txt', 'w').write('x'); raise SystemExit(1)"))
+        self.assertFalse(red)
         self.assertIn("changed HEAD or the working tree", detail)
 
     def test_the_digest_follows_the_content_and_mode_of_the_files(self):
