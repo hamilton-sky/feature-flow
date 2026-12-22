@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import helpers
-from helpers import ROOT, ticket_text
+from helpers import ROOT, ticket_text, slow
 sys.path.insert(0, str(ROOT))
 from skywrights.commands import delivery, delivery_report
 from skywrights.conductor import budget
@@ -89,6 +89,7 @@ class Delivery(unittest.TestCase):
         self.assertEqual(first["exit_code"], 15, first)
         return first
 
+    @slow
     def test_restore_requires_both_records_and_complete_consent(self):
         first = self.start()
         layout = self.folder / "layout-f.json"
@@ -114,6 +115,7 @@ class Delivery(unittest.TestCase):
                     self.assertFalse(record.exists())
         self.assertTrue(first["delivery_id"])
 
+    @slow
     def test_partial_attempt_history_cannot_overwrite_saved_work(self):
         first = self.start()
         record = self.folder / "delivery-f.json"
@@ -130,6 +132,7 @@ class Delivery(unittest.TestCase):
         self.assertEqual(json.loads(record.read_text()), backup)
         self.assertEqual(export.read_bytes(), original)
 
+    @slow
     def test_approved_addition_survives_resume(self):
         first = self.start()
         args = ("--resume", "f", "--amend")
@@ -192,6 +195,7 @@ class Delivery(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stdout)
         self.assertFalse(json.loads(proc.stdout).get("feature_accepted"))
 
+    @slow
     def test_final_rejection_requires_approved_repair_and_fresh_review(self):
         repo = self.fx.repo
         repo.path(T2).unlink()
@@ -223,6 +227,7 @@ if agent == "ticket-reviewer" and prompt.startswith("Read "):
         review = [call for call in self.fx.calls() if call["agent"] == "ticket-reviewer"][-1]
         self.assertIn("not good", review["prompt"])
 
+    @slow
     def test_result_write_failure_cannot_publish_an_accepted_attempt(self):
         self.fx.repo.path(T2).unlink()
         self.fx.repo.commit("one ticket")

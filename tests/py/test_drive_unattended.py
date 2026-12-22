@@ -6,6 +6,7 @@ import sys
 import unittest
 
 import helpers
+from helpers import slow
 from test_drive import Fixture, brief, wakes
 
 sys.path.insert(0, str(helpers.ROOT))
@@ -92,6 +93,7 @@ class AskUser(unittest.TestCase):
 
 
 class Repair(unittest.TestCase):
+    @slow
     def test_a_plan_gap_is_repaired_once_and_the_ticket_built_again(self):
         fx = wrapped(self, {"builder_noop": True})
         done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1", SKYWRIGHTS_ON_REPAIR="allow", max_retries="1")

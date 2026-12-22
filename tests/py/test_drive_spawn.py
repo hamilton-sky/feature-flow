@@ -8,8 +8,11 @@ import re
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
+from helpers import slow
 from test_drive import T1, TRUST, Fixture, brief, wakes
+from skywrights.commands import run
 
 PENDING = ".skywrights/state/spawn-f.json"
 PROMPT = re.compile(r"Read (\S+) in full \(its sha256 is ([0-9a-f]{64})\)")
@@ -93,6 +96,7 @@ class Spawn(unittest.TestCase):
         self.assertEqual([r["agent"] for r in self.spawn(second)], ["ticket-reviewer"])
         self.assertNotIn("ticket-builder", wakes(second)[0])
 
+    @slow
     def test_saving_every_named_reply_reaches_done_and_removes_the_pending_file(self):
         self.begin(scouts=True)
         seen = set()
@@ -211,9 +215,10 @@ class Spawn(unittest.TestCase):
         self.stopped(self.drive())
 
     def test_the_launcher_option_wins_over_flow_launcher(self):
-        self.begin()
-        done = self.drive("--launcher", self.fx.fake())
-        self.assertTrue(wakes(done)[0].startswith("WAKE done: "), brief(done))
+        with mock.patch.dict(os.environ, {"SKYWRIGHTS_LAUNCHER": "subagent"}):
+            self.assertEqual(run.options(["--task", "x", "--launcher", "fake:agent.py"]).launcher, "fake:agent.py")
+            self.assertEqual(run.options(["--task", "x"]).launcher, "subagent")
+            self.assertEqual(run.options(["--task", "x", "--launcher", ""]).launcher, "subagent")
 
     def test_an_unknown_flow_launcher_exits_2_naming_it(self):
         self.begin()

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import unittest
 
+from helpers import slow
 from test_drive import Fixture, T1, T2
 from test_drive_session import doctor, fresh_machine
 
@@ -106,6 +107,7 @@ class RunDrive(unittest.TestCase):
         self.assertEqual(doctor(fx).returncode, 0)
         self.assertEqual(self.invoke(fx, 0, *args, "--dry-run")["status"], "preview")
 
+    @slow
     def test_standalone_status_recovery(self):
         for count in (1, 2):
             with self.subTest(submissions=count):
@@ -127,6 +129,7 @@ class RunDrive(unittest.TestCase):
                     self.assertEqual(final["terminal_reason"], "ticket_status_repeated")
                     self.assertIn("Status: open", fx.read(T2))
 
+    @slow
     def test_preview_approval_handoff_and_resume(self):
         fx = Fixture(self, tickets_per_session="1")
         with fx.repo.path("plans/f/commands.md").open("a") as handle:

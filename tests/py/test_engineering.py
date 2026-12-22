@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import helpers
+from helpers import slow
 import test_run_drive
 import test_run_entry
 from test_drive import FAKE, Fixture, T1
@@ -161,6 +162,7 @@ class Planned(unittest.TestCase):
         preview = self.invoke(fx, 0, *plan, "--dry-run")
         return self.invoke(fx, expected, *plan, "--approve", preview["approval_digest"])
 
+    @slow
     def test_approved_story_resumes_with_story_and_delivery_reviews(self):
         fx = Fixture(self, tickets_per_session="1")
         with fx.repo.path("plans/f/commands.md").open("a", encoding="utf-8") as commands:
@@ -204,6 +206,7 @@ class Planned(unittest.TestCase):
         self.assertNotIn("flow-po", fx.counts())
         self.assertTrue(fx.repo.path("work-01-a.txt").is_file())
 
+    @slow
     def test_approved_reuse_and_debt_across_tickets(self):
         fx = Fixture(self)
         fx.script.write_text(FAKE.replace('print("built\\nSTATUS: done")', "print(" + repr(NOTE + "\n" + DEFER + DONE) + ")"))

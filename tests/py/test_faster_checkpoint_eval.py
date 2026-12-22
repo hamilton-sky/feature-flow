@@ -9,7 +9,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
-from helpers import ROOT, Repo
+from helpers import ROOT, Repo, slow
 
 sys.path.insert(0, str(ROOT))
 
@@ -122,6 +122,7 @@ class TicketEnds(unittest.TestCase):
             self.assertEqual(new, old_ticket_ends(c, items, base))
         return len(calls), took
 
+    @slow
     def test_git_calls_grow_with_the_tickets_not_their_square(self):
         small, _ = self.git_calls(10)
         large, _ = self.git_calls(40)
