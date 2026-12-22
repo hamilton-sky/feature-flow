@@ -230,7 +230,7 @@ engine-only wheel `tools/build_engine.py` builds (see [Profiles in install.md](i
 | `import`, `eval`, `report` | present | removed |
 | `blocks` authoring | present | removed |
 | `publish --draft` | present | removed; verify-only stays in core |
-| `status`, `config`, `models`, `usage`, `mode-fit`, `reset`, `resume` (non-`run`), `drive` | present | not part of the contract; keep only what `run` needs |
+| `status`, `config`, `models`, `usage`, `mode-fit`, `reset`, `resume` (non-`run`) | present | not part of the contract; keep only what `run` needs |
 
 `status NAME --json` reads the ticket graph (and the approved plan's progress). A direct (Quick) delivery has no ticket graph, so it exits **2** with a message saying so; read a Quick delivery's decision from the `run` JSON, `retro NAME` or its exports.
 

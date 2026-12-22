@@ -15,7 +15,7 @@ from pathlib import Path
 from helpers import ROOT
 
 PACKAGE = ROOT / "skywrights"
-ENTRIES = ("skywrights.command", "skywrights.commands.run", "skywrights.commands.drive",
+ENTRIES = ("skywrights.command", "skywrights.commands.run", "skywrights.commands.run_loop",
            "skywrights.commands.retro")
 OPTIONAL = ("skywrights.commands.install", "skywrights.commands.uninstall", "skywrights.commands.migrate",
             "skywrights.commands.evaluate",

@@ -1,0 +1,194 @@
+"""Who answers a stop: one table, keyed by stop kind, for `skywrights run` in both execution modes. The fixtures use
+a fake launcher and a stdin that is not a terminal, so "the person" is the caller of `run`: the result JSON and the exit
+code are what it relays, and `run --resume <feature> --answer TEXT` is how it answers."""
+
+import json
+import subprocess
+import sys
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+import helpers
+from test_drive import Fixture, T2
+from test_drive_unattended import WRAPPER, seen
+
+sys.path.insert(0, str(helpers.ROOT))
+from skywrights.commands import decisions, stop_policy
+from skywrights.conductor.policy import engineering
+
+CI, PERSON = decisions.Mode.CI, decisions.Mode.INTERACTIVE
+
+
+def wake(reason, text="", line=""):
+    return SimpleNamespace(reason=reason, text=text, line=line)
+
+
+class Table(unittest.TestCase):
+    def test_the_table_is_the_agreed_one(self):
+        self.assertEqual(stop_policy.TABLE, {
+            "question": ("person", "SKYWRIGHTS_ON_ASK_USER"), "repair": ("person", "SKYWRIGHTS_ON_REPAIR"),
+            "replan": ("person", "stop"), "plan_approval": ("person", "digest"),
+            "engineering_approval": ("person", "stop"), "pause": ("person", "stop"), "spawn": ("skill", "stop"),
+            "stop": ("person", "stop")})
+
+    def test_a_wake_has_one_kind(self):
+        gap = "01 is still unresolved after 2 attempts"
+        for found, expected in ((wake("ask-user", "01 asks you: which. answer it"), "question"),
+                                (wake("ask-user", engineering.APPROVAL + " x"), "engineering_approval"),
+                                (wake("stop", gap), "repair"), (wake("replan", "fix the plan (replan-prompt repair)"), "repair"),
+                                (wake("replan", "re-plan"), "replan"), (wake("limit"), "pause"), (wake("time"), "pause"),
+                                (wake("handoff"), "pause"), (wake("spawn"), "spawn"), (wake("stop", "x"), "stop"),
+                                (wake("launcher"), "stop"), (wake("stop", engineering.BLOCKED), "stop"),
+                                (wake("ask-user", engineering.INVALID), "stop")):
+            self.assertEqual(stop_policy.kind(found), expected, (found.reason, found.text))
+
+    def test_ci_follows_its_settings_and_a_person_is_never_answered_for(self):
+        for ask in ("stop", "po"):
+            for repair in ("stop", "allow"):
+                policy = {"SKYWRIGHTS_ON_ASK_USER": ask, "SKYWRIGHTS_ON_REPAIR": repair}
+                self.assertEqual(stop_policy.answerer(CI, "question", policy), ask)
+                self.assertEqual(stop_policy.answerer(CI, "repair", policy), repair)
+                self.assertEqual(stop_policy.answerer(PERSON, "question", policy), "person")
+                self.assertEqual(stop_policy.answerer(PERSON, "repair", policy), "person")
+                for stop in ("replan", "engineering_approval", "pause", "stop"):
+                    self.assertEqual(stop_policy.answerer(CI, stop, policy), "stop", stop)
+                    self.assertEqual(stop_policy.answerer(PERSON, stop, policy), "person", stop)
+                self.assertEqual(stop_policy.answerer(CI, "plan_approval", policy), "digest")
+                self.assertEqual(stop_policy.answerer(CI, "spawn", policy), "stop")
+                self.assertEqual(stop_policy.answerer(PERSON, "spawn", policy), "skill")
+
+    def answers(self, mode, ask="po", repair="allow"):
+        answers = stop_policy.Answers.__new__(stop_policy.Answers)
+        answers.mode, answers.d = mode, SimpleNamespace(top=None, feature="f")
+        answers.policy = {"SKYWRIGHTS_ON_ASK_USER": ask, "SKYWRIGHTS_ON_REPAIR": repair}
+        return answers
+
+    def test_an_interactive_run_never_answers_for_the_person(self):
+        asked = wake("ask-user", "x", "STOP 01 asks you: which way. answer it at the end of plans/f/tasks/01-a.md "
+                                       "under `## Consulted (user)`")
+        gap = wake("stop", "01 is still unresolved after 2 attempts")
+        answers = self.answers(PERSON)
+        answers.assume, answers.repair = mock.Mock(), mock.Mock()
+        with mock.patch.object(decisions.sys, "stdin", mock.Mock(isatty=lambda: False)):
+            for found in (asked, gap, wake("replan"), wake("limit"), wake("spawn"), wake("ask-user", engineering.APPROVAL)):
+                self.assertFalse(answers.handle(found), found.reason)
+        answers.assume.assert_not_called()
+        answers.repair.assert_not_called()
+
+    def test_a_person_at_a_terminal_answers_a_question_and_the_run_carries_on(self):
+        asked = wake("ask-user", "x", "STOP 01 asks you: which way. answer it at the end of plans/f/tasks/01-a.md "
+                                       "under `## Consulted (user)`")
+        answers = self.answers(PERSON)
+        answers.write = mock.Mock(return_value=True)
+        with mock.patch.object(decisions, "ask", return_value="the cache"):
+            self.assertTrue(answers.handle(asked))
+        answers.write.assert_called_once_with("plans/f/tasks/01-a.md", "01", "the cache", "Answered by the person: ")
+        with mock.patch.object(decisions, "ask", return_value=""):
+            self.assertFalse(answers.handle(asked))
+
+    def test_ci_does_not_wait_for_a_terminal(self):
+        answers = self.answers(CI, ask="stop", repair="stop")
+        with mock.patch.object(decisions.sys, "stdin", mock.Mock(isatty=mock.Mock(side_effect=AssertionError))):
+            self.assertFalse(answers.handle(wake("ask-user", "01 asks you: which")))
+            self.assertFalse(answers.handle(wake("stop", "01 is still unresolved after 2 attempts")))
+
+
+def fixture(test, scenario=None, **extra):
+    fx = Fixture(test, scenario, **extra)
+    (fx.fake_dir / "real_agent.py").write_text(fx.script.read_text(encoding="utf-8"), encoding="utf-8")
+    fx.script.write_text(WRAPPER, encoding="utf-8")
+    return fx
+
+
+ASKS = {"builder_asks": {"02-b.md": "user"}, "po_last": "ANSWER: USER"}
+
+
+class Runs(unittest.TestCase):
+    """The same stop gives the same exit code and the same result file in both modes."""
+
+    def run_run(self, fx, *args, ci, **env):
+        argv = [sys.executable, "-m", "skywrights", "run", "--launcher", fx.fake(), *args]
+        if ci:
+            argv.insert(4, "--non-interactive")
+        done = subprocess.run(argv, env=fx.env(**env), cwd=fx.repo.dir, stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=300)
+        result = json.loads(done.stdout)
+        self.assertEqual(result["exit_code"], done.returncode, done.stdout)
+        self.assertEqual(result["execution_mode"], "ci" if ci else "interactive")
+        return result
+
+    def approved(self, fx, ci, **env):
+        digest = self.run_run(fx, "--plan", "plans/f", "--dry-run", ci=ci, **env)["approval_digest"]
+        return self.run_run(fx, "--plan", "plans/f", "--approve", digest, ci=ci, **env)
+
+    def test_a_question_stops_a_person_run_even_when_ci_would_ask_the_po(self):
+        stopped = {}
+        for ci in (False, True):
+            fx = fixture(self, ASKS)
+            stopped[ci] = self.approved(fx, ci, SKYWRIGHTS_ON_ASK_USER="po" if not ci else "stop")
+            self.assertEqual((stopped[ci]["exit_code"], stopped[ci]["status"]), (10, "clarification_required"))
+            self.assertFalse(any(call["unattended"] for call in seen(fx)))
+        self.assertEqual(set(stopped[True]) ^ set(stopped[False]), set())
+        fx = fixture(self, ASKS)
+        done = self.approved(fx, True, SKYWRIGHTS_ON_ASK_USER="po")
+        self.assertEqual((done["exit_code"], done["status"]), (0, "completed"))
+        self.assertTrue(any(call["unattended"] for call in seen(fx)))
+
+    def test_the_person_answers_with_resume_and_answer(self):
+        for ci in (False, True):
+            with self.subTest(ci=ci):
+                fx = fixture(self, ASKS)
+                self.assertEqual(self.approved(fx, ci)["exit_code"], 10)
+                done = self.run_run(fx, "--resume", "f", "--answer", "Use the cache.", ci=ci)
+                self.assertEqual((done["exit_code"], done["status"]), (0, "completed"), done)
+                ticket = fx.read(T2)
+                self.assertIn("## Consulted (user)\n\nAnswered by the person: Use the cache.", ticket)
+                self.assertEqual(subprocess.run(["git", "status", "--porcelain", "plans"], cwd=fx.repo.dir,
+                                                capture_output=True, text=True).stdout, "")
+
+    def test_an_answer_still_lands_after_a_resume_that_found_the_question_unanswered(self):
+        fx = fixture(self, ASKS)
+        self.assertEqual(self.approved(fx, False)["exit_code"], 10)
+        waiting = self.run_run(fx, "--resume", "f", ci=False)
+        self.assertEqual((waiting["exit_code"], waiting["status"]), (12, "blocked"))
+        self.assertIn("Waiting for a committed answer", fx.read(".skywrights/state/result-f.json"))
+        done = self.run_run(fx, "--resume", "f", "--answer", "Use the cache.", ci=False)
+        self.assertEqual((done["exit_code"], done["status"]), (0, "completed"), done)
+        self.assertIn("Answered by the person: Use the cache.", fx.read(T2))
+
+    def test_an_answer_needs_a_question_and_a_resume(self):
+        fx = Fixture(self)
+        self.assertEqual(self.run_run(fx, "--plan", "plans/f", "--answer", "x", ci=True)["exit_code"], 12)
+        self.approved(fx, True)
+        refused = self.run_run(fx, "--resume", "f", "--answer", "x", ci=True)
+        self.assertEqual(refused["exit_code"], 12)
+
+    def test_a_pause_ends_the_run_with_the_same_code_in_both_modes(self):
+        for ci in (False, True):
+            with self.subTest(ci=ci):
+                fx = Fixture(self, tickets_per_session="1")
+                first = self.approved(fx, ci)
+                self.assertEqual((first["exit_code"], first["status"]), (15, "paused"))
+                final = self.run_run(fx, "--resume", "f", ci=ci)
+                self.assertEqual((final["exit_code"], final["status"]), (0, "completed"))
+
+    def test_plan_approval_is_the_digest_in_both_modes(self):
+        for ci in (False, True):
+            with self.subTest(ci=ci):
+                fx = Fixture(self)
+                stopped = self.run_run(fx, "--plan", "plans/f", ci=ci)
+                self.assertEqual((stopped["exit_code"], stopped["status"]), (10, "approval_required"))
+                self.assertEqual(fx.calls(), [])
+
+    def test_a_spawn_stop_is_exit_17_in_both_modes(self):
+        for ci in (False, True):
+            with self.subTest(ci=ci):
+                fx = Fixture(self)
+                digest = self.run_run(fx, "--plan", "plans/f", "--launcher", "subagent", "--dry-run", ci=ci)["approval_digest"]
+                done = self.run_run(fx, "--plan", "plans/f", "--launcher", "subagent", "--approve", digest, ci=ci)
+                self.assertEqual((done["exit_code"], done["status"]), (17, "paused"))
+
+
+if __name__ == "__main__":
+    unittest.main()

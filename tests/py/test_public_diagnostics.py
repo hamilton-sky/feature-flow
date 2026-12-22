@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, str(ROOT))
 from skywrights.commands import drive_result
-from skywrights.commands.drive import Wake
+from skywrights.commands.run_loop import Wake
 from skywrights.conductor.policy import engineering
 from skywrights.conductor.workspace import Workspace
 from skywrights.plan import tickets

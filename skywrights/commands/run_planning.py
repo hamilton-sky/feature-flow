@@ -3,7 +3,7 @@
 import json
 import os
 
-from skywrights.commands import drive, drive_result, fixer, plan_checklist, plan_sources, preflight, routing
+from skywrights.commands import run_loop, drive_result, fixer, plan_checklist, plan_sources, preflight, routing
 from skywrights.commands.run_agents import Stop
 from skywrights.conductor import contract, modefit, plan_steps, scouts
 from skywrights.conductor.policy import engineering
@@ -57,7 +57,7 @@ def conductor(top, feature, agents, *, mode=None):
     env = envvars.without(os.environ, envvars.SESSION_KEYS)
     if mode:
         env["SKYWRIGHTS_MODE"] = mode
-    driver = drive.Driver(feature, top, runner.resolve(), agents.launcher if agents else None, env, start=True)
+    driver = run_loop.Driver(feature, top, runner.resolve(), agents.launcher if agents else None, env, start=True)
     return lambda *args: "\n".join(driver.checked(driver.call(*args)))
 
 

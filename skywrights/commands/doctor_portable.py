@@ -1,7 +1,7 @@
 """`skywrights doctor <feature> --portable`: can this machine carry on the run? Read-only.
 
 For a CI runner that is thrown away after each job: the next job restores .skywrights/state/, checks out the
-pushed branch and installs the same skywrights version, then runs this before `drive --from-state`. Each check is
+pushed branch and installs the same skywrights version, then runs this before `run --resume`. Each check is
 one row, `ok` or `FIX` with the one thing to do; the command exits 1 when any check needs a fix.
 """
 
@@ -62,7 +62,7 @@ def checks(feature, top, trust_check, scripts):
                  "%s: %s. %s" % (kind, text, fix.get(kind, "run `skywrights doctor %s` and look" % feature))))
     if kind == "ok":
         from skywrights.commands import delivery
-        from skywrights.commands.drive import wake_for
+        from skywrights.commands.run_loop import wake_for
 
         try:
             if delivery.checkpoint(top, feature):

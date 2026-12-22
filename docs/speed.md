@@ -5,7 +5,7 @@
 ## Start with the work
 
 - **One clear change with an existing test command.** Try `$skywrights csv-export small` in Codex or `/skywrights csv-export small` in Claude Code. Review the brief and plan together. Use `feature` when you want a separate tester to write acceptance tests before the build.
-- **Independent changes.** Ask for the primary fix first and for independent tickets to run in parallel. Before approving, check the proposed width, the first reason for any wait and whether the plan actually enables lanes. Tickets in a story share a builder and run sequentially. The single-lane `drive` command cannot run several lanes.
+- **Independent changes.** Ask for the primary fix first and for independent tickets to run in parallel. Before approving, check the proposed width, the first reason for any wait and whether the plan actually enables lanes. Tickets in a story share a builder and run sequentially. `skywrights run` builds one ticket at a time: it refuses the lanes setting when it is not `1` and reads a plan's `Lanes:` line as `1`.
 - **Repeated review.** The next reviewer sees the revision of the last review and checks the fixes first. The full ticket and original scope still apply. In a version 3 flow you can [adjust a step](block-flow.md#change-a-running-flow) for upcoming prompts.
 
 In a three-ticket `feature` regression test, the batch checkpoint used to repeat the quick gate after each ticket. The run now performs three quick checks instead of six and still runs the full checkpoint. The test counts calls. Elapsed time depends on the test suite.
@@ -72,7 +72,7 @@ Independent stories with disjoint combined footprints can run on separate lanes 
 
 ## Orchestrator depth
 
-The orchestrator (the session that runs `drive`) can make a story's review lighter when its reviews keep passing, or heavier when something looks risky. It never goes below a fixed floor, and every change is logged.
+The orchestrator (the session that calls `skywrights run`) can make a story's review lighter when its reviews keep passing, or heavier when something looks risky. It never goes below a fixed floor, and every change is logged.
 
 ```bash
 SKYWRIGHTS_INTERNAL='{"trust":"<digest>","session":"<token>"}' python3 -I scripts/flow-trust.py <feature> depth <story> lighten <reason...>
@@ -85,7 +85,7 @@ SKYWRIGHTS_INTERNAL='{"trust":"<digest>","session":"<token>"}' python3 -I script
 - **The safety floor.** These always run and the command refuses to remove them: `smoke`, `quick-check`, `floor-guard`, `footprint`, `full-test` (at each story's end), `acceptance` and `final-review`. A story with a level 3 ticket never goes below `light`, and a story planned `none` takes no change. A refusal exits 1, changes nothing and prints `DEPTH-REFUSED <story> <from>-><to> floor <name>: <reason>`; the log has the same line.
 - **When it applies.** A change to a story whose review is under way or already passed is refused, because it would do nothing.
 - **Re-tightening.** When a lightened story's quick check, story-end full run or story review fails, or the acceptance run fails, the story goes back to its planned depth and the log has `DEPTH <story> <from>-><to> re-tighten: <source>`.
-- **From `drive`.** `skywrights drive <feature> --depth "<story> <action> ... <reason>"` (repeatable) makes the same call before its loop starts, prints its line and carries on; a refusal does not end the run.
+- **From `run`.** `skywrights run` has no depth option: the plan's story depth applies.
 - **In the eval.** `eval.json` `totals` has `depth_changes` (a list of `{story, from, to, reason}` in log order, re-tightens included), `depth_retightens` and `level3_stories` (stories reviewed with a level 3 ticket). A run with no depth change has an empty list and zeros.
 
 ## When the gate runs (checkpoints)
@@ -130,7 +130,7 @@ A session's context fills up, so the flow moves to a fresh session every few tic
 - **When an agent drives.** An orchestrating agent (another Claude session driving the skill for you) has no context to refresh, so handoffs are pure overhead. `/skywrights <feature> agent` runs `start` with `"driver":"agent"` in `SKYWRIGHTS_INTERNAL`: no `HANDOFF` unless a ticket limit is set (`run --tickets-per-session N`), builders skip the "continue in a fresh session" line (they leave it out whenever the flow runs them), and the eval records that an agent drove the run, so its stops, handoffs and resets are not read as your time. `next` runs the gate and the checks before it answers, which can take minutes: a caller with a 2 minute tool timeout should give it 10 minutes or more, or run it in the background.
 - **Nobody needs to watch.** With `auto` the skill asks nothing, and a Claude Code cloud session keeps working while you are away. You only come back to type the `HANDOFF` line.
 
-**Let `drive` do the routine steps.** `skywrights drive <feature>` runs the build loop itself and wakes the session only for what needs it (a question, a stop, a handoff, the end), so the session's context lasts far longer. Its `.skywrights/state/handoff-<feature>.md` holds the line that runs it again and where the run stands: read it after clearing the context. [The drive script](how-it-works.md#the-drive-script)
+**Let `run` do the routine steps.** `skywrights run --plan plans/<feature> --approve <digest>` runs the build loop itself and ends only for what needs a decision (a question, a stop, a handoff, the end), so the session's context lasts far longer. Its `.skywrights/state/handoff-<feature>.md` holds the line that resumes it (`skywrights run --resume <feature>`) and where the run stands: read it after clearing the context. [The run loop](how-it-works.md#the-run-loop)
 
 The state lives in `.skywrights/state/` (the state, a log of every step, and the last review reply). That folder ignores itself, so it never shows up in `git status`, and a normal Codex session can write it, which it cannot do under `.git`.
 

@@ -53,14 +53,6 @@ class ProgressLines(unittest.TestCase):
         self.assertEqual(progress(done.stdout), [])
         self.assertNotIn(" PROGRESS ", fx.read(LOG))
 
-    def test_a_bad_flow_progress_exits_2_naming_it(self):
-        fx = Fixture(self)
-        fx.start()
-        done = fx.drive("--launcher", fx.fake(), progress="abc")
-        self.assertEqual(done.returncode, 2, brief(done))
-        self.assertIn("abc", done.stderr)
-        self.assertEqual(wakes(done), [])
-
 
 class ShortSteps(unittest.TestCase):
     def test_short_steps_do_not_push_the_next_line_back(self):
@@ -70,7 +62,7 @@ class ShortSteps(unittest.TestCase):
         from contextlib import redirect_stdout
         from unittest import mock
 
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         clock = [100.0]
         fake = types.SimpleNamespace(feature="f", ticket="-", step="next", since=100.0, interval=180, due=280.0,
@@ -87,7 +79,7 @@ class ShortSteps(unittest.TestCase):
 
 class Interval(unittest.TestCase):
     def test_the_interval_comes_from_flow_progress(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         self.assertEqual(drive.progress_interval(helpers.pack({})), 180)
         self.assertEqual(drive.progress_interval(helpers.pack({"progress": "0"})), 0)

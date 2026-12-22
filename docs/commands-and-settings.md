@@ -4,7 +4,7 @@
 
 Every script command and every setting. The skill runs these for you; you need them only to run a step by hand or change a default. Most runs need none of the settings: the [mode](modes.md) sets them.
 
-The `skywrights` command comes in two profiles ([install.md](install.md#profiles)). The lean engine answers `run`, `drive`, `status`, `resume`, `reset`, `doctor`, `config`, `models`, `retro`, `publish` (verify only) and `--version`; `install`, `uninstall`, `import`, `eval`, `report`, `blocks` and `publish --draft` need the full install, and the engine says so and exits 2.
+The `skywrights` command comes in two profiles ([install.md](install.md#profiles)). The lean engine answers `run`, `status`, `resume`, `reset`, `doctor`, `config`, `models`, `retro`, `publish` (verify only) and `--version`; `install`, `uninstall`, `import`, `eval`, `report`, `blocks` and `publish --draft` need the full install, and the engine says so and exits 2.
 
 ## Check the first assignments
 
@@ -95,14 +95,14 @@ The first three commands show alternative starting points. Keep the same launche
 ```bash
 python3 scripts/flow.py <feature> start|reset [NN]          the conductor (the skill runs it; also plan-prompt, plan-review-prompt, plan-accept)
 skywrights resume <feature> [NN] [--from <commit>] [--accept-code] [--dry-run]   carry on after an upgrade or a reset: keep where the ticket started; --accept-code accepts changed flow code, --dry-run only says what it would do (also flow.py <feature> resume)
-SKYWRIGHTS_INTERNAL='{"trust":"<digest>","session":"<token>"}' skywrights drive <feature> [--launcher claude|codex|subagent] [--depth "<story> <action> ... <reason>"]... [--exit-codes] [--start | --from-state] [--print-timeout]   run the routine build loop by itself (`--depth` makes a `depth` call first, `--print-timeout` prints `CALL-TIMEOUT <seconds>` and exits), and print one `WAKE <reason>: <what to do>` line when the run needs the orchestrator ([the drive script](how-it-works.md#the-drive-script)). Every WAKE also writes `.skywrights/state/result-<feature>.json` (reason, text, tickets with their status, `eval`, `limit_reset`; no token or digest). `--exit-codes` gives each reason its own exit code: 0 `done`, 10 `ask-user`, 11 `replan`, 12 `stop`, 13 `limit`, 14 `time`, 15 `handoff`, 16 `launcher`, 17 any other. `--start` runs `start` itself (`"trust":"new"` in `SKYWRIGHTS_INTERNAL`, `FLOW_DRIVER=agent`) and `--from-state` reads the digest and token from `.skywrights/state/session-<feature>` (mode 0600), which drive keeps current with either flag or `SKYWRIGHTS_UNATTENDED=1`, so a script can run drive with no session around it
+skywrights run --resume <feature> [--answer TEXT] [--approve <digest> --amend]   answer the question a run stopped on and carry on, or continue after a limit, time or handoff stop; `run` is the one loop for a person and for CI ([who answers a stop](ci.md#who-answers-a-stop), [the run loop](how-it-works.md#the-run-loop))
 python3 scripts/flow.py <feature> depth <story> lighten <reason...> | add|remove second-reviewer|reviewer-commands <reason...>   change a story's review depth inside the safety floor, with a reason; prints `DEPTH <story> <from>-><to> <reason>` (the skill runs it through flow-trust.py; [orchestrator depth](speed.md#orchestrator-depth))
 skywrights doctor <feature> [--trust <digest>]          where a run stands and the safe next command, read-only (also flow-status.py <feature> --doctor, the repo's own copy)
 skywrights doctor <feature> --portable                  can this machine carry on the run (a fresh CI runner with .skywrights/state/ restored): state files, full history, the run's commits, no cut-off step, the session file, the digest; read-only, exits 1 when a row says FIX
 skywrights config [<feature>] [--all]                   the mode and every setting a run will use, its value and where it came from, read-only (docs/modes.md)
 python3 scripts/flow-status.py <feature> --lint --baseline <commit>   a plan repair against the plan at <commit>: inherited problems (shown, not blocking), new ones (exit 1), footprint moves
 SKYWRIGHTS_INTERNAL='{"trust":"<digest>"}' python3 -I scripts/flow-trust.py <feature> --diagnose   why a digest does not match: ok, stale, changed or unknown; runs nothing
-SKYWRIGHTS_INTERNAL='{"trust":"<digest|new>","session":"<token>"}' python3 -I scripts/flow-trust.py <feature> next|prompt|verdict <file>|fast on|off|mode <mode>   loop commands by hand, through the runner: prints TRUST <digest> first (no hash check, see below)
+SKYWRIGHTS_INTERNAL='{"trust":"<digest|new>","session":"<token>"}' python3 -I scripts/flow-trust.py <feature> next|prompt|verdict <file>|fast on|off|mode <mode>   the run loop's own calls through the runner (internal: `skywrights run` makes them, a person or skill does not run a plan with them); prints TRUST <digest> first (no hash check, see below)
 SKYWRIGHTS_INTERNAL='{"trust":"<digest>","session":"<token>"}' python3 -I scripts/flow-trust.py <feature> replan-prompt repair [answers]|repair-check   a plan repair through the runner: the planner's prompt (with the consultants' answers), then the inherited and new problems against the repair's baseline
 python3 scripts/flow-status.py <feature>                  table of tickets and which are READY
 python3 scripts/flow-status.py <feature> --next           path of the next ready ticket (exit 10 = done, 11 = stuck)
@@ -114,7 +114,7 @@ skywrights retro <feature> --report                     what a run did, from its
 python3 scripts/flow-status.py <feature> --fix <diagnosis.md>   start plans/<feature>/ as one Type: fix ticket from the session's diagnosis (docs/fix.md)
 skywrights retro <feature> --eval [--later]             record the run in plans/<feature>/eval.json, with your verdict (also: flow-status.py <feature> --eval)
 skywrights retro [feature] --models [--launcher claude|codex|subagent] [--role ROLE]   preview assignments
-skywrights retro <feature> --usage <role> <tokens> [<model>]   record the tokens one subagent used, for eval where no Claude Code transcript can be read (drive records its own agents)
+skywrights retro <feature> --usage <role> <tokens> [<model>]   record the tokens one subagent used, for eval where no Claude Code transcript can be read (`run` records its own agents)
 skywrights retro <feature> --usage                      what the run recorded: tokens by role, model and ticket
 skywrights mode-fit <feature> [set <mode>]              the drafted plan's MODE-FIT line; set rewrites its Mode: line
 python3 scripts/flow-status.py <feature> --width          how many tickets can build at once, and why each waiting ticket waits
@@ -155,6 +155,7 @@ A driver such as AI Teammate sets these with flags, not environment variables.
 | Flag | Meaning |
 |---|---|
 | `--private-diagnostics DIR` | Write unredacted diagnostics for the operator to `DIR`, outside the repository. Agents and gate commands never see it. |
+| `--answer TEXT` | With `--resume`: answer the question the last run stopped on (written under `## Consulted (user)` of that ticket and committed), then continue. |
 | `--tickets-per-session N` | Hand off after `N` tickets in one session. An agent driver otherwise never hands off. |
 | `--plan-revisions` | Allow the planner's bounded revisions ([planning contract](planning-contract.md)). |
 | `--plan-checklist` | Require the numbered plan review checklist. |
@@ -170,7 +171,7 @@ A driver such as AI Teammate sets these with flags, not environment variables.
 | `Lanes:` | `auto` or `1` to `4`: tickets with disjoint `Touches:` build side by side in worktrees (not with relay). |
 | `Gate:` | `each`, `batch N`, `end` or `off unsafe`: when the full gate and the review run. The mode picks without it. |
 | `Gate timeout:` | Minutes each gate command and the smoke test may run (default `30`, `0` for no limit). The driver derives its per-call timeout from it: (3 x minutes + 5) x 60 seconds, 5700 by default, with 30 used when it is `0`. |
-| `Agent timeout:` | Minutes one agent call may run, above `0`. The call's process group is killed and the run ends with `WAKE time` (exit 14); drive repeats the step on the next run. Without the line the [mode](modes.md#agent-time-limit) sets it: 60 for `careful`, 45 for `feature` and `explore`, 30 for `small` and `fix`. |
+| `Agent timeout:` | Minutes one agent call may run, above `0`. The call's process group is killed and the run ends with `WAKE time` (exit 14); `run --resume` repeats the step. Without the line the [mode](modes.md#agent-time-limit) sets it: 60 for `careful`, 45 for `feature` and `explore`, 30 for `small` and `fix`. |
 | `Smoke:` | Command run before every ticket; the run stops if it fails. |
 | `Health:` | `off` skips the [code health](#code-health) report. |
 | `Model policy:` | `economy`, `balanced` or `quality` ([model routing](model-routing.md)). |

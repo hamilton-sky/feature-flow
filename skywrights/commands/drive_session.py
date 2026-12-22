@@ -1,9 +1,8 @@
-"""What lets a shell or a CI job run drive with no session around it: the session file and the time limit.
+"""What lets a shell or a CI job carry on a run with no session around it: the session file and the time limit.
 
 `.skywrights/state/session-<feature>` (mode 0600) holds the latest TRUST digest and the session token as two
-`NAME=value` lines, plus HANDOFF=1 when the next run must take ownership. drive writes it after every conductor call when it was started with --start or --from-state, or
-with SKYWRIGHTS_UNATTENDED=1, so the next drive, maybe on a fresh runner with the state folder restored, reads it with
---from-state. It is the same secret the handoff file's Resume line already holds; keep it out of logs and artifacts.
+`NAME=value` lines, plus HANDOFF=1 when the next run must take ownership. the loop writes it after every conductor call, so the next `run --resume`, maybe on a fresh runner with the
+state folder restored, reads it. It is the same secret the handoff file's Resume line already holds; keep it out of logs and artifacts.
 
 SKYWRIGHTS_DRIVE_MINUTES=<n> makes drive hand back with WAKE time once n minutes have passed, between steps, so a job's
 own time limit never cuts a conductor call in half (that leaves a step only a person can recover).
@@ -52,7 +51,7 @@ def read(state_dir, feature):
     try:
         info = found.stat()
     except OSError:
-        raise Refused("no session file %s: start drive with --start, or restore .skywrights/state/ from the last "
+        raise Refused("no session file %s: start the run with skywrights run --plan, or restore .skywrights/state/ from the last "
                       "job" % found)
     if os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077):
         raise Refused("%s must be yours and private (chmod 600 %s)" % (found, found))

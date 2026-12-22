@@ -14,10 +14,9 @@ import unittest
 from pathlib import Path
 
 import helpers
-from test_drive import Fixture, brief, wakes
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.commands import drive, drive_session
+from skywrights.commands import run_loop as drive, drive_session
 from skywrights.conductor import codehash
 
 SESSION = ".skywrights/state/session-f"
@@ -60,76 +59,6 @@ def fresh_machine(fx, depth=None):
     git(top, "config", "user.email", "t@t")
     git(top, "config", "user.name", "t")
     shutil.copytree(str(saved), str(top / ".skywrights" / "state"), symlinks=True)
-
-
-class StartAndFromState(unittest.TestCase):
-    def test_from_state_after_handoff_takes_a_new_session_and_finishes(self):
-        fx = Fixture(self, tickets_per_session="1")
-        first = fx.drive("--launcher", fx.fake(), "--start", remove=NO_SESSION, SKYWRIGHTS_UNATTENDED="1")
-        self.assertEqual(first.returncode, 15, brief(first))
-        folder = fx.repo.path(SESSION).parent
-        saved = drive_session.read(folder, "f")
-        self.assertIn("skywrights drive f --from-state", fx.read(".skywrights/state/handoff-f.md"))
-        result = fx.read(".skywrights/state/result-f.json")
-        self.assertNotIn(saved["trust"], result)
-        self.assertNotIn(saved["session"], result)
-        again = fx.drive("--launcher", fx.fake(), "--from-state", remove=NO_SESSION, SKYWRIGHTS_UNATTENDED="1")
-        self.assertEqual(again.returncode, 0, brief(again))
-        resumed = drive_session.read(folder, "f")
-        self.assertNotIn("HANDOFF", resumed)
-        self.assertNotEqual(saved["session"], resumed["session"])
-
-    def test_start_takes_the_feature_and_keeps_a_private_session_file(self):
-        fx = Fixture(self)
-        done = fx.drive("--launcher", fx.fake(), "--start", remove=NO_SESSION)
-        self.assertEqual(done.returncode, 0, brief(done))
-        self.assertTrue(wakes(done)[0].startswith("WAKE done: "), brief(done))
-        self.assertIn("STARTED f driver agent", done.stdout)
-        self.assertIn("DRIVER-AGENT", fx.read(".skywrights/state/flow-f.log"))
-        path = fx.repo.path(SESSION)
-        if os.name != "nt":
-            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-        values = drive_session.read(path.parent, "f")
-        self.assertIn("SKYWRIGHTS_INTERNAL='{\"trust\": \"%s\", \"session\": \"%s\"}'" % (values["trust"], values["session"]),
-                      fx.read(".skywrights/state/handoff-f.md"))
-
-    def test_from_state_carries_on_after_a_fresh_checkout(self):
-        fx = Fixture(self, {"builder_asks": {"02-b.md": "user"}, "po_last": "ANSWER: USER"})
-        done = fx.drive("--launcher", fx.fake(), "--start", "--exit-codes", remove=NO_SESSION)
-        self.assertEqual(done.returncode, 10, brief(done))
-        fresh_machine(fx)
-        check = doctor(fx)
-        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
-        self.assertNotIn("FIX", check.stdout)
-        fx.scenario()
-        path = fx.repo.path(T2)
-        path.write_text(path.read_text(encoding="utf-8") + "\n## Consulted (user)\n\nYes, go ahead.\n", encoding="utf-8")
-        git(fx.repo.dir, "commit", "-qam", "answer")
-        again = fx.drive("--launcher", fx.fake(), "--from-state", "--exit-codes", remove=NO_SESSION)
-        self.assertEqual(again.returncode, 0, brief(again))
-        self.assertTrue(wakes(again)[0].startswith("WAKE done: "), brief(again))
-
-    def test_doctor_portable_names_a_shallow_clone_and_a_missing_session(self):
-        fx = Fixture(self, {"builder_asks": {"02-b.md": "user"}, "po_last": "ANSWER: USER"})
-        fx.drive("--launcher", fx.fake(), "--start", remove=NO_SESSION)
-        fresh_machine(fx, depth=1)
-        fx.repo.path(SESSION).unlink()
-        check = doctor(fx)
-        self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
-        self.assertIn("shallow clone", check.stdout)
-        self.assertIn("no session file", check.stdout)
-
-    def test_from_state_refuses_a_session_file_others_can_read(self):
-        if os.name == "nt":
-            self.skipTest("POSIX file modes")
-        fx = Fixture(self)
-        fx.start()
-        drive_session.write(fx.repo.path(".skywrights/state"), "f", fx.digest, fx.token)
-        os.chmod(str(fx.repo.path(SESSION)), 0o644)
-        done = fx.drive("--launcher", fx.fake(), "--from-state", remove=NO_SESSION)
-        self.assertEqual(done.returncode, 2, brief(done))
-        self.assertIn("chmod 600", done.stderr)
-        self.assertEqual(wakes(done), [])
 
 
 class Minutes(unittest.TestCase):

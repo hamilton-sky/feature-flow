@@ -11,7 +11,7 @@ import test_run_drive
 import test_run_entry
 from test_drive import FAKE, Fixture, T1
 
-from skywrights.commands import decisions, drive_unattended, run_agents
+from skywrights.commands import decisions, stop_policy, run_agents
 from skywrights.conductor import contract
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.phases import review
@@ -62,7 +62,8 @@ class Reports(unittest.TestCase):
                 agents.work("feature-planner", "plan", "planner")
             self.assertEqual(caught.exception.code, 10)
             self.assertEqual(decisions.ask(decisions.Mode.CI, "expand?", "risk"), "")
-        unattended = drive_unattended.Unattended.__new__(drive_unattended.Unattended)
+        unattended = stop_policy.Answers.__new__(stop_policy.Answers)
+        unattended.mode = decisions.Mode.CI
         unattended.policy = {"SKYWRIGHTS_ON_ASK_USER": "po", "SKYWRIGHTS_ON_REPAIR": "allow"}
         self.assertFalse(unattended.handle(SimpleNamespace(reason="ask-user", text=policy.APPROVAL)))
 

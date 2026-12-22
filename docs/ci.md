@@ -6,7 +6,7 @@ Use `skywrights run --ci` for an approved plan or a task routed through the [ent
 
 For a planned delivery require process exit 0, `status == "completed"`, `outcome.delivery_accepted == true` and an `outcome.revision` matching the commit sent to project CI. A Quick edit reports `outcome.scoped_success` for its verified revision. Retrospective export has its own exit status.
 
-A CI runner needs no install step. The lean engine wheel (`python tools/build_engine.py`, see [Profiles](install.md#profiles)) runs `run --ci`, `drive`, `retro`, `doctor` and `publish` (verify only) with the `subagent` or `fake:` launcher, and lays out its pinned runner on first use. `claude` and `codex` launchers, `publish --draft` and `retro --eval` need the full install and exit 2 on the engine. The [integration contract](integration-contract.md) lists every command, exit code and JSON field a controller may rely on.
+A CI runner needs no install step. The lean engine wheel (`python tools/build_engine.py`, see [Profiles](install.md#profiles)) runs `run --ci`, `retro`, `doctor` and `publish` (verify only) with the `subagent` or `fake:` launcher, and lays out its pinned runner on first use. `claude` and `codex` launchers, `publish --draft` and `retro --eval` need the full install and exit 2 on the engine. The [integration contract](integration-contract.md) lists every command, exit code and JSON field a controller may rely on.
 
 ## Planned delivery
 
@@ -15,7 +15,35 @@ A CI runner needs no install step. The lean engine wheel (`python tools/build_en
 3. Use `run --ci --resume` to continue. A missing or incompatible checkpoint stops execution. Restore the delivery record, driver result, event log, layout, session and any pending assignments together. The recovery check rejects rolled-back attempt numbers and changed assignment metadata before launching a worker. Keep the same authority and verification settings for every attempt.
 4. Verify the saved decision against independently supplied inputs with `publish`. Require independent project CI and human review before merge.
 
-`drive --start` and `drive --from-state` are also available for legacy sessions. Their wake messages alone cannot establish managed delivery acceptance. Use a fresh approved plan when migrating.
+`run` is the only way to run a plan, in CI and on a desk. `--ci` changes who answers a stop and nothing else: the same loop, delivery record, checkpoint, result file and exit codes. Without `--ci` the run is interactive, keeps the same bookkeeping and also prints friendly text on a terminal. A saved run keeps its mode: resume it in the mode it started in. There is no separate `drive` command and no legacy session path: use a fresh approved plan.
+
+## Who answers a stop
+
+Every stop has one kind and one answerer. The table is the same in both modes except for who is asked.
+
+| Stop | Interactive | `--ci` |
+|---|---|---|
+| Question for the user (`ask-user`, exit 10) | The person | `SKYWRIGHTS_ON_ASK_USER=stop\|po` (default `stop`) |
+| Plan gap that needs a repair | The person | `SKYWRIGHTS_ON_REPAIR=stop\|allow` (default `stop`; at most 3 repairs, no check relaxed) |
+| Re-plan (exit 11) | The person | Always stops with exit 11 |
+| Plan approval, and approval of added tickets | The person, then the digest | `--approve <digest>` only |
+| Engineering approval (exit 10) | The person | Stops with exit 10 |
+| Limit, time or handoff (exit 13, 14, 15) | Tell the person, who resumes | Stops with 13, 14 or 15; resume in the next job |
+| Spawn (`subagent` launcher, exit 17) | The skill spawns the named roles | Stops with 17; the controller dispatches |
+
+"The person" is asked on the terminal when stdin and stderr are a terminal. Otherwise the run ends with the same result JSON and exit code a `--ci` run gives, and the caller (a skill, a script, a human) relays the question and calls `run` again. An interactive run never answers for the person, and `SKYWRIGHTS_ON_ASK_USER` and `SKYWRIGHTS_ON_REPAIR` are read only with `--ci`. A resume cannot switch modes.
+
+To answer and continue, call `run` again with the feature:
+
+```sh
+skywrights run --resume <feature> [--answer TEXT]            # answer a question, or continue after a limit, time or handoff stop
+skywrights run --resume <feature> --amend --approve <digest> # approve the added tickets that `--resume <feature> --amend --dry-run` previewed
+skywrights run --plan plans/<feature> --approve <digest>     # approve a plan once, from the digest its `--dry-run` printed
+```
+
+`--answer TEXT` appends the text under `## Consulted (user)` in the ticket that asked, commits that one file and carries on. It needs `--resume` and a run that stopped on a question. After a spawn stop, the controller saves the reply files and runs `--resume <feature>`. After a re-plan stop, change the plan (a skill's planner does it), then approve the added tickets with `--resume <feature> --amend`.
+
+`run` builds the tickets of a plan one at a time. It does not run lanes: it refuses the lanes setting when it is not `1`, and it reads a plan's `Lanes:` line as `1`.
 
 ## Starting from a task
 
@@ -75,7 +103,7 @@ The optional [engineering decisions](routing.md#engineering-decisions) in `engin
 
 The private driver result file holds `reason`, `text`, `tickets` (number, title, status, story, level), `eval`, `limit_reset`, `assumptions` and `repairs`. Session credentials are redacted. Keep agent text private and review any excerpts before publication.
 
-`driver_agent_calls` counts agent launcher processes started during this driver invocation. In `run --ci` output, `agent_calls` is the sum of `direct_agent_calls` started by `run` and `driver_agent_calls` started by `drive`. A resume counts new launches only. The counters exclude external handoffs and provider requests made within a launcher process.
+`driver_agent_calls` counts agent launcher processes started during this driver invocation. In `run --ci` output, `agent_calls` is the sum of `direct_agent_calls` started by `run` and `driver_agent_calls` started by the loop. A resume counts new launches only. The counters exclude external handoffs and provider requests made within a launcher process.
 
 ## What the next job needs
 

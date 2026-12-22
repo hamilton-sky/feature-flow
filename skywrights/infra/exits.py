@@ -1,5 +1,5 @@
 """The driver's exit codes, the one place they are defined. `docs/ci.md` lists the same table for a CI job, and a
-test holds the two together. 0 and 10-18 belong to `run`, `drive` and `publish`; the usage exit 2 is not one of them."""
+test holds the two together. 0 and 10-18 belong to `run` and `publish`; the usage exit 2 is not one of them."""
 
 DONE = 0
 ASK_USER = 10

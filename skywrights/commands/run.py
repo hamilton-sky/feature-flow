@@ -1,4 +1,4 @@
-"""Select a route, hand off approved plans to drive, or verify a scoped direct edit."""
+"""Select a route, hand off approved plans to the one run loop, or verify a scoped direct edit."""
 
 import argparse
 import contextlib
@@ -10,7 +10,7 @@ import time
 
 from skywrights.infra import envvars, exits, redaction
 from skywrights.commands import delivery, delivery_report, drive_spawn
-from skywrights.commands import decisions, drive, drive_result, drive_session, drive_unattended, model_metrics, model_policy, preflight, retro, routing, run_planning
+from skywrights.commands import decisions, run_loop, drive_result, drive_session, stop_policy, model_metrics, model_policy, preflight, retro, routing, run_planning
 from skywrights.commands.run_agents import Agents, Stop, check_pending
 from skywrights.conductor.policy import engineering
 from skywrights.conductor import modefit, settings
@@ -31,6 +31,7 @@ def options(argv):
     parser.add_argument("--assessment", type=Path, help="routing facts supplied by a trusted orchestrator")
     parser.add_argument("--launcher")
     parser.add_argument("--approve", help="reviewed plan digest, including the project commands")
+    parser.add_argument("--answer", metavar="TEXT", help="with --resume: answer the question the last run stopped on")
     parser.add_argument("--amend", action="store_true", help="review added open tickets with --resume")
     parser.add_argument("--dry-run", action="store_true", help="preview without writing or launching agents")
     parser.add_argument("--ci", "--non-interactive", action="store_true", default=drive_result.unattended(os.environ),
@@ -151,7 +152,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
     router = model_policy.for_feature(name, top, feature, os.environ, commands.optional(commands.resolve(folder)))
     result["model_policy"] = router.policy
     mode_key = result["execution_mode"]
-    policy = drive_unattended.execution_policy(mode_key, launcher, router, os.environ)
+    policy = stop_policy.execution_policy(mode_key, launcher, router, os.environ)
     result["execution_policy"] = policy
     if resume:
         saved = state.load(state.state_path(binding.parent, feature)).get("driver")
@@ -159,7 +160,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
             raise Stop("blocked", "resume with the original execution mode for driver " + saved)
         stored = delivery.checkpoint(top, feature)
         if not stored:
-            raise Stop("blocked", "resume an unmanaged session with drive, or review a fresh plan")
+            raise Stop("blocked", "review a fresh plan, there is no managed session to resume")
         delivery.restore_handoff(top, feature)
         mode_key.require_match(stored["execution_mode"])
         engineering.merge(result, stored.get(engineering.KEY, []))
@@ -181,7 +182,7 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
         result.update(terminal_reason="answer_only_proof", plan_issues=problems)
         raise Stop("blocked", proof.describe(problems[0]))
     if envvars.get("lanes") not in ("", "1"):
-        raise Stop("blocked", "run uses a serial driver: the lanes setting must be 1")
+        raise Stop("blocked", "run builds tickets one at a time, it does not run lanes: unset the lanes setting or set it to 1")
     envvars.put("lanes", "1")
     if not resume or args.amend:
         doc = commands.optional(commands.resolve(folder))
@@ -249,12 +250,13 @@ def planned(top, args, result, folder, *, draft=False, resume=False, task=None):
                 or approval["approved_acceptance"] != engineering.acceptance_key(folder)):
             raise Stop("approval_required", "the approved inputs changed during plan publication", exits.ASK_USER)
         delivery.approve(top, result, approval, layout)
-    flags = [feature, "--from-state" if resume else "--start", "--exit-codes", "--launcher", launcher]
+    if resume and args.answer is not None:
+        stop_policy.answer_pending(top, feature, args.answer)
     result["driver"] = "drive"
     path = drive_result.path(state.STATE_DIR, feature)
     previous = path.stat() if path.is_file() else None
     with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), retro.wrapper(result):
-        code = drive.main(flags)
+        code = run_loop.main(feature, launcher, start=not resume, from_state=resume, exit_codes=True)
     status = drive_result.status(code)
     if code == 2 or not path.is_file() or path.is_symlink() or path.stat() == previous:
         return finish(result, "blocked", "driver did not produce a result, check launcher and project setup", code or exits.STOP)
@@ -514,7 +516,7 @@ def execute(top, args, task, plan, result, start):
         return finish(result, "blocked", str(err), exits.STOP)
     except Stop as err:
         code = finish(result, err.status, str(err), err.code)
-    except (OSError, ValueError, RuntimeError, drive.Wake, drive_session.Refused) as err:
+    except (OSError, ValueError, RuntimeError, run_loop.Wake, drive_session.Refused) as err:
         code = finish(result, "blocked", str(err)[:500], exits.STOP)
     if args.dry_run:
         return code
@@ -589,6 +591,8 @@ def main(argv):
             envvars.put("tickets_per_session", args.tickets_per_session)
         if args.private_diagnostics is not None:
             envvars.put("private_diagnostics", args.private_diagnostics)
+        if args.answer is not None and not args.resume:
+            raise ValueError("--answer needs --resume: it answers the question a run stopped on")
         if args.amend and not args.resume:
             raise ValueError("--amend requires --resume and a planned session")
         if (args.plan or args.resume) and (args.scope or args.assessment):
@@ -607,7 +611,7 @@ def main(argv):
             code = execute(top, args, task, plan, result, start)
     except Stop as err:
         code = finish(result, err.status, str(err), err.code)
-    except (OSError, ValueError, RuntimeError, drive.Wake, drive_session.Refused) as err:
+    except (OSError, ValueError, RuntimeError, run_loop.Wake, drive_session.Refused) as err:
         code = finish(result, "blocked", str(err)[:500], exits.STOP)
     finally:
         for key, value in old.items():
