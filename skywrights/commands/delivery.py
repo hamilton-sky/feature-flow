@@ -347,10 +347,11 @@ def proof(top, result, run, head):
     if not events["event_cutoff"] or any(events.get(k) != result.get(k) for k in events):
         return False
     rules = binding["obligations"]
-    required = set(binding["approved_scope"]) - set(rules["parked"]) - set(rules.get("done_before", []))
+    before = set(rules.get("done_before", []))  # earlier work: its evidence, if a reset run kept it, is optional
+    required = set(binding["approved_scope"]) - set(rules["parked"]) - before
     passed = {k.split(".", 1)[1]: v for k, v in run.items() if k.startswith("ticket_pass.")}
     verified = bool(head and run.get("completion_head") == result.get("revision") == head
-                    and run.get("completion_verified") and set(passed) == required
+                    and run.get("completion_verified") and set(passed) - before == required
                     and all(_sha(sha) and git.is_ancestor(sha, head, cwd=top) for sha in passed.values()))
     acceptance = run.get("accept_sha") == head if rules["acceptance"] else None
     reviewed = bool(run.get("delivery_review_head") == head and not any(run.get(k) for k in

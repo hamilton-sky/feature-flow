@@ -2,10 +2,8 @@
 
 import contextlib
 import os
-import signal
 import subprocess
 import sys
-import threading
 import time
 
 
@@ -26,6 +24,7 @@ def kill_tree(proc):
         subprocess.call(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
+        import signal
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except OSError:
@@ -37,6 +36,9 @@ def terminate_as_interrupt():
     """While inside: a termination request (SIGTERM, SIGHUP, Ctrl-Break on Windows) raises KeyboardInterrupt, so the
     code that ends a started agent's or check's whole process tree on any exception runs before this process exits.
     Started agents lead their own session, so the default action (exit at once) would leave them running."""
+    import signal
+    import threading
+
     if threading.current_thread() is not threading.main_thread():
         yield
         return
