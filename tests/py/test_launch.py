@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -215,6 +216,28 @@ class Launchers(unittest.TestCase):
             out = launch.get("fake:%s" % script).run("flow-po", "hi", self.tmp, self.reply)
             self.assertEqual(out.split(), ["flow-po", "sonnet", "False", "False", "hi"])
             self.assertEqual(envvars.get("session"), "s")
+
+    def test_a_call_that_outlasts_the_agent_timeout_is_killed_with_its_group_and_raises_a_timeout(self):
+        child = self.tmp / "child.pid"
+        script = self.tmp / "slow.py"
+        script.write_text("import subprocess, sys, time\n"
+                          "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                          "open(%r, 'w').write(str(p.pid))\n"
+                          "time.sleep(60)\n" % str(child), encoding="utf-8")
+        with mock.patch.dict(os.environ, helpers.pack(agent_timeout="1")):
+            started = time.monotonic()
+            with self.assertRaises(subprocess.TimeoutExpired):
+                launch.get("fake:%s" % script).run("flow-po", "hi", self.tmp, self.reply)
+            self.assertLess(time.monotonic() - started, 30)
+        pid = int(child.read_text())
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("the agent's child outlived the timeout")
 
     def test_a_command_that_does_not_exist_raises_os_error(self):
         with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):

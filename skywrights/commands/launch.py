@@ -12,9 +12,10 @@ import sys
 from importlib import import_module
 from pathlib import Path
 
-from skywrights.commands import model_policy
+from skywrights.commands import drive_session, model_policy
 from skywrights.conductor import prompts
 from skywrights.infra import git, paths
+from skywrights.infra import proc as proc_tree
 from skywrights.infra.runner import failed, resolved
 from skywrights.plan import commands as plan_commands
 from skywrights.infra.runner import environment as _environment
@@ -153,8 +154,19 @@ class Launcher:
         raise NotImplementedError
 
     def _start(self, argv, prompt, repo):
-        return subprocess.run(resolved(argv), input=prompt, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(repo),
-                              env=_environment(), universal_newlines=True, encoding="utf-8")
+        """Run one agent call, ended with its whole process group when drive_session.agent_timeout runs out. A timeout
+        raises subprocess.TimeoutExpired, which run and run --ci report as exit 14 (the time stop)."""
+        limit = drive_session.agent_timeout(os.environ, repo)
+        proc = subprocess.Popen(resolved(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                cwd=str(repo), env=_environment(), universal_newlines=True, encoding="utf-8",
+                                start_new_session=sys.platform != "win32")
+        try:
+            stdout, stderr = proc.communicate(prompt, timeout=limit)
+        except BaseException:
+            proc_tree.kill_tree(proc)
+            proc.communicate()
+            raise
+        return subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
 
     def run(self, agent, prompt, repo, reply_file):
         argv = self.command(agent, prompt, repo, reply_file)
