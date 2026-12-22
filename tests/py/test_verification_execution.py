@@ -36,6 +36,10 @@ class VerificationExecution(unittest.TestCase):
             "Ran 2 tests in 0.001s\n\nOK (skipped=2)\n",
             "================ no tests ran in 0.03s ================\n",
             "1 skipped, 3 deselected in 0.03s\n",
+            "Ran 1 test in 0.001s\n\nOK (expected failures=1)\n",
+            "Ran 2 tests in 0.001s\n\nOK (skipped=1, expected failures=1)\n",
+            "1 xfailed in 0.03s\n",
+            "======= 1 skipped, 2 xfailed in 0.03s =======\n",
             "1..0 # SKIP no tests selected\n",
             "TAP version 13\n1..2\nok 1 - offline # SKIP\nok 2 - missing fixture # skip unavailable\n",
             "ok 1 - offline # SKIP network unavailable\n1..1\n",
@@ -46,6 +50,7 @@ class VerificationExecution(unittest.TestCase):
     def test_generic_commands_and_partial_execution_can_pass(self):
         for output in ("", "skipped copying the existing file\n", "1..0\n",
                        "Ran 2 tests in 0.001s\n\nOK (skipped=1)\n", "1 passed, 1 skipped in 0.03s\n",
+                       "Ran 2 tests in 0.001s\n\nOK (expected failures=1)\n", "1 passed, 1 xfailed in 0.03s\n",
                        "TAP version 13\nok 1 - available\nok 2 - offline # SKIP\n1..2\n"):
             with self.subTest(output=output):
                 self.assertEqual(execution.problem(output), "")

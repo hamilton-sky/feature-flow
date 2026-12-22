@@ -9,7 +9,7 @@ _CHILD_REPORT = re.compile(r"^FLOW-VERIFICATION-CHILD(?:\s|:|$)")
 _REPORT = re.compile(r"^FLOW-VERIFICATION(?:\s|:|$)")
 _EMPTY = re.compile(
     r"^(?:Ran 0 tests? in [^\n]+|(?:=+[ \t]*)?no tests ran in [\d.]+s(?:[ \t]*=+)?|"
-    r"(?:=+[ \t]*)?(?:\d+ (?:skipped|deselected)(?:, )?)+ in [\d.]+s(?:[ \t]*=+)?)$",
+    r"(?:=+[ \t]*)?(?:\d+ (?:skipped|deselected|xfailed)(?:, )?)+ in [\d.]+s(?:[ \t]*=+)?)$",
 )
 # A process summary cannot override a diagnostic showing that the check could not run.
 _INTERRUPTED = re.compile(
@@ -183,6 +183,8 @@ def _read(lines, *, assertion_lines=()):
             empty = True
         if counts := _python_summary(line, total):
             tap.python_failed |= counts[1] > 0
+            # Exit 0 with only expected failures or skips ran no passing test.
+            empty |= counts[0] <= 0 and counts[1] == 0
             conflicting |= summary is not None and summary != counts
             summary = counts
         ran = _UNITTEST_RAN.fullmatch(line)
