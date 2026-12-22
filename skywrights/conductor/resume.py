@@ -115,7 +115,7 @@ def resume(c, num=None, chosen=None, accept_code=False, dry=False):
     feature keeps it, and is named in the reply."""
     if not c.plan.is_dir():
         hint = suggest.hint(c.feature, suggest.features(c.root)).strip()
-        raise Stop("no plan folder %s%s" % (c.plan, ". " + hint if hint else ""))
+        raise Stop("no plan folder %s%s" % (c.plan.as_posix(), ". " + hint if hint else ""))
     dirty = git.changes()
     if dirty:
         raise Stop("working tree is not clean, commit or stash first (resume never discards work): %s%s"

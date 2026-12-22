@@ -20,7 +20,7 @@ def reset(c, num=None):
     """Reopen a half-built ticket (or ticket num), commit that, and forget the run."""
     if not c.plan.is_dir():
         hint = suggest.hint(c.feature, suggest.features(c.root)).strip()
-        raise Stop("no plan folder %s%s" % (c.plan, ". " + hint if hint else ""))
+        raise Stop("no plan folder %s%s" % (c.plan.as_posix(), ". " + hint if hint else ""))
     if c.all.get("review_conflict") or c.all.get("review_correction") or c.all.get("review_repairs"):
         raise Stop("address the pending negative review before resetting")
     owner = c.get("owner")

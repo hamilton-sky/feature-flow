@@ -14,6 +14,12 @@ sys.path.insert(0, str(ROOT))
 from skywrights.commands import run_loop as drive, drive_session, launch
 from skywrights.plan import modes
 
+
+def unix(replies):
+    """The replies with Windows line ends turned into plain ones: a child's print writes CRLF there, and start_all keeps the bytes."""
+    return [reply.replace("\r\n", "\n") for reply in replies]
+
+
 class Fake:
     """A launcher whose agent runs `code` as a python program."""
     name = "fake"
@@ -64,11 +70,11 @@ class Worktree(unittest.TestCase):
 
     def test_a_reviewer_that_changes_nothing_is_not_stopped(self):
         replies = self.driver(Fake("print('REVIEW: PASS')")).start_all([("ticket-reviewer", "x")])
-        self.assertEqual(replies, ["REVIEW: PASS\n"])
+        self.assertEqual(unix(replies), ["REVIEW: PASS\n"])
 
     def test_a_change_that_was_there_before_the_reviewer_ran_is_not_blamed_on_it(self):
         (self.top / "mine.txt").write_text("before\n", encoding="utf-8")
-        self.assertEqual(self.driver(Fake("print('ok')")).start_all([("ticket-reviewer", "x")]), ["ok\n"])
+        self.assertEqual(unix(self.driver(Fake("print('ok')")).start_all([("ticket-reviewer", "x")])), ["ok\n"])
         with self.assertRaises(drive.Wake):
             self.driver(Fake("open('mine.txt', 'w').write('after')")).start_all([("ticket-reviewer", "x")])
 
@@ -78,7 +84,7 @@ class Worktree(unittest.TestCase):
 
     def test_a_builder_may_write(self):
         replies = self.driver(Fake("open('new.py', 'w').write('x'); print('done')")).start_all([("ticket-builder", "x")])
-        self.assertEqual(replies, ["done\n"])
+        self.assertEqual(unix(replies), ["done\n"])
         self.assertTrue((self.top / "new.py").is_file())
 
 
