@@ -6,7 +6,7 @@ tools:
 - Glob
 - Grep
 - Bash
-- Agent
+- Agent(skywrights:flow-review-helper, flow-review-helper)
 model: inherit
 hooks:
   PreToolUse:

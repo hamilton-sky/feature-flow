@@ -105,9 +105,13 @@ def permissions(role, repo):
     """(allowed, denied) tool rules for `claude -p`. A role that may write gets its tools as listed and nothing denied;
     a read-only role keeps its file's tools except Bash, which narrows to READ_COMMANDS (and, for a role that runs the
     checks, the project's Test: and Quick: commands), and may never use DENIED."""
+    tools = []
+    for tool in role["tools"]:  # `Agent(a, b)` becomes `Agent(a)`, `Agent(b)`: the argument is comma separated
+        found = re.fullmatch(r"(\w+)\((.*,.*)\)", tool)
+        tools += ["%s(%s)" % (found[1], name.strip()) for name in found[2].split(",")] if found else [tool]
     if not read_only(role):
-        return list(role["tools"]), []
-    allowed = [tool for tool in role["tools"] if tool != "Bash"]
+        return tools, []
+    allowed = [tool for tool in tools if tool != "Bash"]
     if "Bash" in role["tools"]:
         commands = list(READ_COMMANDS)
         if role["name"] in TESTING_ROLES:

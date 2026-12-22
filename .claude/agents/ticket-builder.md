@@ -8,7 +8,7 @@ tools:
 - Edit
 - Write
 - Bash
-- Agent
+- Agent(skywrights:flow-helper, flow-helper)
 model: inherit
 ---
 

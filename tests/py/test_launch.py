@@ -52,10 +52,11 @@ class Launchers(unittest.TestCase):
         self.assertEqual(after(argv, "--model"), "sonnet")
         self.assertEqual(after(argv, "--output-format"), "json")
         self.assertEqual(after(argv, "--permission-prompts"), "none")
-        self.assertEqual(after(argv, "--allowedTools"), "Read,Glob,Grep,Edit,Write,Bash,Agent")
+        self.assertEqual(after(argv, "--allowedTools"), "Read,Glob,Grep,Edit,Write,Bash,Agent(skywrights:flow-helper),Agent(flow-helper)")
         agent = json.loads(after(argv, "--agents"))["ticket-builder"]
         self.assertIn("You are the builder", agent["prompt"])
-        self.assertEqual(agent["tools"], ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "Agent"])
+        self.assertEqual(agent["tools"], ["Read", "Glob", "Grep", "Edit", "Write", "Bash",
+                                         "Agent(skywrights:flow-helper, flow-helper)"])
         self.assertNotIn("hooks", agent)
 
     def test_claude_argv_for_the_reviewer_carries_the_role_files_hook(self):
@@ -69,7 +70,7 @@ class Launchers(unittest.TestCase):
         self.assertIn("it changes files", hook["command"])
         self.assertTrue(hook["command"].rstrip().endswith("'"))
         self.assertEqual(after(argv, "--allowedTools"), after(self.claude("ticket-reviewer"), "--allowedTools"))
-        self.assertTrue(after(argv, "--allowedTools").startswith("Read,Glob,Grep,Agent,Bash(git log:*),"))
+        self.assertTrue(after(argv, "--allowedTools").startswith("Read,Glob,Grep,Agent(skywrights:flow-review-helper),Agent(flow-review-helper),Bash(git log:*),"))
 
     def test_a_read_only_role_gets_its_limit_as_arguments(self):
         for agent in READ_ONLY:
@@ -108,12 +109,15 @@ class Launchers(unittest.TestCase):
         def tools(name):
             return launch.role_file(ROOT / "scripts", name, ROOT)["tools"]
 
-        for name in ("ticket-builder", "ticket-reviewer"):
-            self.assertIn("Agent", tools(name), name)
+        self.assertIn("Agent(skywrights:flow-helper, flow-helper)", tools("ticket-builder"))
+        self.assertIn("Agent(skywrights:flow-review-helper, flow-review-helper)", tools("ticket-reviewer"))
+        allowed = after(self.claude("ticket-reviewer"), "--allowedTools").split(",")
+        self.assertNotIn("Agent", allowed)
+        self.assertFalse([rule for rule in allowed if rule.startswith("Agent") and "flow-review-helper" not in rule])
+        self.assertNotIn("Agent(flow-helper)", allowed)
         for path in sorted((ROOT / "agents").glob("*.md")):
             if path.stem not in ("ticket-builder", "ticket-reviewer"):
-                self.assertNotIn("Agent", tools(path.stem), path.stem)
-                self.assertNotIn("Task", tools(path.stem), path.stem)
+                self.assertFalse([t for t in tools(path.stem) if t.split("(")[0] in ("Agent", "Task")], path.stem)
 
     def test_the_writing_helper_edits_and_the_review_helper_cannot(self):
         helper = launch.role_file(ROOT / "scripts", "flow-helper", ROOT)
