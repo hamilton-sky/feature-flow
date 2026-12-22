@@ -1,9 +1,5 @@
 [
  [
-  "tickets, a fresh builder subagent per build and a fresh reviewer subagent per review pass, with ",
-  "tickets, one fresh builder and one fresh reviewer subagent per ticket, with "
- ],
- [
   "---\n\nPlan ",
   "---\n\n`<arguments>` below stands for the text the user typed after `$skywrights`.\n\nPlan "
  ],
@@ -16,44 +12,40 @@
   "--launcher codex` (omit "
  ],
  [
-  "advice. Set the Agent model explicitly and use the requested effort when supported. For `SKYWRIGHTS_LAUNCHER=subagent` also put `\"model_provider\":\"claude\"` in ",
-  "advice. Pass `model` and nonempty `reasoning_effort` explicitly with `fork_turns=\"none\"`. Validate against `list_agent_models` when available. For `SKYWRIGHTS_LAUNCHER=subagent` also put `\"model_provider\":\"codex\"` in "
+  "Set the Agent model explicitly. For `--launcher subagent` also put `\"model_provider\":\"claude\"` in ",
+  "Pass `model` and nonempty `reasoning_effort` explicitly with `fork_turns=\"none\"`. Validate against `list_agent_models` when available. For `--launcher subagent` also put `\"model_provider\":\"codex\"` in "
  ],
  [
-  "follow `guides/fix.md` instead ",
-  "follow `.skywrights/guides/fix.md` instead "
+  "follow `guides/fix.md` (reproduce",
+  "follow `.skywrights/guides/fix.md` (reproduce"
  ],
  [
-  "brief (`guides/brainstorm.md`; the ",
-  "brief (`.skywrights/guides/brainstorm.md`; the "
- ],
- [
-  "fuzzy idea); A ",
-  "fuzzy idea). A "
+  "before the brief (`guides/brainstorm.md`)",
+  "before the brief (`.skywrights/guides/brainstorm.md`)"
  ],
  [
   "read `${CLAUDE_SKILL_DIR}/modes.md` (next ",
   "read `modes.md` (next "
  ],
  [
+  "read `${CLAUDE_SKILL_DIR}/planning.md` (next ",
+  "read `planning.md` (next "
+ ],
+ [
   "it (`.skywrights/skywrights/`, or ",
   "it (the package inside `.skywrights/`, or "
  ],
  [
-  "in `guides/` or `.skywrights/guides/`. From the skywrights plugin, `${CLAUDE_PLUGIN_ROOT}` is the plugin's folder: when that reads as a real path and the repo has no install of its own, the conductor is `${CLAUDE_PLUGIN_ROOT}/scripts/flow.py`, its guides `${CLAUDE_PLUGIN_ROOT}/guides/`, and `<S>` below is `${CLAUDE_PLUGIN_ROOT}/scripts` (it wins over the user install).\n\n## ",
-  "in `.skywrights/guides/` (in a skywrights checkout, `guides/`). Read the project's `AGENTS.md` for its conventions.\n\n## "
+  "and the guides are in its sibling `guides/`. From the skywrights plugin, when `${CLAUDE_PLUGIN_ROOT}` reads as a real path and the repo has no install of its own, the conductor is `${CLAUDE_PLUGIN_ROOT}/scripts/flow.py` and `<S>` is `${CLAUDE_PLUGIN_ROOT}/scripts`. Put ",
+  "and the guides are in `.skywrights/guides/` (in a skywrights checkout, `guides/`). Read the project's `AGENTS.md` for its conventions. Put "
  ],
  [
-  "is):\n\n    SKYWRIGHTS_INTERNAL='{\"trust\":\"<digest>\",\"session\":\"<token>\",\"invoke\":\"/skywrights\"}' python3 ",
-  "is):\n\n    SKYWRIGHTS_INTERNAL='{\"trust\":\"<digest>\",\"session\":\"<token>\",\"invoke\":\"$skywrights\"}' python3 "
+  "`SKYWRIGHTS_INTERNAL='{\"trust\":\"<digest>\",\"invoke\":\"/skywrights\"}'` in front",
+  "`SKYWRIGHTS_INTERNAL='{\"trust\":\"<digest>\",\"invoke\":\"$skywrights\"}'` in front"
  ],
  [
-  "edit), read `${CLAUDE_SKILL_DIR}/block-flow.md` (next to ",
-  "edit), read `block-flow.md` (next to "
- ],
- [
-  "the subagent's prompt ",
-  "the child agent's prompt "
+  "If you no longer have it, stop and say so: never guess it.",
+  "If you no longer have it, stop and say so: never guess it. The conductor keeps its state in `.skywrights/state/`, a git-ignored folder in the repo, so it never needs to write `.git`. If it prints `STOP cannot write the flow state`, tell the user this session must be allowed to write that folder."
  ],
  [
   "read `${CLAUDE_SKILL_DIR}/trust-recovery.md` (next ",
@@ -64,8 +56,8 @@
   "follow `.skywrights/guides/brief.md` with "
  ],
  [
-  "conductor) with `\"invoke\":\"/skywrights\"` in `SKYWRIGHTS_INTERNAL`, ",
-  "conductor) with `\"invoke\":\"$skywrights\"` in `SKYWRIGHTS_INTERNAL`, "
+  "and spawn a `<agent>` subagent with that output, all of them at once, in the background. Wait for every one, and save each whole reply with Bash into its `<file>`.",
+  "and start the scout with `spawn_agent(task_name=\"<agent>_plan_<n>\", fork_turns=\"none\", model=..., reasoning_effort=..., message=...)`, where `<agent>` is written with `_` for `-` and `<n>` counts scouts started in this session, and the message is \"Work only in <repo>.\" followed by the whole output. Start all of them before you wait, using the assigned scout model. Get each final reply with `wait_agent` and save it with the shell into its `<file>`."
  ],
  [
   "`plan-reviewer.md` are installed where the builder's role is (see ",
@@ -84,135 +76,39 @@
   "`plan-review-prompt`: start a new reviewer the same way, with `task_name=\"plan_reviewer\"` and `fork_turns=\"none\"`, never with the planner's reply. Get its final reply with `wait_agent` and save it with the shell into "
  ],
  [
-  "in `guides/plan.md`.\n\n## ",
-  "in `.skywrights/guides/plan.md`.\n\n## "
- ],
- [
-  "in `.claude/agents/`, `~/.claude/agents/`, or `$CLAUDE_HOME/agents/` when `CLAUDE_HOME` is set. If ",
-  "in `.agents/flow-roles/` in the repo or in `${SKYWRIGHTS_HOME:-$HOME/.skywrights}/agents/` (`~/.skywrights/agents/` by default). If "
- ],
- [
-  "install .` in ",
-  "install . --agent codex` in "
- ],
- [
-  "install --user` (once ",
-  "install --user --agent codex` (once "
- ],
- [
-  "install.py <repo>` from a skywrights clone). From the plugin the roles are in `${CLAUDE_PLUGIN_ROOT}/agents/` and are named `skywrights:<role>`: spawn `skywrights:ticket-builder` wherever this skill says `ticket-builder`, and so on for every role.\n\nThen ",
-  "install.py <repo> --agent codex` from a skywrights clone).\n\nThen "
+  "following the ticket rules in `guides/plan.md`.",
+  "following the ticket rules in `.skywrights/guides/plan.md`."
  ],
  [
   "`flow-trust.py` with `\"invoke\":\"/skywrights\"` in `SKYWRIGHTS_INTERNAL`, ",
   "`flow-trust.py` with `\"invoke\":\"$skywrights\"` in `SKYWRIGHTS_INTERNAL`, "
  ],
  [
-  "conductor command.\n\nIf ",
-  "conductor command. The conductor keeps its state in `.skywrights/state/`, a git-ignored folder in the repo, so it never needs to write `.git`. If it prints `STOP cannot write the flow state`, tell the user this session must be allowed to write that folder.\n\nIf "
+  "installed in `.claude/agents/` or `~/.claude/agents/` (from the plugin they are `skywrights:<role>`, such as `skywrights:ticket-builder`); if not, say to run `uvx skywrights install .` (or `--user`).",
+  "installed in `.agents/flow-roles/` in the repo or in `${SKYWRIGHTS_HOME:-$HOME/.skywrights}/agents/` (`~/.skywrights/agents/` by default); if not, say to run `uvx skywrights install . --agent codex` (or `uvx skywrights install --user --agent codex`)."
+ ],
+ [
+  "`skywrights run --plan plans/<feature> [--launcher <L>] --dry-run`",
+  "`skywrights run --plan plans/<feature> --launcher codex --dry-run`"
+ ],
+ [
+  "`skywrights run --plan plans/<feature> [--launcher <L>] --approve <digest>`",
+  "`skywrights run --plan plans/<feature> --launcher codex --approve <digest>`"
+ ],
+ [
+  "Spawn each as a subagent of that type, with the named model, all at once, with only its `Read <path> in full ...` line as its whole prompt. Wait for every final reply, save each whole reply with Bash into its reply file, record each one's tokens when your host reports them (`skywrights retro <feature> --usage <role> <tokens>`), then `skywrights run --resume <feature>`. On a host without an agent CLI, start with `--launcher subagent`.",
+  "Start each with `spawn_agent(task_name=..., fork_turns=\"none\", model=..., reasoning_effort=..., message=...)`, all at once, with the assigned model and effort and only its `Read <path> in full ...` line as its whole message. Get every final reply with `wait_agent`, save each whole reply with the shell into its reply file, then `skywrights run --resume <feature>`. To have `run` hand every agent step back this way, start it with `--launcher subagent`."
  ],
  [
   "read `${CLAUDE_SKILL_DIR}/recovery.md` (next ",
   "read `recovery.md` (next "
  ],
  [
-  "run `SKYWRIGHTS_INTERNAL='{\"trust\":\"<digest>\",\"session\":\"<token>\",\"invoke\":\"/skywrights\"}' skywrights drive <feature>` in ",
-  "run `SKYWRIGHTS_INTERNAL='{\"trust\":\"<digest>\",\"session\":\"<token>\",\"invoke\":\"$skywrights\"}' skywrights drive <feature> --launcher codex` in "
+  "`guides/plan.md`, and the instruction",
+  "`.skywrights/guides/plan.md`, and the instruction"
  ],
  [
-  "fresh headless Claude Code process on its role's own tools and hooks, using ",
-  "fresh `codex exec` process, using "
- ],
- [
-  "`spawn` (spawn each named role as a subagent of that type, with the named model, all at once, with ",
-  "`spawn` (start each named role with `spawn_agent(task_name=..., fork_turns=\"none\", model=..., reasoning_effort=..., message=...)`, all at once, with the assigned model and effort, and with "
- ],
- [
-  "whole prompt; wait for every final reply, save each whole reply with Bash into ",
-  "whole message; get every final reply with `wait_agent`, save each whole reply with the shell into "
- ],
- [
-  "review's, record each one's tokens when your host reports them (`skywrights retro <feature> --usage <role> <tokens>`, so `retro --eval` can count them), then ",
-  "review's, then "
- ],
- [
-  "digest; on a host without an agent CLI, start `drive` with ",
-  "digest; to have `drive` hand every agent step back this way, start it with "
- ],
- [
-  "and spawn a `<agent>` subagent with that output, all of them at once, in the background. Wait for every one, and save each whole reply with Bash into its `<file>`, as the loop saves a review. `NONE` ",
-  "and start the scout with `spawn_agent(task_name=\"<agent>_<NN>_<k>_<n>\", fork_turns=\"none\", model=..., reasoning_effort=..., message=...)`, where `<agent>` is written with `_` for `-` and `<n>` counts scouts started for this ticket in this session, and the message is \"Work only in <repo>.\" followed by the whole output. Start all of them before you wait, using the assigned scout model. Get each final reply with `wait_agent` and save it with the shell into its `<file>`. `NONE` "
- ],
- [
-  "found. Prefer `prompt file` (`prompt <lane> file` in a lane): it writes the prompt to a file and prints `PROMPT-FILE <path> <sha256>`, and you spawn the subagent with only `Read <path> in full (its sha256 is <sha256>) and follow it as your whole prompt.`, so prompts never fill your context. A ",
-  "found. A "
- ],
- [
-  "assignment. Spawn a `ticket-builder` subagent with that output as its whole prompt, and ask for a short summary back. Wait for its final reply: an Agent call can return before the subagent finishes, and the reply then arrives as a notification. Then run ",
-  "assignment. Start the builder with `spawn_agent(task_name=\"ticket_builder_<NN>_<k>\", fork_turns=\"none\", model=..., reasoning_effort=..., message=...)`. The message is \"Work only in <repo>.\" followed by the whole `prompt` output, which already starts with the builder role. Use a new `task_name` for every spawn: keep a count per ticket in this session, and `<k>` is the number of builders already started for this ticket, plus 1 (1 for the first, then up each time `next` sends the ticket back to a builder). Get its final reply with `wait_agent`, then run "
- ],
- [
-  "and spawn a `flow-tester` subagent with that output as its whole prompt. Wait for its final reply, then ",
-  "and start the tester with `spawn_agent(task_name=\"flow_tester_<k>\", fork_turns=\"none\", model=..., reasoning_effort=..., message=...)`, where `<k>` counts testers started in this session, plus 1, and the message is \"Work only in <repo>.\" followed by the whole `prompt` output. Get its final reply with `wait_agent`, then "
- ],
- [
-  "run `prompt` and spawn a `ticket-reviewer` subagent with it. Wait for its final reply. Save the whole reply with Bash, not the Write tool, into the conductor's git-ignored state folder: `cat ",
-  "run `prompt`. Start a new reviewer the same way, with `fork_turns=\"none\"` so it never sees the builder's context, and a unique `task_name` per spawn: `ticket_reviewer_<NN>_<pass>_<k>`, where `<pass>` is `spec`, `quality` or `single` by the pass the prompt names (`(spec pass)`, `(quality pass)` or `(single pass)`; `review` if it names none) and `<k>` is the number of reviews already started for this ticket in this session, plus 1 (1 for the first). Count every review, also one that ended in `RETRY` or a failed review followed by a rebuild, so a repeated pass never reuses a name. Get its final reply with `wait_agent`. A child cannot be made read-only, so the reviewer works from its instructions; the conductor puts back any edit it makes and hands the review out again. Save the whole reply with the shell: `cat "
- ],
- [
-  "`EOF`. Never under `.git`: an unattended session is refused there as a sensitive file. Then, as separate commands, run ",
-  "`EOF`. Then run "
- ],
- [
-  "side: `prompt file` prints two `PROMPT-FILE` lines (plain `prompt` puts `=== SECOND REVIEWER ===` between the two prompts); spawn a `ticket-reviewer` for each, both at once, wait for both, and ",
-  "side: `prompt` puts the line `=== SECOND REVIEWER ===` between their two prompts; start a reviewer for each part (`<pass>` `quality` for the first, `spec` for the second), both before you wait, get both replies, and "
- ],
- [
-  "lane, spawn a `ticket-reviewer` subagent as ",
-  "lane, start a new reviewer with `task_name=\"ticket_reviewer_all_feature_<k>\"` as "
- ],
- [
-  "but spawn a `flow-advisor` for tester or reviewer advice, or a `flow-<role>` for the other roles, with ",
-  "but start a `flow_<role>_<NN>_<k>` child the same way with "
- ],
- [
-  "mid-run, read `${CLAUDE_SKILL_DIR}/block-flow.md` (next to ",
-  "mid-run, read `block-flow.md` (next to "
- ],
- [
-  "Read `${CLAUDE_SKILL_DIR}/lanes.md` (next ",
-  "Read `lanes.md` (next "
- ],
- [
-  "tickets), spawn a `feature-planner` subagent with it, show ",
-  "tickets), start the planner with it as in planning, with a new `task_name`, show "
- ],
- [
-  "and spawn the builder or reviewer with that output as its whole prompt, in the background (the prompt names ",
-  "and start the builder or reviewer with `spawn_agent` as above, with that output (it names "
- ],
- [
-  "the subagent works ",
-  "the child works "
- ],
- [
-  "busy: wait for the first subagent to finish, whichever it is.\n- ",
-  "busy: use `wait_agent` for whichever running child finishes first.\n- "
- ],
- [
-  "the lane), spawn a fresh `<role>` subagent with that output as its whole prompt (never ",
-  "the lane) and start a `<role>` child with `spawn_agent(task_name=\"flow_decide_<k>\", fork_turns=\"none\", model=..., reasoning_effort=..., message=...)` (never "
- ],
- [
-  "builder), and wait for its final reply. Save the whole reply with Bash into ",
-  "builder), where `<k>` counts decisions handed out in this session, plus 1, and the message is \"Work only in <repo>.\" followed by the whole `decide` output. Get its final reply with `wait_agent`. Save the whole reply with the shell into "
- ],
- [
-  "reason>` with Bash into the ",
-  "reason>` with the shell into the "
- ],
- [
-  "flow.json>}` with Bash into a ",
-  "flow.json>}` with the shell into a "
+  "spawn a `feature-planner` subagent. Its prompt:",
+  "start the planner as in planning, with a new `task_name`. Its prompt:"
  ]
 ]

@@ -57,4 +57,4 @@ Run `python3 <S>/flow-status.py <feature> --fix .skywrights/state/fix-<feature>.
 - Run `python3 <S>/flow-status.py <feature> --lint` until it is clean.
 - The user's yes in Step 4 covers the plan and the build. Commit the folder and nothing else: `git add -- plans/<feature> && git commit -m "docs(<feature>): fix plan" -- plans/<feature>`.
 
-Then build it as the skill says, from Before building on: `start`, and the loop. The builder gets the debugging guide from its first attempt. It writes the failing regression test and commits it on its own, then the fix. The conductor proves that the test failed before the fix, runs the gate, the floor guard, the footprint and the `Repro:` check, and a reviewer reads the change.
+Then build it as the skill says, with `skywrights run`. The builder gets the debugging guide from its first attempt. It writes the failing regression test and commits it on its own, then the fix. The conductor proves that the test failed before the fix, runs the gate, the floor guard, the footprint and the `Repro:` check, and a reviewer reads the change.
