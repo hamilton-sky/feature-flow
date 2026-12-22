@@ -33,6 +33,7 @@ class Base(unittest.TestCase):
 
     def run_flow(self, *args, **env):
         full = helpers.clean_environ()
+        full["review"] = "ticket"  # these steps walk a per-ticket review
         full.update(env)
         result = subprocess.run([sys.executable, "scripts/flow.py", "f"] + list(args), cwd=str(self.repo.dir),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=helpers.pack(full))
