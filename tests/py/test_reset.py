@@ -203,9 +203,9 @@ class Typos(unittest.TestCase):
         self.assertIn("did you mean: flow.py f next?", err)
 
     def test_skywrights_suggests_the_closest_command(self):
-        rc, _, err = self.run_cli(command.main, ["stauts", "f"])
+        rc, _, err = self.run_cli(command.main, ["reest", "f"])
         self.assertEqual(rc, 2)
-        self.assertIn("did you mean: status?", err)
+        self.assertIn("did you mean: reset?", err)
 
     def run_module(self, repo, *args):
         env = helpers.clean_environ()
@@ -213,15 +213,15 @@ class Typos(unittest.TestCase):
         return subprocess.run([sys.executable, "-m", "skywrights"] + list(args), cwd=str(repo.dir),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=helpers.pack(env))
 
-    def test_status_suggests_the_closest_feature(self):
+    def test_reset_suggests_the_closest_feature(self):
         repo = Repo()
         try:
-            result = self.run_module(repo, "status", "ff")
+            result = self.run_module(repo, "reset", "ff")
         finally:
             repo.close()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("no ticket folder: plans/ff/tasks", result.stderr)
-        self.assertIn("did you mean: f?", result.stderr)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("STOP no plan folder plans/ff", result.stdout)
+        self.assertIn("did you mean: f?", result.stdout)
 
     def test_skywrights_reset_runs_in_the_current_repo(self):
         repo = Repo()
