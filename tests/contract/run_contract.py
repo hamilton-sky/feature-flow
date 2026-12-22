@@ -103,7 +103,7 @@ class Harness:
         return env
 
     def path_value(self):
-        """git, the interpreter that runs the fake worker, and the system folders. No codeintel, no model CLI."""
+        """git, the interpreter that runs the fake worker, and the system folders. No model CLI."""
         folders = []
         for exe in (shutil.which("git"), sys.executable):
             if exe and str(Path(exe).parent) not in folders:

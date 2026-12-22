@@ -72,7 +72,7 @@ class BlocksWriteTests(unittest.TestCase):
 
     def runner(self, *args, token=None):
         env = helpers.clean_environ()
-        env.update(self.homes, trust=self.trust, scouts="off", codeintel="off")
+        env.update(self.homes, trust=self.trust, scouts="off")
         if token or self.token:
             env["session"] = token or self.token
         run = subprocess.run([sys.executable, "-I", "scripts/flow-trust.py", "f", *args], cwd=self.repo.dir,

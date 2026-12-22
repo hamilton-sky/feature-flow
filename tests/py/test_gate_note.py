@@ -43,7 +43,7 @@ class GateNote(unittest.TestCase):
         for slug, title, blocked, header in plan:
             self.write("plans/f/tasks/%s.md" % slug, ticket(title, blocked, header, check))
         self.repo.commit("plan")
-        self.env = dict(env, codeintel="off", scouts="off", tickets_per_session="99")
+        self.env = dict(env, scouts="off", tickets_per_session="99")
         rc, out = self.repo.flow("start", **self.env)
         self.assertEqual(rc, 0, out)
         self.env["session"] = out.split()[1]

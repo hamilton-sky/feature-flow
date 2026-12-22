@@ -164,12 +164,6 @@ class Brainstorm(unittest.TestCase):
         self.header("Type: map\n")
         self.assertEqual(self.used("scout", scouts="off"), 0)
 
-    def test_a_light_scout_gets_no_codeintel_note(self):
-        self.header("Type: quick\n")
-        rc, out = self.flow("brainstorm-prompt", "scout", "q.md")
-        self.assertEqual(rc, 0, out)
-        self.assertNotIn("codeintel", out)
-
     def test_a_bad_header_stops_with_what_to_fix(self):
         self.header("Type: fast\n")
         rc, out = self.flow("brainstorm-prompt", "scout", "q.md")

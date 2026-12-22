@@ -24,7 +24,7 @@ A brainstorm has a **type**, which says who it is for. The user names it after `
 | `quick` | knows both and wants it short | light | light | one look, one or two options, no lens and no skeptic |
 | `explore` | is not sure it is worth building | light | normal | it ends in a Go or No-go Verdict, and only a Go goes on to the brief |
 
-A scout level is `off`, `light` (one helper, a quick pass, no codeintel), `normal` (the profile's count) or `deep` (as many as `careful` allows, each asking a different question, with codeintel when it is ready). The user's `code=<level>` and `web=<level>` words win over the type's.
+A scout level is `off`, `light` (one helper, a quick pass), `normal` (the profile's count) or `deep` (as many as `careful` allows, each asking a different question). The user's `code=<level>` and `web=<level>` words win over the type's.
 
 ### The start card (stop 1 of 3)
 

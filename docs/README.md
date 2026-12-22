@@ -29,7 +29,7 @@ The README covers what skywrights is and how to start. These pages hold the rest
 | | [Block flow CLI](block-flow.md) | you want to inspect a mode, discover block inputs or validate a proposed flow |
 | | [Modes](modes.md) | you want to pick fix, small, feature, careful or explore, and know what each sets |
 | | [Speed and long runs](speed.md) | you want the profiles behind the modes, side-by-side lanes, the fast path, checkpoints, a time budget, handoffs, or a run that stopped (`doctor`, `resume`, plan repairs) |
-| | [Scouts and helper agents](helpers.md) | you want the scouts, codeintel, the architect, designer and product owner, or the tester |
+| | [Scouts and helper agents](helpers.md) | you want the scouts, the architect, designer and product owner, or the tester |
 | | [Limits and safety](limits.md) | you want to know what the checks cannot stop, and what is protected |
 | **Reference** | [Commands and settings](commands-and-settings.md) | you need a script command or a setting |
 | | [Releases](releases.md) | you want to know what each version added |

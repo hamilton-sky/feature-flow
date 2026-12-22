@@ -13,7 +13,7 @@ done
 unset flow_test_env
 # chan key=value ... prints a SKYWRIGHTS_INTERNAL value: the private channel, a JSON object of text values
 chan() { python3 -c 'import json,sys; print(json.dumps(dict(a.split("=", 1) for a in sys.argv[1:])))' "$@"; }
-HERMETIC="health=off codeintel=off"  # no fixture run calls a pyrepnix or codeintel this machine has installed
+HERMETIC="health=off"  # no fixture run calls a pyrepnix this machine has installed
 SESSION=""
 EXTRA=""
 export SKYWRIGHTS_INTERNAL

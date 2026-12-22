@@ -12,7 +12,7 @@ import contextlib
 from pathlib import Path
 
 from skywrights.infra import envvars, redaction
-from skywrights.conductor import codehash, codeintel, levelcalc, role_events, scouts, stories
+from skywrights.conductor import codehash, levelcalc, role_events, scouts, stories
 from skywrights.verify import checks, proof
 from skywrights.plan import tickets
 from skywrights.infra import git, state
@@ -187,7 +187,6 @@ class Workspace:
             return ""
         text = scouts.section(self.state_file.parent, self.feature, self.scout_slot(), self.num("scout_n"),
                               on_reply=lambda k: role_events.scout(self, k, returned=True))
-        codeintel.keep_lines(state.file_path(self.state_file.parent, self.feature, "codeintel"), self.phase_key(), text)
         return text
 
     # ---- the ticket's outcome ------------------------------------------

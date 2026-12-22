@@ -230,7 +230,6 @@ Every `FLOW_*` name of 0.75 and what replaced it. None is read: setting one stop
 | `FLOW_BUDGET` | removed: the conductor's `budget <minutes>` command |
 | `FLOW_SMOKE` | `Smoke:` in `commands.md` |
 | `FLOW_HEALTH` | `Health: off` in `commands.md` |
-| `FLOW_CODEINTEL` | removed: codeintel is used when the `codeintel` command is installed (`pip install 'skywrights[codeintel]'`) |
 | `FLOW_PROGRESS` | removed: a progress line every 180 seconds |
 | `FLOW_AGENT_TIMEOUT` | removed: 900 seconds |
 | `FLOW_GATE_INPUTS` | removed |

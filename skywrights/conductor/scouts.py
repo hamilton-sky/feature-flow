@@ -9,7 +9,7 @@ import shlex
 from pathlib import Path
 
 from skywrights.infra import git, state
-from skywrights.conductor import codeintel as code_intel, contract
+from skywrights.conductor import contract
 
 MAX = 3  # most scouts for one phase
 LINES = 60  # most lines of one reply that go into the prompt
@@ -99,12 +99,9 @@ def listing(folder, feature, slot, found):
                      for k, (agent, _, _) in enumerate(found, 1))
 
 
-def prompt(role_text, role, question, workdir=None, codeintel=False, top=".", *, context=""):
-    """A scout's whole prompt: its role file, then the role it scouts for and the question, and with codeintel
-    the section on asking codeintel when it is ready (about the repo at top, the main worktree)."""
+def prompt(role_text, role, question, workdir=None, *, context=""):
+    """A scout's whole prompt: its role file, then the role it scouts for and the question."""
     task = contract.block("scout") + "\n\nROLE: %s\n\n%s\n\nReply in the shape your role gives, and change nothing." % (role, question)
-    if codeintel:
-        task += code_intel.note("scout", top)
     if workdir is not None:
         task = ("Work in the folder `%s`: it is the worktree the %s will work in. Run `cd %s` before any git "
                 "command, and read every path here relative to it, as `%s/<path>`.\n\n%s"

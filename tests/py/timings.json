@@ -35,7 +35,6 @@
  "test_builders": 0.2,
  "test_checkpoint_drive": 34.1,
  "test_clean": 0.2,
- "test_codeintel": 0.6,
  "test_conductor": 19.1,
  "test_conductor_package": 0.2,
  "test_config": 0.2,

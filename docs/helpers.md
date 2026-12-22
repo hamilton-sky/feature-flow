@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
-The agents that help the planner, builders and reviewers: scouts that read ahead, the optional codeintel tool, the architect, designer and product owner who answer questions, and the tester who writes acceptance tests.
+The agents that help the planner, builders and reviewers: scouts that read ahead, the architect, designer and product owner who answer questions, and the tester who writes acceptance tests.
 
 ## Scouts
 
@@ -18,17 +18,6 @@ Before a planner, builder or reviewer starts, the session can spawn cheap helper
 | the feature review (fast path) | one reviewer scout |
 
 `scouts [lane]` lists `SCOUT <k> <agent> <reply file>` lines (or `NONE`) and clears the last ones' replies; `scout-prompt <k> [lane]` prints one scout's prompt. The session saves each reply into its file, and the phase's `prompt` adds them under `## Scout findings (unverified)`, cut to 60 lines each. A reply saved for one phase never reaches another. Retries and later rounds get no scouts. `Scouts: off` in the mode turns them off. After a brainstorm, its `Scouts:` levels apply here too: `off` lists none of that kind, `light` only the first, and `deep` code scouts ask before a build as for a ticket one level higher ([Brainstorm types](brainstorm.md#brainstorm-before-planning)).
-
-## codeintel (optional)
-
-[codeintel](https://github.com/hamilton-sky/codeintel) is a separate code-intelligence tool: one command answers who calls a function, what a change would break, or where the code that does something lives, from a call graph, a language server and semantic search. skywrights never needs it. When it is installed and has the repository indexed, two roles get a short `## codeintel` section in their prompt:
-
-- **Scouts** (`flow-scout`, not `flow-web`) are told to ask it `callers`, `impact` or `search` where grep would take several tries.
-- **Reviewers** (every ticket review and the feature review) are told to run `codeintel query --op changed --target <base>`, which lists each function the change removed, re-signed or rewrote with the callers it did not update.
-
-Each of them ends its reply with one line per question, `codeintel: <op> <target>: helped | no answer | wrong: <why>`, and is told to check an answer before relying on it and to fall back to grep. `eval` counts the queries and those lines, and the verdict form asks whether codeintel helped, made no difference or misled the run, with a line for an answer it got wrong: material for a codeintel issue.
-
-To set it up: `pip install "skywrights[codeintel]"` (or `pip install codecortex`), then `codeintel setup --all .` in the repository. skywrights asks `codeintel doctor --json` which engines are ready and keeps the answer for an hour in `.skywrights/state/codeintel.json`; with nothing ready, or no `codeintel` on PATH, the prompts are as before. They are left out when `codeintel` is not installed. In a lane, the agents run it in the lane's worktree, where codeintel may not have an index, and then fall back to grep. The two tools are released on their own and neither imports the other.
 
 ## Questions for the architect, designer or product owner
 

@@ -206,7 +206,6 @@ class Planning(Case):
 
     def flow(self, *args):
         env = helpers.clean_environ()
-        env["codeintel"] = "off"
         done = subprocess.run([sys.executable, "scripts/flow.py", "g"] + list(args), cwd=str(self.repo.dir),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=helpers.pack(env), encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

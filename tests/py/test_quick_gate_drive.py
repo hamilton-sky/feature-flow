@@ -95,7 +95,7 @@ class QuickPlaceholderTestFirst(unittest.TestCase):
             ticket(1).replace("Test first: no", "Test first: yes"), encoding="utf-8")
         repo.path("plans/f/tasks/02-b.md").write_text(ticket(2), encoding="utf-8")
         repo.commit("plan")
-        env = {"tickets_per_session": "99", "scouts": "off", "codeintel": "off"}
+        env = {"tickets_per_session": "99", "scouts": "off"}
         rc, out = repo.flow("start", **env)
         env["session"] = out.split()[1]
         self.assertTrue(repo.flow("next", **env)[1].startswith("BUILD"))

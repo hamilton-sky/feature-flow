@@ -33,7 +33,7 @@ Use the full test commands above before a pull request. For tests of the optiona
 | Folder | Holds |
 |---|---|
 | `commands/` | one module per user command: `flow_status` (the `flow-status.py` dispatcher), `doctor`, `log_summary` (`retro --report`), `evaluate` (`retro --eval`), `fixer`, `clean`, `install`, `uninstall`, `config`, `released` |
-| `conductor/` | the run's state machine and its helpers: phases, schedulers, policy, `lanes`, `scouts`, `prompts`, `codehash`, `codeintel` |
+| `conductor/` | the run's state machine and its helpers: phases, schedulers, policy, `lanes`, `scouts`, `prompts`, `codehash` |
 | `verify/` | the checks that judge a ticket: `gate`, `floorguard`, `proof`, `checks` |
 | `plan/` | reading and checking plan files, no processes: `tickets`, `status` (the graph reader), `lint`, `modes`, `builders`, `brainstorm_mode`, `repaircheck`, `reality` |
 | `infra/` | leaves: `git`, `state`, `proc`, `suggest`, `plan_lock` |

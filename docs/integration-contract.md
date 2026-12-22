@@ -283,8 +283,8 @@ added tickets, parked tickets in `--ticket`, that the digest also covers the lau
 `--tickets-per-session` was seen to change it), `publish --draft`, `SKYWRIGHTS_UNATTENDED` exit-code mode and the
 real launchers. The superseded-attempt rule is pinned for Quick only; the planned scenario refuses a superseded
 paused attempt but never a completed one. The only one-ticket plan that completes in the runner is the drafted one.
-The engine probes optional `codeintel` and `pyrepnix` executables on `PATH`; the runner strips `PATH` to git, the
-interpreter and the system folders so they never run.
+The engine probes an optional `pyrepnix` executable on `PATH`; the runner strips `PATH` to git, the
+interpreter and the system folders so it never runs.
 
 ## Scenario map
 

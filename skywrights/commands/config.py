@@ -89,9 +89,6 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None, program=
     else:
         scouts_from = _source("scouts", user, s)
     out.append(("scouts", scouts, scouts_from))
-    codeintel = user.get("codeintel") or "auto"
-    out.append(("codeintel", "off" if codeintel == "off" else "auto, when codeintel doctor passes",
-                "codeintel=%s (private)" % codeintel if user.get("codeintel") else "built-in"))
     health = commands.value("Health").strip().lower()
     out.append(("code health", "off" if health == "off" else "on, pyrepnix found" if shutil.which("pyrepnix")
                 else "on when pyrepnix is installed", "commands.md (Health: %s)" % health if health else "built-in"))

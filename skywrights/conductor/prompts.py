@@ -8,7 +8,7 @@ import re
 import shlex
 from pathlib import Path
 
-from skywrights.conductor import codeintel, contract
+from skywrights.conductor import contract
 from skywrights.plan import builders, tickets
 
 ROLES = {"build": "ticket-builder.md", "review": "ticket-reviewer.md", "review-quality": "ticket-reviewer.md",
@@ -201,7 +201,6 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
                      "Answer and existing commits. If proof fails, leave the ticket open and report the blocker.")
         if not gate_on:
             task += "\n" + GATE_OFF
-        task += codeintel.note("builder", top, sha)
         intro = "The build guide follows. Follow it exactly."
         if status_retry:
             intro = ("The build guide follows. Preserve every safety, scope, proof and reporting requirement. "
@@ -213,7 +212,6 @@ def build(phase, scripts, feature, ticket, num, sha, notes=(), retry=False, work
                    fresh))
         for note in notes:
             task += "\nThe conductor notes: %s" % note
-        task += codeintel.note("reviewer", top, sha)
         intro = "The review guide follows. Follow it exactly."
     if workdir is not None:
         # Rewrite instructions once, before mixing in literal evidence and scoped notes.
@@ -264,7 +262,6 @@ def feature_review(scripts, feature, plan, base, nums, notes=(), tasks="tasks", 
             % (scope, feature, base, plan, ", ".join(nums) or "none"))
     for note in notes:
         task += "\nThe conductor notes: %s" % note
-    task += codeintel.note("reviewer", top, base)
     parts = [task, "---", role_text, "---", "The feature review guide follows. Follow it exactly.", guide]
     if context:
         parts.append(context)

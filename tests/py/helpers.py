@@ -13,10 +13,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from skywrights.infra import envvars  # noqa: E402
 
-# A unit test never asks the codeintel installed on this machine; test_codeintel.py puts its own fake on PATH. Nor
-# does a fixture run a pyrepnix this machine has installed.
-HERMETIC = {"codeintel": "off", "health": "off"}
-envvars.put("codeintel", "off")
+# A fixture run never calls a pyrepnix this machine has installed.
+HERMETIC = {"health": "off"}
 envvars.put("health", "off")
 
 

@@ -37,8 +37,7 @@ def one_scout(c, found, k, workdir=None, top=".", ws=None, *, plan_key=None):
     if workdir is not None:  # a lane's scout: its role text as prompts gave it from the lane's folder
         role_text = lane_runner(role_text, c.scripts, python)
     result = scouts.prompt(role_text, role, question, workdir,
-                           codeintel=agent == "flow-scout" and c.settings.scout_code != "light",
-                           top=top, context=step_context.of(c, "scout", step_context.scout_phase(ws)) if ws else "")
+                           context=step_context.of(c, "scout", step_context.scout_phase(ws)) if ws else "")
     role_events.scout(ws if ws is not None else c, k, plan_key=plan_key)
     return result
 
@@ -154,8 +153,7 @@ class Planner:
         about = ("The user's session is brainstorming how to build the feature `%s`, before it is planned: no brief "
                  "and no plan exist yet." % self.feature)
         if group in ("scout", "web"):
-            out = scouts.prompt(role_text, "planner", about + "\n\n" + question,
-                                codeintel=group == "scout" and self.scout_code != "light")
+            out = scouts.prompt(role_text, "planner", about + "\n\n" + question)
         elif group == "lens":
             out = ("%s\n\n---\n\nYour lens is `%s`. Its guide follows.\n\n%s\n\n---\n\n%s\n\n---\n\n%s The options it "
                    "drafted follow. Read the repository.\n\n%s\n\nDo not edit any file. %s\n"

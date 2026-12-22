@@ -23,8 +23,6 @@ classifiers = [
 
 [project.optional-dependencies]
 blocks = ["jsonschema>=4.20,<5"]
-# a separate tool the scouts and reviewers ask when it is installed (skywrights/conductor/codeintel.py); never imported
-codeintel = ["codecortex>=0.29"]
 # pyrepnix, which skywrights/conductor/health.py runs at a run's start and end when it is on PATH; never imported
 health = ["pyrepnix>=0.2.1; python_version >= '3.10'"]
 

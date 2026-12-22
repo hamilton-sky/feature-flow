@@ -5,8 +5,6 @@ Reads the run log and state in .skywrights/state/, the plan's tickets, and, when
 Claude Code session transcripts of this repo (for tokens). Writes <out>/eval.json, and the first time
 <out>/eval-verdict.md, a short form you fill in: was the plan right, what did you fix by hand, and was
 each catch real or a false alarm. Run it again after filling the form and eval.json carries your answers.
-When the agents asked codeintel (skywrights/conductor/codeintel.py), the record counts their queries and what they said
-of each answer, and the form asks whether it helped.
 --later also looks at the commits made after the run for fixes and reverts on the files each ticket
 touched: run it a week or two after the feature is done. <out> is plans/<feature>/ unless --out is given,
 so the record is committed with the plan and survives a cloud session. Nothing is sent anywhere.
@@ -24,7 +22,7 @@ from pathlib import Path
 from skywrights import __version__
 from skywrights.commands import eval_blocks, eval_counts, stop_kinds
 from skywrights.commands.log_summary import catch_ids, run_summary, timed, timing
-from skywrights.conductor import codeintel, lanes
+from skywrights.conductor import lanes
 from skywrights.plan import brainstorm_mode, tickets
 from skywrights.infra import envvars, git, redaction, state, suggest, usage
 
@@ -155,7 +153,7 @@ def add(into, counts):
 
 # ---- the human verdict ---------------------------------------------------------------
 
-def verdict_template(feature, catches, driven_by="person", asked_codeintel=False):
+def verdict_template(feature, catches, driven_by="person"):
     minutes = ("minutes-of-your-time: (roughly, answering questions and reviewing)" if driven_by != "agent" else
                "minutes-of-your-time: (an agent drove this run: only the minutes you spent yourself, 0 if none)")
     lines = [
@@ -169,9 +167,6 @@ def verdict_template(feature, catches, driven_by="person", asked_codeintel=False
         minutes,
         "note: ",
     ]
-    if asked_codeintel:
-        lines += ["codeintel: (helped | no difference | misled: did codeintel's answers help this run?)",
-                  "codeintel-note: (an answer it got wrong or could not give, for a codeintel issue)"]
     lines += [
         "",
         "## Catches",
@@ -199,8 +194,7 @@ def read_verdict(path):
             word = re.match(r"[a-z]*", value.lower()).group(0)
             if word in ("real", "false"):
                 catches[key] = word
-        elif key in ("plan", "hand-fixes", "would-use-again", "minutes-of-your-time", "note", "codeintel",
-                     "codeintel-note"):
+        elif key in ("plan", "hand-fixes", "would-use-again", "minutes-of-your-time", "note"):
             answers[key.replace("-", "_")] = value
     if "plan" in answers and answers["plan"].split()[0].lower() not in PLAN_ANSWERS:
         answers["plan_unrecognised"] = answers.pop("plan")
@@ -284,13 +278,7 @@ def build(feature, top, out_dir, home, with_later):
     spent = run_state.get("spent", "")
     plan_dir = Path(top) / envvars.get("dir", "plans") / feature
     driven_by = driver(rows, run_state)
-    asked = []  # only the records that can hold a codeintel query or verdict line, for codeintel.use
-
-    def passing():  # one streaming pass over the transcripts
-        for path, item in records(home, top, window):
-            asked.extend([item] if codeintel.mentions(item) else [])
-            yield path, item
-    used = tokens(passing(), rows)
+    used = tokens(records(home, top, window), rows)
     totals["settled_at_plan"] = settled_at_plan(plan_dir, per)
     totals["followups"] = followups(plan_dir)
     record = {
@@ -305,8 +293,6 @@ def build(feature, top, out_dir, home, with_later):
         "brainstorm": brainstorm(plan_dir, rows),
         "you": human,
         "tokens": usage.flow_tokens(used, usage.summary(usage.read(top, feature), rows, parse_iso)),
-        "codeintel": codeintel.merge(codeintel.use(asked),
-                                     codeintel.kept(state.file_path(folder, feature, "codeintel"))),
         "timing": timing(rows, per),
         "verdict": read_verdict(out_dir / VERDICT_FILE),
         "wakes": wakes(folder, feature),
@@ -375,12 +361,6 @@ def render(record, out_dir, wrote_form):
                                                           _num(fix["median_to_fix_minutes"]),
                                                           _num(fix["longest_to_fix_minutes"]), fix["open"]))
     lines.extend(usage.eval_lines(record["tokens"]))
-    ci = record.get("codeintel")
-    if ci:
-        lines.append("  codeintel: %d quer%s (%s); the agents said %s" % (
-            sum(ci["queries"].values()), "y" if sum(ci["queries"].values()) == 1 else "ies",
-            ", ".join("%s x%d" % kv for kv in sorted(ci["queries"].items())) or "none seen",
-            ", ".join("%s x%d" % (v, ci["said"][v]) for v in codeintel.VERDICTS if ci["said"].get(v)) or "nothing"))
     lines += eval_blocks.lines(record)
     you = record["you"]
     if you.get("guided_stops"):
@@ -393,8 +373,7 @@ def render(record, out_dir, wrote_form):
     if verdict:
         lines.append("  your verdict: plan %s, %s hand fix(es), %s real catch(es), %s false alarm(s)"
                      % (verdict.get("plan", "?"), verdict.get("hand_fixes", "?"),
-                        verdict.get("real_catches", "?"), verdict.get("false_alarms", "?"))
-                     + (", codeintel %s" % verdict["codeintel"] if verdict.get("codeintel") else ""))
+                        verdict.get("real_catches", "?"), verdict.get("false_alarms", "?")))
     elif wrote_form:
         lines.append("  fill in %s, then run eval again" % (out_dir / VERDICT_FILE))
     else:
@@ -459,7 +438,7 @@ def main(argv, out=None, err=None):
     form = out_dir / VERDICT_FILE
     wrote_form = not form.exists()
     if wrote_form:
-        form.write_text(verdict_template(feature, catches, record["driver"], bool(record["codeintel"])),
+        form.write_text(verdict_template(feature, catches, record["driver"]),
                         encoding="utf-8")
     (out_dir / "eval.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     out.write(render(record, out_dir, wrote_form))
