@@ -80,6 +80,15 @@ def shards(n):
     return out
 
 
+def compile_package():
+    """Byte-compile skywrights/ once, before any worker starts. helpers.Repo copies the package, .pyc files included,
+    into every test repo (copytree keeps each file's mtime, so the copies stay valid) and the conductor never writes
+    bytecode itself, so without this every conductor call in every repo would compile about 185 modules again."""
+    package = HERE.parents[1] / "skywrights"
+    if package.is_dir():
+        subprocess.run([sys.executable, "-m", "compileall", "-q", str(package)], stdout=subprocess.DEVNULL)
+
+
 def clock(seconds):
     seconds = int(round(seconds))
     return "%dm%02ds" % (seconds // 60, seconds % 60) if seconds >= 60 else "%ds" % seconds
@@ -228,6 +237,7 @@ def main(argv):
             print("usage: python tests/shard.py group <k> <n> <workers> [-v]  (1 <= k <= n, workers >= 1)", file=sys.stderr)
             return 2
         group, groups, workers = map(int, args[1:])
+        compile_package()
 
         def command(worker, total, verbose):
             # Deal the longest files to different runners before assigning their second workers.
@@ -239,6 +249,7 @@ def main(argv):
             print("usage: python tests/shard.py %s [n]  (n >= 1)" % args[0], file=sys.stderr)
             return 2
         say = lambda text: print(text, flush=True)  # noqa: E731
+        compile_package()
         if args[0] == "time":
             return time_files(int(args[1]) if len(args) == 2 else DEFAULT_SHARDS, say=say)
         return every(int(args[1]) if len(args) == 2 else max(DEFAULT_SHARDS, os.cpu_count() or 1), verbose, say=say)
@@ -246,6 +257,7 @@ def main(argv):
         if len(args) < 2:
             print("usage: python tests/shard.py only <test file>...", file=sys.stderr)
             return 2
+        compile_package()
         return only(args[1:], verbose)
     if len(args) < 2 or not args[0].isdigit() or not args[1].isdigit() or not 1 <= int(args[0]) <= int(args[1]):
         print("usage: python tests/shard.py <k> <n>  (1 <= k <= n), or python tests/shard.py all [n], "

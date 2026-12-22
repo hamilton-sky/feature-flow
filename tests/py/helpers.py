@@ -86,8 +86,7 @@ class Repo:
         if local:
             (self.dir / "scripts").mkdir()
             shutil.copy(ROOT / "scripts" / "flow.py", self.dir / "scripts")
-            shutil.copytree(ROOT / "skywrights", self.dir / "skywrights",
-                            ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "skywrights", self.dir / "skywrights")  # with the .pyc files tests/shard.py compiled
         tasks = self.dir / "plans" / "f" / "tasks"
         tasks.mkdir(parents=True)
         for slug, title, blocked in tickets:
