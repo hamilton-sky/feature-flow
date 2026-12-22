@@ -100,15 +100,19 @@
   "Start each with `spawn_agent(task_name=..., fork_turns=\"none\", model=..., reasoning_effort=..., message=...)`, all at once, with the assigned model and effort and only its `Read <path> in full ...` line as its whole message. Get every final reply with `wait_agent`, save each whole reply with the shell into its reply file, then `skywrights run --resume <feature>`. To have `run` hand every agent step back this way, start it with `--launcher subagent`."
  ],
  [
+  "Every resume repeats the run's `--launcher <L>`",
+  "Every resume repeats `--launcher codex`"
+ ],
+ [
   "read `${CLAUDE_SKILL_DIR}/recovery.md` (next ",
   "read `recovery.md` (next "
  ],
  [
-  "`guides/plan.md`, and the instruction",
-  "`.skywrights/guides/plan.md`, and the instruction"
+  "read `guides/replan.md` in full",
+  "read `.skywrights/guides/replan.md` in full"
  ],
  [
-  "spawn a `feature-planner` subagent. Its prompt:",
-  "start the planner as in planning, with a new `task_name`. Its prompt:"
+  "spawn a `feature-planner` subagent. Its prompt names",
+  "start the planner as in planning, with a new `task_name`. Its prompt names"
  ]
 ]

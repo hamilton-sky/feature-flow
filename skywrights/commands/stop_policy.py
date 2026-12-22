@@ -12,7 +12,7 @@
 
 "The person" asks on the terminal when stdin and stderr are a tty (decisions.ask). Without a tty the run ends with the same
 result JSON and exit code a CI run gives, so a skill can relay the question and call `run --resume <feature>` again, with
-`--answer TEXT` for a question or `--approve <digest> --amend` for added tickets. An interactive run never answers for the
+`--answer TEXT` for a question, `--repair` for a plan gap or `--approve <digest> --amend` for added tickets. An interactive run never answers for the
 person: SKYWRIGHTS_ON_ASK_USER and SKYWRIGHTS_ON_REPAIR are read in ci only. Every ci default is `stop`, so a run does no
 more on its own than it was allowed.
 

@@ -70,7 +70,7 @@ class SkillTextTests(unittest.TestCase):
                                "--amend --approve <digest>", "--resume <feature> --repair",
                                "skywrights run [--ci] --resume <feature>", ".skywrights/state/handoff-<feature>.md",
                                ".skywrights/state/spawn-<feature>.json", "Never approve a digest", "only on their yes",
-                               "`--ci`"):
+                               "`--ci`", "Every resume repeats", "a bare resume is refused"):
                     self.assertIn(needle, text)
                 for code in ("0", "10", "11", "12", "13`, `14`, `15", "16", "17", "18"):
                     self.assertIn("- `%s`:" % code, text)
