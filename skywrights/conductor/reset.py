@@ -8,8 +8,7 @@ from pathlib import Path
 
 from skywrights.plan import tickets
 from skywrights.infra import consultations, envvars, git, state, suggest
-from skywrights.infra.block_evidence import KEY
-from skywrights.conductor import block_runtime, repair, resume as run_resume
+from skywrights.conductor import repair, resume as run_resume
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.phases import specialty
 from skywrights.conductor.policy import engineering
@@ -28,7 +27,6 @@ def reset(c, num=None):
     if owner and envvars.get("takeover", "0") != "1":
         raise Stop("%s is owned by session %s. if that session is closed or dead, run reset with takeover 1 in SKYWRIGHTS_INTERNAL"
                    % (c.feature, owner[:8]))
-    block_runtime.verify_before_reset_or_resume(c)
     repair.check_recovery(c)
     paths = tickets.ticket_files(str(tickets.ticket_folder(c.plan)))
     bases = run_resume.ticket_bases(c)  # where the tickets in progress started, before the state goes
@@ -69,7 +67,7 @@ def reset(c, num=None):
             raise
     dropped = c.lane_sched().drop_lanes()
     had_run = c.state_file.is_file()
-    keys = (KEY, run_resume.STARTS, run_resume.FORGOT, repair.SUSPENDED, repair.CONFLICT, "deferred", "reviewed", "fast",
+    keys = ("block_run", run_resume.STARTS, run_resume.FORGOT, repair.SUSPENDED, repair.CONFLICT, "deferred", "reviewed", "fast",
             "accept_round", "accept_num", "accept_rulings", "accept_ruled",
             "delivery_id", "delivery_digest", "test_evidence", "review_conflict",
             "approved_inputs", "approved_acceptance", "approved_gate_every", engineering.KEY, "engineering_error")

@@ -16,7 +16,6 @@ _EVIDENCE = re.compile(r"^EVIDENCE:[ \t]*(.*)$")
 _ASK = re.compile(r"^ASK: (%s)[ \t\r\f\v]*$" % "|".join(TARGETS))
 _LEVEL = re.compile(r"^LEVEL: ([123])[ \t\r\f\v]*$")
 _RULING = re.compile(r"^RULING: (TEST|CODE) WRONG[ \t\r\f\v]*$")
-_PICK = re.compile(r"^DECIDE:[ \t]+(\S+)[ \t]*(.*)$")
 
 class Role(NamedTuple):  # the statuses it may use, its old last line, the problem without it
     statuses: Tuple[str, ...]
@@ -51,7 +50,6 @@ ROLES = {
                           "no plan review verdict"),
     "lens": Role(("done", "blocked"), re.compile(r"^LENS: (DONE)[ \t\r\f\v]*$"), "no lens ending"),
     "skeptic": Role(("done", "blocked"), re.compile(r"^SKEPTIC: (DONE)[ \t\r\f\v]*$"), "no skeptic ending"),
-    "decider": Role(("done", "blocked"), _PICK, "no decision"),
 }
 _WORD = {"PASS": "done", "FAIL": "fail", "ASK": "ask", "GIVEN": "done", "USER": "ask", "READY": "done",
          "QUESTIONS": "ask", "DONE": "done"}
@@ -62,8 +60,6 @@ _live = tickets.live_lines
 
 def _old(role, groups):
     """The status and ask target an old last line stands for."""
-    if role == "decider":
-        return "done", None
     word = groups[0].split()
     return _WORD[word[0]], (word[1] if word[0] == "ASK" else "user" if word[0] == "USER" else None)
 
@@ -189,11 +185,10 @@ def split_each(text, role):
 
 _OLD_LINES = {"reviewer": ("REVIEW: PASS", "REVIEW: FAIL"), "consultant": ("ANSWER: GIVEN", "ANSWER: USER"),
               "planner": ("PLAN: READY", "PLAN: QUESTIONS"), "plan-reviewer": ("PLAN-REVIEW: PASS", "PLAN-REVIEW: FAIL"),
-              "lens": ("LENS: DONE",), "skeptic": ("SKEPTIC: DONE",), "decider": ("DECIDE: <option id> <reason>",)}
-_READ_ONLY = ("reviewer", "scout", "consultant", "plan-reviewer", "lens", "skeptic", "decider")
-_COMMANDS = ("`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, "
-             "`plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `skywrights resume`, "
-             "`skywrights blocks propose`")
+              "lens": ("LENS: DONE",), "skeptic": ("SKEPTIC: DONE",)}
+_READ_ONLY = ("reviewer", "scout", "consultant", "plan-reviewer", "lens", "skeptic")
+_COMMANDS = ("`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, "
+             "`plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py` and `skywrights resume`")
 _EXTRA = {
     "reviewer": "Use `MET (conductor)` only for evidence from the conductor covering the same command, revision "
                 "and relevant inputs, including required output and exit code. Verify uncovered or stale checks "

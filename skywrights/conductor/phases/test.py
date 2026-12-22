@@ -4,7 +4,7 @@ ruled wrong. It is no ticket's phase and has no lane; the conductor judges its t
 from pathlib import Path
 import tempfile
 
-from skywrights.conductor import buildchecks, prompts, step_context
+from skywrights.conductor import buildchecks, prompts
 from skywrights.verify import acceptance, checks
 from skywrights.infra import git, state
 from skywrights.conductor import guards
@@ -117,8 +117,7 @@ class Test(Phase):
                                   rulings if ws.all.get("test_mode") == "fix" else (),
                                   [n for n in (ws.all.get("test_note", ""),) if n], ws.prompts_top,
                                   specialty=selected[0] if selected else None,
-                                  python=prompts.python_word(ws.at(ws.commands)),
-                                  context=step_context.of(ws.c, "tester"))
+                                  python=prompts.python_word(ws.at(ws.commands)))
             text += prompts.runtime_note(ws.at(ws.commands))
         except FileNotFoundError as err:
             raise Stop(str(err))

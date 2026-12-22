@@ -138,8 +138,7 @@ class EnginePackage(unittest.TestCase):
     def test_the_engine_keeps_what_runs_offline(self):
         needed = ["skywrights/ENGINE", "skywrights/command.py", "skywrights/cli.py", "skywrights/commands/run.py",
                   "skywrights/commands/run_loop.py", "skywrights/commands/retro.py", "skywrights/commands/delivery_verify.py",
-                  "skywrights/commands/doctor_portable.py", "skywrights/plan/block_data/v1/flow.schema.json",
-                  "skywrights/plan/block_data/v3/flow.schema.json", "skywrights/_bundle/guides/build.md",
+                  "skywrights/commands/doctor_portable.py", "skywrights/_bundle/guides/build.md",
                   "skywrights/_bundle/guides/templates/ticket.md", "skywrights/_bundle/agents/ticket-builder.md",
                   "skywrights/_bundle/agents/ticket-reviewer.md", "skywrights/_bundle/scripts/flow.py",
                   "skywrights/_bundle/scripts/flow-trust.py", "skywrights/_bundle/scripts/flow-status.py"]

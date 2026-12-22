@@ -287,7 +287,7 @@ def direct_findings(base, document, cwd):
     return findings.strip()
 
 
-def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
+def run(argv, out, err, environ=None, cwd=None):
     """Run the guard. out and err take text; returns the exit code. cwd is the repo folder its git runs in and
     the plan folder is read under, None for the working folder; the paths it prints stay relative."""
     environ = os.environ if environ is None else environ
@@ -362,8 +362,6 @@ def run(argv, out, err, environ=None, cwd=None, *, approved_flow=""):
     if rc:
         return rc
     for st, path in _name_status(data):
-        if approved_flow and path == approved_flow:
-            continue
         if path == t_rel:
             if allows("ticket-edit"):
                 continue

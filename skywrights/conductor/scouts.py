@@ -99,15 +99,13 @@ def listing(folder, feature, slot, found):
                      for k, (agent, _, _) in enumerate(found, 1))
 
 
-def prompt(role_text, role, question, workdir=None, *, context=""):
+def prompt(role_text, role, question, workdir=None):
     """A scout's whole prompt: its role file, then the role it scouts for and the question."""
     task = contract.block("scout") + "\n\nROLE: %s\n\n%s\n\nReply in the shape your role gives, and change nothing." % (role, question)
     if workdir is not None:
         task = ("Work in the folder `%s`: it is the worktree the %s will work in. Run `cd %s` before any git "
                 "command, and read every path here relative to it, as `%s/<path>`.\n\n%s"
                 % (workdir, role, shlex.quote(workdir), workdir, task))
-    if context:
-        task = "%s\n\n%s" % (context, task)
     return "%s\n\n---\n\n%s\n" % (role_text, task)
 
 

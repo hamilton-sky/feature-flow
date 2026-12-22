@@ -3,7 +3,6 @@
 import sys
 import unittest
 from copy import deepcopy
-from dataclasses import replace
 from types import SimpleNamespace
 from unittest import mock
 
@@ -12,9 +11,8 @@ from helpers import ROOT
 sys.path.insert(0, str(ROOT))
 from skywrights.conductor import buildchecks, guards, interpreter
 from skywrights.conductor.errors import Stop
-from skywrights.conductor.handlers import HANDLERS
-from skywrights.plan.block_modes_v3 import mode_flow_v3
-from skywrights.plan.block_program import compile_program
+from skywrights.plan.mode_steps import mode_flow_v3
+from skywrights.plan.step_program import compile_program
 
 EVENTS = {"gate": ("GATE-FULL", "GATE-PASS"), "floor-guard": ("GUARD-PASS",), "footprint": ("CHANGED",),
           "done-when": ("DONEWHEN-PASS",), "ticket-acceptance": ("ACCEPT-TICKET-PASS",), "test-first": ()}
@@ -54,18 +52,6 @@ def checks_patched(c, ran, fail=None):
     return mock.patch.multiple(buildchecks, **{cls: make(name) for name, cls in names.items()})
 
 
-def approved(flow):
-    return replace(compile_program(flow), approved=True)
-
-
-def swapped():
-    flow = mode_flow_v3("careful")
-    names = next(s for s in flow["steps"] if s["type"] == "for_each_ticket")["inputs"]["steps"]
-    one, two = names.index("done-when"), names.index("ticket-acceptance")
-    names[one], names[two] = names[two], names[one]
-    return flow
-
-
 class TicketStepsTest(unittest.TestCase):
     def run_walk(self, program=None, fail=None, **kwargs):
         c, ran = Fake(**kwargs), []
@@ -77,26 +63,11 @@ class TicketStepsTest(unittest.TestCase):
                     result = buildchecks.walk(c)
         return c, ran, result
 
-    def test_a_swapped_flow_runs_done_when_after_the_ticket_acceptance(self):
-        c, ran, result = self.run_walk(approved(swapped()))
-        self.assertEqual(result[0], None)
-        self.assertEqual(ran, ["gate", "floor-guard", "footprint", "ticket-acceptance", "done-when", "test-first"])
-        events = c.events
-        self.assertLess(events.index("ACCEPT-TICKET-PASS"), events.index("DONEWHEN-PASS"))
-        self.assertLess(events.index("BLOCK-STEP ticket-acceptance"), events.index("BLOCK-STEP done-when"))
-
     def test_the_template_runs_in_todays_order_and_collects_the_notes(self):
         c, ran, result = self.run_walk()
         self.assertEqual(ran, ["gate", "floor-guard", "footprint", "done-when", "ticket-acceptance", "test-first"])
         self.assertEqual(result[2], ["note of %s" % name for name in ran])
         self.assertFalse([e for e in c.events if e.startswith("BLOCK-STEP")])
-
-    def test_an_approved_template_logs_the_same_events_apart_from_block_step(self):
-        plain, _, first = self.run_walk()
-        flowed, _, second = self.run_walk(approved(mode_flow_v3("careful")))
-        self.assertEqual([e for e in flowed.events if not e.startswith("BLOCK-STEP")], plain.events)
-        self.assertEqual(first, second)
-        self.assertEqual(len([e for e in flowed.events if e.startswith("BLOCK-STEP")]), 6)
 
     def test_without_the_gate_only_the_floor_checks_run(self):
         _, ran, _ = self.run_walk(gate_on=False)
@@ -109,14 +80,12 @@ class TicketStepsTest(unittest.TestCase):
         self.assertEqual(ran, ["floor-guard", "footprint", "test-first"])
 
     def test_feature_runs_one_ticket_gate_and_leaves_the_batch_gate_to_the_scheduler(self):
-        program = approved(mode_flow_v3("feature"))
+        program = compile_program(mode_flow_v3("feature"))
         for checkpoint in (True, False):
             with self.subTest(checkpoint=checkpoint):
                 c, ran, result = self.run_walk(program, checkpoint=checkpoint, quick=True)
                 self.assertIsNone(result[0])
                 self.assertEqual(ran.count("gate"), 1)
-                self.assertIn("BLOCK-STEP quick-gate", c.events)
-                self.assertNotIn("BLOCK-STEP checkpoint", c.events)
                 self.assertEqual(ran.count("test-first"), 1)
                 self.assertEqual(ran, ["gate", "floor-guard", "footprint",
                                        *([] if checkpoint else ["done-when", "ticket-acceptance"]), "test-first"])
@@ -125,26 +94,17 @@ class TicketStepsTest(unittest.TestCase):
         self.assertEqual(result[0], "gate")
 
     def test_a_failing_floor_guard_sends_the_ticket_back(self):
-        c, ran, result = self.run_walk(approved(mode_flow_v3("careful")), fail="floor-guard")
+        c, ran, result = self.run_walk(compile_program(mode_flow_v3("careful")), fail="floor-guard")
         self.assertEqual(result, ("floor-guard", "report of floor-guard", []))
         self.assertEqual(ran, ["gate", "floor-guard"])
-        self.assertEqual(c.events[-1], "BLOCK-STEP floor-guard")
-
-    def test_a_registered_extra_check_is_left_to_the_routes(self):
-        extra = {"id": "lint-x", "type": "run_check", "inputs": {"check_id": "lint-x"}}
-        ran = []
-        c = Fake()
-        with checks_patched(c, ran):
-            self.assertIsNone(HANDLERS[("ticket", "run_check")](c, extra, {"stage": "judge"}))
-        self.assertEqual(ran, [])
 
     def test_the_belt_stops_a_program_that_omits_the_floor_guard(self):
         flow = deepcopy(mode_flow_v3("careful"))
         loop = next(s for s in flow["steps"] if s["type"] == "for_each_ticket")
         loop["inputs"]["steps"].remove("floor-guard")
         with self.assertRaises(Stop) as err:
-            self.run_walk(approved(flow))
-        self.assertIn("Block Flow ticket step floor-guard was not reached", str(err.exception))
+            self.run_walk(compile_program(flow))
+        self.assertIn("ticket step floor-guard was not reached", str(err.exception))
 
     def test_the_smoke_runs_at_the_start_stage_only(self):
         c = Fake()

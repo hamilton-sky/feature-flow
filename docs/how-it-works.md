@@ -8,21 +8,20 @@ The [managed delivery diagram](managed-delivery.md) connects the skill and condu
 
 ## What is in the box
 
-The skywrights skill drives one Python conductor on Linux, macOS and Windows. The base installation uses the standard library. The optional `blocks` extra supplies JSON Schema validation.
+The skywrights skill drives one Python conductor on Linux, macOS and Windows. The installation uses the standard library only.
 
 ### How the layers fit together
 
 | Layer | Responsibility |
 |---|---|
 | Managed CLI | Routes requests, checks approval, resumes the saved delivery and persists one decision per attempt. |
-| Block catalog | Supplies versioned input and result schemas, scaffolds, and templates for the five modes. |
 | Approved plan | Stores the feature promise, the ticket graph, command bindings, optional flow definition and specialty selections in Git. |
-| Conductor | Admits a supported template, schedules tickets in the configured mode, composes role prompts from approved selections, runs verification and decides the next handoff. |
+| Conductor | Runs the mode's template, schedules tickets in the configured mode, composes role prompts from approved selections, runs verification and decides the next handoff. |
 | Agent roles | Build, test, review or advise within the permissions of their assigned role. A specialty adds focus topics to that role. |
 | CI controller | Restores Git and private state, retains the producing exit and JSON, supplies approved inputs and isolates publication credentials. |
-| Evidence readers | The CLI exposes recorded progress. Replay reads check attempts and accepted flow repairs without dispatching work. |
+| Evidence readers | `skywrights doctor` and `retro` read the recorded progress without dispatching work. |
 
-An agent may propose a plan or request advice mid-run. The conductor checks an executable flow before work starts. Between steps, the orchestrator can propose changes to a running flow, including editing a single step in version 3. The conductor validates the whole proposal. Only a stricter change with prior authorization can be adopted automatically. Changes to reviewer context or scope need your approval. Ticket and feature acceptance remain the conductor’s responsibility. [Lifecycle diagram](block-flow-lifecycle.md) · [Block authoring and execution](block-flow.md)
+An agent may request advice mid-run (an `ASK:` reply goes to a read-only consultant). The mode's template fixes the steps; extra checks are `Check` lines in `commands.md`, and extra steps come from a [flow plugin](plugins.md). Ticket and feature acceptance remain the conductor’s responsibility.
 
 ## Planning
 
@@ -140,9 +139,8 @@ Every agent step ends its reply the same way, so the conductor reads one shape w
 | planner | `done`, `ask`, `blocked` | `PLAN: READY`, `PLAN: QUESTIONS` |
 | plan-reviewer | `done`, `fail`, `blocked` | `PLAN-REVIEW: PASS`, `PLAN-REVIEW: FAIL` |
 | `flow-lens`, `flow-skeptic` | `done`, `blocked` | `LENS: DONE`, `SKEPTIC: DONE` |
-| decider (`decide`) | `done`, `blocked` | `DECIDE: <option id> <reason>` |
 
-`verdict`, the consult answer and `decide` read a reply through one parser, `skywrights/conductor/contract.py`. The last line of each kind counts, and lines that are indented or inside a closed code fence are examples, not endings. A reply with only the old last line still works: it stands for the status in the table (`REVIEW: PASS` is `done`, `ANSWER: USER` is `ask` with `ASK: user`). When both are there and they disagree, or `STATUS: ask` has no `ASK:` line, or the status is not one of the role's, the reply counts as a problem and the step is handed out again as `RETRY <problem>`. `STATUS: blocked` also gives no verdict: the problem carries your `EVIDENCE:` text as the reason.
+`verdict` and the consult answer read a reply through one parser, `skywrights/conductor/contract.py`. The last line of each kind counts, and lines that are indented or inside a closed code fence are examples, not endings. A reply with only the old last line still works: it stands for the status in the table (`REVIEW: PASS` is `done`, `ANSWER: USER` is `ask` with `ASK: user`). When both are there and they disagree, or `STATUS: ask` has no `ASK:` line, or the status is not one of the role's, the reply counts as a problem and the step is handed out again as `RETRY <problem>`. `STATUS: blocked` also gives no verdict: the problem carries your `EVIDENCE:` text as the reason.
 
 Every prompt carries a `## Do and don't` section (built by `contract.block(role)`) with the contract lines to end with, a rule to put what you ran on the `EVIDENCE:` line, and what the role must not do: run a conductor command (`start`, `next`, `verdict`, `resume`, `scripts/flow.py` and the rest), or set a ticket's `Status:` to anything but `open` or `resolved`. Only the orchestrator, the session that started the step, runs conductor commands. Read only roles are also told not to edit a file or commit.
 
@@ -150,7 +148,7 @@ Every prompt carries a `## Do and don't` section (built by `contract.block(role)
 
 ### The run loop
 
-`skywrights run` is the one way to build a plan, for a person and for CI. It runs the routine loop so the orchestrating session does not spend its context on it. The loop is a client of the conductor, as `skywrights blocks propose` is: every call goes through `flow-trust.py`, and the digest of one call is passed to the next. `run` keeps the digest and the session token in the private `.skywrights/state/session-<feature>` file, so `skywrights run --resume <feature>` carries on, even on a fresh machine with the state folder restored. Nothing else holds the token: the handoff file and the result file leave it out.
+`skywrights run` is the one way to build a plan, for a person and for CI. It runs the routine loop so the orchestrating session does not spend its context on it. The loop is a client of the conductor: every call goes through `flow-trust.py`, and the digest of one call is passed to the next. `run` keeps the digest and the session token in the private `.skywrights/state/session-<feature>` file, so `skywrights run --resume <feature>` carries on, even on a fresh machine with the state folder restored. Nothing else holds the token: the handoff file and the result file leave it out.
 
 It runs `scouts`, `prompt`, the agents, `verdict` and `next` in turn, and ends with the delivery record, the result JSON and one exit code ([exit codes](ci.md#exit-codes)); on a terminal it also prints friendly text.
 

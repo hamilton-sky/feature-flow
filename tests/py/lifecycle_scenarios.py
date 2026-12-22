@@ -675,7 +675,7 @@ def engine_mode(scope, mode):
     """A whole session of one mode through scripts/flow.py (the golden-flow scenarios), to DONE. Evidence for the
     routes whose full delivery the fake CLI launcher cannot play: Fix, Explore (built as Feature) and Careful."""
     import test_golden
-    import test_golden_flow as golden
+    import mode_scenarios as golden
 
     host = _Host()
     scope.addCleanup(host.doCleanups)

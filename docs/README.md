@@ -24,9 +24,6 @@ The README covers what skywrights is and how to start. These pages hold the rest
 | **Understand** | [How it works](how-it-works.md) | you want every check, the review levels, the agent roles and the graph page |
 | | [Files are the truth](source-of-truth.md) | you want to know what the page can and cannot change, and what Plan vs reality shows |
 | | [Plans and tickets](plans-and-tickets.md) | you are reading or editing a plan |
-| | [Consultations and replay](block-integrations.md) | you want to inspect advisor decisions or replay check evidence |
-| | [Block flow diagram and specialist roles](block-flow-lifecycle.md) | follow a feature from intent through implementation, consultation, verification and acceptance |
-| | [Block flow CLI](block-flow.md) | you want to inspect a mode, discover block inputs or validate a proposed flow |
 | | [Modes](modes.md) | you want to pick fix, small, feature, careful or explore, and know what each sets |
 | | [Speed and long runs](speed.md) | you want the profiles behind the modes, side-by-side lanes, the fast path, checkpoints, a time budget, handoffs, or a run that stopped (`doctor`, `resume`, plan repairs) |
 | | [Scouts and helper agents](helpers.md) | you want the scouts, the architect, designer and product owner, or the tester |
@@ -35,5 +32,3 @@ The README covers what skywrights is and how to start. These pages hold the rest
 | | [Releases](releases.md) | you want to know what each version added |
 | **Project** | [Plans inventory](plans-inventory.md) | you want to know where the repository's own development history went |
 | | [Contributing](contributing.md) | you want to run the tests, try it by hand, or release |
-| **Research** | [Block-based agent flows](research/block-flows.md) | you want the original design proposal and alternatives considered. See the lifecycle guide above for shipped behavior |
-| | [Dynamic block flows](research/dynamic-block-flows.md) | you want the sketch for runs that route by facts, a role's pick or yours, and change their own flow under a ratchet (not built yet) |

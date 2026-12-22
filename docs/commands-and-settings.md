@@ -4,7 +4,7 @@
 
 Every script command and every setting. The skill runs these for you; you need them only to run a step by hand or change a default. Most runs need none of the settings: the [mode](modes.md) sets them.
 
-The `skywrights` command comes in two profiles ([install.md](install.md#profiles)). The lean engine answers `run`, `status`, `resume`, `reset`, `doctor`, `config`, `models`, `retro`, `publish` (verify only) and `--version`; `install`, `uninstall`, `import`, `eval`, `report`, `blocks` and `publish --draft` need the full install, and the engine says so and exits 2.
+The `skywrights` command comes in two profiles ([install.md](install.md#profiles)). The lean engine answers `run`, `status`, `resume`, `reset`, `doctor`, `config`, `models`, `retro`, `publish` (verify only) and `--version`; `install`, `uninstall`, `import`, `eval`, `report` and `publish --draft` need the full install, and the engine says so and exits 2.
 
 ## Check the first assignments
 
@@ -53,28 +53,11 @@ For an unnamed suite, return exit code 0 and a passing unittest, pytest or Mocha
 
 See the [large repository benchmark](performance.md) for the cost of checking gate inputs. The gate fingerprints ignored local files before and after a check. It excludes Skywrights state, lane worktrees and Python bytecode caches. Up to 512 files and 8 MiB of contents can be compared for reuse. Above either limit, or with unreadable files or links, a fresh pass is recorded but cannot be reused.
 
-## Block and specialist commands
+## Conductor commands run through the trusted runner
 
-| Command | Result |
-|---|---|
-| `skywrights blocks list` or `skywrights blocks get TYPE` | Discover block types or get one block's input schema, result schema and scaffold. |
-| `skywrights blocks mode MODE` | Print the mode as a flow document. |
-| `skywrights blocks validate FILE` or `skywrights blocks explain FILE` | Check a draft or inspect its dependency graph. |
-| `skywrights blocks add-check FEATURE CHECK_ID --after tickets` | Preview a feature-wide check using an approved binding. Confirm the exact draft to commit it and continue the run. [Add a check during a run](block-flow.md#add-a-check-during-a-run). |
-| `skywrights blocks profiles [FEATURE]` | List specialties by role, including a named plan’s custom profiles. |
-| `skywrights blocks progress FEATURE` | Read active conductor work, specialist handoffs, verification attempts and the next action. |
-| `skywrights blocks consultations FEATURE` | Read saved consultation questions, advice and human decisions. |
-| `skywrights blocks replay FEATURE` | Read check attempts and accepted repairs in order. |
-| `skywrights blocks propose FEATURE FILE`, `--approve DIGEST` or `--discard DIGEST` | Propose a [single step edit or full flow change](block-flow.md#change-a-running-flow), or answer a waiting proposal by its digest. Needs the `session` and `trust` keys of `SKYWRIGHTS_INTERNAL`. [Change a running flow](block-flow.md#change-a-running-flow). |
-| `skywrights blocks diff FILE\|-` | Classify a flow against its mode's template: `none`, `stricter`, `scope`, `looser` or `forbidden`. |
-| `skywrights blocks pending FEATURE` | List the decisions and the change waiting for an answer. |
-| `skywrights blocks book [ID] [--markdown]` | Read the book of blocks: its chapters, one page, or all of it as the text of `guides/flow-book.md`. |
+`plan-steps [<brief>]` prints the mode's pre-plan steps from its template, one `STEP <id> <type>` line each (the brainstorm, plan scouts, plan, plan review and approvals), for the mode in `SKYWRIGHTS_MODE`, the brief's `Mode:` line, the plan's `commands.md`, else `feature`. The skills follow those lines.
 
-For a version 2 flow the conductor also takes two commands through the runner: `decide <step> prompt|<file> [lane]` prints a decision's prompt or records its pick (the reply's last line is `DECIDE: <option id> <reason>`), and `propose <file>|approval=<digest>|discard=<digest>` is what `blocks propose` runs. `next` prints `DECIDE <role> <ticket> <step>` when a fresh role must pick, and `ASK-HUMAN <ticket> <step>` when the user must. `FLOW_AUTO=1` on `start` marks the run unattended (as does `FLOW_DRIVER=agent`): an `ask_human` takes its default and a looser change is refused. [Route a run](block-flow.md#route-a-run)
-
-`plan-steps [<brief>]` is a conductor command, run through the trusted runner: it prints the mode's pre-plan steps from its version 3 template, one `STEP <id> <type>` line each (the brainstorm, plan scouts, plan, plan review and approvals), for the mode in `SKYWRIGHTS_MODE`, the brief's `Mode:` line, the plan's `commands.md`, else `feature`. The skills follow those lines. `blocks list`, `blocks get` and `blocks mode` take `--version 1|2|3` (`blocks book` takes it too, and `--version 3` adds the program chapters). [Version 3](block-flow.md#version-3-the-flow-is-the-program)
-
-The trusted conductor runs the approved build. The block CLI also inspects definitions and evidence. [Block CLI](block-flow.md) · [Consultations and replay](block-integrations.md)
+The core runs no user-written flow: a `flow.json` in a plan stops the run, and the plan lint names it. Put an extra check in `commands.md` (a `Check` line). Extra steps come from a separate flow plugin, through one hook: [Flow plugins](plugins.md).
 
 ## Commands
 
@@ -206,6 +189,9 @@ Every `FLOW_*` name of 0.75 and what replaced it. None is read: setting one stop
 | 0.75 | Now |
 |---|---|
 | `FLOW_MODE` | `SKYWRIGHTS_MODE` |
+| `skywrights blocks ...` (`list`, `get`, `mode`, `validate`, `explain`, `diff`, `book`, `progress`, `consultations`, `replay`, `profiles`, `pending`, `add-check`, `propose`) | removed with Block Flow: the command stops with usage. Extra checks are `Check` lines in `commands.md` |
+| `decide`, `propose` and `add-check` of the conductor, `DECIDE` and `ASK-HUMAN` lines | removed with Block Flow |
+| `flow.json` in a plan, `pip install 'skywrights[blocks]'` | removed: a `flow.json` stops the run and fails lint. Extra steps come from a [flow plugin](plugins.md) |
 | `FLOW_PROFILE` | removed: `SKYWRIGHTS_MODE`, or `Mode:` in `commands.md` |
 | `FLOW_LAUNCHER` | `SKYWRIGHTS_LAUNCHER` |
 | `FLOW_UNATTENDED` | `SKYWRIGHTS_UNATTENDED` (`run --ci` sets it) |

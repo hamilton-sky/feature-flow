@@ -67,7 +67,6 @@ Start with the user's goal, the intended change and how to tell it works. Combin
 - the tickets and their dependencies in a compact text list, for example `02 Build the service   after 01`
 - what it dropped, so the user can overrule it
 - what it assumed, its open questions, and any outside sources it relied on
-- each step's context, with its step id, in full, when the draft has a `flow.json` that carries any
 - the plan review result and findings if it failed, or that it was skipped in `small` mode
 
 In both chat and the guided flow, show the selected mode, how many tickets can actually run together and the checks. When ready tickets must wait, give the first reason. Distinguish a one-lane plan or story from the maximum width. Get the width from `python3 scripts/flow-status.py <feature> --width` run with `SKYWRIGHTS_INTERNAL='{"dir":".skywrights/state/draft"}'` (for example "feature, up to 3 at once, gate + typecheck").

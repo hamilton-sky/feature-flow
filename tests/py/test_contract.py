@@ -22,7 +22,6 @@ TABLE = {
     "plan-reviewer": (("done", "fail", "blocked"), "PLAN-REVIEW: PASS"),
     "lens": (("done", "blocked"), "LENS: DONE"),
     "skeptic": (("done", "blocked"), "SKEPTIC: DONE"),
-    "decider": (("done", "blocked"), "DECIDE: rebuild build it again"),
 }
 
 
@@ -137,11 +136,6 @@ class Lines(unittest.TestCase):
         self.assertEqual(contract.parse("RULING: CODE WRONG\nANSWER: GIVEN\n", "consultant").ruling, "code")
         self.assertEqual(contract.parse("ANSWER: GIVEN\n", "consultant").ruling, "")
 
-    def test_a_decide_line_gives_the_option_and_the_reason(self):
-        got = contract.parse("Why.\nSTATUS: done\nEVIDENCE: read it\nDECIDE: rebuild try again\n", "decider")
-        self.assertEqual((got.status, got.problem), ("done", ""))
-        self.assertEqual(got.legacy[1], ("rebuild", "try again"))
-
     def test_a_pair_file_gives_one_reply_per_old_line(self):
         text = reply("done", last="REVIEW: PASS") + "\n[second]\n" + reply("fail", last="REVIEW: FAIL")
         self.assertEqual([r.status for r in contract.parse_each(text, "reviewer")], ["done", "fail"])
@@ -254,11 +248,10 @@ class Verdicts(unittest.TestCase):
 class LongLineTest(unittest.TestCase):
     def test_a_long_line_with_inner_spaces_is_read_fast(self):
         import time
-        for text in ("EVIDENCE: a" + " " * 40000 + "x\nSTATUS: done\n",
-                     "DECIDE: pick " + "a" + " " * 40000 + "x\n"):
-            start = time.monotonic()
-            contract.parse(text, "decider" if text.startswith("DECIDE") else "builder")
-            self.assertLess(time.monotonic() - start, 1.0)
+        text = "EVIDENCE: a" + " " * 40000 + "x\nSTATUS: done\n"
+        start = time.monotonic()
+        contract.parse(text, "builder")
+        self.assertLess(time.monotonic() - start, 1.0)
 
 
 class RoundFour(unittest.TestCase):

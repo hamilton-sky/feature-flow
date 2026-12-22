@@ -13,7 +13,7 @@ from skywrights.conductor import lane_policy, prompts
 from skywrights.verify import checks, floorguard, gate
 from skywrights.plan import proof, repaircheck, status, tickets
 from skywrights.infra import envvars, git
-from skywrights.conductor import block_repair, block_runtime, budget, health, planning, repair, specialty_plan, stories
+from skywrights.conductor import budget, health, planning, repair, specialty_plan, stories
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.policy import engineering
 from skywrights.conductor.settings import mode_ok
@@ -69,7 +69,7 @@ def before_start(c):
         raise Stop("finish the in-progress serial repair before switching to lanes. set commands.md's Lanes: to 1")
     driver = envvars.get("driver", "")
     mode_ok("driver", driver=driver)
-    block_runtime.start(c)
+    refuse_flow_json(c)
     health.start(c)  # pyrepnix's audit at the run's first start, when it is installed
     relaxed(c)
     if not c.all.get("specialty_sha"):
@@ -95,12 +95,20 @@ def log_resumes(c):
             c.log("STORY-RESUME %s %s" % (key.split(".", 1)[1], lane))
 
 
+def refuse_flow_json(c):
+    """A plan's flow.json is no longer run: say so rather than ignore it (docs/plugins.md)."""
+    path = c.plan / "flow.json"
+    if path.exists() or path.is_symlink():
+        raise Stop("%s is not run by the core. Move its extra checks to commands.md and delete it, "
+                   "or use a flow plugin (docs/plugins.md)" % path.as_posix())
+
+
 def before_next(c):
     engineering.check_plan(c)
     if c.all.get("specialty_sha") == "awaiting-first-commit":
         specialty_plan.pin(c)
         c.save()
-    block_runtime.before_next(c)
+    refuse_flow_json(c)
 
 
 def relaxed(c):
@@ -156,13 +164,6 @@ def replan_prompt(c, mode=None, consulted=None):
         raise Stop("lanes hold tickets. run replan-prompt once no lane is busy")
     if consulted is not None and mode != "repair":
         raise Stop("replan-prompt takes a consultant's answers only with repair: replan-prompt repair <file>")
-    data = block_runtime.active(c)
-    if data is not None:
-        if mode != "repair":
-            raise Stop("Block Flow uses replan-prompt repair to add approved verification")
-        if c.all.get("phase", "") not in ("", "build", "ask"):
-            raise Stop("finish the pending phase before repairing Block Flow")
-        return block_repair.repair_prompt(c, data, consulted)
     if mode == "repair":
         if c.all.get("phase", "") not in ("", "build", "ask"):
             raise Stop("a %s is pending. run replan-prompt repair when next stops on a ticket, or between tickets"
@@ -234,7 +235,7 @@ def require_plan_repair(c):
     ctx = {"stage": "repair"}
     interpreter.walk(c, "run", ctx)
     if not ctx.get("plan_repair"):
-        raise Stop("Block Flow has no plan_repair step")
+        raise Stop("this mode has no plan_repair step")
 
 
 def smoke_command(c):

@@ -23,13 +23,6 @@ usage: skywrights install [target-repo] [--agent claude|codex|all] [--user] [--p
        skywrights doctor <feature> [--trust <digest> | --portable]
        skywrights config [<feature>] [--all]
        skywrights mode-fit <feature> [set <mode>]
-       skywrights blocks list [--version N] | get TYPE [--version N] | validate FILE|- | explain FILE|- | mode MODE [--version N]
-       skywrights blocks progress FEATURE | replay FEATURE | consultations FEATURE
-       skywrights blocks add-check FEATURE CHECK_ID --after tickets [--reason TEXT | --approve DIGEST | --discard DIGEST]
-       skywrights blocks diff FILE|-
-       skywrights blocks pending FEATURE
-       skywrights blocks book [ID] [--markdown]
-       skywrights blocks propose FEATURE FILE | --approve DIGEST | --discard DIGEST
        skywrights run (--task TEXT | --ticket FILE | --plan DIR | --resume FEATURE) [--route ROUTE] [--dry-run]
        skywrights publish FEATURE --delivery-id ID --attempt N --revision SHA --baseline SHA [--draft]
        skywrights retro [FEATURE] [--format terminal|markdown|json] [--strict]
@@ -50,8 +43,6 @@ feature, what a new plan gets); --all adds the internal ones. Read-only.
 mode-fit checks the drafted plan's mode against its own facts (ticket count, level 3 tickets, Sensitive: paths) and
 prints `MODE-FIT ok|raise|lighter <mode>: <reason>`; set <mode> rewrites the draft's Mode: line. It needs a plan.
 retro prints the sanitized retrospective of a run for CI (--strict fails when it cannot be verified). --report prints what the run did (builds, reviews, failed checks, stops) from its log in .skywrights/state/, then plan vs reality; --eval records the run in plans/<feature>/eval.json, with your verdict from eval-verdict.md (cost, tokens, what each check caught, where it needed you; --later adds fixes and reverts since); --usage prints the tokens the run recorded, or with a role and a count records the tokens one subagent used; --models previews the role assignments without launching agents.
-blocks lists and inspects block types, validates or explains flow JSON, prints built-in mode flow definitions, and reads recorded feature evidence. diff classifies a flow against its mode's template, pending shows the decisions and the change waiting for an answer, book reads the book of blocks, and propose sends a change to the running flow.
-blocks add-check reviews a named check from the approved plan, then commits and continues after confirmation.
 """
 
 
@@ -82,7 +73,7 @@ def warn_old_conductor(top, write=sys.stderr.write):
               % (theirs, __version__))
 
 
-COMMANDS = ("run", "publish", "retro", "install", "uninstall", "migrate", "reset", "resume", "doctor", "config", "mode-fit", "blocks", "--version",
+COMMANDS = ("run", "publish", "retro", "install", "uninstall", "migrate", "reset", "resume", "doctor", "config", "mode-fit", "--version",
             "--help")
 
 
@@ -137,10 +128,6 @@ def _main(argv):
             sys.stderr.write(USAGE)
             return 2
         return cli.mode_fit(rest[0], rest[1:])
-    if command == "blocks":
-        from skywrights.commands import blocks
-
-        return blocks.main(rest)
     if command == "run":
         from skywrights.commands import run
 

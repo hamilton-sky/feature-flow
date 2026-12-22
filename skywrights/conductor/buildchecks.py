@@ -10,7 +10,7 @@ import json
 import re
 import shlex
 
-from skywrights.conductor import block_runtime, escalate, gateskip, lanes, ruledchecks
+from skywrights.conductor import escalate, gateskip, lanes, ruledchecks
 from skywrights.conductor.testfirst import TestFirst
 from skywrights.verify import checks, execution, gate, proof
 from skywrights.plan import tickets
@@ -100,7 +100,7 @@ class Gate:
 class FloorGuard:
     def run(self, c):
         result = checks.floor_guard(c.scripts, c.feature, c.get("num"), c.get("base"), cwd=_folder(c),
-                                    plan=c.get("plan_sha"), approved_flow=block_runtime.approved_flow_path(c))
+                                    plan=c.get("plan_sha"))
         c.log("GUARD-PASS" if result.ok else "GUARD-FAIL")
         if not result.ok:
             return "floor guard", result.out, []

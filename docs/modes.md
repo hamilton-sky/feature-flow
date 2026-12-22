@@ -16,7 +16,7 @@ A mode says what kind of work a run is, and sets the reviews, the gate, the lane
 | `careful` | auth, tokens, money, data loss, shared core code | brief, a brainstorm offered, acceptance tests with an `Acceptance:` line | two reviewers side by side on every ticket | each ticket | auto, up to 2 | on | 3 |
 | `explore` | you are not sure what to build yet | a brainstorm that ends in Go or No-go | then built as `feature`, or `careful` if you pick it | as `feature` | as `feature` | on | 4 |
 
-Each mode is a full version 3 document (`skywrights blocks mode <mode> --version 3`), from the pre-plan steps to the handoff. The brainstorm is a step of that document: `careful` has it, `explore` is a brainstorm that ends in Go or No-go, `feature` has it with `offer: true` (offered when the idea is fuzzy), and `small` and `fix` have none. [The version 3 flow](block-flow.md#version-3-the-flow-is-the-program)
+Each mode is a fixed program of steps, from the pre-plan steps to the handoff. The brainstorm is a step of that document: `careful` has it, `explore` is a brainstorm that ends in Go or No-go, `feature` has it with `offer: true` (offered when the idea is fuzzy), and `small` and `fix` have none.
 
 Three rules hold in every mode:
 

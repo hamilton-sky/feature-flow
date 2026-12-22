@@ -1,7 +1,6 @@
 """The plan check and lint behind `flow-status.py --check` and `--lint`: errors and warnings for a plan's
 tickets and commands.md."""
 
-import json
 import os
 import re
 import shlex
@@ -18,14 +17,14 @@ def _under(cwd, path):
 # a copy of skywrights/cli.py COMMANDS (this package may not import the CLI); a test pins the two together
 CONDUCTOR_COMMANDS = ("start", "next", "prompt", "verdict", "plan-prompt", "plan-review-prompt", "plan-accept", "reset",
                       "resume", "fast", "scouts", "scout-prompt", "plan-scouts", "plan-scout-prompt", "consult-prompt",
-                      "budget", "replan-prompt", "brainstorm-prompt", "asked", "repair-check", "mode", "add-check",
-                      "decide", "propose", "plan-steps", "depth", "mode-fit")
+                      "budget", "replan-prompt", "brainstorm-prompt", "asked", "repair-check", "mode",
+                      "plan-steps", "depth", "mode-fit")
 _STATES = r"parked|wontfix|needs-triage|needs-info|ready-for-human"
 _CONDUCTOR_TEXT = re.compile(
     r"\bstatus:\s*(?:%s|waiting)(?![\w-])"
     r"|\b(?:set|mark|change|move)\b.{0,60}?(?<![\w-])(?:%s)(?![\w-])"
     r"|(?<![\w-])(?:flow|flow-trust)\.py\s+(?:--after-build\s+\S+\s+\S+\s+)?\S+\s+(?:%s)(?![\w-])"
-    r"|(?<![\w-])skywrights\s+(?:resume|reset|start|next|verdict|blocks\s+propose)(?![\w-])"
+    r"|(?<![\w-])skywrights\s+(?:resume|reset|start|next|verdict)(?![\w-])"
     % (_STATES, _STATES, "|".join(re.escape(c) for c in CONDUCTOR_COMMANDS)), re.IGNORECASE)
 
 
@@ -110,56 +109,11 @@ def lint(g, plan_dir, cwd=None):
 
 
 def flow_problems(plan_dir, cwd=None):
-    """(errors, warnings) for the plan's flow.json, read as admission reads it; none when the plan has none."""
-    path = _under(cwd, os.path.join(plan_dir, "flow.json"))
-    if not os.path.isfile(path):
+    """(errors, warnings) for a flow.json in the plan: the core does not run one."""
+    if not os.path.isfile(_under(cwd, os.path.join(plan_dir, "flow.json"))):
         return [], []
-    from skywrights.infra.block_evidence import reject_constant, unique_object
-    from skywrights.plan import block_catalog
-
-    try:
-        with open(path, encoding="utf-8") as f:
-            flow = json.loads(f.read(), object_pairs_hook=unique_object, parse_constant=reject_constant)
-        found = block_catalog.validate_flow(flow)
-    except block_catalog.BlockValidationUnavailable:
-        return [], ["flow.json not validated: install skywrights[blocks]"]
-    except (OSError, ValueError, RecursionError) as err:
-        return ["flow.json: %s" % err], []
-    if found["valid"]:
-        return [], _context_warnings(flow) + _class_warnings(flow)
-    # One line, the first issue leading: a floor failure has two (the changed step, then the skipped check).
-    return ["flow.json: " + "; ".join("%s: %s" % (i["path"], i["message"]) for i in found["issues"][:3])], []
-
-
-def _context_warnings(flow):
-    """One warning per step of a version 3 flow that carries a context: its step, length and first 200 characters."""
-    if not isinstance(flow, dict) or flow.get("version") != 3:
-        return []
-    from skywrights.plan.block_context import context_of
-
-    found = []
-    for step in flow["steps"]:
-        text = context_of(step)
-        if text is not None:
-            cut = text[:200].replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
-            found.append('flow.json step %s carries a context (%d characters): "%s%s"' % (
-                step["id"], len(text), cut, "..." if len(text) > 200 else ""))
-    return found
-
-
-def _class_warnings(flow):
-    """The ratchet class of a version 3 flow against its mode template, when the user must say yes to it."""
-    if not isinstance(flow, dict) or flow.get("version") != 3:
-        return []
-    from skywrights.plan.block_modes_v3 import mode_flow_v3
-    from skywrights.plan.block_ratchet import classify
-
-    found = classify(mode_flow_v3(flow["flow"]), flow)
-    if found["class"] not in ("looser", "scope"):
-        return []
-    why = "; ".join(item["why"] for item in found["changes"] if item["class"] == found["class"])
-    return ["flow.json is class %s against the %s template (approving the plan accepts it): %s" % (
-        found["class"], flow["flow"], why)]
+    return ["flow.json: the core runs no user flow. Put an extra check in commands.md (a Check line) "
+            "and delete flow.json; a flow plugin may add steps (docs/plugins.md)"], []
 
 
 def floorguard_problems(text, cwd=None):

@@ -6,7 +6,7 @@ from skywrights.conductor import lanes
 from skywrights.verify import acceptance, checks, proof
 from skywrights.plan import tickets
 from skywrights.infra import git
-from skywrights.conductor import block_runtime, checkpoint, completion, depth, fix_floor, guards, health, interpreter
+from skywrights.conductor import checkpoint, completion, depth, fix_floor, guards, health, interpreter
 from skywrights.conductor.handlers import run_steps
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.phases.final import Final
@@ -163,8 +163,6 @@ class EndOfRun:
         out = interpreter.walk(c, "run", ctx)
         if out is not None:
             return out.line
-        if not ctx.get("finished"):  # a flow without a feature review
-            block_runtime.finish(c)
         if c.deferred() or Final.round_tickets(c):
             return Final.hand_out(c)
         health.end(c)  # the second audit and the check of the changed files; may stop a careful run
@@ -183,7 +181,6 @@ class EndOfRun:
         else:
             c.st["phase"] = ""
             c.st["owner"] = ""
-        block_runtime.done(c)
         if c.gate_on and c.all.get("delivery_id"):
             c.all["completion_head"] = git.head()
         c.save()

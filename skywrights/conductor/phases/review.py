@@ -2,7 +2,7 @@
 
 
 from skywrights.conductor.gatenote import gate_note
-from skywrights.conductor import block_routes, block_targets, contract, paired, review_history, role_events, scouts, stories
+from skywrights.conductor import contract, paired, review_history, role_events, scouts, stories
 from skywrights.infra import envvars, git, state
 from skywrights.plan import tickets
 from skywrights.conductor import guards
@@ -193,17 +193,10 @@ class Review(Phase):
             return Outcome(cls.hand_out(ws))
         ws.st["edit_note"] = ""
         verdict = take_verdict(ws, ws.ticket_name())
-        if verdict in ("pass", "fail") and block_targets.extra(ws):  # a Block Flow step's one more review
-            if verdict == "fail" and ws.lane and ws.get("findings_for") != str(ws.lane):
-                raise Stop("the review findings on file are not lane %d's: run verdict for this lane, then next %d"
-                           % (ws.lane, ws.lane))
-            line = block_targets.reviewed(ws, verdict, state.read_text(ws.findings_file, "findings") or "")
-            return Outcome(line) if line else Outcome(ws.pass_ticket(), True)
         review_pass = ws.get("review_pass", "single")
         ws.st["level_raised"] = ""
         if verdict == "pass":
-            rerouted = block_routes.at(ws, "after_review")
-            return Outcome(rerouted) if rerouted else Outcome(ws.pass_ticket(), True)
+            return Outcome(ws.pass_ticket(), True)
         if verdict.startswith("ask:"):
             return Outcome(ask_phase.Ask.hand_out(ws, "review", verdict[4:],
                                                   ask_phase.Ask.part(ws, "question")))
@@ -215,7 +208,6 @@ class Review(Phase):
             source = {"pair": "pair review"}.get(review_pass, "single review")
             if not ws.all.get("delivery_id") and review.on_fail(ws.num("level"), ws.num("round"), review_pass, findings) == "followups":
                 return Outcome(ws.pass_with_followups(source, findings), True)
-            findings = block_routes.on_fail(ws, source, findings)
             return Outcome(ws.send_back(source, findings))
         if ws.num("review_attempt") >= ws.max_retries:
             raise Stop("no review verdict for %s after %d attempt(s)" % (ws.ticket_name(), ws.max_retries))
@@ -225,7 +217,7 @@ class Review(Phase):
     def prompt(cls, ws):
         word = "review"
         if ws.get("review_pass") == "pair":
-            notes = review_notes(ws) + block_targets.review_notes(ws) + [gate_note(ws, ws.get("review_sha"))]
+            notes = review_notes(ws) + [gate_note(ws, ws.get("review_sha"))]
             return (ticket_prompt(ws, "review-quality", notes + [
                         "a second reviewer checks the ticket's Done when and scope at the same time: do the quality "
                         "review only" + (", and probe the change as a hostile caller, as the guide says for level 3"
@@ -235,8 +227,7 @@ class Review(Phase):
                         "a second reviewer checks the code's quality at the same time: do the spec checklist only"]))
         if ws.get("review_pass") == "single":
             word = "review-single"
-        return ticket_prompt(ws, word, review_notes(ws) + block_targets.review_notes(ws)
-                             + [gate_note(ws, ws.get("review_sha"))])
+        return ticket_prompt(ws, word, review_notes(ws) + [gate_note(ws, ws.get("review_sha"))])
 
     @classmethod
     def record(cls, ws, reply):
@@ -245,9 +236,7 @@ class Review(Phase):
     @classmethod
     def scout_questions(cls, ws):
         """A level 3 ticket's first review, never in a later round or after a question."""
-        from skywrights.conductor.handlers import ticket_agents
-
-        if not ticket_agents.scouts_on(ws, "review") or ws.num("round") or ws.num("asks"):
+        if not ws.scouts_on or ws.num("round") or ws.num("asks"):
             return []
         if ws.num("level") == 3 and ws.get("review_pass") in ("single", "pair") and ws.num("review_attempt") == 1:
             tasks = tickets.ticket_folder(ws.plan).as_posix()

@@ -5,7 +5,6 @@ import sys
 import tempfile
 import unittest
 from copy import deepcopy
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -16,10 +15,10 @@ from helpers import ROOT
 sys.path.insert(0, str(ROOT))
 from skywrights.conductor import guards, interpreter, repair
 from skywrights.conductor.errors import Stop
-from skywrights.plan.block_modes_v3 import mode_flow_v3
-from skywrights.plan.block_program import compile_program
+from skywrights.plan.mode_steps import mode_flow_v3
+from skywrights.plan.step_program import compile_program
 
-NO_REPAIR = "Block Flow has no plan_repair step"
+NO_REPAIR = "this mode has no plan_repair step"
 
 
 class Fake:
@@ -52,58 +51,28 @@ class Fake:
         return line
 
 
-def flow_with(after_tickets=None, repair_step=True):
+def flow_with(repair_step=True):
     flow = deepcopy(mode_flow_v3("fix"))
-    if after_tickets is not None:
-        next(s for s in flow["steps"] if s["type"] == "handoff")["inputs"]["after_tickets"] = after_tickets
     if not repair_step:
         flow["steps"] = [s for s in flow["steps"] if s["type"] != "plan_repair"]
     return flow
 
 
 def approved(flow):
-    return mock.patch.object(interpreter, "program_for", return_value=replace(compile_program(flow), approved=True))
+    return mock.patch.object(interpreter, "program_for", return_value=compile_program(flow))
 
 
 class HandoffTest(unittest.TestCase):
     def pick(self, c, busy=()):
         return guards.before_ticket(c, busy=busy, only=("session",))
 
-    def test_a_number_hands_off_after_that_many_tickets(self):
-        with approved(flow_with(1)):
-            self.assertEqual(self.pick(Fake(per_session=4, session_done=1)), "HANDOFF flow f")
-            self.assertIsNone(self.pick(Fake(per_session=4, session_done=0)))
-
-    def test_a_number_waits_for_busy_lanes(self):
-        with approved(flow_with(2)):
-            self.assertEqual(self.pick(Fake(session_done=1), busy=[1]), "WAIT 1")
-
-    def test_flow_tickets_per_session_still_wins_when_set(self):
-        with approved(flow_with(1)):
-            self.assertIsNone(self.pick(Fake(per_session=4, session_done=1, given=True)))
-            self.assertEqual(self.pick(Fake(per_session=4, session_done=4, given=True)), "HANDOFF flow f")
-
-    def test_a_number_hands_off_an_agent_run_too(self):
-        with approved(flow_with(1)):
-            self.assertEqual(self.pick(Fake(per_session=0, session_done=1)), "HANDOFF flow f")
-
-    def test_by_mode_and_the_template_hand_off_as_before(self):
-        with approved(flow_with()):
-            self.assertEqual(self.pick(Fake(per_session=2, session_done=2)), "HANDOFF flow f")
-            self.assertIsNone(self.pick(Fake(per_session=2, session_done=1)))
+    def test_the_template_hands_off_after_the_modes_limit(self):
         self.assertEqual(self.pick(Fake(per_session=2, session_done=2)), "HANDOFF flow f")
         self.assertIsNone(self.pick(Fake(per_session=0, session_done=9)))
 
-    def test_a_logged_handoff_names_its_step_under_an_approved_flow(self):
-        c = Fake(session_done=1)
-        with approved(flow_with(1)):
-            self.pick(c)
-        self.assertEqual(c.events, ["BLOCK-STEP handoff"])
-
     def test_a_relay_session_hands_off_after_each_phase(self):
-        with approved(flow_with(5)):
-            self.assertEqual(guards.after_phase(Fake(relay_handoff="1")), "HANDOFF flow f")
-            self.assertIsNone(guards.after_phase(Fake()))
+        self.assertEqual(guards.after_phase(Fake(relay_handoff="1")), "HANDOFF flow f")
+        self.assertIsNone(guards.after_phase(Fake()))
 
 
 class RepairTest(unittest.TestCase):

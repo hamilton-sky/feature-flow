@@ -2,18 +2,17 @@
 
 import re
 
-from skywrights.conductor import lanes, prompts, scouts, step_context
+from skywrights.conductor import lanes, prompts, scouts
 from skywrights.verify import proof
 from skywrights.plan import tickets
 from skywrights.infra import git, state
-from skywrights.conductor import block_routes, block_runtime, buildchecks, depth, guards, stories, storychecks, storylevel, testfirst
+from skywrights.conductor import buildchecks, depth, guards, stories, storychecks, storylevel, testfirst
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.phases import ask as ask_phase
 from skywrights.conductor.phases import specialty
 from skywrights.conductor.phases.base import Outcome, Phase, read_reply, ticket_prompt
 from skywrights.conductor.policy import engineering, review
 from skywrights.conductor.store import NOTE_SEP
-from skywrights.infra.block_evidence import KEY
 
 
 class Build(Phase):
@@ -60,10 +59,7 @@ class Build(Phase):
     @classmethod
     def hand_out(cls, ws):
         engineering.check_plan(ws)
-        block_routes.at(ws, "before_build")
         ws.count_run()
-        if KEY in ws.all:
-            ws.st.root.pop(ws.st.key("block_wait_user"), None)
         ws.st["phase"] = "build"
         ws.st["attempt"] = ws.num("attempt") + 1
         story = ws.all.pop("comparison." + ws.get("num"), "")
@@ -78,9 +74,6 @@ class Build(Phase):
         guards.mark_relay(ws, ws.st)
         testfirst.begin(ws)
         ws.save()
-        from skywrights.conductor.handlers import ticket_agents
-
-        ticket_agents.at_build(ws)
         return ws.emit("BUILD %s %s %s%s" % (ws.ticket(), ws.get("num"), ws.get("base"), ws.lane_word()))
 
     @classmethod
@@ -130,7 +123,6 @@ class Build(Phase):
             ws.log("TESTFIRST-FAIL")
             ws.st["red_retry"] = "1"
             specialty.judged(ws, "rework", "Verification failed: test first")
-            report = block_routes.on_fail(ws, "test first", report)
             return Outcome(ws.send_back("test first", report, kind="check"))
         testfirst.forget(ws)
         ws.st["attempt"] = ws.num("attempt") - 1  # the red call and the fix call are one attempt and one run
@@ -190,12 +182,9 @@ class Build(Phase):
             return Outcome(cls.hand_out(ws))
         if not git.is_clean(cwd=ws.folder):
             raise Stop("working tree is dirty after %s, it should have been committed" % ws.ticket_name())
-        if KEY in ws.all:
-            ws.st.root.pop(ws.st.key("block_wait_user"), None)
         source, report, notes = storychecks.verify(ws, head) if name else buildchecks.walk(ws)
         if source:
             specialty.judged(ws, "rework", "Verification failed: " + source)
-            report = block_routes.on_fail(ws, source, report)
             if source.startswith(depth.QUICK_CHECK):
                 depth.retighten_ticket(ws.c, ws.ticket(), "quick check")
             return Outcome(ws.send_back(source, report, kind="check"))
@@ -208,13 +197,8 @@ class Build(Phase):
                                                        buildchecks.TicketAcceptance()])
             if source:
                 specialty.judged(ws, "rework", "Verification failed: " + source)
-                report = block_routes.on_fail(ws, source, report)
                 return Outcome(ws.send_back(source, report, kind="check"))
             notes += own
-        block_runtime.ticket(ws)
-        rerouted = block_routes.at(ws, "after_build")
-        if rerouted:
-            return Outcome(rerouted)
         if name:
             storychecks.resolve(ws, head)
         specialty.judged(ws, "verified", "The ticket passed its configured build checks.")
@@ -239,9 +223,9 @@ class Build(Phase):
                         'Verify fixes and affected behavior, then complete the full ticket checklist '
                         'against the original base. Report all remaining findings together.' % previous)
         ws.st["review_notes"] = NOTE_SEP.join(notes + more)
-        from skywrights.conductor.handlers import ticket_agents
+        from skywrights.conductor.phases.review import Review  # the review phase imports this one
 
-        return Outcome(ticket_agents.hand_review(ws))
+        return Outcome(Review.hand_out(ws))
 
     @classmethod
     def acceptance_note(cls, ws):
@@ -261,8 +245,7 @@ class Build(Phase):
             try:
                 text = prompts.build("build", ws.scripts, ws.feature, ws.ticket(), ws.get("num"), ws.get("base"),
                                      top=ws.prompts_top, gate_on=bool(ws.gate_on), approved_builder_notes=(),
-                                     python=prompts.python_word(ws.at(ws.commands)),
-                                     context=step_context.of(ws.c, "build"))
+                                     python=prompts.python_word(ws.at(ws.commands)))
                 text += "\n" + ws.scheduler().batch_note() + "\n" + prompts.rules_note(ws.at(ws.commands), "build")
                 text += ws.scout_findings()
                 for path in [ws.ticket()] + ws.get("batch").split():
@@ -293,9 +276,7 @@ class Build(Phase):
     def scout_questions(cls, ws):
         """A build's first attempt above level 1 (or with no level), never in a later round or after a question.
         Deep code scouts ask as for one level higher: a level 1 ticket gets one, a level 2 ticket the boundary too."""
-        from skywrights.conductor.handlers import ticket_agents
-
-        if not ticket_agents.scouts_on(ws, "build") or ws.num("round") or ws.num("asks") or ws.num("attempt") != 1:
+        if not ws.scouts_on or ws.num("round") or ws.num("asks") or ws.num("attempt") != 1:
             return []
         level = ws.num("level")
         if ws.settings.scout_code == "deep" and level in (1, 2):

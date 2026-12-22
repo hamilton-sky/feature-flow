@@ -3,8 +3,8 @@
 usage: python tests/package_smoke.py [dist-dir]
 With a dist dir (holding the wheel and the sdist `python -m build` made), uses those; else builds
 them first, which needs the build module. Checks, in a throwaway folder:
-  - the wheel and the sdist carry the bundled skills, roles, guides, scripts and Block Flow schemas
-  - the wheel, local installs and user install can read the Block Flow catalog and example
+  - the wheel and the sdist carry the bundled skills, roles, guides, scripts
+  - the wheel, local installs and user install can import the mode programs
   - `skywrights --version` and `python -m skywrights --version` print the version
   - `skywrights install` puts the same files in a repo as `python install.py` from this checkout
   - the installed scripts/flow-status.py reads a plan there
@@ -25,34 +25,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from skywrights import __version__  # noqa: E402
 
-BLOCK_DATA = "skywrights/plan/block_data/v1/"
-BLOCK_RESOURCES = {
-    BLOCK_DATA + name
-    for name in (
-        "flow.schema.json", "examples/export.flow.json",
-        "blocks/agent.schema.json", "blocks/ask_human.schema.json", "blocks/command.schema.json",
-        "blocks/for_each_ticket.schema.json", "blocks/gate.schema.json", "blocks/page.schema.json",
-        "blocks/parallel.schema.json", "blocks/review.schema.json", "blocks/run_check.schema.json",
-        "blocks/tool.schema.json", "blocks/use_flow.schema.json", "blocks/when.schema.json",
-    )
-}
-BLOCK_DATA_V2 = "skywrights/plan/block_data/v2/"
-BLOCK_RESOURCES_V2 = {
-    BLOCK_DATA_V2 + name
-    for name in (
-        "flow.schema.json", "blocks/when.schema.json", "blocks/ask_human.schema.json",
-        "blocks/review.schema.json", "blocks/decide.schema.json",
-    )
-}
-BLOCK_DATA_V3 = "skywrights/plan/block_data/v3/"
-BLOCK_RESOURCES_V3 = {
-    BLOCK_DATA_V3 + name
-    for name in (
-        "flow.schema.json", "blocks/brainstorm.schema.json", "blocks/scout.schema.json",
-        "blocks/tester.schema.json", "blocks/acceptance_run.schema.json", "blocks/fix_tickets.schema.json",
-        "blocks/consult.schema.json", "blocks/plan_repair.schema.json", "blocks/handoff.schema.json",
-    )
-}
 BUNDLED = [
     "skywrights/_bundle/skills/skywrights/SKILL.md",
     "skywrights/_bundle/skills/architect-review/SKILL.md",
@@ -122,12 +94,6 @@ def main(argv):
         names = set(zipfile.ZipFile(str(wheel)).namelist())
         missing = [n for n in BUNDLED if n not in names]
         check("the wheel bundles the skills, roles, guides and scripts", not missing, "missing %s" % missing)
-        missing = sorted(BLOCK_RESOURCES - names)
-        check("the wheel bundles all Block Flow v1 resources", not missing, "missing %s" % missing)
-        missing = sorted(BLOCK_RESOURCES_V2 - names)
-        check("the wheel bundles the Block Flow v2 resources", not missing, "missing %s" % missing)
-        missing = sorted(BLOCK_RESOURCES_V3 - names)
-        check("the wheel bundles the Block Flow v3 resources", not missing, "missing %s" % missing)
         stray = sorted(n for n in names if n.startswith(("tests/", "plans/", "examples/")) or "/tests/" in n)
         check("the wheel holds no tests, plans or examples", not stray, "%s" % stray[:5])
         with tarfile.open(str(sdist)) as tar:
@@ -136,8 +102,6 @@ def main(argv):
                 "adapters/codex/skywrights/SKILL.md", "skywrights/commands/install.py"]
         missing = [n for n in need if n not in members]
         check("the sdist holds the files the wheel bundles", not missing, "missing %s" % missing)
-        missing = sorted(BLOCK_RESOURCES.difference(members))
-        check("the sdist bundles all Block Flow v1 resources", not missing, "missing %s" % missing)
 
         env_dir = tmp / "venv"
         venv.create(str(env_dir), with_pip=True)
@@ -163,19 +127,13 @@ def main(argv):
         check("the package is imported from the virtual environment, not the checkout",
               code == 0 and str(ROOT) not in out and str(env_dir.resolve()) in str(Path(out.strip()).resolve()), out)
 
-        browse_blocks = (
-            "from skywrights.plan.block_catalog import catalog_get, catalog_list, sample_flow; "
-            "assert len(catalog_list()['blocks']) == 12; "
-            "assert catalog_get('review')['result_schema']['required']; assert sample_flow()['flow'] == 'export'"
+        modes = (
+            "from skywrights.plan.mode_steps import mode_flow_v3; "
+            "from skywrights.plan.step_program import compile_program; "
+            "assert compile_program(mode_flow_v3('feature')).run_steps"
         )
-        code, out = run([python, "-c", browse_blocks], cwd=work, env=env)
-        check("the base wheel reads the catalog and example", code == 0, out)
-        code, out = run([
-            python, "-c",
-            "from skywrights.plan.block_catalog import validate_flow, sample_flow; validate_flow(sample_flow())",
-        ], cwd=work, env=env)
-        check("Block Flow validation in a base install gives the extra's name",
-              code != 0 and "skywrights[blocks]" in out, out)
+        code, out = run([python, "-c", modes], cwd=work, env=env)
+        check("the wheel compiles the mode programs", code == 0, out)
 
         from_pkg, from_checkout = tmp / "from-pkg", tmp / "from-checkout"
         new_repo(from_pkg)
@@ -192,15 +150,15 @@ def main(argv):
         check("and the same bytes", not differ, "%s" % differ[:10])
         check("no _bundle folder is installed", not any("_bundle" in f for f in a))
         browse_copy = (
-            "import sys; from pathlib import Path; from skywrights.plan import block_catalog; "
-            "assert Path(block_catalog.__file__).resolve().is_relative_to(Path(sys.argv[1]).resolve()); "
-            + browse_blocks
+            "import sys; from pathlib import Path; from skywrights.plan import mode_steps; "
+            "assert Path(mode_steps.__file__).resolve().is_relative_to(Path(sys.argv[1]).resolve()); "
+            + modes
         )
         for location in (from_pkg, from_checkout):
             copy_root = location / ".skywrights"
             copy_env = dict(env, PYTHONPATH=str(copy_root))
             code, out = run([python, "-c", browse_copy, copy_root], cwd=work, env=copy_env)
-            check("the %s local install reads Block Flow resources" % location.name, code == 0, out)
+            check("the %s local install imports the mode programs" % location.name, code == 0, out)
 
         installed_home = tmp / "user-skywrights"
         user_env = dict(env, SKYWRIGHTS_HOME=str(installed_home),
@@ -209,7 +167,7 @@ def main(argv):
         check("skywrights install --user", code == 0, out)
         user_env["PYTHONPATH"] = str(installed_home)
         code, out = run([python, "-c", browse_copy, installed_home], cwd=work, env=user_env)
-        check("the user install reads Block Flow resources", code == 0, out)
+        check("the user install imports the mode programs", code == 0, out)
 
         code, out = run([command, "install", from_pkg, "--agent", "all"], cwd=work, env=env)
         check("installing twice changes nothing", code == 0 and "added 0, updated 0" in out, out)

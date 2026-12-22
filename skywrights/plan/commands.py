@@ -119,5 +119,5 @@ def mode(folder, root="."):
 
 
 def shared_mode(spec, settings):
-    """Resolve the same mode for committed Block Flow blobs and the working tree."""
+    """Resolve the same mode for committed blobs and the working tree."""
     return parse(spec).value("Mode") or parse(settings).value("Mode") or "feature"

@@ -4,6 +4,5 @@ graft agents
 graft guides
 graft adapters/codex
 include scripts/*.py scripts/*.html
-recursive-include skywrights/plan/block_data *.json
 include LICENSE README.md install.py install.sh
 global-exclude .DS_Store *.pyc

@@ -15,7 +15,7 @@ import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights.infra import envvars
-from skywrights.commands import config, eval_blocks  # the package under test, from this checkout
+from skywrights.commands import config, eval_health  # the package under test, from this checkout
 from skywrights.conductor import health
 from skywrights.conductor.errors import Stop
 from skywrights.infra import state
@@ -206,9 +206,9 @@ class HealthTests(unittest.TestCase):
         health.start(run)
         self.change()
         health.end(run)
-        record = eval_blocks.summary(self.top, "f")
-        self.assertEqual(eval_blocks.lines(record), ["  code health: 2 -> 2 covered; 0 new finding(s) in changed files"])
-        self.assertEqual(eval_blocks.lines({}), [])
+        record = eval_health.summary(self.top, "f")
+        self.assertEqual(eval_health.lines(record), ["  code health: 2 -> 2 covered; 0 new finding(s) in changed files"])
+        self.assertEqual(eval_health.lines({}), [])
 
     def test_config_shows_the_row(self):
         commands = self.top / "plans" / "f" / "commands.md"

@@ -15,8 +15,7 @@ from pathlib import Path
 
 PROMPT_LINE = re.compile(r"^Read (.+) in full \(its sha256 is ([0-9a-f]{64})\) and follow it as your whole prompt\.$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
-KINDS = {"build": ("BUILD",), "review": ("REVIEW",), "ask": ("ASK",), "test": ("TEST",), "decide": ("DECIDE",),
-         "scouts": ("BUILD", "REVIEW", "ASK")}
+KINDS = {"build": ("BUILD",), "review": ("REVIEW",), "ask": ("ASK",), "test": ("TEST",), "scouts": ("BUILD", "REVIEW", "ASK")}
 
 
 class Handback(Exception):

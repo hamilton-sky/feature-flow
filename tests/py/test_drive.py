@@ -527,13 +527,12 @@ class Classify(unittest.TestCase):
     def test_routine_lines_do_not_wake(self):
         for line in ("BUILD plans/f/tasks/01-a.md 01 abc", "REVIEW plans/f/tasks/01-a.md 01 abc",
                      "REVIEW plans/f/tasks/01-a.md 01 abc pair", "REVIEW plans/f all abc",
-                     "ASK po plans/f/tasks/01-a.md 01 abc", "TEST plans/f abc", "DECIDE flow-po plans/f/tasks/01-a.md s1"):
+                     "ASK po plans/f/tasks/01-a.md 01 abc", "TEST plans/f abc"):
             self.assertIsNone(self.reason(line), line)
 
-    def test_done_handoff_and_ask_human(self):
+    def test_done_and_handoff(self):
         self.assertEqual(self.reason("DONE f is complete: 2 ticket(s)"), "done")
         self.assertEqual(self.reason("HANDOFF /skywrights f 1234.5678"), "handoff")
-        self.assertEqual(self.reason("ASK-HUMAN plans/f/tasks/01-a.md s1"), "ask-user")
 
     def test_stops_by_their_text(self):
         self.assertEqual(self.reason("STOP 01-a is still unresolved"), "stop")

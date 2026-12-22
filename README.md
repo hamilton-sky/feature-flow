@@ -36,7 +36,7 @@ skywrights install --user --agent all   # installs for both Claude Code and Code
 
 `--user` writes nothing into your repo. Claude Code on the web (claude.ai/code) cannot see a user install, so there install into the repo instead: `skywrights install /path/to/repo`, then commit what it wrote with `git add --pathspec-from-file=.skywrights/installed.txt` (or add `--private` to keep it out of git). `skywrights uninstall` removes the install and never touches your plans. The plugin, a clone and every option are in [docs/install.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/install.md).
 
-**Lean engine.** CI and controllers that only need the decide, dispatch, verify and record loop can build an engine-only wheel from a clone (`python tools/build_engine.py`). It has no installer, importers or blocks authoring, and it lays out its own pinned runner on first use. It is an alternative to the full install, not a companion: see [Profiles](https://github.com/hamilton-sky/skywrights/blob/main/docs/install.md#profiles) and the [integration contract](https://github.com/hamilton-sky/skywrights/blob/main/docs/integration-contract.md).
+**Lean engine.** CI and controllers that only need the decide, dispatch, verify and record loop can build an engine-only wheel from a clone (`python tools/build_engine.py`). It has no installer or importers, and it lays out its own pinned runner on first use. It is an alternative to the full install, not a companion: see [Profiles](https://github.com/hamilton-sky/skywrights/blob/main/docs/install.md#profiles) and the [integration contract](https://github.com/hamilton-sky/skywrights/blob/main/docs/integration-contract.md).
 
 **Your first feature**
 
@@ -149,12 +149,9 @@ Each ticket has a **level**, set by the planner and approved by you with the pla
 | [Long features](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md#long-features-and-handoff) | moves to a fresh session every few tickets and picks up where it stopped |
 | [Recovering a stopped run](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md#when-a-run-stops) | `doctor` names the safe next step; `resume` carries on after an upgrade or a reset; a plan repair is checked against the plan it started from |
 
-## Advanced Block Flow
+## Extra checks and flow plugins
 
-The five modes work without a `flow.json` file. To customize a plan, start with the [flow diagram and example](https://github.com/hamilton-sky/skywrights/blob/main/docs/block-flow-lifecycle.md). The [book of blocks](https://github.com/hamilton-sky/skywrights/blob/main/guides/flow-book.md) lists the templates, named checks and agent specialties.
-
-- **Version 2** adds [routing](https://github.com/hamilton-sky/skywrights/blob/main/docs/block-flow.md#route-a-run). Measured results, a fresh reviewer or your answer can determine the next step. A proposed change can require your approval.
-- **Version 3** lets you [arrange the steps](https://github.com/hamilton-sky/skywrights/blob/main/docs/block-flow.md#version-3-the-flow-is-the-program) within the required checks. For example, place a consultation before review or a tester after a ticket. You can attach a short `context` note to an agent step or ask the orchestrator to [change one step during a run](https://github.com/hamilton-sky/skywrights/blob/main/docs/block-flow.md#change-a-running-flow). You see the note before approval and it grants no additional permissions.
+The five modes are fixed programs of steps. Add a check with a `Check` line in the plan's `commands.md`. A plan with a `flow.json` stops the run: the core no longer runs user-written flows. A separate package, [hamilton-sky/skywrights-flows](https://github.com/hamilton-sky/skywrights-flows), can add steps through the one hook described in [docs/plugins.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/plugins.md).
 
 ## Limits and status
 
