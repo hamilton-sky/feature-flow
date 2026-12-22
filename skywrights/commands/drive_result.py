@@ -109,9 +109,9 @@ def record(top, feature, environ, wake, code, when, evaluate=False):
     result["health"] = health.line(health.read(top / ".skywrights" / "state", feature)) or None
     if error:
         result["eval_error"] = error
-    from skywrights.commands import drive_unattended  # the unattended policies' record, when there is one
+    from skywrights.commands import stop_policy  # the unattended policies' record, when there is one
 
-    result["assumptions"], result["repairs"] = drive_unattended.listed(top / ".skywrights" / "state", feature)
+    result["assumptions"], result["repairs"] = stop_policy.listed(top / ".skywrights" / "state", feature)
     engineering.merge(result, engineering.saved(state.load(state.state_path(top / state.STATE_DIR, feature))))
     return redaction.public(result, envvars.get("session", environ=environ))
 

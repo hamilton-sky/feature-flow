@@ -6,16 +6,20 @@ import sys
 import unittest
 
 from test_drive import Fixture, T1, T2
-from test_drive_session import doctor
+from test_drive_session import doctor, fresh_machine
 
 from skywrights.commands import drive_session
 
 
+def raw(fx, *args):
+    return subprocess.run([sys.executable, "-m", "skywrights", "run", "--launcher", fx.fake(), *args],
+                          env=fx.env(), cwd=fx.repo.dir, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          timeout=300)
+
+
 class RunDrive(unittest.TestCase):
     def invoke(self, fx, expected, *args):
-        done = subprocess.run([sys.executable, "-m", "skywrights", "run", "--non-interactive",
-                               "--launcher", fx.fake(), *args], env=fx.env(), cwd=fx.repo.dir,
-                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+        done = raw(fx, "--non-interactive", *args)
         folder = fx.repo.path(".skywrights/state")
         if drive_session.path(folder, "f").is_file():
             secrets = drive_session.read(folder, "f")
@@ -26,6 +30,45 @@ class RunDrive(unittest.TestCase):
         result = json.loads(done.stdout)
         self.assertEqual(result["exit_code"], expected)
         return result
+
+    TIERS = "lightweight=a,standard=b,smart=c"
+
+    def refused_launcher(self, name):
+        fx = Fixture(self, model_tiers=self.TIERS)
+        plan = ("--plan", "plans/f", "--launcher", name)
+        digest = self.invoke(fx, 0, *plan, "--dry-run")["approval_digest"]
+        done = raw(fx, "--non-interactive", *plan, "--approve", digest)
+        self.assertEqual(done.returncode, 12, done.stdout)
+        self.assertEqual(fx.calls(), [])
+        return done
+
+    def test_a_bad_launcher_is_refused_naming_it(self):
+        reason = json.loads(self.refused_launcher("bogus-launcher").stdout)["reason"]
+        self.assertIn("unknown launcher 'bogus-launcher'", reason)
+
+    def test_a_bad_launcher_diagnostic_redacts_credentials(self):
+        secret = "ghp_" + "a1b2c3d4" * 3
+        done = self.refused_launcher(secret)
+        self.assertIn("unknown launcher", json.loads(done.stdout)["reason"])
+        self.assertIn("[redacted]", done.stdout)
+        self.assertNotIn(secret, done.stdout + done.stderr)
+
+    def test_a_bad_models_setting_is_refused_naming_the_part(self):
+        fx = Fixture(self, SKYWRIGHTS_MODELS="bogusrole=opus")
+        result = self.invoke(fx, 12, "--plan", "plans/f", "--approve", "0" * 64)
+        self.assertIn("bogusrole", result["reason"])
+        self.assertEqual(fx.calls(), [])
+
+    def test_a_shallow_clone_and_a_missing_session_are_named_by_doctor_portable(self):
+        fx = Fixture(self, {"builder_asks": {"02-b.md": "user"}, "po_last": "ANSWER: USER"})
+        digest = self.invoke(fx, 0, "--plan", "plans/f", "--dry-run")["approval_digest"]
+        self.invoke(fx, 10, "--plan", "plans/f", "--approve", digest)
+        fresh_machine(fx, depth=1)
+        fx.repo.path(".skywrights/state/session-f").unlink()
+        check = doctor(fx)
+        self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
+        self.assertIn("shallow clone", check.stdout)
+        self.assertIn("no session file", check.stdout)
 
     def test_external_assignment_is_pending_and_not_a_failed_run(self):
         fx = Fixture(self)

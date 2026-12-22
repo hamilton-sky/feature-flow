@@ -1,4 +1,4 @@
-"""`skywrights drive` runs the routine loop itself and wakes the
+"""The internal run loop (skywrights run is its only caller) runs the routine loop itself and wakes the
 orchestrator with one WAKE line. A fixture repo as test_trust_drive.py builds one, a run started through
 the pinned loader, then drive with a fake launcher script that acts per agent name."""
 
@@ -92,7 +92,7 @@ class Failures(unittest.TestCase):
     """Review findings of round 2: any failure still ends in one WAKE line and a handoff, and every wait is bounded."""
 
     def driver(self, top, **kw):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         return drive.Driver("f", top, kw.get("runner"), kw.get("launcher"), helpers.pack({"trust": "a.b", "session": "s"}))
 
@@ -115,8 +115,8 @@ class Failures(unittest.TestCase):
             self.assertEqual(code, 0)
             found = [line for line in lines if line.startswith("WAKE ")]
             self.assertEqual(len(found), 1)
-            self.assertTrue(found[0].startswith("WAKE stop: drive failed: RuntimeError: disk on fire"), found)
-            self.assertIn("drive failed", driver.handoff.read_text(encoding="utf-8"))
+            self.assertTrue(found[0].startswith("WAKE stop: the run failed: RuntimeError: disk on fire"), found)
+            self.assertIn("the run failed", driver.handoff.read_text(encoding="utf-8"))
 
     def test_an_interrupt_gives_a_stop_wake(self):
         with tempfile.TemporaryDirectory() as outer:
@@ -129,7 +129,7 @@ class Failures(unittest.TestCase):
             driver.loop = stop
             code, lines = self.run_quiet(driver)
             self.assertEqual(code, 0)
-            self.assertEqual(len([line for line in lines if line.startswith("WAKE stop: drive failed")]), 1)
+            self.assertEqual(len([line for line in lines if line.startswith("WAKE stop: the run failed")]), 1)
 
     def test_a_handoff_that_cannot_be_written_still_prints_trust_and_the_wake(self):
         with tempfile.TemporaryDirectory() as outer:
@@ -147,7 +147,7 @@ class Failures(unittest.TestCase):
             self.assertIn("handoff not written", lines[-1])
 
     def test_a_short_scout_line_is_an_unknown_wake(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         with tempfile.TemporaryDirectory() as outer:
             driver = self.driver(Path(outer).resolve())
@@ -157,7 +157,7 @@ class Failures(unittest.TestCase):
             self.assertEqual(caught.exception.reason, "unknown")
 
     def test_a_scout_target_outside_the_repo_is_refused(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve() / "top"
@@ -172,7 +172,7 @@ class Failures(unittest.TestCase):
             self.assertFalse(target.exists())
 
     def test_a_hung_conductor_call_ends_in_a_stop_wake(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
@@ -186,7 +186,7 @@ class Failures(unittest.TestCase):
             self.assertEqual(caught.exception.reason, "stop")
 
     def test_a_call_slower_than_the_old_1800_seconds_share_waits_inside_the_gate_timeout(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
@@ -212,7 +212,7 @@ class Failures(unittest.TestCase):
             self.assertIn("did not answer in 2100 seconds", caught.exception.text)
 
     def test_call_timeout_is_three_gate_timeouts_and_five_minutes(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         self.assertEqual(drive.call_timeout(helpers.pack({})), 5700)
         self.assertEqual(drive.call_timeout(helpers.pack({"gate_timeout": "10"})), 2100)
@@ -221,36 +221,8 @@ class Failures(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 drive.call_timeout(helpers.pack({"gate_timeout": bad}))
 
-    def run_main(self, argv, **env):
-        from skywrights.commands import drive
-
-        out, err = io.StringIO(), io.StringIO()
-        with unittest.mock.patch.dict(os.environ, helpers.pack(env), clear=False), contextlib.redirect_stdout(out), \
-                contextlib.redirect_stderr(err):
-            for key in [k for k in os.environ if k.startswith("FLOW_") and k not in env]:
-                del os.environ[key]
-            code = drive.main(argv)
-        return code, out.getvalue(), err.getvalue()
-
-    def test_print_timeout_prints_the_number_and_exits_0_without_a_call(self):
-        self.assertEqual(self.run_main(["f", "--print-timeout"]), (0, "CALL-TIMEOUT 5700\n", ""))
-        self.assertEqual(self.run_main(["f", "--print-timeout"], gate_timeout="10")[:2],
-                         (0, "CALL-TIMEOUT 2100\n"))
-        code, out, err = self.run_main(["f", "--print-timeout"], gate_timeout="soon")
-        self.assertEqual((code, out), (2, ""))
-        self.assertIn("gate timeout", err)
-
-    def test_depth_option_is_repeatable_and_needs_a_value(self):
-        from skywrights.commands import drive
-
-        parsed = drive._parse(["f", "--depth", "s1 lighten one", "--depth", "s2 add second-reviewer two"])
-        self.assertEqual(parsed[2], ["s1 lighten one", "s2 add second-reviewer two"])
-        for bad in (["f", "--depth"], ["f", "--depth", "  "]):
-            with self.assertRaises(drive.Usage):
-                drive._parse(bad)
-
     def test_each_depth_option_makes_a_depth_call_before_the_loop_and_a_refusal_does_not_end_the_run(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         with tempfile.TemporaryDirectory() as outer:
             driver = drive.Driver("f", Path(outer).resolve(), None, None, helpers.pack({"trust": "a.b", "session": "s"}),
@@ -268,7 +240,7 @@ class Failures(unittest.TestCase):
             self.assertEqual(len([l for l in lines if l.startswith("WAKE done")]), 1)
 
     def test_a_stop_from_a_depth_call_is_a_wake(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         with tempfile.TemporaryDirectory() as outer:
             driver = drive.Driver("f", Path(outer).resolve(), None, None, helpers.pack({"trust": "a.b", "session": "s"}),
@@ -280,7 +252,7 @@ class Failures(unittest.TestCase):
             self.assertTrue([l for l in lines if l.startswith("WAKE stop:")], lines)
 
     def test_agents_of_one_step_share_one_deadline(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         class Slow:
             name = "slow"
@@ -297,7 +269,7 @@ class Failures(unittest.TestCase):
             self.assertEqual(len(driver.start_all([("a", "x")] * 2)), 2)
 
     def test_the_loop_has_a_ceiling_on_conductor_calls(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         with tempfile.TemporaryDirectory() as outer:
             driver = self.driver(Path(outer).resolve())
@@ -377,7 +349,7 @@ class Fixture:
         full = self.env(trust=self.digest, session=self.token, **env)
         for key in remove:
             envvars.drop(key, environ=full)
-        return subprocess.run([sys.executable, "-m", "skywrights", "drive", "f"] + list(args),
+        return subprocess.run([sys.executable, str(Path(__file__).with_name("drive_entry.py")), "f"] + list(args),
                               cwd=str(self.repo.dir), env=full, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, timeout=300)
 
@@ -414,7 +386,8 @@ class Runs(unittest.TestCase):
         self.assertIsNotNone(match, lines[-3:])
         text = fx.read(HANDOFF)
         self.assertIn(found[0], text)
-        self.assertIn("SKYWRIGHTS_INTERNAL='{\"trust\": \"%s\", \"session\": \"%s\"}' skywrights drive f" % (match.group(1), fx.token), text)
+        self.assertIn("## Resume\n\nskywrights run --resume f\n", text)
+        self.assertNotIn(fx.token, text)
         return found[0]
 
     def test_done_gives_one_wake_and_resolves_both_tickets(self):
@@ -486,7 +459,7 @@ class Hardening(unittest.TestCase):
         self.assertEqual(found["isolated"], 1)
 
     def test_followups_outside_the_repo_are_not_read(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer) / "top"
@@ -500,7 +473,7 @@ class Hardening(unittest.TestCase):
                 self.assertEqual(drive.Driver("f", top.resolve(), None, None, env).followups(), "none", environ)
 
     def test_a_damaged_resume_section_is_rebuilt(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         with tempfile.TemporaryDirectory() as outer:
             top = Path(outer).resolve()
@@ -510,10 +483,10 @@ class Hardening(unittest.TestCase):
             driver.handoff.write_text("# Handoff: f\n\nedited by hand\n", encoding="utf-8")
             driver.digest = "new"
             driver.write_resume()
-            self.assertIn("SKYWRIGHTS_INTERNAL='{\"trust\": \"new\", \"session\": \"s\"}' skywrights drive f", driver.handoff.read_text(encoding="utf-8"))
+            self.assertIn("skywrights run --resume f", driver.handoff.read_text(encoding="utf-8"))
 
     def test_a_hung_agent_ends_in_a_time_wake_and_is_killed(self):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         class Hung:
             name = "hung"
@@ -533,75 +506,11 @@ class Hardening(unittest.TestCase):
             self.assertEqual(caught.exception.reason, "time")
 
 
-class UsageErrors(unittest.TestCase):
-    def setUp(self):
-        self.fx = Fixture(self)
-        self.fx.start()
-        self.before = self.fx.read(LOG)
-
-    def refused(self, done, naming):
-        self.assertEqual(done.returncode, 2, brief(done))
-        for word in naming:
-            self.assertIn(word, done.stderr, brief(done))
-        self.assertEqual(wakes(done), [], brief(done))
-        self.assertEqual(self.fx.read(LOG), self.before, "a conductor call was made")
-
-    def test_a_missing_session_exits_2(self):
-        self.refused(self.fx.drive("--launcher", self.fx.fake(), remove=("session",)), ["session"])
-
-    def test_a_missing_trust_exits_2(self):
-        self.refused(self.fx.drive("--launcher", self.fx.fake(), remove=("trust",)), ["trust"])
-
-    def test_flow_trusted_exits_2(self):
-        self.refused(self.fx.drive("--launcher", self.fx.fake(), trusted="1"), ["flow-trust.py"])
-
-    def test_a_bad_launcher_exits_2_naming_it(self):
-        self.refused(self.fx.drive("--launcher", "bogus-launcher"), ["bogus-launcher"])
-
-    def test_a_bad_launcher_diagnostic_redacts_credentials(self):
-        secret = "ghp_syntheticCredential123"
-        done = self.fx.drive("--launcher", secret)
-        self.refused(done, ["unknown launcher", "[redacted]"])
-        self.assertNotIn(secret, done.stderr + done.stdout)
-
-    def test_a_missing_agent_cli_wakes_launcher_before_any_conductor_call(self):
-        # git's own folder: a copied git.exe does not run on Windows, where it looks for its other files
-        bare = os.path.dirname(shutil.which("git"))
-        if os.name != "nt" and shutil.which("claude", path=bare):
-            (self.fx.fake_dir / "git").symlink_to(shutil.which("git"))
-            bare = str(self.fx.fake_dir)
-        log = self.fx.repo.path(LOG)
-        before = log.read_text(encoding="utf-8")
-        done = self.fx.drive("--launcher", "claude", PATH=bare)
-        self.assertEqual(done.returncode, 0, brief(done))
-        found = wakes(done)
-        self.assertEqual(len(found), 1, brief(done))
-        self.assertTrue(found[0].startswith("WAKE launcher: "), found)
-        self.assertIn("claude", found[0])
-        self.assertEqual(log.read_text(encoding="utf-8"), before, "a conductor call ran")
-
-    def test_a_bad_flow_models_exits_2_naming_the_part(self):
-        self.refused(self.fx.drive("--launcher", self.fx.fake(), SKYWRIGHTS_MODELS="bogusrole=opus"), ["bogusrole"])
-
-    def test_a_feature_that_is_not_plain_exits_2(self):
-        env = self.fx.env(trust=self.fx.digest, session=self.fx.token)
-        done = subprocess.run([sys.executable, "-m", "skywrights", "drive", "../x", "--launcher", self.fx.fake()],
-                              cwd=str(self.fx.repo.dir), env=helpers.pack(env), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              universal_newlines=True, timeout=60)
-        self.refused(done, ["../x"])
-
-    def test_help_lists_the_command(self):
-        done = subprocess.run([sys.executable, "-m", "skywrights", "--help"], cwd=str(self.fx.repo.dir),
-                              env=helpers.pack(self.fx.env()), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              universal_newlines=True, timeout=60)
-        self.assertIn("skywrights drive <feature>", done.stdout)
-
-
 class Classify(unittest.TestCase):
     """The function that turns a conductor line into a wake reason, or None for a routine step."""
 
     def reason(self, line):
-        from skywrights.commands import drive
+        from skywrights.commands import run_loop as drive
 
         found = drive.wake_for(line, "f")
         return found[0] if found else None

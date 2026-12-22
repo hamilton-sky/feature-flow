@@ -11,7 +11,7 @@ import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from skywrights.commands import drive, drive_session, launch
+from skywrights.commands import run_loop as drive, drive_session, launch
 from skywrights.plan import modes
 
 class Fake:

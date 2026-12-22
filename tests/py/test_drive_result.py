@@ -97,8 +97,7 @@ class Limit(unittest.TestCase):
         self.assertIn("resets (3:45pm)", wake)
         self.assertEqual(result(fx)["limit_reset"], "3:45pm")
         self.assertNotIn("ticket-builder", fx.counts(), "the real agent ran")
-        text = fx.read(HANDOFF)
-        fx.digest = re.search(r'"trust": "([^"]+)"', text)[1]
+        fx.digest = re.search(r"^TRUST (\S+)$", done.stdout, re.M)[1]
         again = fx.drive("--launcher", fx.fake(), "--exit-codes")
         self.assertEqual(again.returncode, 0, brief(again))
         self.assertTrue(wakes(again)[0].startswith("WAKE done: "), brief(again))
@@ -110,7 +109,7 @@ HANDOFF = ".skywrights/state/handoff-f.md"
 
 class Units(unittest.TestCase):
     def test_shared_error_result_redacts_resume_values(self):
-        from skywrights.commands.drive import Wake
+        from skywrights.commands.run_loop import Wake
 
         digest = "0123456789abcdef.0123456789abcdef"
         token = "secret-token"

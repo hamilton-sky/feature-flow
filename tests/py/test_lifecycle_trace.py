@@ -82,7 +82,7 @@ import helpers
 import lifecycle_scenarios as lab
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.commands import drive, drive_result  # noqa: E402
+from skywrights.commands import run_loop as drive, drive_result  # noqa: E402
 from skywrights.conductor import plan_steps  # noqa: E402
 
 RUN, SKIP = "run", "skip"

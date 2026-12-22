@@ -1,25 +1,16 @@
-"""skywrights drive <feature> [--launcher claude|codex|subagent|fake:<script>]: run the routine build loop by itself.
+"""The one build loop behind `skywrights run`: it starts each agent through a launcher (launch.py) and ends with one WAKE
+line when the run needs the orchestrator: a question for the user, a STOP, a re-plan, a handoff, DONE, or what the loop
+cannot run itself. run is its only caller; there is no public command for it.
 
-drive is a client of the conductor, as `skywrights blocks propose` is: every conductor call goes through
-flow-trust.py with the release's pin and loader, and the TRUST digest of one call is passed to the next. It starts
-each agent through a launcher (launch.py) and hands control back with one WAKE line only when the run needs the
-orchestrator: a question for the user, a STOP, a re-plan, a handoff, DONE, or what drive cannot run itself.
+The loop is a client of the conductor, as `skywrights blocks propose` is: every conductor call goes through flow-trust.py
+with the release's pin and loader, and the TRUST digest of one call is passed to the next. It keeps the digest and token
+in .skywrights/state/session-<feature> (drive_session.py), so a later `run --resume` can carry on, even on a fresh machine.
+SKYWRIGHTS_DRIVE_MINUTES=<n> ends the run with WAKE time, between steps, once n minutes have passed.
 
-usage: SKYWRIGHTS_INTERNAL='{"trust": "<digest>", "session": "<token>"}' skywrights drive <feature> [--launcher NAME] [--depth "<args>"]...
-                                                                       [--exit-codes]
-       skywrights drive <feature> --start | --from-state [--launcher NAME] [--exit-codes]
-       skywrights drive <feature> --print-timeout
-
---start runs `start` itself (trust new, driver agent) and --from-state reads the digest and token from
-.skywrights/state/session-<feature>, which drive keeps current with either flag or SKYWRIGHTS_UNATTENDED=1
-(drive_session.py), so a shell can run drive with no session around it. SKYWRIGHTS_DRIVE_MINUTES=<n> ends the run with
-WAKE time, between steps, once n minutes have passed.
-
-Every WAKE also writes .skywrights/state/result-<feature>.json (drive_result.py). With --exit-codes or
-SKYWRIGHTS_UNATTENDED=1 the exit code names the reason (skywrights/infra/exits.py); without them drive exits 0 after a WAKE, as before.
+Every WAKE also writes .skywrights/state/result-<feature>.json (drive_result.py); the exit code names the reason
+(skywrights/infra/exits.py) when run asks for it.
 """
 
-import json
 import os
 import re
 import shutil
@@ -31,17 +22,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from skywrights.infra import envvars, exits, git, proc as processes, redaction, runner as trusted, state
-from skywrights.commands import drive_result, drive_session, drive_spawn, drive_unattended, launch, model_metrics, model_policy
+from skywrights.commands import drive_result, drive_session, drive_spawn, stop_policy, launch, model_metrics, model_policy
 from skywrights.infra.paths import scripts_folder
 from skywrights.conductor import paired
 from skywrights.conductor.policy import engineering
 
 call_timeout = drive_session.call_timeout
 
-USAGE = "usage: SKYWRIGHTS_INTERNAL='{\"trust\": \"<digest>\", \"session\": \"<token>\"}' skywrights drive <feature> [--launcher claude|codex|subagent|fake:<script>] [--depth \"<story> <action> ... <reason>\"]... [--exit-codes] [--start | --from-state] | skywrights drive <feature> --print-timeout"
 PROMPT_FILE = re.compile(r"^PROMPT-FILE (.+) ([0-9a-f]{64})$")
 ADVISED = ("tester", "reviewer")  # an ASK for these goes to flow-advisor
-MAX_CALLS = 2000  # conductor calls one drive run may make before it hands back
+MAX_CALLS = 2000  # conductor calls one run may make before it hands back
 ASK_WORDS, DECIDE_WORDS = 5, 4  # words of an ASK / DECIDE line without a lane word
 PROGRESS_SECONDS = 180  # default progress setting
 TICKET_PATH = re.compile(r"/(\d\d)-[^/\s]*\.md")
@@ -75,18 +65,18 @@ def wake_for(line, feature):
         if reason.startswith(engineering.APPROVAL):
             return "ask-user", reason
         if "asks you" in reason:
-            return "ask-user", "%s. Ask the user, as the skill says, then run drive again" % reason
+            return "ask-user", "%s. Ask the user, then continue with skywrights run --resume %s --answer TEXT" % (reason, feature)
         if "replan-prompt" in reason:
-            return "replan", "%s. Run the re-plan or repair the skill describes, then drive again" % reason
+            return "replan", "%s. Re-plan or repair the plan, then continue with skywrights run --resume %s" % (reason, feature)
         return "stop", "%s. Report it and show python3 scripts/flow-status.py %s" % (reason, feature)
     if kind == "WAIT":
         return "waiting", "Wait for the active worker, then check the conductor again"
     if kind in lane and lane[kind]:
-        return "lanes", "%s. drive runs one lane: set commands.md's Lanes: to 1 to use it, or run the lanes by hand" % line
+        return "lanes", "%s. run is serial: set commands.md's Lanes: to 1" % line
     if kind in ("BUILD", "REVIEW", "ASK", "TEST", "DECIDE") and len(words) >= {"BUILD": 4, "REVIEW": 4, "ASK": 5,
                                                                                "TEST": 3, "DECIDE": 4}[kind]:
         return None
-    return "unknown", "the conductor said %r, which drive does not know. Handle it as the skill says" % line
+    return "unknown", "the conductor said %r, which run does not know" % line
 
 
 def progress_interval(environ):
@@ -306,7 +296,7 @@ class Driver:
             moved = launch.dirtied(self.top, before) if guarded else []
             if moved:
                 raise Wake("stop", "%s is read only but changed the worktree (%s). The change is left in place; inspect "
-                           "it, then revert it before running drive again" % (jobs[0][0], ", ".join(moved[:5])), "")
+                           "it, then revert it before running skywrights run --resume again" % (jobs[0][0], ", ".join(moved[:5])), "")
             completed = True
             return replies
         except (OSError, ValueError) as err:
@@ -316,8 +306,8 @@ class Driver:
             if cut:
                 self.out_of_time("%s was stopped before it finished; its step is repeated" % jobs[0][0])
             raise Wake("time", "%s through %s did not finish in %d seconds (commands.md's Agent timeout: line or the mode's "
-                       "default sets the limit) and was stopped. Inspect the worktree, then run drive again; the step is "
-                       "repeated" % (jobs[0][0], self.launcher.name, self.agent_timeout), "")
+                       "default sets the limit) and was stopped. Inspect the worktree, then resume with skywrights run --resume %s; "
+                       "the step is repeated" % (jobs[0][0], self.launcher.name, self.agent_timeout, self.feature), "")
         finally:
             for proc in procs:
                 # A launcher may exit before its children while a sibling times out.
@@ -334,18 +324,18 @@ class Driver:
     def out_of_time(self, what=None):
         """SKYWRIGHTS_DRIVE_MINUTES has run out: WAKE time, between steps."""
         if self.deadline is not None and time.monotonic() >= self.deadline:
-            raise Wake("time", "drive ran for SKYWRIGHTS_DRIVE_MINUTES=%d minutes%s. Run drive again to carry on (with "
-                       "--from-state on a fresh machine)" % (self.limit_minutes, ": " + what if what else ""), "")
+            raise Wake("time", "the run lasted SKYWRIGHTS_DRIVE_MINUTES=%d minutes%s. Carry on with skywrights run --resume %s"
+                       % (self.limit_minutes, ": " + what if what else "", self.feature), "")
 
     def limited(self, agent, done):
         """A usage or rate limit stopped the agent: WAKE limit before its reply reaches the conductor, so no attempt,
-        verdict or answer is recorded and the next drive repeats the step."""
+        verdict or answer is recorded and the next run repeats the step."""
         check = getattr(self.launcher, "limit", None)
         found = check(done) if check else None
         if found:
             message, reset = found
-            raise Wake("limit", "%s through %s stopped on a usage or rate limit: %s. Run drive again %s; the step is "
-                       "repeated, not counted as a failed attempt" % (agent, self.launcher.name, message,
+            raise Wake("limit", "%s through %s stopped on a usage or rate limit: %s. Resume with skywrights run --resume %s %s; the step "
+                       "is repeated, not counted as a failed attempt" % (agent, self.launcher.name, message, self.feature,
                                                                     "after it resets (%s)" % reset if reset else
                                                                     "once the limit has reset"), "", reset)
 
@@ -357,7 +347,7 @@ class Driver:
             return
         for parts in found:
             if len(parts) != 4:
-                raise Wake("unknown", "the conductor said %r, which drive does not know. Handle it as the skill says"
+                raise Wake("unknown", "the conductor said %r, which run does not know"
                            % " ".join(parts), " ".join(parts))
         jobs, targets = [], []
         for _, k, agent, target in found:
@@ -426,7 +416,7 @@ class Driver:
         while True:
             self.calls += 1
             if self.calls > MAX_CALLS:
-                raise Wake("stop", "drive made %d rounds with the conductor without finishing" % MAX_CALLS, "")
+                raise Wake("stop", "the loop made %d rounds with the conductor without finishing" % MAX_CALLS, "")
             if self.feed:
                 line = self.feed.line
             else:
@@ -475,7 +465,7 @@ class Driver:
                 self.start_run()
             self.pick_up()
             self.depth_calls()
-            policy = drive_unattended.from_driver(self)  # SKYWRIGHTS_UNATTENDED=1: what drive may do with no person
+            policy = stop_policy.from_driver(self)  # SKYWRIGHTS_UNATTENDED=1: what drive may do with no person
             while True:
                 try:
                     self.loop()
@@ -485,7 +475,7 @@ class Driver:
         except Wake as wake:
             return self.finish(wake)
         except (Exception, KeyboardInterrupt) as err:  # any other failure still ends in one WAKE line
-            return self.finish(Wake("stop", "drive failed: %s: %s. Report it and show python3 scripts/flow-status.py %s"
+            return self.finish(Wake("stop", "the run failed: %s: %s. Report it and show python3 scripts/flow-status.py %s"
                                     % (type(err).__name__, err, self.feature), ""))
 
     def start_run(self):
@@ -532,13 +522,7 @@ class Driver:
     # -- the handoff file
 
     def resume_line(self):
-        if self.released and self.keep_session:
-            return "skywrights drive %s --from-state" % self.feature
-        token = envvars.get("session", environ=self.environ)
-        if not token:  # --start before start has answered: there is no run to resume yet
-            return "skywrights drive %s --start" % self.feature
-        return "SKYWRIGHTS_INTERNAL='%s' skywrights drive %s" % (
-            json.dumps({"trust": self.digest, "session": token}), self.feature)
+        return "skywrights run --resume %s" % self.feature
 
     def write_atomic(self, text):
         self.state.mkdir(parents=True, exist_ok=True)
@@ -546,12 +530,12 @@ class Driver:
 
     def write_resume(self):
         if not self.handoff.is_file() or self.handoff.is_symlink():
-            return self.write_handoff("WAKE none yet: drive is running", "")
+            return self.write_handoff("WAKE none yet: the run is going", "")
         text = self.handoff.read_text(encoding="utf-8")
         text, count = re.subn(r"(?ms)^(## Resume\n\n).*?(\n\n## )",
                               lambda m: m.group(1) + self.resume_line() + m.group(2), text, count=1)
         if not count:  # the section was edited or damaged: rebuild the whole file
-            return self.write_handoff("WAKE none yet: drive is running", "")
+            return self.write_handoff("WAKE none yet: the run is going", "")
         self.write_atomic(text)
 
     def stands(self):
@@ -609,57 +593,24 @@ class Driver:
         return code
 
 
-def _parse(argv):
-    """(feature, launcher name or None, the --depth values, whether --print-timeout was given, the flags given of
-    --exit-codes, --start and --from-state)."""
-    feature, name, depths, show, flags = None, None, [], False, set()
-    args = list(argv)
-    while args:
-        arg = args.pop(0)
-        if arg == "--launcher":
-            if not args:
-                raise Usage("--launcher needs a value")
-            name = args.pop(0)
-        elif arg == "--depth":
-            if not args or not args[0].strip():
-                raise Usage('--depth needs a value: "<story> <action> ... <reason>"')
-            depths.append(args.pop(0))
-        elif arg == "--print-timeout":
-            show = True
-        elif arg in ("--exit-codes", "--start", "--from-state"):
-            flags.add(arg)
-        elif arg.startswith("-") or feature is not None:
-            raise Usage("unexpected argument %s" % arg)
-        else:
-            feature = arg
-    if feature is None:
-        raise Usage("a feature name is needed")
-    if {"--start", "--from-state"} <= flags:
-        raise Usage("--start and --from-state cannot be used together: --start takes the feature, --from-state "
-                    "carries on a run already taken")
-    return feature, name, depths, show, flags
-
-
-def main(argv):
+def main(feature, name=None, *, start=False, from_state=False, depths=(), exit_codes=False):
+    """Run the loop for one feature. Only `skywrights run` calls it: start takes the feature, from_state carries on a
+    session read from .skywrights/state/session-<feature>. Returns the exit code, or 2 after a usage error."""
     try:
-        feature, name, depths, show, flags = _parse(argv)
         if not state.plain_feature(feature) or not feature.isprintable():
             raise Usage("the feature must be a plain folder name, not %s" % feature)
         try:
-            timeout = call_timeout(os.environ)
+            call_timeout(os.environ)
         except ValueError as err:
             raise Usage(str(err))
-        if show:
-            print("CALL-TIMEOUT %d" % timeout)
-            return 0
         top = git.project_root()
         if top is None or Path.cwd().resolve() != top:
-            raise Usage("run drive from the top of the feature's Git worktree")
+            raise Usage("run from the top of the feature's Git worktree")
         if envvars.get("trusted") == "1":
-            raise Usage("drive runs through flow-trust.py itself: start it directly, not inside flow-trust.py")
+            raise Usage("the loop runs through flow-trust.py itself: start it directly, not inside flow-trust.py")
         environ = dict(os.environ)
         resume_handoff = False
-        if "--from-state" in flags:
+        if from_state:
             try:
                 session = drive_session.read(state.state_dir(top), feature)
                 resume_handoff = bool(session.pop("HANDOFF", None))
@@ -668,12 +619,12 @@ def main(argv):
             except (drive_session.Refused, OSError) as err:
                 raise Usage(str(err))
         for name_ in ("trust", "session"):
-            if not envvars.get(name_, environ=environ) and "--start" not in flags:
-                raise Usage("%s is not set in SKYWRIGHTS_INTERNAL: pass the latest TRUST digest and the session token "
-                            "from start, or use --start or --from-state" % name_)
+            if not envvars.get(name_, environ=environ) and not start:
+                raise Usage("%s is not set in SKYWRIGHTS_INTERNAL: continue the session with skywrights run --resume %s"
+                            % (name_, feature))
         try:
             drive_session.minutes(environ)
-            drive_unattended.settings(environ)
+            stop_policy.settings(environ)
         except ValueError as err:
             raise Usage(str(err))
         try:
@@ -684,16 +635,15 @@ def main(argv):
             name = name or os.environ.get("SKYWRIGHTS_LAUNCHER") or "claude"
             launcher = launch.get(name)
             launcher.router = model_policy.for_feature(launcher.name, top, feature, environ)
-            model_policy.check_binding(launcher.router, top, feature, "--from-state" in flags)
-            drive_unattended.check_binding(top, feature, name, launcher.router, environ)
+            model_policy.check_binding(launcher.router, top, feature, from_state)
+            stop_policy.check_binding(top, feature, name, launcher.router, environ)
         except (ValueError, OSError) as err:
             raise Usage(str(err))
         runner = scripts_folder(top, require_package=True) / "flow-trust.py"
         if not runner.is_file():
             raise Usage("flow-trust.py is not installed: %s" % runner)
     except Usage as err:
-        sys.stderr.write("skywrights drive: %s\n%s\n" %
-                         (redaction.text(str(err), envvars.get("session")), USAGE))
+        sys.stderr.write("skywrights run: %s\n" % redaction.text(str(err), envvars.get("session")))
         return 2
-    return Driver(feature, top, runner.resolve(), launcher, environ, interval, depths, "--exit-codes" in flags,
-                  "--start" in flags, "--from-state" in flags, resume_handoff).run()
+    return Driver(feature, top, runner.resolve(), launcher, environ, interval, depths, exit_codes,
+                  start, from_state, resume_handoff).run()

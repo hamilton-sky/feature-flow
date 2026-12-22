@@ -9,7 +9,7 @@ import helpers
 from test_drive import Fixture, brief, wakes
 
 sys.path.insert(0, str(helpers.ROOT))
-from skywrights.commands import drive_unattended
+from skywrights.commands import stop_policy
 
 RESULT = ".skywrights/state/result-f.json"
 T1 = "plans/f/tasks/01-a.md"
@@ -112,10 +112,10 @@ class Repair(unittest.TestCase):
         self.assertFalse(any(item["agent"] == "feature-planner" for item in seen(fx)))
 
     def test_repair_max_must_be_a_number(self):
-        self.assertEqual(drive_unattended.settings(helpers.pack({"repair_max": "5"}))["repair_max"], 5)
-        self.assertEqual(drive_unattended.settings(helpers.pack({}))["repair_max"], 3)
+        self.assertEqual(stop_policy.settings(helpers.pack({"repair_max": "5"}))["repair_max"], 5)
+        self.assertEqual(stop_policy.settings(helpers.pack({}))["repair_max"], 3)
         with self.assertRaises(ValueError):
-            drive_unattended.settings(helpers.pack({"repair_max": "many"}))
+            stop_policy.settings(helpers.pack({"repair_max": "many"}))
 
 
 class Relaxes(unittest.TestCase):
@@ -133,14 +133,14 @@ class Relaxes(unittest.TestCase):
             self.diff("plans/f/tasks/01-a.md", "-Level: 3", "+Level: 2"): "removes `Level: 3`",
         }
         for diff, said in cases.items():
-            self.assertIn(said, drive_unattended.relaxes(diff, "f") or "", diff)
+            self.assertIn(said, stop_policy.relaxes(diff, "f") or "", diff)
 
     def test_what_does_not(self):
         for diff in (self.diff("plans/f/tasks/01-a.md", "-Touches: src/a.py", "+Touches: src/a.py, tests/t.py"),
                      self.diff("plans/f/tasks/03-c.md", "+# New ticket", "+Touches: src/c.py"),
                      self.diff("plans/f/tasks/01-a.md", " ```check", "+$ make lint", " ```"),
                      self.diff("plans/f/tasks/01-a.md", "-Some prose.", "+Better prose.")):
-            self.assertIsNone(drive_unattended.relaxes(diff, "f"), diff)
+            self.assertIsNone(stop_policy.relaxes(diff, "f"), diff)
 
 
 if __name__ == "__main__":

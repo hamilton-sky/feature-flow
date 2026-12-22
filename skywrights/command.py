@@ -35,7 +35,6 @@ usage: skywrights install [target-repo] [--agent claude|codex|all] [--user] [--p
        skywrights retro [FEATURE] [--format terminal|markdown|json] [--strict]
        skywrights retro FEATURE (--report | --eval [--later] [--out DIR] [--claude-home DIR] | --usage [ROLE TOKENS [MODEL]])
        skywrights retro [FEATURE] --models [--launcher claude|codex|subagent] [--role ROLE]
-       skywrights drive <feature> [--launcher claude|codex|fake:<script>] [--exit-codes] [--start | --from-state]
        skywrights --version
 install copies the skill, its roles, scripts and guides into a repo; --user installs them once for every repo, in ~/.claude, ~/.agents and ~/.skywrights, and writes nothing into a repo. skywrights install --help says more.
 uninstall removes exactly what install wrote (files you edited are kept); --user removes the personal install in ~/.claude, ~/.agents and ~/.skywrights.
@@ -53,7 +52,6 @@ prints `MODE-FIT ok|raise|lighter <mode>: <reason>`; set <mode> rewrites the dra
 retro prints the sanitized retrospective of a run for CI (--strict fails when it cannot be verified). --report prints what the run did (builds, reviews, failed checks, stops) from its log in .skywrights/state/, then plan vs reality; --eval records the run in plans/<feature>/eval.json, with your verdict from eval-verdict.md (cost, tokens, what each check caught, where it needed you; --later adds fixes and reverts since); --usage prints the tokens the run recorded, or with a role and a count records the tokens one subagent used; --models previews the role assignments without launching agents.
 blocks lists and inspects block types, validates or explains flow JSON, prints built-in mode flow definitions, and reads recorded feature evidence. diff classifies a flow against its mode's template, pending shows the decisions and the change waiting for an answer, book reads the book of blocks, and propose sends a change to the running flow.
 blocks add-check reviews a named check from the approved plan, then commits and continues after confirmation.
-drive runs the routine build loop itself and ends with one `WAKE <reason>: <what to do>` line when the orchestrator is needed. It needs trust and session in SKYWRIGHTS_INTERNAL. Every WAKE also writes .skywrights/state/result-<feature>.json; --exit-codes (or SKYWRIGHTS_UNATTENDED=1) gives each reason its own exit code.
 """
 
 
@@ -84,7 +82,7 @@ def warn_old_conductor(top, write=sys.stderr.write):
               % (theirs, __version__))
 
 
-COMMANDS = ("run", "publish", "retro", "install", "uninstall", "migrate", "reset", "resume", "doctor", "config", "mode-fit", "blocks", "drive", "--version",
+COMMANDS = ("run", "publish", "retro", "install", "uninstall", "migrate", "reset", "resume", "doctor", "config", "mode-fit", "blocks", "--version",
             "--help")
 
 
@@ -157,10 +155,6 @@ def _main(argv):
         from skywrights.commands import retro
 
         return retro.main(rest, _front)
-    if command == "drive":
-        from skywrights.commands import drive
-
-        return drive.main(rest)
     if command == "reset":
         if not rest or len(rest) > 2:
             sys.stderr.write(USAGE)

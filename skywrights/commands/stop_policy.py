@@ -1,18 +1,32 @@
-"""What drive does by itself when nobody can answer (SKYWRIGHTS_UNATTENDED=1): one policy per WAKE reason.
+"""Who answers a stop: one policy for `skywrights run`, keyed by the kind of stop and the same in both execution modes.
 
-    SKYWRIGHTS_ON_ASK_USER=stop|po    po: the product owner's answer is final. drive asks flow-po for the final call, writes
-                                it under `## Consulted (user)` marked as an unattended assumption, commits it, logs
-                                `ASSUMPTION <ticket> <answer>` and carries on. A PO that still says USER stops the run.
-    SKYWRIGHTS_ON_REPAIR=stop|allow   allow: a ticket stopped by a plan gap (it stayed unresolved after its attempts, or the
+    stop kind              interactive (a person is there)              ci (SKYWRIGHTS_UNATTENDED=1, nobody is)
+    question (ask-user)    the person                                   SKYWRIGHTS_ON_ASK_USER=stop|po
+    repair (a plan gap)    the person                                   SKYWRIGHTS_ON_REPAIR=stop|allow, max 3
+    re-plan                the person                                   stop (exit 11)
+    plan approval          the person, then the digest                  --approve <digest> only
+    engineering approval   the person                                   stop (exit 10)
+    pause (limit, time,    tell the person; they resume                 stop (exit 13, 14, 15); resume in the next job
+    handoff)
+    spawn                  the skill spawns the named roles             stop (exit 17); the controller dispatches
+
+"The person" asks on the terminal when stdin and stderr are a tty (decisions.ask). Without a tty the run ends with the same
+result JSON and exit code a CI run gives, so a skill can relay the question and call `run --resume <feature>` again, with
+`--answer TEXT` for a question or `--approve <digest> --amend` for added tickets. An interactive run never answers for the
+person: SKYWRIGHTS_ON_ASK_USER and SKYWRIGHTS_ON_REPAIR are read in ci only. Every ci default is `stop`, so a run does no
+more on its own than it was allowed.
+
+    SKYWRIGHTS_ON_ASK_USER=po         the product owner's answer is final: flow-po is asked for the final call, it is written
+                                under `## Consulted (user)` marked as an unattended assumption, committed, logged
+                                `ASSUMPTION <ticket> <answer>`, and the run carries on. A PO that still says USER stops it.
+    SKYWRIGHTS_ON_REPAIR=allow        a ticket stopped by a plan gap (it stayed unresolved after its attempts, or the
                                 conductor says to fix the plan) gets a plan repair with no person: the feature-planner
                                 repairs the plan, `repair-check` must say OK (one more round on BLOCKED), and the
                                 repair must not relax a check. It is committed as `plan(<feature>): repair the plan`,
                                 logged `REPAIR-UNATTENDED <ticket> <why>`, and the gate, floor guard and reviews run on
                                 the rebuild as always. At most 3 (REPAIR_MAX) per run and one per ticket.
-    a re-plan always needs a person: there is no setting for it.
 
-Every default is `stop`, so a run does no more on its own than it was allowed. What was done is kept in
-.skywrights/state/unattended-<feature>.json and listed in the result file (`assumptions`, `repairs`).
+What was done is kept in .skywrights/state/unattended-<feature>.json and listed in the result file (`assumptions`, `repairs`).
 """
 
 import hashlib
@@ -23,14 +37,65 @@ from pathlib import Path
 
 from skywrights.infra import envvars, redaction
 from skywrights.infra import state as run_state
+from skywrights.commands import decisions
 from skywrights.conductor.policy import engineering
 
 POLICIES = {"SKYWRIGHTS_ON_ASK_USER": ("stop", "po"), "SKYWRIGHTS_ON_REPAIR": ("stop", "allow")}
 REPAIR_MAX = 3
 ASKED = re.compile(r"^(\S+) asks you: (.*)\. answer it at the end of (\S+) under `## Consulted \(user\)`", re.S)
 GAP = re.compile(r"is still unresolved after \d+ attempt|fix the plan \(replan-prompt repair\)")
+# kind: (who answers interactively, who answers in ci). A setting name is read in ci only; "digest" is `--approve`.
+TABLE = {
+    "question": ("person", "SKYWRIGHTS_ON_ASK_USER"),
+    "repair": ("person", "SKYWRIGHTS_ON_REPAIR"),
+    "replan": ("person", "stop"),
+    "plan_approval": ("person", "digest"),
+    "engineering_approval": ("person", "stop"),
+    "pause": ("person", "stop"),
+    "spawn": ("skill", "stop"),
+    "stop": ("person", "stop"),
+}
 CHECK_KEYS = ("Build", "Test", "Lint", "Smoke", "Quick", "Typecheck", "Security", "Acceptance", "Gate", "Sensitive",
               "Floorguard", "Rules", "Lanes", "Mode")
+
+
+def kind(wake):
+    """The stop kind of a wake (a key of TABLE). A plain STOP, a launcher failure and the rest are `stop`: nobody answers them."""
+    text = wake.text or ""
+    if text.startswith(engineering.APPROVAL):
+        return "engineering_approval"
+    if wake.reason in ("stop", "replan") and GAP.search(text):
+        return "repair"
+    if wake.reason == "ask-user":
+        return "question"
+    if wake.reason == "replan":
+        return "replan"
+    if wake.reason in ("limit", "time", "handoff"):
+        return "pause"
+    return wake.reason if wake.reason == "spawn" else "stop"
+
+
+def answerer(mode, stop, policy):
+    """Who answers this kind of stop in this mode: "person", "skill", "po", "allow", "digest" or "stop" (nobody)."""
+    interactive, ci = TABLE[stop]
+    if mode != decisions.Mode.CI:
+        return interactive
+    return policy[ci] if ci in POLICIES else ci
+
+
+def write_answer(top, feature, rel, ticket, text, by):
+    """Append an answer under `## Consulted (user)` of the ticket and commit that file alone; False when it cannot."""
+    top = Path(top)
+    path = (top / rel).resolve()
+    text = redaction.text(" ".join(text.split()))
+    if not text or not path.is_file() or not path.is_relative_to(top.resolve()):
+        return False
+    with open(str(path), "a", encoding="utf-8") as out:
+        out.write("\n## Consulted (user)\n\n%s%s\n" % (by, text))
+    for argv in (["add", "--", rel], ["commit", "-q", "-m", "chore(%s): %s answer" % (feature, ticket), "--", rel]):
+        if subprocess.run(["git"] + argv, cwd=str(top), capture_output=True).returncode:
+            return False
+    return True
 
 
 def settings(environ):
@@ -114,11 +179,11 @@ def relaxes(diff, feature):
     return None
 
 
-class Unattended:
-    """The policies of one drive run. handle(wake) returns True when the run can carry on."""
+class Answers:
+    """The answers of one run. handle(wake) returns True when the run can carry on."""
 
-    def __init__(self, driver, policy):
-        self.d, self.policy = driver, policy
+    def __init__(self, driver, mode, policy):
+        self.d, self.mode, self.policy = driver, mode, policy
         self.path = driver.state / ("unattended-%s.json" % driver.feature)
         try:
             self.record = json.loads(self.path.read_text(encoding="utf-8"))
@@ -139,13 +204,32 @@ class Unattended:
                               stderr=subprocess.PIPE, universal_newlines=True, encoding="utf-8", errors="replace")
 
     def handle(self, wake):
-        if wake.text.startswith((engineering.APPROVAL, engineering.BLOCKED, engineering.INVALID)):
-            return False
-        if wake.reason == "ask-user" and self.policy["SKYWRIGHTS_ON_ASK_USER"] == "po":
+        stop = kind(wake)
+        who = answerer(self.mode, stop, self.policy)
+        if who == "po":
             return self.assume(wake)
-        if wake.reason in ("stop", "replan") and self.policy["SKYWRIGHTS_ON_REPAIR"] == "allow" and GAP.search(wake.text):
+        if who == "allow":
             return self.repair(wake)
+        if who == "person":
+            return self.person(stop, wake)
         return False
+
+    def person(self, stop, wake):
+        """A person at a terminal answers a question or approves a plan repair; without one the run ends and says so."""
+        if stop == "question":
+            found = ASKED.match(wake.line[len("STOP"):].strip() if wake.line.startswith("STOP") else wake.text)
+            if not found:
+                return False
+            ticket, question, rel = found.groups()
+            answer = decisions.ask(self.mode, question, "Ticket %s asks you. Answer to continue or press Enter to pause." % ticket)
+            return bool(answer) and self.write(rel, ticket, answer, "Answered by the person: ")
+        if stop == "repair":
+            answer = decisions.ask(self.mode, "Let the planner repair the plan? Type yes to continue.", wake.text)
+            return answer.lower() == "yes" and self.repair(wake)
+        return False
+
+    def write(self, rel, ticket, text, by):
+        return write_answer(self.d.top, self.d.feature, rel, ticket, text, by)
 
     # -- ask-user: the product owner's answer is final
 
@@ -154,8 +238,7 @@ class Unattended:
         if not found:
             return False
         ticket, question, rel = found.groups()
-        path = (self.d.top / rel).resolve()
-        if not path.is_file() or not path.is_relative_to(self.d.top.resolve()):
+        if not (self.d.top / rel).is_file():
             return False
         earlier = self.d.state / ("flow-ask-%s.txt" % self.d.feature)
         advice = earlier.read_text(encoding="utf-8", errors="replace") if earlier.is_file() else "(none saved)"
@@ -175,15 +258,7 @@ class Unattended:
         if not lines or lines[-1].strip() != "ANSWER: GIVEN":
             return False
         text = redaction.text(" ".join(" ".join(lines[:-1]).split()))
-        if not text:
-            return False
-        with open(str(path), "a", encoding="utf-8") as out:
-            out.write("\n## Consulted (user)\n\nAssumed by the product owner in an unattended run (no person "
-                      "answered): %s\n" % text)
-        self.git("add", "--", rel)
-        done = self.git("commit", "-q", "-m", "chore(%s): %s unattended answer from the po" % (self.d.feature, ticket),
-                        "--", rel)
-        if done.returncode != 0:
+        if not self.write(rel, ticket, text, "Assumed by the product owner in an unattended run (no person answered): "):
             return False
         self.record["assumptions"].append({"ticket": ticket, "question": question[:600], "answer": text[:1200]})
         self.save()
@@ -204,7 +279,7 @@ class Unattended:
         why = " ".join(wake.text.split())[:300]
         text = "\n".join(self.d.checked(self.d.call("replan-prompt", "repair"))) + "\n"
         text += "\nFor a successful engineering report end with STATUS: done, EVIDENCE: <proof> and PLAN: READY."
-        from skywrights.commands.drive import Wake
+        from skywrights.commands.run_loop import Wake
         baseline = engineering.plan_key(self.plan_rel(), repair=True)
         revision = self.git("rev-parse", "HEAD").stdout.strip()
         rounds, report = 0, ""
@@ -260,10 +335,30 @@ class Unattended:
 
 
 def from_driver(driver):
-    """The policies when SKYWRIGHTS_UNATTENDED=1, else None; ValueError names a bad setting."""
-    if (driver.environ.get("SKYWRIGHTS_UNATTENDED") or "") != "1":
-        return None
-    return Unattended(driver, settings(driver.environ))
+    """The answers for this run's mode (ci with SKYWRIGHTS_UNATTENDED=1, else interactive); ValueError names a bad setting."""
+    ci = (driver.environ.get("SKYWRIGHTS_UNATTENDED") or "") == "1"
+    return Answers(driver, decisions.Mode.CI if ci else decisions.Mode.INTERACTIVE, settings(driver.environ))
+
+
+def answer_pending(top, feature, text):
+    """`run --resume <feature> --answer TEXT`: write the person's answer to the question the last run stopped on, as a
+    committed `## Consulted (user)` section of that ticket. ValueError says why there is nothing to answer."""
+    from skywrights.commands import drive_result
+
+    try:
+        saved = json.loads(drive_result.path(Path(top) / run_state.STATE_DIR, feature).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        saved = None
+    line = saved.get("line", "") if isinstance(saved, dict) else ""
+    found = ASKED.match(line[len("STOP"):].strip() if line.startswith("STOP") else "")
+    if not found:
+        raise ValueError("no question is waiting for an answer: --answer follows a stop that asked you")
+    ticket, _, rel = found.groups()
+    if not text.strip():
+        raise ValueError("--answer needs text")
+    if not write_answer(top, feature, rel, ticket, text, "Answered by the person: "):
+        raise ValueError("could not commit the answer to " + rel)
+    return ticket
 
 
 def listed(state_dir, feature):
