@@ -4,6 +4,18 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.78.0 — Fixes from the 0.76.0 review
+
+- **No false completion.** A suite that exits 0 with no passing test (only expected failures, or only skips and expected failures, in unittest or pytest) is "no checks executed", so an interactive run blocks instead of completing. `run --ci` already required test evidence and is unchanged.
+- **A plan repair that changes approved inputs waits for the person.** Widening a ticket's `Touches:` (or any other change to approved inputs) is no longer left in the checkout: it is saved as `.skywrights/state/repair-<feature>.patch`, the plan stays as approved, and the run stops with exit 10. A plain `--resume` still runs the approved plan. To accept it, apply and commit the patch, then approve it with `--amend`.
+- **`--amend` can revise open tickets** that are not built yet, as the re-plan guide asks, and the accepted repair of the ticket a run stopped on. Built tickets, checks and spec still need a new plan. The preview lists them as `revised_tickets`.
+- **A fresh approval of a partly done plan builds the open tickets.** Tickets the reviewed plan already shows resolved are earlier work (`done_before` in the obligations); a ticket resolved by hand after approval still stops the run.
+- **Plugin-only setups find their runner.** With no repo install and no `install --user`, the run uses the runner the CLI ships, as the engine build does.
+- **The reviewer may run the plan's own checks.** Its Claude allowlist takes `Test:` and `Quick:` from the plan's `commands.md` when there is one, as the gate does.
+- **Cancelling a run ends its agent.** SIGTERM, SIGHUP or Ctrl-Break ends the builder or check the run started, the run reports exit 12, and it can be resumed at once.
+- **The repair guard sees whole files**, so removing a check or changing an expected `exit 0` far down a long check block is refused.
+- Docs: `careful` runs a reviewer pair per story (every 3 tickets without stories), not per ticket.
+
 ## 0.77.0 — A smaller test suite
 
 - Tests only, plus two always-empty eval fields. Drop two unattended-run tests that repeat the stop-policy runs (a CI question stops with exit 10; repair is off by default), and the stop-policy run that repeats the PO's unattended answer. The story round-limit test seeds the rounds it used to play (about 50 s less). Rename the checkpoint test that still said "fast profile" and "standard". Remove the lane helpers left in the golden harness.
