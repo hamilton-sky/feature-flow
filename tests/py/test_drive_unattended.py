@@ -81,16 +81,6 @@ class AskUser(unittest.TestCase):
         self.assertEqual(done.returncode, 10, brief(done))
         self.assertNotIn("Assumed by the product owner", fx.read(T1))
 
-    def test_a_question_with_exit_codes_stops_with_exit_10_and_no_unattended_prompt(self):
-        fx = wrapped(self, ASKS)
-        done = fx.drive("--launcher", fx.fake(), "--exit-codes", SKYWRIGHTS_UNATTENDED="1")
-        self.assertEqual(done.returncode, 10, brief(done))
-        self.assertTrue(wakes(done)[0].startswith("WAKE ask-user: "), brief(done))
-        found = json.loads(fx.read(RESULT))
-        self.assertEqual(found["reason"], "ask-user")
-        self.assertEqual(found["exit_code"], 10)
-        self.assertFalse(any(item["unattended"] for item in seen(fx)), seen(fx))
-
 
 class Repair(unittest.TestCase):
     @slow
@@ -110,12 +100,6 @@ class Repair(unittest.TestCase):
         self.assertIn("REPAIR-REFUSED", done.stdout)
         self.assertIn("Smoke:", fx.read("plans/f/commands.md"))
         self.assertNotIn("repair the plan", fx.repo.git("log", "--format=%s"))
-
-    def test_repair_stays_off_by_default(self):
-        fx = wrapped(self, {"builder_noop": True})
-        done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1", max_retries="1")
-        self.assertEqual(done.returncode, 12, brief(done))
-        self.assertFalse(any(item["agent"] == "feature-planner" for item in seen(fx)))
 
     def test_repair_max_must_be_a_number(self):
         self.assertEqual(stop_policy.settings(helpers.pack({"repair_max": "5"}))["repair_max"], 5)

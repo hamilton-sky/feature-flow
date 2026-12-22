@@ -256,18 +256,15 @@ class StoryReview(unittest.TestCase):
         self.assertIn("s1 reviewer 2", saved)
 
     def test_the_round_limit_stops_the_run(self):
+        """A story that has used every review round (3, the default) stops on its next failed review. The rounds
+        are seeded rather than played: test_the_rounds_are_counted_per_story plays one round through."""
         self.to_review("light")
-        for _ in range(8):
-            self.answer(FAIL_02)
-            out = self.flow("next")[1]
-            if out.startswith("STOP"):
-                self.assertIn("user", out)
-                return
-            self.finish(2)
-            self.advance(3)
-            self.finish(3)
-            self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
-        self.fail("the run never stopped")
+        with self.repo.path(".skywrights/state/flow-f.state").open("a", encoding="utf-8") as handle:
+            handle.write("story_round.s1=3\n")
+        self.answer(FAIL_02)
+        out = self.flow("next")[1]
+        self.assertTrue(out.startswith("STOP"), out)
+        self.assertIn("user", out)
 
     def test_another_story_does_not_consume_the_active_review_limit(self):
         self.to_review("light")
