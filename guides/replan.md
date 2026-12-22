@@ -8,7 +8,7 @@ You are the **planner**, called back in the middle of a build. The feature `<fea
 - **Resolved tickets.** Never edit, renumber or delete a resolved ticket. The flow stops if one changes.
 - **The chosen approach.** If `<plan>/brainstorm.md` exists, the folded tickets still build its Chosen option, never a Rejected one, and the file stays as it is.
 - **Every check.** Every `Done when` item and every `check` block of a ticket you fold away moves into the ticket that takes over its work.
-- **Executable proof.** For test-first work, preserve the exact test file set and the failing product assertion on the test-only commit, verified by the conductor's isolated replay. Keep the implemented revision green. For mutation checks, require exactly one match in the named scope, a passing control and the expected failure in a disposable copy. Keep new helpers in approved project paths outside plans and private state.
+- **Executable proof.** For test-first work, preserve the exact test file set and the failing product assertion on the test-only commit, verified by the conductor's own run of the red commit. Keep the implemented revision green. For mutation checks, require exactly one match in the named scope, a passing control and the expected failure in a disposable copy. Keep new helpers in approved project paths outside plans and private state.
 
 ## How to fold
 

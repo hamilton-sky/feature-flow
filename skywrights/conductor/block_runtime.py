@@ -109,8 +109,8 @@ def _pinned(c, data, *, repair=False):
 
 
 def _restore_checkout(c):
-    # A terminated test-first proof or batch can leave HEAD at a historical ticket commit.
-    if (c.get("restore") or c.get("batch_restore")) and not c.scheduler().lanes:
+    # A terminated batch judging can leave HEAD at a historical ticket commit.
+    if c.get("batch_restore") and not c.scheduler().lanes:
         _trusted(c)
         c.scheduler().put_back()
 

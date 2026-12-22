@@ -296,7 +296,6 @@ def timing(rows, per):
                     gate_seconds[name] = gate_seconds.get(name, 0) + int(value)
     gate_runs = [sum(int(v) for v in re.findall(r"=(\d+)", detail)) for _, _, event, detail in rows
                  if event == "GATE-TIME"]
-    testfirst = [int(detail) for _, _, event, detail in rows if event == "TESTFIRST-TIME" and detail.isdigit()]
     slowest = None
     if by_ticket:
         n = max(by_ticket, key=lambda k: sum(by_ticket[k].values()))
@@ -308,7 +307,7 @@ def timing(rows, per):
             "by_level": {k: round(v) for k, v in sorted(by_level.items())}, "slowest": slowest,
             "full_test_runs": dict(sorted(full.items())),
             "gate_minutes": {k: round(v / 60.0, 1) for k, v in sorted(gate_seconds.items())},
-            "gate_runs": spread(gate_runs), "testfirst_runs": spread(testfirst),
+            "gate_runs": spread(gate_runs),
             "finding_to_fix": finding_to_fix(stamped)}
 
 

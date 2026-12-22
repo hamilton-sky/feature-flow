@@ -39,7 +39,7 @@ Reset checks selected ticket files for uncommitted changes before rewriting them
 
 Reviewers cannot read a builder's Answer. A mandatory Done when condition must be independently observable through an approved check or accessible result. The engine rejects explicit Answer-only requirements before building. Review equivalent wording during plan review too.
 
-A successful historical test-first proof records the exact test commit, tested revision and proof inputs. Reopening after a merge can reuse that red result only when its history and test entries still match. A fresh green command is required. Unknown checkpoint attribution stops the run without reopening an unrelated ticket. Retained review findings include the reviewed revision and survive a reset.
+A successful test-first red run records the red commit and a digest of its test files. A reopened ticket skips the red call while that commit is still in its history, and the ticket is refused if those test files changed after it. Unknown checkpoint attribution stops the run without reopening an unrelated ticket. Retained review findings include the reviewed revision and survive a reset.
 
 Unattended runs through `skywrights run --ci` use one lane. In manual parallel runs, reset identifies ignored paths separately. Ignored files can include private user data. Preserve them outside the lane before retrying cleanup.
 

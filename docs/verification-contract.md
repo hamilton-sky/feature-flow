@@ -60,6 +60,6 @@ Existing acceptance reports without child records keep their current format and 
 
 Required checks reject skipped, unfinished or contradictory results. If you use pytest or unittest, have a wrapper emit `FLOW-VERIFICATION` with the observed counts and propagate the runner exit code. Python summaries are cross-checked with reported counts. A Python console summary alone does not satisfy required proof.
 
-For test-first tickets, replay must establish a product failure. An unclassified nonzero process exit, timeout or missing dependency is inconclusive. A structured failure must identify `failure_type` as `product` with at least one failed test and no harness errors. Required evidence also applies to reuse of a previous gate or test-first result.
+For test-first tickets, the engine's run of the red commit must establish a product failure. A timeout or missing dependency is inconclusive. An unclassified nonzero process exit counts as red only once the same command passes after the fix. A structured failure must identify `failure_type` as `product` with at least one failed test and no harness errors. Required evidence also applies to reuse of a previous gate or test-first result.
 
 Contradictory summaries block verification even when the command exits successfully. Every approved delivery requires a review of the complete application change from the original baseline before acceptance. Careful plans also require an Acceptance command and named Acceptance criteria.

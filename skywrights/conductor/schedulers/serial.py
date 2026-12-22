@@ -36,16 +36,8 @@ class SerialScheduler:
         return self.next(None)
 
     def put_back(self):
-        """Check out what the test first check or a batch's judging left to go back to, before next goes on."""
+        """Check out what a batch's judging left to go back to, before next goes on."""
         c = self.c
-        if c.get("restore"):
-            try:
-                git._git("checkout", "-q", c.get("restore"))
-            except RuntimeError as err:
-                raise Stop("cannot put the working copy back after the test first check: %s. run `git checkout %s` "
-                           "by hand" % (err, c.get("restore")))
-            c.all["restore"] = ""
-            c.save()
         if c.get("batch_restore"):
             try:
                 git._git("checkout", "-q", c.get("batch_restore"))
@@ -104,7 +96,7 @@ class SerialScheduler:
                      "attempt": 0, "review_attempt": 0, "round": 0, "check_rounds": 0, "review_rounds": 0, "review_sha": "", "review_notes": "", "review_pass": "spec",
                      "spec_ok": "", "level_note": "", "level_raised": "", "edit_note": "", "due_checks": "", "due_minors": "", "asks": 0, "ask_role": "", "ask_from": "",
                      "ticket_clock": c.all.get("spent", 0)})
-        for key in ("plan_sha", "testfirst_seen", "story_name", "story_claim", "status_retry", "status_revision"):  # the last ticket's, gone (left out unless set: the goldens)
+        for key in ("plan_sha", "red", "red_retry", "story_name", "story_claim", "status_retry", "status_revision"):  # the last ticket's, gone (left out unless set: the goldens)
             c.st.root.pop(c.st.key(key), None)
         if ws is None:  # a ticket `resume` or `reset` gave a start keeps it, so its own commits still count
             kept = run_resume.take(c, c.st["num"])

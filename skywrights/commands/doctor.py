@@ -169,17 +169,7 @@ def diagnose(feature, top, digest=None, root=None):
                           "the ticket's start is gone; the user names the commit just before its first one"))
         else:
             own = _git(top, "rev-list", "--count", "--first-parent", "%s..HEAD" % base) or "0"
-            test = _git(top, "log", "-1", "--format=%H", "--fixed-strings",
-                        "--grep=test(%s): %s failing test" % (feature, num), "HEAD")
             line = "ticket %s starts at %s, %s commit(s) since" % (num, base[:10], own)
-            if test:
-                if _ancestor(top, test, base):
-                    line += "; its failing test commit %s is at or before the start, so test first cannot see it" \
-                            % test[:10]
-                    nexts.append(("skywrights resume %s %s --dry-run" % (feature, num),
-                                  "the start moved past the failing test commit; resume puts it back"))
-                else:
-                    line += "; its failing test commit %s is after the start" % test[:10]
             if head and not _ancestor(top, base, head):
                 line += "; the start is not an ancestor of HEAD (history was rewritten): cannot determine"
             out.append(("start", line))

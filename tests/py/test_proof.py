@@ -11,7 +11,6 @@ import helpers
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights import cli, conductor  # the package under test, from this checkout
 from skywrights.verify import proof
-from skywrights.infra import git
 
 FENCE = "```"
 
@@ -233,8 +232,8 @@ TEST_CMD = py("import os,sys; sys.exit(0 if os.path.exists('code.txt') else 1)")
 
 
 class TestFirst(unittest.TestCase):
-    """Test first: yes tickets. The Test command passes only where code.txt exists, so a commit that
-    holds tests/t.txt without code.txt is red."""
+    """Test first: yes tickets: a red call, the engine's own run of that test, then the fix call. The Test
+    command passes only where code.txt exists, so a commit that holds tests/t.txt without code.txt is red."""
     setUp = Conducted.setUp
     gate_off = Conducted.gate_off
     tearDown = Conducted.tearDown
@@ -253,9 +252,9 @@ class TestFirst(unittest.TestCase):
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
 
-    def write(self, rel, message):
+    def write(self, rel, message, text="x\n"):
         self.repo.path(rel).parent.mkdir(parents=True, exist_ok=True)
-        self.repo.path(rel).write_text("x\n", encoding="utf-8")
+        self.repo.path(rel).write_text(text, encoding="utf-8")
         self.repo.commit(message)
 
     def resolve_with(self, *files):
@@ -271,6 +270,17 @@ class TestFirst(unittest.TestCase):
     def assertSentBack(self, out):
         self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
         self.assertIn("## Review findings (round 1, test first)", self.findings())
+
+    def red_call(self):
+        """The builder's red call: the failing test alone, then `next`."""
+        self.write("tests/t.txt", "test(f): 01 failing test")
+        return self.repo.flow("next")
+
+    def fix_call(self):
+        rc, out = self.red_call()
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
+        self.assertIn("TESTFIRST-RED", self.repo.log())
+        self.assertNotIn("TESTFIRST-FAIL", self.repo.log())
 
     def inproc(self, *args, patches=()):
         env = helpers.clean_environ()
@@ -290,35 +300,16 @@ class TestFirst(unittest.TestCase):
             os.chdir(here)
         return rc, out.getvalue().strip()
 
-    def test_test_and_code_in_one_commit_is_sent_back(self):
-        self.prepare()
-        self.resolve_with("tests/t.txt", "code.txt")
-        rc, out = self.repo.flow("next")
-        self.assertSentBack(out)
-        self.assertIn("TESTFIRST-FAIL", self.repo.log())
-        self.assertIn("revert that commit, commit the test files alone", self.findings())
-
-    def test_a_test_only_commit_that_passes_is_sent_back(self):
-        self.prepare()
-        self.write("code.txt", "code")
-        self.write("tests/t.txt", "test")
-        self.resolve_with("work.txt")
-        rc, out = self.repo.flow("next")
-        self.assertSentBack(out)
-        self.assertIn("earlier commits already changed production files", self.findings())
-        self.assertIn("TESTFIRST-FAIL", self.repo.log())
-
-    def test_no_test_only_commit_is_sent_back(self):
-        self.prepare()
-        self.resolve_with("code.txt")
-        rc, out = self.repo.flow("next")
-        self.assertSentBack(out)
-        self.assertIn("no commit between base and HEAD changes only test files", self.findings())
-
-    def test_a_failing_test_commit_then_code_reaches_review(self):
+    def test_red_then_green_reaches_review(self):
         self.prepare()
         branch = self.repo.git("symbolic-ref", "--short", "HEAD")
-        self.write("tests/t.txt", "test")
+        self.assertEqual(self.repo.state().get("red"), "1")
+        base = self.repo.head()
+        self.fix_call()
+        red = self.repo.head()
+        self.assertEqual(self.repo.git("rev-parse", "HEAD^"), base)
+        self.assertEqual(self.repo.state().get("red", ""), "")
+        self.assertIn("The red commit is %s" % red[:10], self.repo.flow("prompt")[1])
         self.resolve_with("code.txt")
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
@@ -326,137 +317,110 @@ class TestFirst(unittest.TestCase):
         self.assertIn("fail the Test command before the code", self.repo.flow("prompt")[1])
         self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
         self.assertEqual(self.repo.porcelain(), "")
-        self.assertEqual(self.repo.state().get("restore", ""), "")
+        self.assertEqual(self.repo.git("worktree", "list").count("\n"), 0)
 
-    def fill_run(self, fill, command=None):
+    def test_the_red_prompt_asks_for_the_test_alone(self):
         self.prepare()
-        base = self.repo.git("rev-parse", "HEAD")
-        self.write("tests/t.txt", "test")
-        self.write("code.txt", "code")
-        seen = []
-        with chdir(self.repo.dir):
-            ok, text = proof.test_first(base, command or TEST_CMD, "plans/f", 1, seen.append,
-                                        fill=lambda sha: fill(sha, seen))
-        return ok, text, seen
+        self.assertIn("write and commit only the failing test", self.repo.flow("prompt")[1].lower())
 
-    def test_fill_red_at_a_candidate_passes(self):
-        ok, text, seen = self.fill_run(lambda sha, seen: TEST_CMD)
-        self.assertTrue(ok, text)
-        self.assertIn("fail", text)
-
-    def test_a_missing_runner_is_not_a_failing_test(self):
-        ok, text, seen = self.fill_run(lambda sha, seen: ".venv/bin/unavailable-python tests/t.txt")
-        self.assertFalse(ok)
-        self.assertIn("inconclusive", text)
-        self.assertIn("missing runner", text)
-        self.assertEqual(seen[-1], "")
-        self.assertNotIn("skywrights-red-", self.repo.git("worktree", "list"))
-
-    def test_setup_errors_and_unexplained_exits_cannot_prove_red(self):
+    def test_a_red_commit_with_code_in_it_is_refused(self):
         self.prepare()
-        base = self.repo.head()
-        self.write("tests/t.txt", "test")
-        self.write("code.txt", "code")
-        for code in ("raise SystemExit(1)", "raise SystemExit(2)", "raise SystemExit(127)",
-                     "import os; os.path.exists('code.txt') or exit('setup failed')"):
-            with self.subTest(code=code):
-                ok, text = proof.test_first(base, py(code), self.repo.path("plans/f"), 1, lambda _: None)
-                self.assertFalse(ok)
-                self.assertIn("inconclusive", text)
-
-    def test_a_discovery_import_error_does_not_prove_red_even_when_head_is_green(self):
-        self.prepare()
-        base = self.repo.head()
-        self.repo.path("test_example.py").write_text("import unittest\nimport module_added_by_implementation\n"
-                   "class T(unittest.TestCase):\n"
-                   "    def test_value(self): self.assertEqual(module_added_by_implementation.value, 7)\n")
-        self.repo.commit("test")
-        self.repo.path("module_added_by_implementation.py").write_text("value = 7\n")
-        self.repo.commit("implementation")
-        command = "%s -m unittest test_example" % PY
-        ok, text = proof.test_first(base, command, self.repo.path("plans/f"), 1, lambda _: None)
-        self.assertFalse(ok)
-        self.assertIn("setup or runner failure", text)
-        self.assertIn("ModuleNotFoundError", text)
-
-    def test_structured_red_is_evidence(self):
-        report = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
-                  '"executed":1,"passed":0,"failed":1,"skipped":0,"errors":0}')
-        with mock.patch.object(proof, "_replay", wraps=proof._replay) as replay:
-            command = py("print(bytes.fromhex(%r).decode()); print('x' * 70000); raise SystemExit(1)"
-                         % report.encode().hex())
-            ok, text, _ = self.fill_run(lambda sha, seen: command)
-        self.assertTrue(ok, text)
-        self.assertEqual(replay.call_count, 1)
-
-    def test_setup_diagnostics_are_bounded_and_sanitized(self):
-        output = "x" * 5000 + "\nsetup failed password=secret-value\n"
-        with mock.patch.object(proof, "_replay", return_value=(1, output, False, "")):
-            ok, text, _ = self.fill_run(lambda sha, seen: TEST_CMD)
-        self.assertFalse(ok)
-        self.assertIn("setup or runner failure", text)
-        self.assertIn("password=[redacted]", text)
-        self.assertNotIn("secret-value", text)
-        self.assertLess(len(text), 1600)
-
-    def test_an_assertion_failure_is_evidence_without_a_second_replay(self):
-        with mock.patch.object(proof, "_replay", return_value=(1, "AssertionError: missing feature\n", False, "")) as replay:
-            ok, text, _ = self.fill_run(lambda sha, seen: TEST_CMD)
-        self.assertTrue(ok, text)
-        self.assertEqual(replay.call_count, 1)
-
-    def test_fill_green_at_every_candidate_fails_with_no_test_command_note(self):
-        ok, text, seen = self.fill_run(lambda sha, seen: py("pass"))
-        self.assertFalse(ok)
-        self.assertIsNot(text, proof.SKIPPED)
-        self.assertIn("passes without the production change", text)
-
-    def test_fill_none_everywhere_is_skipped(self):
-        ok, text, seen = self.fill_run(lambda sha, seen: None)
-        self.assertFalse(ok)
-        self.assertIs(text, proof.SKIPPED)
-        self.assertEqual(seen, [])  # no commit was checked out
-
-    def test_a_timed_out_red_run_does_not_count(self):
-        self.prepare(test_cmd=py("import os,sys,time; os.path.exists('code.txt') or time.sleep(30)"))
-        self.write("tests/t.txt", "test")
-        self.resolve_with("code.txt")
-        real = proof.test_first
-        quick = mock.patch.object(proof, "test_first", lambda b, c, d, t, r, **kw: real(b, c, d, 0.02, r, **kw))
-        rc, out = self.inproc("next", patches=[quick])
+        self.write("tests/t.txt", "test(f): 01 failing test")
+        self.repo.path("code.txt").write_text("x\n", encoding="utf-8")
+        self.repo.git("add", "code.txt")
+        self.repo.git("commit", "-q", "--amend", "--no-edit")
+        rc, out = self.repo.flow("next")
         self.assertSentBack(out)
-        self.assertIn("timed out after 0.02 minutes", self.findings())
+        self.assertIn("TESTFIRST-FAIL", self.repo.log())
+        self.assertNotIn("TESTFIRST-RED", self.repo.log())
+        self.assertIn("files that are not test files: code.txt", self.findings())
+
+    def test_a_red_call_of_two_commits_is_refused(self):
+        self.prepare()
+        self.write("code.txt", "code")
+        self.write("tests/t.txt", "test")
+        rc, out = self.repo.flow("next")
+        self.assertSentBack(out)
+        self.assertIn("must make one new commit", self.findings())
+        self.assertNotIn("TESTFIRST-RED", self.repo.log())
+
+    def test_a_test_that_passes_at_the_red_commit_is_refused(self):
+        self.prepare(test_cmd=py("pass"))
+        rc, out = self.red_call()
+        self.assertSentBack(out)
+        self.assertIn("passes at the red commit", self.findings())
+        self.assertIn("TESTFIRST-FAIL", self.repo.log())
+        self.assertNotIn("TESTFIRST-RED", self.repo.log())
+
+    def test_a_refused_red_can_be_put_right_with_a_correcting_commit(self):
+        self.prepare()
+        self.write("tests/t.txt", "test(f): 01 failing test")
+        self.write("code.txt", "code")
+        rc, out = self.repo.flow("next")
+        self.assertSentBack(out)
+        self.repo.git("rm", "-q", "code.txt")
+        self.repo.commit("take the code out of the red call")
+        rc, out = self.repo.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
+        self.assertIn("TESTFIRST-RED", self.repo.log())
+
+    def test_no_commit_in_the_red_call_does_not_run_the_check(self):
+        self.prepare()
+        rc, out = self.repo.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
+        self.assertNotIn("TESTFIRST-", self.repo.log())
+        self.assertEqual(self.repo.state().get("red"), "1")
+
+    def test_a_test_file_changed_in_the_fix_is_refused(self):
+        self.prepare()
+        self.fix_call()
+        self.write("tests/t.txt", "weaken the test", text="changed\n")
+        self.resolve_with("code.txt")
+        rc, out = self.repo.flow("next")
+        self.assertSentBack(out)
+        self.assertIn("test files of the red commit", self.findings())
         self.assertIn("TESTFIRST-FAIL", self.repo.log())
 
-    def test_a_rebuild_keeps_the_earlier_test_only_commit(self):
+    def test_a_fix_that_goes_around_the_red_commit_is_refused(self):
         self.prepare()
-        self.write("tests/t.txt", "test")
-        self.repo.set_status(T1, "resolved")
-        self.repo.commit("work")
-        rc, out = self.repo.flow("next")  # the Test command fails at HEAD: the gate sends it back
+        self.fix_call()
+        self.repo.git("reset", "-q", "--hard", "HEAD^")
+        self.resolve_with("tests/t.txt", "code.txt")
+        rc, out = self.repo.flow("next")
+        self.assertSentBack(out)
+        self.assertIn("no longer in the history", self.findings())
+
+    def test_a_rebuild_after_the_red_commit_skips_the_red_call(self):
+        self.prepare()
+        self.fix_call()
+        rc, out = self.repo.flow("next")  # the fix call ended with the ticket still open
         self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
-        self.assertIn("round 1, gate", self.findings())
+        self.assertEqual(self.repo.state().get("red", ""), "")
+        self.assertEqual(self.repo.log().count("TESTFIRST-RED"), 1)
+        self.assertIn("The red commit is", self.repo.flow("prompt")[1])
         self.resolve_with("code.txt")
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
-        self.assertIn("TESTFIRST-PASS", self.repo.log())
 
-    def test_a_combined_commit_recovers_on_the_next_build(self):
+    def test_a_missing_red_record_is_refused_after_the_fix(self):
         self.prepare()
-        self.resolve_with("tests/t.txt", "code.txt")
-        combined = self.repo.head()
+        self.fix_call()
+        state = self.repo.path(".skywrights/state/flow-f.state")
+        state.write_text("".join(line for line in state.read_text(encoding="utf-8").splitlines(True)
+                                 if not line.startswith("testfirst_red_01=")), encoding="utf-8")
+        self.resolve_with("code.txt")
         rc, out = self.repo.flow("next")
         self.assertSentBack(out)
-        self.repo.git("rm", "-q", "tests/t.txt", "code.txt")
-        self.repo.commit("revert the combined commit")
-        self.repo.git("checkout", combined, "--", "tests/t.txt")
-        self.repo.commit("the test alone")
-        self.repo.git("checkout", combined, "--", "code.txt")
-        self.repo.set_status(T1, "resolved")
-        self.repo.commit("the code")
+        self.assertIn("no red commit was recorded", self.findings())
+
+    def test_a_red_that_only_failed_by_exit_needs_the_command_green_after_the_fix(self):
+        self.prepare(test_cmd=py("import os,sys; sys.exit(0 if os.path.exists('code.txt') else 2)"))
+        self.fix_call()
+        record = self.repo.state()["testfirst_red_01"]
+        self.assertIn('"control": "', record)
+        self.resolve_with("code.txt")
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
-        self.assertIn("TESTFIRST-PASS", self.repo.log())
 
     def test_gate_off_skips_test_first(self):
         self.prepare(extra="Gate: off unsafe\n")
@@ -480,166 +444,86 @@ class TestFirst(unittest.TestCase):
         self.assertIn("TESTFIRST-SKIP", self.repo.log())
         self.assertIn("did not check test first", self.repo.flow("prompt")[1])
 
-    def test_a_left_over_restore_is_undone_before_anything_else(self):
-        self.prepare()
-        branch = self.repo.git("symbolic-ref", "--short", "HEAD")
-        self.write("tests/t.txt", "test")
-        self.repo.git("checkout", "-q", "--detach", "HEAD")
-        state = self.repo.path(".skywrights/state/flow-f.state")
-        state.write_text(state.read_text(encoding="utf-8") + "restore=%s\n" % branch, encoding="utf-8")
-        rc, out = self.repo.flow("next")  # the ticket is still claimed, so this builds again
-        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
-        self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
-        self.assertEqual(self.repo.state().get("restore", ""), "")
 
-    def stop_on(self, wanted):
-        real = git._git
+class RedRun(unittest.TestCase):
+    """What the red run counts as a failing test, run once in place."""
+    def setUp(self):
+        self.repo = helpers.Repo()
 
-        def fail(*args, **kw):
-            if wanted(args):
-                raise RuntimeError("git %s failed: boom" % " ".join(args))
-            return real(*args, **kw)
-        return mock.patch.object(git, "_git", fail)
+    def tearDown(self):
+        self.repo.close()
 
-    def test_a_failed_switch_is_a_single_stop_line(self):
-        self.prepare()
-        self.write("tests/t.txt", "test")
-        self.resolve_with("code.txt")
-        rc, out = self.inproc("next", patches=[self.stop_on(lambda a: "--detach" in a)])
-        self.assertEqual(rc, 1)
-        self.assertEqual(len(out.splitlines()), 1, out)
-        self.assertTrue(out.startswith("STOP "), out)
-        self.assertIn("boom", out)
+    def red(self, command, timeout=1, **kw):
+        return proof.red_run(command, timeout, cwd=str(self.repo.dir), **kw)
 
-    def test_the_red_run_leaves_the_branch_and_its_restore_record_alone(self):
-        self.prepare()
-        branch = self.repo.git("symbolic-ref", "--short", "HEAD")
-        self.write("tests/t.txt", "test")
-        self.resolve_with("code.txt")
-        rc, out = self.inproc("next")
-        self.assertEqual(rc, 0, out)
-        self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
-        self.assertEqual(self.repo.state().get("restore", ""), "")
-        self.assertNotIn("skywrights-red-", self.repo.git("worktree", "list"))
+    def test_a_missing_runner_is_not_a_failing_test(self):
+        kind, category, detail = self.red(".venv/bin/unavailable-python tests/t.txt")
+        self.assertEqual((kind, category), ("", "setup or runner failure"))
+
+    def test_setup_errors_and_a_passing_run_cannot_prove_red(self):
+        for code in ("raise SystemExit(127)", "import sys; sys.exit('setup failed')", "pass"):
+            with self.subTest(code=code):
+                self.assertEqual(self.red(py(code))[0], "")
+
+    def test_a_plain_failing_exit_is_red_only_after_the_green_control(self):
+        for code in ("raise SystemExit(1)", "raise SystemExit(2)"):
+            with self.subTest(code=code):
+                self.assertEqual(self.red(py(code))[0], "unclassified")
+        self.assertEqual(self.red(py("raise SystemExit(1)"), required=True)[0], "")
+
+    def test_a_discovery_import_error_does_not_prove_red(self):
+        self.repo.path("test_example.py").write_text(
+            "import unittest\nimport module_added_by_implementation\nclass T(unittest.TestCase):\n"
+            "    def test_value(self): self.assertEqual(module_added_by_implementation.value, 7)\n")
+        self.repo.commit("test")
+        kind, category, detail = self.red("%s -m unittest test_example" % PY)
+        self.assertEqual((kind, category), ("", "setup or runner failure"))
+        self.assertIn("ModuleNotFoundError", detail)
+
+    def test_structured_red_is_evidence(self):
+        report = ('FLOW-VERIFICATION {"status":"failed","failure_type":"product",'
+                  '"executed":1,"passed":0,"failed":1,"skipped":0,"errors":0}')
+        command = py("print(bytes.fromhex(%r).decode()); print('x' * 70000); raise SystemExit(1)"
+                     % report.encode().hex())
+        self.assertEqual(self.red(command)[:2], ("assertion", "assertion failure"))
+
+    def test_an_assertion_failure_is_evidence(self):
+        self.assertEqual(self.red(py("print('AssertionError: missing feature'); raise SystemExit(1)"))[0], "assertion")
+
+    def test_setup_diagnostics_are_bounded_and_sanitized(self):
+        code = "print('x' * 5000); print('setup failed password=secret-value'); raise SystemExit(1)"
+        kind, category, detail = self.red(py(code))
+        self.assertEqual((kind, category), ("", "setup or runner failure"))
+        self.assertIn("password=[redacted]", detail)
+        self.assertNotIn("secret-value", detail)
+        self.assertLess(len(detail), 1600)
+
+    def test_a_timed_out_red_run_does_not_count(self):
+        kind, category, detail = self.red(py("import time; time.sleep(30)"), timeout=0.02)
+        self.assertEqual((kind, category), ("", "timed out after 0.02 minutes"))
+
+    def test_a_run_that_leaves_the_checkout_changed_does_not_count(self):
+        kind, category, detail = self.red(py("open('left-over.txt', 'w').write('x'); raise SystemExit(1)"))
+        self.assertEqual(kind, "")
+        self.assertIn("changed HEAD or the working tree", detail)
+
+    def test_the_digest_follows_the_content_and_mode_of_the_files(self):
+        self.repo.path("a.txt").write_text("one\n")
+        self.repo.commit("a")
+        first = proof.tests_digest("HEAD", ["a.txt"], str(self.repo.dir))
+        self.repo.path("a.txt").write_text("two\n")
+        self.repo.commit("b")
+        self.assertNotEqual(proof.tests_digest("HEAD", ["a.txt"], str(self.repo.dir)), first)
+        self.assertEqual(proof.tests_digest("HEAD^", ["a.txt"], str(self.repo.dir)), first)
 
 
-class chdir:
-    def __init__(self, path):
-        self.path = str(path)
-
-    def __enter__(self):
-        self.here = os.getcwd()
-        os.chdir(self.path)
-
-    def __exit__(self, *exc):
-        os.chdir(self.here)
-
-
-class ReviewFixes(unittest.TestCase):
+class TicketAtBase(unittest.TestCase):
     def setUp(self):
         self.repo = helpers.Repo()
         self.base = self.repo.head()
 
     def tearDown(self):
         self.repo.close()
-
-    def test_red_revision_includes_the_new_test_but_not_the_implementation(self):
-        test = "tests/test_output.py"
-        path = self.repo.path(test)
-        path.parent.mkdir(exist_ok=True)
-        path.write_text("from pathlib import Path\n"
-                        "assert Path('output').exists(), 'missing output'\n"
-                        "print('TAP version 13\\nok 1 - output exists\\n1..1')\n", encoding="utf-8")
-        self.repo.commit("test(f): 01 failing test")
-        red = self.repo.head()
-        self.repo.path("output").write_text("ready", encoding="utf-8")
-        self.repo.commit("implement output")
-        command = '"%s" %s' % (sys.executable, test)
-        observed = []
-        ok, detail = proof.test_first(self.base, command, "plans/f", 1, lambda _: None,
-                                      cwd=self.repo.dir, required=True,
-                                      on_red=lambda revision, _: observed.append(revision))
-        self.assertTrue(ok, detail)
-        self.assertEqual(observed, [red])
-        paths = self.repo.git("diff-tree", "--no-commit-id", "--name-only", "--no-renames", "-r", red)
-        self.assertEqual(paths.splitlines(), [test])
-        ok, detail = proof.current_green(command, 1, cwd=self.repo.dir, required=True)
-        self.assertTrue(ok, detail)
-        self.assertEqual(self.repo.porcelain(), "")
-
-    def test_project_test_patterns_and_unicode_use_the_approved_revision(self):
-        self.repo.git("config", "core.quotePath", "true")
-        self.repo.path("plans/f/commands.md").write_text("Floorguard: patterns.json\n", encoding="utf-8")
-        patterns = self.repo.path("patterns.json")
-        patterns.write_text('{"DELETED_TEST": ["[.]check$"]}', encoding="utf-8")
-        self.repo.commit("project conventions")
-        base = self.repo.head()
-        test = self.repo.path("café.check")
-        test.write_text("expect feature", encoding="utf-8")
-        self.repo.commit("test")
-        sha = self.repo.head()
-        patterns.write_text("{}", encoding="utf-8")
-        self.assertEqual(proof._candidates(base, "plans/f", self.repo.dir), [sha])
-        test.unlink()
-        self.repo.commit("remove test")
-        lines = []
-        code = proof.floorguard.run(["f", "01", sha], lines.append, lines.append, cwd=self.repo.dir)
-        self.assertEqual(code, 1)
-        self.assertIn("test-delete:", "".join(lines))
-
-    def test_same_test_through_a_wrapper_with_nonstandard_failure_status(self):
-        self.repo.path("tests").mkdir()
-        self.repo.path("tests/example.txt").write_text("require output", encoding="utf-8")
-        self.repo.commit("test")
-        self.repo.path("output").touch()
-        self.repo.commit("implementation")
-        command = py("import os,sys; sys.exit(0 if os.path.exists('output') else 2)")
-        ok, text = proof.test_first(self.base, command, self.repo.path("plans/f"), 1, lambda _: None)
-        self.assertTrue(ok, text)
-
-    def test_correcting_the_test_itself_is_not_a_green_control(self):
-        self.repo.path("tests").mkdir()
-        case = self.repo.path("tests/example.txt")
-        case.write_text("broken", encoding="utf-8")
-        self.repo.commit("invalid test")
-        case.write_text("fixed", encoding="utf-8")
-        self.repo.path("readme.txt").touch()
-        self.repo.commit("correct the test")
-        for command in (py("import sys; sys.exit(0 if open('tests/example.txt').read() == 'fixed' else 1)"),
-                        py("assert open('tests/example.txt').read() == 'fixed'")):
-            with self.subTest(command=command):
-                ok, text = proof.test_first(self.base, command, self.repo.path("plans/f"), 1, lambda _: None)
-                self.assertFalse(ok, text)
-                self.assertIn("inconclusive", text)
-
-    def test_nested_replay_uses_its_project_directory_and_private_dependencies(self):
-        project = self.repo.path("nested")
-        project.mkdir()
-        (project / ".gitignore").write_text("vendor/\n", encoding="utf-8")
-        self.repo.commit("nested project")
-        base = self.repo.head()
-        (project / "tests").mkdir()
-        (project / "tests" / "sample").touch()
-        self.repo.commit("test")
-        (project / "output").touch()
-        self.repo.commit("implementation")
-        (project / "vendor").mkdir()
-        dep = project / "vendor" / "dependency"
-        dep.write_text("original", encoding="utf-8")
-        cmd = py("import os,sys; open('vendor/dependency','r+').write('copy'); sys.exit(0 if os.path.isfile('output') else 2)")
-        ok, text = proof.test_first(base, cmd, "plans/f", 1, lambda _: None, cwd=project)
-        self.assertTrue(ok, text)
-        self.assertEqual(dep.read_text(encoding="utf-8"), "original")
-
-    def test_an_absolute_plan_dir_still_filters_the_plan_files(self):
-        self.repo.path("tests").mkdir()
-        self.repo.path("tests/t.txt").write_text("x\n", encoding="utf-8")
-        self.repo.set_status(T1, "resolved")
-        self.repo.commit("test plus ticket status")
-        sha = self.repo.head()
-        with chdir(self.repo.dir):
-            found = proof._candidates(self.base, self.repo.path("plans/f").resolve())
-        self.assertEqual(found, [sha])
 
     def conductor(self):
         c = conductor.Conductor.__new__(conductor.Conductor)
@@ -663,71 +547,17 @@ class ReviewFixes(unittest.TestCase):
             with self.assertRaises(conductor.Stop):
                 c.ticket_at_base()
 
-    def test_only_ignored_roots_are_shared_with_the_historical_checkout(self):
-        self.repo.path(".gitignore").write_text("__pycache__/\n.venv/\n", encoding="utf-8")
-        self.repo.path("new/__pycache__").mkdir(parents=True)
-        self.repo.path("new/code.py").write_text("built = True", encoding="utf-8")
-        self.repo.commit("implementation after the test")
-        self.repo.path("new/__pycache__/code.pyc").touch()
-        self.repo.path(".venv").mkdir()
-        self.repo.path(".venv/installed").touch()
-        ignored = proof._top_ignored(self.repo.dir)
-        self.assertIn(".venv", ignored)
-        self.assertNotIn("new", ignored)
 
-    def test_the_red_run_leaves_a_clean_tree_and_the_branch(self):
-        self.repo.path("tests").mkdir()
-        self.repo.path("tests/t.txt").write_text("x\n", encoding="utf-8")
-        self.repo.commit("test")
-        sha = self.repo.head()
-        branch = self.repo.git("symbolic-ref", "--short", "HEAD")
-        cmd = py("open('junk.txt','w').write('j'); open('plans/f/spec.md','a').write('more'); raise SystemExit(1)")
-        with chdir(self.repo.dir):
-            self.assertTrue(proof._red(sha, cmd, 1, lambda v: None))
-        self.assertEqual(self.repo.porcelain(), "")
-        self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
+class chdir:
+    def __init__(self, path):
+        self.path = str(path)
 
-    def test_the_red_run_removes_ignored_files_it_created_and_keeps_old_ones(self):
-        self.repo.path(".gitignore").write_text("*.cache\ncachedir/\n", encoding="utf-8")
-        self.repo.path("tests").mkdir()
-        self.repo.path("tests/t.txt").write_text("x\n", encoding="utf-8")
-        self.repo.commit("test and ignore rules")
-        sha = self.repo.head()
-        branch = self.repo.git("symbolic-ref", "--short", "HEAD")
-        self.repo.path("old.cache").write_text("keep", encoding="utf-8")
-        cmd = py("import os; open('new.cache','w').write('n'); os.mkdir('cachedir'); "
-                 "open('cachedir/x','w').write('n'); raise SystemExit(1)")
-        with chdir(self.repo.dir):
-            self.assertTrue(proof._red(sha, cmd, 1, lambda v: None))
-        self.assertFalse(self.repo.path("new.cache").exists())
-        self.assertFalse(self.repo.path("cachedir").exists())
-        self.assertTrue(self.repo.path("old.cache").exists())
-        self.assertEqual(self.repo.porcelain(), "")
-        self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
+    def __enter__(self):
+        self.here = os.getcwd()
+        os.chdir(self.path)
 
-    def test_the_red_run_leaves_a_dirty_tree_as_it_is(self):
-        self.repo.path("tests").mkdir()
-        self.repo.path("tests/t.txt").write_text("x\n", encoding="utf-8")
-        self.repo.commit("test")
-        self.repo.path("plans/f/spec.md").write_text("dirty\n", encoding="utf-8")
-        with chdir(self.repo.dir):
-            self.assertTrue(proof._red(self.repo.head(), py("raise SystemExit(1)"), 1, lambda v: None))
-        self.assertEqual(self.repo.path("plans/f/spec.md").read_text(encoding="utf-8"), "dirty\n")
-
-    def test_a_check_runs_from_the_repo_root(self):
-        self.repo.path("rootfile.txt").write_text("x", encoding="utf-8")
-        self.repo.path("sub").mkdir()
-        with chdir(self.repo.path("sub")):
-            ok, report = proof.run_checks([proof.Check(py("import os; raise SystemExit(0 if os.path.exists('rootfile.txt') else 1)"))], 1)
-            self.assertEqual(os.path.realpath(os.getcwd()), os.path.realpath(str(self.repo.path("sub"))))
-        self.assertEqual((ok, report), (True, ""))
-
-    def test_non_utf8_output_gives_a_report_that_can_be_written(self):
-        ok, report = proof.run_checks(
-            [proof.Check(py("import sys; sys.stdout.buffer.write(bytes([255, 254])); raise SystemExit(1)"))], 1)
-        self.assertFalse(ok)
-        report.encode("utf-8")
-        self.assertIn("exit 1", report)
+    def __exit__(self, *exc):
+        os.chdir(self.here)
 
 
 class CodeBeforeTest(unittest.TestCase):
@@ -740,15 +570,14 @@ class CodeBeforeTest(unittest.TestCase):
     findings = TestFirst.findings
     assertSentBack = TestFirst.assertSentBack
 
-    """A test-only commit that sits on top of production changes does not count."""
+    """A red call that makes the code first and the test on top of it does not count."""
     def test_a_test_commit_on_top_of_code_is_sent_back(self):
-        self.prepare(test_cmd=py("import os,sys; sys.exit(0 if os.path.exists('code.txt') and os.path.exists('code2.txt') else 1)"))
+        self.prepare()
         self.write("code.txt", "code")
         self.write("tests/t.txt", "test")
-        self.resolve_with("code2.txt")
         rc, out = self.repo.flow("next")
         self.assertSentBack(out)
-        self.assertIn("earlier commits already changed production files", self.findings())
+        self.assertIn("must make one new commit", self.findings())
         self.assertIn("TESTFIRST-FAIL", self.repo.log())
 
 

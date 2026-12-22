@@ -8,7 +8,7 @@
 - repair mode: a consult on an existing plan during a repair, warnings the plan already had (inherited) shown but not
   blocking, new ones blocking, the baseline tied to the plan's tree at the repair's start, the footprint each ticket
   gains listed;
-- timing: the test-first check's time is logged, and eval reports gate runs and finding-to-fix minutes.
+- timing: eval reports gate runs and finding-to-fix minutes.
 """
 
 import contextlib
@@ -593,8 +593,8 @@ class RepairPrerequisite(unittest.TestCase):
             encoding="utf-8")
         self.repo.path("plans/f/commands.md").write_text(
             '# Commands: f\n\nTest: `"%s" run_tests.py`\n' % sys.executable, encoding="utf-8")
-        self.change(self.ORIGINAL, "Test first: no", "Test first: yes\nLevel: %d\nTouches: %s %s (new)" %
-                    (2 if batched else 3, self.PHASE_CODE, self.TEST))
+        self.change(self.ORIGINAL, "Test first: no", "Test first: %s\nLevel: %d\nTouches: %s %s (new)" %
+                    ("no" if batched else "yes", 2 if batched else 3, self.PHASE_CODE, self.TEST))
         self.change("plans/f/tasks/04-docs.md", "Test first: no", "Test first: no\nLevel: 1\nTouches: src/docs.py")
         self.repo.commit("plan: portable phase integration")
         if batched:
@@ -638,6 +638,8 @@ class RepairPrerequisite(unittest.TestCase):
         self.repo.path(self.TEST).write_text(
             "from pathlib import Path\nassert \"'done'\" in Path('src/phase.py').read_text()\n", encoding="utf-8")
         self.repo.commit("test(f): 03 failing test")
+        if self.repo.state().get("red") == "1":
+            self.flow("next")  # the red call ended: the engine saw the test fail
         self.repo.path(self.PHASE_CODE).write_text("state = 'partial'\n", encoding="utf-8")
         self.repo.commit("feat(f): start phase integration")
         return self.repo.head()
@@ -681,7 +683,7 @@ class RepairPrerequisite(unittest.TestCase):
         self.repo.commit("feat(f): 03 finish the phase integration")
         self.assertIn("REVIEW %s 03 %s" % (self.ORIGINAL, post_prerequisite), self.flow("next"))
         self.assertEqual(self.changed(post_prerequisite), {self.ORIGINAL, self.TEST, self.PHASE_CODE})
-        test = self.repo.git("log", "-1", "--format=%H", "--grep=03 failing test")
+        test = self.repo.git("log", "--reverse", "--format=%H", "--grep=03 failing test").splitlines()[0]
         self.assertIn("the conductor saw %s fail" % test[:10], self.flow("prompt"))
         self.assertIn("BUILD plans/f/tasks/04-docs.md 04 ", self.pass_reviews())
 
@@ -769,8 +771,7 @@ class Timing(unittest.TestCase):
             "2026-11-14T10:00:00Z,02,BUILD", "2026-11-14T10:05:00Z,02,REVIEW", "2026-11-14T10:10:00Z,02,VERDICT-FAIL",
             "2026-11-14T10:11:00Z,02,BUILD", "2026-11-14T10:20:00Z,02,GATE-TIME Test=300 Lint=4",
             "2026-11-14T10:24:00Z,02,REVIEW", "2026-11-14T10:30:00Z,02,VERDICT-PASS",
-            "2026-11-14T10:31:00Z,03,BUILD", "2026-11-14T10:40:00Z,03,TESTFIRST-TIME 420",
-            "2026-11-14T10:41:00Z,03,TESTFIRST-FAIL",
+            "2026-11-14T10:31:00Z,03,BUILD", "2026-11-14T10:41:00Z,03,TESTFIRST-FAIL",
         ])
         tm = log_summary.timing(rows, {"02": {}, "03": {}})
         fix = tm["finding_to_fix"]
@@ -778,22 +779,12 @@ class Timing(unittest.TestCase):
         self.assertEqual(fix["each"][0], {"ticket": "02", "check": "VERDICT-FAIL", "to_review": 14.0, "to_fix": 20.0})
         self.assertEqual(fix["median_to_fix_minutes"], 20.0)
         self.assertEqual(tm["gate_runs"]["median_seconds"], 304)
-        self.assertEqual(tm["testfirst_runs"]["longest_seconds"], 420)
 
     def test_two_findings_fixed_by_one_pass_are_both_fixed(self):
         rows = self.rows(["2026-11-14T10:00:00Z,02,TESTFIRST-FAIL", "2026-11-14T10:02:00Z,02,GATE-FAIL",
                           "2026-11-14T10:10:00Z,02,REVIEW", "2026-11-14T10:12:00Z,02,VERDICT-PASS"])
         fix = log_summary.timing(rows, {"02": {}})["finding_to_fix"]
         self.assertEqual((fix["findings"], fix["open"]), (2, 0))
-
-    def test_the_test_first_check_logs_its_time(self):
-        case = Recovery("test_resume_keeps_a_live_owner")
-        case.setUp()
-        try:
-            case.sent_back()
-            self.assertRegex(case.repo.log(), r",01,TESTFIRST-TIME \d+\n")
-        finally:
-            case.tearDown()
 
 
 if __name__ == "__main__":

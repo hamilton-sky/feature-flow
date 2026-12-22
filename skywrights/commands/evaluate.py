@@ -365,10 +365,9 @@ def render(record, out_dir, wrote_form):
             lines.append("  whole Test runs by the gate: " + ", ".join("%s x%d" % kv for kv in tm["full_test_runs"].items()))
         if tm.get("gate_minutes"):
             lines.append("  gate minutes by command: " + ", ".join("%s %s" % kv for kv in tm["gate_minutes"].items()))
-        for key, what in (("gate_runs", "gate runs"), ("testfirst_runs", "test-first checks")):
-            if tm.get(key):
-                lines.append("  %s: %d, median %s, longest %s" % (what, tm[key]["runs"], clock(tm[key]["median_seconds"]),
-                                                                clock(tm[key]["longest_seconds"])))
+        if tm.get("gate_runs"):
+            lines.append("  gate runs: %d, median %s, longest %s" % (
+                tm["gate_runs"]["runs"], clock(tm["gate_runs"]["median_seconds"]), clock(tm["gate_runs"]["longest_seconds"])))
         fix = tm.get("finding_to_fix")
         if fix:
             lines.append("  finding to fix: %d finding(s), median %s min back at review, median %s min to a pass "

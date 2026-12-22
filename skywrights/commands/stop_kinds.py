@@ -10,8 +10,8 @@ those as `flow` stops, and the aim is none. Judged from the STOP reason's words,
 import re
 
 KINDS = (
-    ("work", re.compile(r"still fails the|still unresolved after|after \d+ attempt|failed the test-first check the "
-                        r"same way|review failed \d+ times|round limit|story review .*fail", re.IGNORECASE)),
+    ("work", re.compile(r"still fails the|still unresolved after|after \d+ attempt|"
+                        r"review failed \d+ times|round limit|story review .*fail", re.IGNORECASE)),
     ("plan", re.compile(r"fix the plan|replan-prompt|re-plan|Touches line is likely|plan has a gap|repair",
                         re.IGNORECASE)),
     ("budget", re.compile(r"over the time budget", re.IGNORECASE)),

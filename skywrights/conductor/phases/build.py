@@ -6,7 +6,7 @@ from skywrights.conductor import lanes, prompts, scouts, step_context
 from skywrights.verify import proof
 from skywrights.plan import tickets
 from skywrights.infra import git, state
-from skywrights.conductor import block_routes, block_runtime, buildchecks, depth, guards, stories, storychecks, storylevel
+from skywrights.conductor import block_routes, block_runtime, buildchecks, depth, guards, stories, storychecks, storylevel, testfirst
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.phases import ask as ask_phase
 from skywrights.conductor.phases import specialty
@@ -76,6 +76,7 @@ class Build(Phase):
                 "Give read-only advice. If the contract must change, return ANSWER: USER.")
         storychecks.claim(ws)
         guards.mark_relay(ws, ws.st)
+        testfirst.begin(ws)
         ws.save()
         from skywrights.conductor.handlers import ticket_agents
 
@@ -121,6 +122,21 @@ class Build(Phase):
         return Outcome(cls.hand_out(ws))
 
     @classmethod
+    def after_red(cls, ws):
+        """The red call ended with a commit: the engine checks and runs it, and only a red test lets the fix call start.
+        A refused red is sent back as a test first failure."""
+        report = testfirst.accept_red(ws)
+        if report:
+            ws.log("TESTFIRST-FAIL")
+            ws.st["red_retry"] = "1"
+            specialty.judged(ws, "rework", "Verification failed: test first")
+            report = block_routes.on_fail(ws, "test first", report)
+            return Outcome(ws.send_back("test first", report, kind="check"))
+        testfirst.forget(ws)
+        ws.st["attempt"] = ws.num("attempt") - 1  # the red call and the fix call are one attempt
+        return Outcome(cls.hand_out(ws))
+
+    @classmethod
     def judge(cls, ws):
         ws.check_code(ws.flow_edit_allowed())
         ask_phase.Ask.accept_user_reply(ws)
@@ -131,6 +147,8 @@ class Build(Phase):
             ws.st["status_retry"] = "active"
             ws.log("STATUS-RETRY")
             return Outcome(cls.hand_out(ws))
+        if ws.get("red") == "1" and git.head(cwd=ws.folder) != ws.get("base"):
+            return cls.after_red(ws)
         ws.log("CHECKS")  # the build ended: eval times the checks from here
         if ws.get("batch"):
             return Outcome(ws.scheduler().judge_batch())
@@ -268,6 +286,7 @@ class Build(Phase):
                      "Work only on %s, currently claimed. Commit Status: submitted and stop. "
                      "The conductor verifies and resolves it before assigning another ticket."
                      % (story.name, ", ".join(paths), ws.ticket()))
+        note += testfirst.note(ws)
         return ticket_prompt(ws, "build", story=bool(story)) + ("\n" + note + "\n" if note else "")
 
     @classmethod

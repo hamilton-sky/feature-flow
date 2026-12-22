@@ -178,7 +178,6 @@ def resume(c, num=None, chosen=None, accept_code=False, dry=False):
         elif sha != current:
             c.st["plan_sha"] = c.get("plan_sha") or (current if git.is_ancestor(sha, current) else "")
         c.st["base"] = sha
-        c.st["testfirst_seen"] = ""
         c.st["attempt"] = 0
         c.st["check_rounds"] = 0
         c.snapshot_code()

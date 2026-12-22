@@ -102,14 +102,6 @@ class LaneScheduler(SerialScheduler):
         k = self.lane_number(lane, "next")
         line = None
         with self.workspace(k).entered() as ws:
-            if ws.get("restore"):
-                try:
-                    git._git("checkout", "-q", ws.get("restore"), cwd=ws.folder)
-                except RuntimeError as err:
-                    raise Stop("cannot put lane %d back after the test first check: %s. run `git checkout %s` in %s "
-                               "by hand" % (k, err, ws.get("restore"), ws.folder.resolve()))
-                ws.st["restore"] = ""
-                ws.save()
             phase = ws.get("phase")
             if phase in ("build", "review", "ask"):
                 name = lanes.branch(c.feature, ws.get("num"))

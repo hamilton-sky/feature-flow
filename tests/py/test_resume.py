@@ -28,6 +28,8 @@ class Resume(unittest.TestCase):
         self.prepare()
         base = self.repo.state()["base"]
         self.failing_test()
+        rc, out = self.repo.flow("next")  # the engine saw the test fail: the fix call is out
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
         rc, out = self.repo.flow("reset", "01")
         self.assertEqual(rc, 0, out)
         self.assertIn("01 had 1 commit(s) since it started at %s" % base[:10], out)
@@ -39,30 +41,15 @@ class Resume(unittest.TestCase):
         rc, out = self.repo.flow("next")
         self.assertEqual((rc, out), (0, "BUILD %s 01 %s" % (T1, base)))
         self.assertIn("RESUMED-START", self.repo.log())
+        self.assertEqual(self.repo.state().get("red"), "1")  # a reset forgets the red record: the red call is out again
+        rc, out = self.repo.flow("next")  # the test commit is already there: the engine takes it
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
+        self.assertEqual(self.repo.state().get("red", ""), "")
         self.resolve_with("code.txt")
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
         self.assertIn("TESTFIRST-PASS", self.repo.log())
-
-    def test_a_start_moved_past_the_failing_test_stops_and_resume_puts_it_back(self):
-        self.prepare()
-        test = self.failing_test()
-        state = self.repo.path(".skywrights/state/flow-f.state")
-        state.unlink()  # an old reset: it forgot where the ticket started
-        rc, out = self.repo.flow("next")
-        self.assertEqual((rc, out), (0, "BUILD %s 01 %s" % (T1, test)))
-        self.resolve_with("code.txt")
-        rc, out = self.repo.flow("next")
-        self.assertEqual(rc, 1, out)
-        self.assertIn("failing test commit %s is before where this build started" % test[:10], out)
-        self.assertIn("skywrights resume f 01", out)
-        rc, out = self.repo.flow("resume")
-        self.assertEqual(rc, 0, out)
-        parent = self.repo.git("rev-parse", test + "^")
-        self.assertIn("ticket 01 carries on from %s (just before its failing test commit %s)" % (parent[:10], test[:10]), out)
-        rc, out = self.repo.flow("next")
-        self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
-        self.assertIn("TESTFIRST-PASS", self.repo.log())
+        self.assertEqual(self.repo.log().count("TESTFIRST-RED"), 2)
 
     def test_resume_still_runs_the_test_first_check(self):
         self.prepare()
@@ -78,6 +65,8 @@ class Resume(unittest.TestCase):
     def test_a_flow_code_change_stops_with_resume_and_resume_accepts_it(self):
         self.prepare()
         self.failing_test()
+        rc, out = self.repo.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
         flow = self.repo.path("skywrights/__init__.py")
         flow.write_text(flow.read_text(encoding="utf-8") + "\n# upgraded\n", encoding="utf-8")
         self.resolve_with("code.txt")
@@ -153,22 +142,12 @@ class Resume(unittest.TestCase):
         self.assertNotIn("ATTEMPT-NOTE", self.repo.log())
         self.assertIn("loose.txt", self.repo.porcelain())
 
-    def test_the_same_test_first_failure_twice_stops_with_the_resume_line(self):
-        self.prepare()
-        self.resolve_with("code.txt")
-        rc, out = self.repo.flow("next")
-        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)  # the first time: sent back
-        self.resolve_with("more.txt")
-        rc, out = self.repo.flow("next")
-        self.assertEqual(rc, 1, out)
-        self.assertIn("failed the test-first check the same way twice", out)
-        self.assertIn("skywrights resume f 01 --from", out)
-        self.assertIn("TESTFIRST-SAME", self.repo.log())
-
     def test_resume_takes_over_a_pending_plan_repair(self):
         self.prepare()
         base = self.repo.state()["base"]
         test = self.failing_test()
+        rc, out = self.repo.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
         self.repo.flow("replan-prompt", "repair")
         self.assertTrue(self.repo.state().get("repair_sha"))
         path = self.repo.path(T1)

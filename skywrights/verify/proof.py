@@ -1,15 +1,14 @@
 """The conductor's own proof of a ticket: the check block in its Done when."""
 
+import hashlib
 import os
 import re
-import shutil
-import stat
 import tempfile
 import time
 from pathlib import Path
 from dataclasses import dataclass
 
-from skywrights.verify import execution, floorguard, gate, quick
+from skywrights.verify import execution, gate
 from skywrights.infra import git, proc, redaction
 
 FENCE = "```"
@@ -150,11 +149,6 @@ class GitError(RuntimeError):
     """A git call of the test-first check failed. The message names the git error and what to undo by hand."""
 
 
-RECOVER = ("If the test and the code are in one commit (or the test commit sits on top of code that is already "
-           "there), recover: revert that commit, commit the test files alone, then restore the production "
-           "files in a later commit (git checkout <the old commit> -- <paths>). Do not rewrite history.")
-
-
 def wants_test_first(text):
     """True when the ticket's header lines (before its first `## ` heading) say `Test first: yes`."""
     for line in text.split("\n"):
@@ -218,108 +212,6 @@ def repo_relative(path, cwd=None):
     return path.as_posix()
 
 
-def _candidates(base, plan_dir, cwd=None, *, plan_revision=None):
-    """Only accept test changes before any implementation, using the project's approved test patterns."""
-    prefix = repo_relative(plan_dir, cwd=cwd).rstrip("/") + "/"
-    try:
-        patterns = floorguard.test_patterns(plan_revision or base, prefix + "commands.md", cwd)
-    except ValueError as err:
-        raise GitError(str(err)) from err
-    found = []
-    for sha in git._git("rev-list", "--reverse", "--first-parent", "%s..HEAD" % base, cwd=cwd).stdout.split():
-        paths = [p for p in git.changed_paths(sha + "^", sha, cwd) if not p.startswith(prefix)]
-        if not paths or not all(map(patterns.is_test, paths)):
-            continue
-        total = git.changed_paths(base, sha, cwd)
-        if all(p.startswith(prefix) or patterns.is_test(p) for p in total):
-            found.append(sha)
-    return found
-
-
-def _top_ignored(top, *, nested=False):
-    """The top-level names under top that git ignores (a dependency folder such as node_modules or .venv, a local
-    folder), without the `.git` entry."""
-    out = git._git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z",
-                   check=False, cwd=top).stdout.split("\0")
-    # An ignored child (such as new_module/__pycache__/) does not make its parent a dependency.
-    # Linking the parent would expose later implementation files to the earlier test-only commit.
-    roots = (entry.rstrip("/") for entry in out)
-    return sorted({name for name in roots if name and (nested or "/" not in name) and name != ".git"})
-
-
-def _copy_dependencies(top, tree):
-    """Use private copies of known dependency roots. Never link writable state into the live checkout."""
-    def skip_links(folder, names):
-        # A symlink or Windows junction anywhere inside a dependency can point back to live files.
-        return [name for name in names if linked(Path(folder) / name)]
-
-    def linked(path):
-        return path.is_symlink() or bool(getattr(path.lstat(), "st_file_attributes", 0)
-                                         & stat.FILE_ATTRIBUTE_REPARSE_POINT)
-
-    for name in _top_ignored(top, nested=True):
-        if Path(name).name not in {".venv", "venv", "node_modules", "deps", "vendor"}:
-            continue
-        # A historical tree may have links where today's checkout has directories.
-        # Only copy into parents already present in both revisions, without crossing a link.
-        if any(not (root / parent).is_dir() or linked(root / parent)
-               for root in (Path(top), Path(tree)) for parent in reversed(Path(name).parents)):
-            continue
-        source, target = Path(top) / name, Path(tree) / name
-        if target.exists() or target.is_symlink() or not source.is_dir() or linked(source):
-            continue
-        try:
-            shutil.copytree(source, target, ignore=skip_links)
-        except OSError as err:
-            raise GitError("cannot isolate %s for the historical test: %s" % (name, err)) from err
-
-
-def _drop_worktree(top, tree):
-    """Only remove the temporary tree created by this test."""
-    git._git("worktree", "remove", "--force", str(tree), check=False, cwd=top)
-    if Path(tree).exists():
-        shutil.rmtree(str(tree), ignore_errors=True)
-
-
-def _replay(top, sha, test_command, timeout, relative=".", *, required=False):
-    """Run in a fresh worktree with private dependencies. Keep a bounded diagnostic tail."""
-    tree = Path(tempfile.mkdtemp(prefix="skywrights-red-"))
-    tree.rmdir()  # git worktree add makes the folder itself
-    try:
-        try:
-            git._git("worktree", "add", "-q", "--detach", str(tree), sha, cwd=top)
-        except RuntimeError as err:
-            raise GitError("cannot make a worktree at %s for the red run: %s" % (sha[:10], err))
-        # Validate tracked links before copying dependencies or running the historical command.
-        for entry in git._git("ls-files", "--stage", "-z", cwd=tree).stdout.split("\0"):
-            if entry.startswith("120000 "):
-                link = tree / entry.split("\t", 1)[1]
-                try:
-                    target = link.resolve(strict=True)
-                except (RuntimeError, OSError):
-                    return None, "historical link cannot be resolved", False, "isolation failure"
-                if not target.is_relative_to(tree.resolve()):
-                    return None, "historical link points outside the replay worktree", False, "isolation failure"
-        _copy_dependencies(top, tree)
-        work = tree / relative
-        if not work.is_dir() or work.resolve() != tree.resolve() / relative:
-            return None, "historical working directory is missing or redirected", False, "isolation failure"
-        with tempfile.TemporaryFile() as log:
-            args, use_shell = gate.shell(test_command)
-            try:
-                code, timed_out = proc.run(args, use_shell, log, timeout, cwd=str(work))
-            except OSError as err:
-                return None, str(err), False, "runner launch failure"
-            log.seek(0)
-            evidence, issue = execution.replay_lines(
-                (line.decode("utf-8", "replace") for line in log), success=code == 0, required=required)
-            log.seek(max(0, log.seek(0, os.SEEK_END) - 65536))
-            return (None if timed_out else code, log.read().decode("utf-8", "replace"),
-                    evidence, "" if timed_out else issue)
-    finally:
-        _drop_worktree(top, tree)
-
-
 _RUNNER_ERROR = re.compile(r"command not found|is not recognized as an internal or external command"
                            r"|can't open file|no tests (?:ran|collected|found)|error during collection"
                            r"|error collecting |error at setup|setup failed|no module named\b|module not found|cannot find module", re.I)
@@ -337,78 +229,9 @@ def _diagnostic(sha, code, output, duration, category):
         "\n" + tail if tail else "")
 
 
-def _red(sha, test_command, timeout, remember, cwd=None, *, baseline=None, inconclusive=None, plan_prefix=None,
-         required=False):
-    """A failed replay is evidence only when the runner worked. For custom checks without a recognizable
-    assertion, test_first supplies a baseline so the same isolated command must also demonstrate a pass."""
-    found = git.toplevel(cwd=cwd)
-    top = str(found) if found is not None else (cwd or os.getcwd())
-    result = git._git("symbolic-ref", "-q", "--short", "HEAD", check=False, cwd=cwd)
-    value = result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else git.head(cwd=cwd)
-    relative = Path(cwd or os.getcwd()).resolve().relative_to(Path(top).resolve())
-
-    def replay(revision):
-        began = time.monotonic()
-        code, output, evidence, issue = _replay(top, revision, test_command, timeout, relative, required=required)
-        if code is None:
-            category = issue or ("timed out after %s minutes" % format(timeout, "g"))
-        elif code < 0 or code >= 126 or _RUNNER_ERROR.search(output):
-            category = "setup or runner failure"
-        elif issue:
-            category = issue
-        elif code == 0:
-            category = "passed"
-        else:
-            category = ("assertion failure" if evidence or _ASSERTION.search(output)
-                        else "unclassified failure")
-        return code, output, category, _diagnostic(revision, code, output, time.monotonic() - began, category)
-
-    def passed(revision):
-        _, _, category, detail = replay(revision)
-        if category != "passed" and inconclusive is not None:
-            inconclusive.append(detail)
-        return category == "passed"
-
-    remember(value)
-    try:
-        code, output, category, detail = replay(sha)
-        if code != 0 and inconclusive is not None:
-            inconclusive.append(detail)
-        if category not in ("assertion failure", "unclassified failure"):
-            return False
-        assertion = category == "assertion failure"
-        if required and not assertion:
-            return False
-        if baseline is None:
-            return assertion or code == 1
-        head = git.head(cwd=top)
-        changed = {p for p in git.changed_paths(sha, head, top)
-                   if not plan_prefix or not p.startswith(plan_prefix)}
-        original = git.changed_paths(sha + "^", sha, top)
-        if changed and changed.isdisjoint(original):
-            if assertion or passed(head):
-                return True
-            # A story can still be red at HEAD. Silent checks can use a green baseline.
-            if not output.strip() and passed(baseline):
-                return True
-        return False
-    finally:
-        remember("")
-
-
-def _repo_of(plan_dir):
-    """The top of the repo an absolute plan_dir is in, as a str; None for a relative one (the working folder)."""
-    path = Path(plan_dir)
-    if not path.is_absolute() or not path.is_dir():
-        return None
-    top = git.toplevel(cwd=str(path))
-    return str(top) if top is not None else None
-
-
 def test_commit(feature, num, cwd=None, depth=1000):
     """The newest commit on HEAD's first-parent line (within depth) whose subject is the build guide's
-    `test(<feature>): NN failing test`, or None. Only a pointer for people and for `resume`: the red run still
-    proves the commit failed."""
+    `test(<feature>): NN failing test`, or None. Only a pointer for `resume`."""
     pattern = re.compile(r"^test\(%s\):\s*%s\b.*failing test" % (re.escape(feature), re.escape(num)), re.IGNORECASE)
     out = git._git("log", "--first-parent", "-n", str(depth), "--format=%H %s", check=False, cwd=cwd).stdout
     for line in out.splitlines():
@@ -418,67 +241,51 @@ def test_commit(feature, num, cwd=None, depth=1000):
     return None
 
 
-SKIPPED = "every candidate commit was skipped: the Quick command named no file there"
+def red_run(command, timeout, *, cwd=None, required=False):
+    """Run command once, in place, at HEAD (the red test commit). Returns (kind, category, detail). kind is
+    "assertion" when the failure shows an assertion, "unclassified" for a plain failing exit that the green
+    control must confirm after the fix, and "" when the run cannot show a failing test. category and detail
+    say what happened, with a bounded, redacted output tail."""
+    head = git.head(cwd=cwd)
+    began = time.monotonic()
+    with tempfile.TemporaryFile() as log:
+        args, use_shell = gate.shell(command)
+        try:
+            code, timed_out = proc.run(args, use_shell, log, timeout, cwd=cwd)
+        except OSError as err:
+            category = "runner launch failure"
+            return "", category, _diagnostic(head, None, str(err), time.monotonic() - began, category)
+        log.seek(0)
+        evidence, issue = execution.replay_lines(
+            (line.decode("utf-8", "replace") for line in log), success=code == 0, required=required)
+        log.seek(max(0, log.seek(0, os.SEEK_END) - 65536))
+        output = log.read().decode("utf-8", "replace")
+    if timed_out:
+        code, issue = None, ""
+    if code is None:
+        category = "timed out after %s minutes" % format(timeout, "g")
+    elif code < 0 or code >= 126 or _RUNNER_ERROR.search(output):
+        category = "setup or runner failure"
+    elif issue:
+        category = issue
+    elif code == 0:
+        category = "passed"
+    else:
+        category = "assertion failure" if evidence or _ASSERTION.search(output) else "unclassified failure"
+    detail = _diagnostic(head, code, output, time.monotonic() - began, category)
+    if git.head(cwd=cwd) != head or git.changes(cwd=cwd):
+        return "", "changed the checkout", "the test command changed HEAD or the working tree"
+    if category == "assertion failure":
+        return "assertion", category, detail
+    if category == "unclassified failure" and not required:
+        return "unclassified", category, detail
+    return "", category, detail
 
 
-def quick_filler(command, plan_dir, *, cwd=None):
-    """fill for test_first: a function from a commit's sha to the Quick command filled with the files that commit
-    changed outside the plan folder, None when a placeholder matches nothing."""
-    cwd = cwd or _repo_of(plan_dir)
-    prefix = repo_relative(plan_dir, cwd=cwd).rstrip("/") + "/"
-
-    def fill(sha):
-        names = [p for p in git.changed_paths(sha + "^", sha, cwd) if not p.startswith(prefix)]
-        return quick.fill(command, names, root=cwd)
-    return fill
-
-
-def test_first(base, test_command, plan_dir, timeout, remember, fill=None, *, plan_revision=None, cwd=None, on_red=None,
-               required=False):
-    """Prove a test-only commit between base and HEAD fails the Test command. Returns (ok, text): the note
-    for the reviewer, or the send-back finding. remember(value) records the branch (or sha) to go back to
-    while HEAD is detached, and "" once it is back. Raises GitError when git cannot switch. An absolute plan_dir
-    names the repo too: the check runs in the repo it is in; a relative one is read in the working folder.
-    fill, when given, maps a candidate's sha to the command to run there (None: not run); when no candidate
-    ran, the text is SKIPPED."""
-    cwd = cwd or _repo_of(plan_dir)
-    found = _candidates(base, plan_dir, cwd, plan_revision=plan_revision)
-    if not found:
-        return False, ("no commit between base and HEAD changes only test files. Commit the failing test "
-                       "alone first, then the code. A test commit does not count when earlier commits already changed "
-                       "production files. "
-                       + RECOVER)
-    plan_prefix = repo_relative(plan_dir, cwd=cwd).rstrip("/") + "/"
-    ran = 0
-    inconclusive = []
-    for sha in found:
-        command = fill(sha) if fill is not None else test_command
-        if command is None:
-            continue
-        ran += 1
-        if _red(sha, command, timeout, remember, cwd, baseline=base, inconclusive=inconclusive,
-                plan_prefix=plan_prefix, required=required):
-            if on_red is not None:
-                on_red(sha, command)
-            return True, "the conductor saw %s fail the Test command before the code" % sha[:10]
-    if inconclusive:
-        return False, ("inconclusive test-first proof at %s. Check the Test command, discovery and isolated "
-                       "dependencies. A missing runner or setup failure cannot prove a failing test."
-                       % "\n".join(inconclusive[-4:]))
-    if fill is not None and not ran:
-        return False, SKIPPED
-    return False, ("the test-only commit(s) %s: the Test command passes without the production change (or timed "
-                   "out after %s minutes), so it does not show a failing test before the code. Write a test that "
-                   "fails without the production change. %s"
-                   % (", ".join(sha[:10] for sha in found), format(timeout, "g"), RECOVER))
-
-
-def unchanged_tests(red, plan_dir, cwd=None):
-    """The red commit's test entries retain their original blob identities and modes at HEAD."""
-    prefix = repo_relative(plan_dir, cwd=cwd).rstrip("/") + "/"
-    paths = {path for path in git.changed_paths(red + "^", red, cwd)
-             if not path.startswith(prefix)}
-    return bool(paths) and paths.isdisjoint(git.changed_paths(red, "HEAD", cwd))
+def tests_digest(revision, paths, cwd=None):
+    """One digest of the blob ids and modes the paths have at revision (a missing path counts as missing)."""
+    listing = git._git("ls-tree", "-r", "-z", revision, "--", *sorted(paths), cwd=cwd).stdout
+    return hashlib.sha256(listing.encode("utf-8", "surrogateescape")).hexdigest()
 
 
 def current_green(command, timeout, *, cwd=None, required=False):

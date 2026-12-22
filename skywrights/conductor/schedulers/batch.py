@@ -53,7 +53,8 @@ class BatchScheduler(SerialScheduler):
                                if p != first and tickets.number(p) not in standalone_checks]:
             touched, level = self.footprint(path)
             if (touched is None or level not in (1, 2) or not lanes.disjoint(touched, sensitive)
-                    or lanes.touches_shared(touched, shared) or tickets.number(path) in alone):
+                    or lanes.touches_shared(touched, shared) or tickets.number(path) in alone
+                    or proof.wants_test_first(c.show_head(path))):  # its red call needs a build of its own
                 if path == first:
                     return []
                 continue

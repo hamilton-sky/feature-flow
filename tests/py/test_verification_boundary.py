@@ -6,13 +6,13 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from helpers import Repo, ROOT
+from helpers import ROOT
 import test_gate_skip as cache_fixture
 import test_direct_verify as direct_fixture
 import test_run_planning as planner_fixture
 
 sys.path.insert(0, str(ROOT))
-from skywrights.verify import acceptance, checks, proof
+from skywrights.verify import acceptance, checks
 from skywrights.conductor.schedulers.end import EndOfRun
 from skywrights.conductor.errors import Stop
 from skywrights.conductor import completion, gatenote
@@ -186,55 +186,6 @@ class VerificationEvidence(unittest.TestCase):
         f.c.st['gate_green'] = ''
         self.assertEqual(f.full()[0], 'gate (full)')
         self.assertEqual(result, 'gate (full)')
-
-
-class GitReview(unittest.TestCase):
-
-    def setUp(self):
-        if any((os.environ.get(k) for k in ('GIT_DIR', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE'))):
-            self.skipTest('Requires isolated Git environment')
-
-    def disposable(self):
-        repo = Repo()
-        self.addCleanup(repo.close)
-        return repo
-
-    def replay_output(self, linked):
-        r = self.disposable()
-        live = r.path('notes')
-        live.write_text('keep')
-        if linked:
-            try:
-                r.path('result').symlink_to(live)
-            except OSError:
-                self.skipTest('Symlinks unavailable')
-        else:
-            r.path('result').write_text('file')
-        r.commit('historical output')
-        old = r.head()
-        r.path('result').unlink()
-        r.commit('remove output')
-        live.write_text('unsaved')
-        code, log, _, _ = proof._replay(r.dir, old, '"%s" -c "open(\'result\',\'w\').write(\'changed\')"' % sys.executable, 15)
-        self.assertIn(code, (0, None) if linked else (0,), log)
-        self.assertEqual(live.read_text(), 'unsaved')
-
-    def test_circular_link_is_inconclusive(self):
-        repo = self.disposable()
-        try:
-            repo.path("loop").symlink_to("loop")
-        except OSError:
-            self.skipTest("Symlinks unavailable")
-        repo.commit("loop")
-        code, message, _, _ = proof._replay(repo.dir, repo.head(), "exit 0", 1)
-        self.assertIsNone(code)
-        self.assertIn("cannot be resolved", message)
-
-    def test_private_regular_output(self):
-        self.replay_output(False)
-
-    def test_private_linked_output(self):
-        self.replay_output(True)
 
 
 class ReviewPolicy(unittest.TestCase):

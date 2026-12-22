@@ -135,30 +135,6 @@ class ProofElsewhere(unittest.TestCase):
         self.chdir.start()
         self.addCleanup(self.chdir.stop)
 
-    def test_test_first_with_the_absolute_plan_folder_of_another_repo_checks_that_repo(self):
-        there = self.there
-        base = there.head()
-        branch = there.git("symbolic-ref", "--short", "HEAD")
-        there.path("tests").mkdir()
-        there.path("tests/test_feature.py").write_text("x\n", encoding="utf-8")
-        there.commit("test")
-        red = there.head()
-        there.path("feature.txt").write_text("done", encoding="utf-8")
-        there.commit("code")
-        cmd = py("import os, sys; sys.exit(0 if os.path.exists('feature.txt') else 1)")
-        remembered = []
-        ok, text = proof.test_first(base, cmd, there.path("plans/f").resolve(), 1, remembered.append)
-        self.assertTrue(ok, text)
-        self.assertIn(red[:10], text)
-        self.assertEqual(os.getcwd(), self.home)
-        self.assertEqual(remembered, [branch, ""])
-        self.assertEqual(there.git("symbolic-ref", "--short", "HEAD"), branch)
-        self.assertEqual(there.porcelain(), "")
-        # a relative plan folder is read in the working folder, as before: this repo has no test commit
-        ok, _ = proof.test_first(self.here.head(), cmd, "plans/f", 1, remembered.append)
-        self.assertFalse(ok)
-        self.assertEqual(os.getcwd(), self.home)
-
     def test_run_checks_runs_in_the_top_of_the_folder_it_is_given(self):
         self.there.path("sub").mkdir()
         self.there.path("marker.txt").write_text("x", encoding="utf-8")
