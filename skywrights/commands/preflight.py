@@ -7,7 +7,7 @@ import shutil
 
 from skywrights.commands import launch
 from skywrights.commands.decisions import Stop
-from skywrights.conductor import lanes, settings
+from skywrights.conductor import footprint, settings
 from skywrights.infra import envvars, git, runner
 from skywrights.plan import commands, modes, tickets
 from skywrights.verify import checks, direct, proof
@@ -21,7 +21,7 @@ def plan_obligations(top, folder, doc, mode, result):
     if mode == "careful":
         if not doc.value("Acceptance").strip() or not doc.value("Acceptance criteria").replace(",", " ").split():
             raise Stop("planning_required", "Careful requires Acceptance and named Acceptance criteria")
-        if settings.gate_every(doc.value("Gate"), "careful")[1] != settings.EACH:
+        if settings.gate_every(doc.value("Gate"), "careful")[1] == settings.END:
             raise Stop("planning_required", "Careful requires the full gate on every ticket")
         return
     paths = tickets.ticket_files(tickets.ticket_folder(folder))
@@ -34,10 +34,10 @@ def plan_obligations(top, folder, doc, mode, result):
         text = Path(path).read_text(encoding="utf-8")
         if tickets.status_of_text(text) in ("parked", "wontfix"):
             continue
-        for pattern in lanes.touches(text) or []:
+        for pattern in footprint.touches(text) or []:
             if (tickets.matches_sensitive(pattern, protected) or
-                    ((pattern.endswith("/") or lanes.literal(pattern) != pattern)
-                     and not lanes.disjoint([pattern], protected))):
+                    ((pattern.endswith("/") or footprint.literal(pattern) != pattern)
+                     and not footprint.disjoint([pattern], protected))):
                 result["next_route"] = "careful"
                 raise Stop("escalation_required", "ticket %s includes a protected path. Review it in Careful."
                            % tickets.number(path), 11)

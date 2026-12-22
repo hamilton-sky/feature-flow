@@ -4,6 +4,7 @@ description: A cheap web researcher for the planner. It looks up outside facts (
 tools:
 - WebSearch
 - WebFetch
+disallowedTools: Write, Edit, MultiEdit, NotebookEdit
 model: haiku
 ---
 

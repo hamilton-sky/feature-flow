@@ -93,7 +93,7 @@ def mode_switch(c, value):
     plan's reviews, so it needs a re-plan, which needs the user's yes."""
     from skywrights.plan import modes
     word = (value or "").strip().lower()
-    own = c.settings.mode or modes.OLD_NAMES.get(c.profile or "normal") or "fix"
+    own = c.settings.mode or "fix"
     if word not in modes.MODES:
         raise Stop("the mode must be %s, not %s" % (", ".join(modes.ORDER), value))
     if word == "small":
@@ -105,7 +105,7 @@ def mode_switch(c, value):
                % (word, own))
 
 
-def check_budget(c, offer=True):
+def check_budget(c):
     """Before a ticket starts: over the budget, switch to fast mode first. Still over once fast mode has had
     a ticket, stop once and offer a re-plan, which only the user can say yes to. Nothing is cut silently."""
     budget = c.num_all("budget")
@@ -120,7 +120,7 @@ def check_budget(c, offer=True):
         c.save()
         c.log("BUDGET-FAST")
         return
-    if c.all.get("budget_offer") or not offer:
+    if c.all.get("budget_offer"):
         return
     if c.all.get("budget_fast") and c.num_all("done") <= c.num_all("fast_done"):
         return  # fast mode has not finished a ticket yet

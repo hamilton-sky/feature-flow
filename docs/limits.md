@@ -14,8 +14,8 @@ skywrights's layers are tripwires, not a security boundary. They catch accidents
 - **The trust runner stops accidents, not the session.** It catches a builder editing the conductor mid-run. The session that runs it is the thing it cannot check; a hand-run `flow-trust.py` is unprotected (see above).
 - **Some paths are newer than the field runs.** The published 0.47.1 plugin installed and registered in an isolated Claude Code configuration on macOS. A full feature run using that plugin, a Windows run with a real agent and independent operator feedback remain open. See [docs/field-run.md](field-run.md) for how to try it on your own repo and what to send back.
 - **The depth floor is a closed list.** `depth` never removes `smoke`, `quick-check`, `floor-guard`, `footprint`, `full-test`, `acceptance` or `final-review`, and keeps a story with a level 3 ticket at `light` or above. It is a conductor rule the session calls; it cannot stop a session that skips the conductor.
-- **One ticket at a time**, with a handoff to a new session every few tickets, unless you turn on lanes.
-- **Lanes share one disk.** A builder in one lane can still write into another lane's folder or the main worktree. The conductor sees that as a dirty tree and stops, but only afterwards. Overlap of `Touches:` is judged from the patterns, so two tickets that could never meet may still run one after the other.
+- **One ticket at a time**, with a handoff to a new session every few tickets.
+- **`Touches:` overlap is judged from the patterns**, so two tickets that could never meet may still be kept out of one batch.
 
 ## Caution
 

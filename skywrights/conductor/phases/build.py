@@ -2,10 +2,10 @@
 
 import re
 
-from skywrights.conductor import lanes, prompts, scouts
+from skywrights.conductor import footprint, prompts, scouts
 from skywrights.verify import proof
 from skywrights.plan import tickets
-from skywrights.infra import git, state
+from skywrights.infra import git
 from skywrights.conductor import buildchecks, depth, guards, stories, storychecks, storylevel, testfirst
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.phases import ask as ask_phase
@@ -20,7 +20,7 @@ class Build(Phase):
 
     @staticmethod
     def at_limit(ws, kind, cap, source, findings):
-        """Reopen the rejected work before yielding a lane or stopping the run."""
+        """Reopen the rejected work before stopping the run."""
         # Standalone builders mark their work resolved before checks. A terminal
         # rejection must not leave a completed prerequisite in the ticket graph.
         path = ws.at(ws.ticket())
@@ -35,14 +35,6 @@ class Build(Phase):
                 ws.st["review_sha"] = git.head(cwd=ws.folder)
                 ws.st["verdict"] = "fail"
                 ws.save()
-        if ws.lane and kind == "review" and ws.get("phase") == "review":
-            # Another lane may overwrite the run-wide findings before the operator can inspect them.
-            path = ws.state_file.with_name(ws.state_file.name + ".lane-%d.findings" % ws.lane)
-            state.write_text(path, findings)
-            ws.st.update({"review_blocked": "1", "verdict": "fail"})
-            ws.save()
-            ws.log("LANE-BLOCKED %d review limit" % ws.lane)
-            return None  # the scheduler can still dispatch unrelated work
         level = ws.num("level")
         raise Stop("%s still fails the %s after %d round(s)%s" % (
             ws.ticket_name(), source, cap,
@@ -74,7 +66,7 @@ class Build(Phase):
         guards.mark_relay(ws, ws.st)
         testfirst.begin(ws)
         ws.save()
-        return ws.emit("BUILD %s %s %s%s" % (ws.ticket(), ws.get("num"), ws.get("base"), ws.lane_word()))
+        return ws.emit("BUILD %s %s %s" % (ws.ticket(), ws.get("num"), ws.get("base")))
 
     @classmethod
     def keep_note(cls, ws):
@@ -104,7 +96,7 @@ class Build(Phase):
         if not git.is_clean(cwd=ws.folder):
             raise Stop("could not save standalone ticket status diagnostic")
         specialty.judged(ws, "unresolved", message)
-        if repeated or ws.num("attempt") >= ws.max_retries or ws.lane or ws.get("repair_sha"):
+        if repeated or ws.num("attempt") >= ws.max_retries or ws.get("repair_sha"):
             raise Stop("standalone ticket status correction exhausted or unavailable. " + message)
         ws.st["status_revision"] = git.head(cwd=ws.folder)
         if ws.get("delivery_id") and ws.driver() == "agent":
@@ -204,7 +196,7 @@ class Build(Phase):
         specialty.judged(ws, "verified", "The ticket passed its configured build checks.")
         decision, review_pass, more, events = review.after_checks(
             ws.review, level, ws.fast(), ws.gate_on, ws.checks_ran, ws.small_note() if level == 0 else "",
-            ws.num("round"), ws.get("level_note"), pair=ws.reviewers == 2 and not ws.lane,
+            ws.num("round"), ws.get("level_note"), pair=ws.reviewers == 2,
             managed=bool(ws.all.get("delivery_id")))
         if decision == "defer":
             return Outcome(ws.defer_review(), True)
@@ -281,5 +273,5 @@ class Build(Phase):
         level = ws.num("level")
         if ws.settings.scout_code == "deep" and level in (1, 2):
             level += 1
-        return scouts.build(proof.repo_relative(ws.ticket(), cwd=ws.folder), ws.get("base"), lanes.touches(ws.ticket_at_base()) or [],
+        return scouts.build(proof.repo_relative(ws.ticket(), cwd=ws.folder), ws.get("base"), footprint.touches(ws.ticket_at_base()) or [],
                             level)

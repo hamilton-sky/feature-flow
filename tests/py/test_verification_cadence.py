@@ -17,7 +17,6 @@ class VerificationCadence(unittest.TestCase):
         cases = [
             ("feature", {}, False),
             ("small", {"batch": "1"}, False),
-            ("feature", {"lanes": "2"}, False),
             ("small", {"fast": "1", "batch": "2"}, False),
         ]
         for mode, scheduler, custom in cases:
@@ -32,10 +31,9 @@ class VerificationCadence(unittest.TestCase):
                 rc, action = session.call("next")
                 self.assertEqual(rc, 0, action)
                 self.assertTrue(action.startswith("BUILD "), action)
-                lane = action.split()[4] if scheduler.get("lanes") else None
-                session.build(first, {"a.txt": "change\n"}, lane=lane)
+                session.build(first, {"a.txt": "change\n"})
                 if scheduler.get("batch") == "2":
                     self.assertIn("BATCH 2", session.repo.log())
                     session.build("plans/f/tasks/02-b.md", {"b.txt": "change\n"})
-                session.call("next", *([lane] if lane else []))
+                session.call("next")
                 self.assertIn("DONEWHEN-FAIL", session.repo.log())

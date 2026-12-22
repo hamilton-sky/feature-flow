@@ -5,7 +5,6 @@ hand-out sets, is one the table allows after the one before."""
 import contextlib
 import io
 import os
-import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -22,7 +21,7 @@ from skywrights.conductor.store import RunState
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
-WORDS = ("build", "review", "ask", "test", "final", "merge")
+WORDS = ("build", "review", "ask", "test", "final")
 SLOTS = ["phase"] + ["L%d.phase" % k for k in range(1, 5)]
 T1, T2 = "plans/f/tasks/01-a.md", "plans/f/tasks/02-b.md"
 ACCEPT = "plans/f/acceptance/check.py"
@@ -62,7 +61,7 @@ class Registry(unittest.TestCase):
                 self.assertTrue(callable(getattr(cls, method, None)), "%s has no %s" % (word, method))
 
     def test_only_the_tester_and_the_feature_review_are_run_wide(self):
-        self.assertEqual(sorted(w for w, cls in REGISTRY.items() if not cls.lane_scoped), ["final", "test"])
+        self.assertEqual(sorted(w for w, cls in REGISTRY.items() if not cls.ticket_scoped), ["final", "test"])
 
     def test_the_table_names_only_its_own_rows(self):
         self.assertIn("", TRANSITIONS)
@@ -89,7 +88,7 @@ class Registry(unittest.TestCase):
 
 class Session:
     """The conductor run in process on a throwaway repo, recording every phase the state file takes (per slot:
-    the run's and each lane's) and every hand-out (the phase before it and after it)."""
+    the run's) and every hand-out (the phase before it and after it)."""
 
     def __init__(self, test, tickets, commands, **env):
         self.test = test
@@ -213,23 +212,6 @@ class Walks(unittest.TestCase):
         self.assertTrue(s.next().startswith("DONE f is complete"))
         s.check(["test", "build", "final"])
 
-    def test_a_lane_ticket_waits_for_its_merge(self):
-        s = Session(self, [(T1, ticket("A", "—", ["Level: 2", "Touches: a/"]))],
-                    "Smoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\n" % (PYTHON, PYTHON), lanes="2")
-        self.assertTrue(s.next().startswith("BUILD %s 01 " % T1))
-        lane = s.repo.path(".skywrights/lanes/f/lane-1")
-        (lane / "a").mkdir()
-        (lane / "a" / "x.txt").write_text("x\n", encoding="utf-8")
-        text = (lane / T1).read_text(encoding="utf-8").replace("Status: open", "Status: resolved")
-        (lane / T1).write_text(text, encoding="utf-8")
-        for args in (("add", "-A"), ("commit", "-qm", "feat: work")):
-            subprocess.run(["git"] + list(args), cwd=str(lane), check=True, stdout=subprocess.PIPE)
-        self.assertTrue(s.next("1").startswith("REVIEW %s 01 " % T1))
-        s.verdict("fine\n\nREVIEW: PASS\n", "1")  # level 2: one review covers both passes
-        self.assertTrue(s.next("1").startswith("DONE f is complete"))
-        self.assertIn(("L1.phase", "review", "merge"), s.moves)
-        self.assertIn(("L1.phase", "merge", ""), s.moves)
-        s.check(["build", "review"])
 
 
 if __name__ == "__main__":

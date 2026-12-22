@@ -36,10 +36,6 @@ def reset(c, num=None):
             raise Stop("no ticket %s in %s" % (num, c.plan))
     else:
         chosen = [p for p in paths if tickets.status(p) in tickets.RESET]
-    problems = c.lane_sched().lane_problems()  # before anything changes: a refusal leaves no partial reset
-    if problems:
-        raise Stop("reset would drop the lanes of %s and lose work: %s. then run reset again"
-                   % (c.feature, "; ".join(problems)))
     reopened = [path for path in chosen if tickets.status(path) != "open"]
     if reopened:
         if any(not state.local_path(p) or not Path(p).is_file() for p in reopened):
@@ -65,7 +61,6 @@ def reset(c, num=None):
             for path, data in original.items():
                 path.write_bytes(data)
             raise
-    dropped = c.lane_sched().drop_lanes()
     had_run = c.state_file.is_file()
     keys = ("block_run", run_resume.STARTS, run_resume.FORGOT, repair.SUSPENDED, repair.CONFLICT, "deferred", "reviewed", "fast",
             "accept_round", "accept_num", "accept_rulings", "accept_ruled",
@@ -105,7 +100,7 @@ def reset(c, num=None):
     for path in folder.glob("*"):
         if owned.fullmatch(path.name) and (path.is_file() or path.is_symlink()):
             path.unlink()
-    if not reopened and not had_run and not dropped:
+    if not reopened and not had_run:
         return "OK nothing to reset for %s. run %s %s" % (c.feature, c.invoke, c.feature)
     if any(event == "ROLE-ASSIGNED" for _, event, _ in state.parse_log(state.read_text(c.log_file) or "")):
         kept["role_generation"] = str(c.num_all("role_generation") + 1)
@@ -135,7 +130,6 @@ def reset(c, num=None):
         done.append("kept the tester's commits since %s for the conductor to judge" % kept["test_base"][:12])
     if kept.get(repair.SUSPENDED):
         done.append("kept the partial work on ticket(s) %s for after their prerequisites" % ", ".join(repair.suspended(c)))
-    done += dropped
     done += ["reopened %s" % tickets.name(p) for p in reopened]
     done += lost
     return "OK %s. run %s %s" % (", ".join(done), c.invoke, c.feature)

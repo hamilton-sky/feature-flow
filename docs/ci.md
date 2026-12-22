@@ -47,7 +47,7 @@ skywrights run --resume <feature> --replan-prompt            # print the planner
 
 After `skywrights reset <feature>` the old delivery's records move to `.skywrights/state/reset-<feature>-<time>/` and `run --resume` no longer applies. Start again with `run --plan plans/<feature> --dry-run`, then `--approve <digest>`: committed tickets stay done and only the open ones are built.
 
-`run` builds the tickets of a plan one at a time. It does not run lanes: it refuses the lanes setting when it is not `1`, and it reads a plan's `Lanes:` line as `1`.
+`run` builds the tickets of a plan one at a time. It refuses a `lanes` setting other than `1` and ignores a plan's `Lanes:` line.
 
 ## Starting from a task
 

@@ -5,7 +5,6 @@ question and saves each reply where the conductor said, and the next prompt carr
 """
 
 import hashlib
-import shlex
 from pathlib import Path
 
 from skywrights.infra import git, state
@@ -78,7 +77,7 @@ def plan(brief):
 
 
 def reply_file(folder, feature, slot, k):
-    """Where the session saves scout k's reply: slot is "" (no lane), "L<k>" (a lane) or "plan"."""
+    """Where the session saves scout k's reply: slot is "" or "plan"."""
     if slot:
         folder = state.handoffs(folder, feature)
     return Path(folder) / ("scout-%s%s-%d.txt" % (feature, "-" + slot if slot else "", k))
@@ -99,13 +98,9 @@ def listing(folder, feature, slot, found):
                      for k, (agent, _, _) in enumerate(found, 1))
 
 
-def prompt(role_text, role, question, workdir=None):
+def prompt(role_text, role, question):
     """A scout's whole prompt: its role file, then the role it scouts for and the question."""
     task = contract.block("scout") + "\n\nROLE: %s\n\n%s\n\nReply in the shape your role gives, and change nothing." % (role, question)
-    if workdir is not None:
-        task = ("Work in the folder `%s`: it is the worktree the %s will work in. Run `cd %s` before any git "
-                "command, and read every path here relative to it, as `%s/<path>`.\n\n%s"
-                % (workdir, role, shlex.quote(workdir), workdir, task))
     return "%s\n\n---\n\n%s\n" % (role_text, task)
 
 

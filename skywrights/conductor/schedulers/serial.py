@@ -1,6 +1,6 @@
 """One ticket at a time: hand out the lowest ready ticket, and end through the shared end of run."""
 
-from skywrights.conductor import lanes
+from skywrights.conductor import footprint
 from skywrights.verify import checks
 from skywrights.plan import tickets
 from skywrights.infra import git
@@ -12,16 +12,14 @@ from skywrights.conductor.schedulers.end import EndOfRun
 
 
 class SerialScheduler:
-    """The scheduler protocol: next(lane) is the next line when no phase is pending, on_passed(ws) counts a ticket
+    """The scheduler protocol: next() is the next line when no phase is pending, on_passed(ws) counts a ticket
     whose phase passed it, resume() is the next line after the tester or the feature review."""
-
-    lanes = False
 
     def __init__(self, c):
         self.c = c
-        self.end = EndOfRun(c, self, lanes=self.lanes)
+        self.end = EndOfRun(c, self)
 
-    def next(self, lane=None):
+    def next(self):
         return self.pick_ticket()
 
     def on_passed(self, ws):
@@ -33,7 +31,7 @@ class SerialScheduler:
         return self.resume()
 
     def resume(self):
-        return self.next(None)
+        return self.next()
 
     def put_back(self):
         """Check out what a batch's judging left to go back to, before next goes on."""
@@ -112,4 +110,4 @@ class SerialScheduler:
         """(Touches patterns or None, level) of the ticket at path, read at HEAD of the main worktree: what
         decides whether it may run beside another (a lane) or with another (a batch). The level is raised to 3
         as base_level raises it."""
-        return lanes.footprint(self.c.show_head(path))
+        return footprint.footprint(self.c.show_head(path))

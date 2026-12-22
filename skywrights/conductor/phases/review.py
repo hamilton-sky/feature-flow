@@ -22,7 +22,7 @@ def take_verdict(ws, what):
     verdict = ws.get("verdict")
     if not verdict:
         raise NoPhase("no verdict recorded for the review of %s: save the reviewer's whole reply to a file and "
-                      "run verdict <that file>%s, then next" % (what, ws.lane_word()))
+                      "run verdict <that file>, then next" % what)
     if verdict != "none":
         pair = ws.get("phase") == "review" and ws.get("review_pass") == "pair"
         label = "Combined verdict of the review pair" if pair else "Recorded review verdict"
@@ -181,8 +181,8 @@ class Review(Phase):
             paired.assign(ws)
         guards.mark_relay(ws, ws.st)
         ws.save()
-        pair = " pair" if ws.get("review_pass") == "pair" and not ws.lane else ""
-        return ws.emit("REVIEW %s %s %s%s%s" % (ws.ticket(), ws.get("num"), ws.get("base"), ws.lane_word(), pair))
+        pair = " pair" if ws.get("review_pass") == "pair" else ""
+        return ws.emit("REVIEW %s %s %s%s" % (ws.ticket(), ws.get("num"), ws.get("base"), pair))
 
     @classmethod
     def judge(cls, ws):
@@ -201,9 +201,6 @@ class Review(Phase):
             return Outcome(ask_phase.Ask.hand_out(ws, "review", verdict[4:],
                                                   ask_phase.Ask.part(ws, "question")))
         if verdict == "fail":
-            if ws.lane and ws.get("findings_for") != str(ws.lane):
-                raise Stop("the review findings on file are not lane %d's: run verdict for this lane, then next %d"
-                           % (ws.lane, ws.lane))
             findings = state.read_text(ws.findings_file, "findings") or ""
             source = {"pair": "pair review"}.get(review_pass, "single review")
             if not ws.all.get("delivery_id") and review.on_fail(ws.num("level"), ws.num("round"), review_pass, findings) == "followups":

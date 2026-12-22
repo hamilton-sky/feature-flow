@@ -175,3 +175,23 @@ class Repo:
     def log(self):
         path = self.path(".skywrights/state/flow-f.log")
         return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+TICKET = "# %(n)s %(title)s\n\nStatus: %(status)s\nLevel: %(level)s\n%(touches)s%(blocked)s\n## Done when\n\n- it works\n"
+
+
+def write_plan(root, tickets, shared=""):
+    folder = Path(root) / "plans" / "csv" / "tasks"
+    folder.mkdir(parents=True)
+    (Path(root) / "plans" / "csv" / "commands.md").write_text("# Commands\n\nTest: `true`\n%s" % (
+        "Shared: %s\n" % shared if shared else ""), encoding="utf-8")
+    for n, (title, level, touches, blocked, st) in tickets.items():
+        (folder / ("%02d-%s.md" % (n, title))).write_text(TICKET % {
+            "n": "%02d" % n, "title": title, "status": st, "level": level,
+            "touches": "Touches: %s\n" % touches if touches else "",
+            "blocked": "Blocked by: %s\n" % blocked if blocked else ""}, encoding="utf-8")
+
+
+CSV = {1: ("model", 2, "src/model/", "", "open"), 2: ("csv-writer", 1, "src/csv/", "", "open"),
+       3: ("export-api", 3, "app/api/", "", "open"), 4: ("export-button", 3, "app/web/", "", "open"),
+       5: ("docs", 1, "docs/export.md", "", "open"), 6: ("cli", 2, "src/cli/", "", "open")}

@@ -53,7 +53,7 @@ def may_defer_findings(level, round_no, review_pass):
 
 def after_checks(cadence, level, fast, gate_on, checks_ran, small_note, round_no, level_note, pair=False, managed=False):
     """(decision, review_pass, notes, events) for a build whose checks passed. The mode's review cadence decides:
-    only "ticket" (careful) reviews a ticket now; "story" and "end" defer it to its story's review or to the review
+    only "ticket" (a private test switch, no mode sets it) reviews a ticket now; "story" and "end" defer it to its story's review or to the review
     of the whole delivery. With the gate off nothing but the review checks a ticket, so it is reviewed now whatever
     the cadence says. A budget's fast mode also defers a ticket below level 3 in a "ticket" run. notes are the
     reviewer notes to add after the checks' own, in order; events the log events (REVIEW-SMALL, REVIEW-SINGLE,

@@ -2,7 +2,7 @@
 next ticket may take others with it; whether it does is decided per ticket, since fast mode can switch on
 (through the budget) in the same call."""
 
-from skywrights.conductor import lanes
+from skywrights.conductor import footprint
 from skywrights.verify import checks, proof
 from skywrights.conductor.revisions import changed_files
 from skywrights.plan import tickets
@@ -31,31 +31,30 @@ class BatchScheduler(SerialScheduler):
 
     def batch_for(self, first):
         """The ready tickets the builder of first also builds, in order, or [] for none. Only in fast mode
-        with the gate on, no lanes and no relay. Each one is level 1 or 2 (never raised), has a `Touches:`
+        with the gate on and no relay. Each one is level 1 or 2 (never raised), has a `Touches:`
         line, and touches nothing another ticket of the batch, a `Sensitive:` path or a `Shared:` path touches:
-        a ticket on a Shared path is built alone, as in lanes."""
+        a ticket on a Shared path is built alone."""
         c = self.c
         size = c.batch_size
         if c.per_session > 0:
             size = min(size, c.per_session - c.num("session_done"))
-        if not mode_ok("batch", size=size, fast_mode=c.fast(), gate_on=c.gate_on, relay=c.relay,
-                       lanes=c.num("lanes")):
+        if not mode_ok("batch", size=size, fast_mode=c.fast(), gate_on=c.gate_on, relay=c.relay):
             return []
         text = c.show_head(c.commands)
         sensitive = tickets.sensitive_patterns(text)
-        shared = lanes.touches("Touches: " + tickets.commands_text_value(text, "Shared")) or []
+        shared = footprint.touches("Touches: " + tickets.commands_text_value(text, "Shared")) or []
         chosen = []
         alone = set(c.all.get("no_batch", "").split()) | repair.suspended(c).keys()
         for path in [first] + [p for p in checks.flow_status(c.scripts, c.feature, "--ready").out.split()
                                if p != first]:
             touched, level = self.footprint(path)
-            if (touched is None or level not in (1, 2) or not lanes.disjoint(touched, sensitive)
-                    or lanes.touches_shared(touched, shared) or tickets.number(path) in alone
+            if (touched is None or level not in (1, 2) or not footprint.disjoint(touched, sensitive)
+                    or footprint.touches_shared(touched, shared) or tickets.number(path) in alone
                     or proof.wants_test_first(c.show_head(path))):  # its red call needs a build of its own
                 if path == first:
                     return []
                 continue
-            if all(lanes.disjoint(touched, other) for _, other in chosen):
+            if all(footprint.disjoint(touched, other) for _, other in chosen):
                 chosen.append((path, touched))
             if len(chosen) == size:
                 break

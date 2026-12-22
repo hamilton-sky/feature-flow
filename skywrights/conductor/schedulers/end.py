@@ -2,7 +2,6 @@
 feature review for deferred tickets, and the DONE line."""
 
 
-from skywrights.conductor import lanes
 from skywrights.verify import acceptance, checks, proof
 from skywrights.plan import tickets
 from skywrights.infra import git
@@ -14,10 +13,9 @@ from skywrights.conductor.phases.test import Test, _attempt_log
 
 
 class EndOfRun:
-    def __init__(self, c, scheduler, lanes=False):
+    def __init__(self, c, scheduler):
         self.c = c
         self.scheduler = scheduler  # resumes the run after a failed acceptance run became a fix ticket
-        self.lanes = lanes  # a lane run removes its worktrees at DONE and clears only the run's owner
 
     # ---- the tester: acceptance tests written from spec.md before the build, run once every ticket is done --
 
@@ -42,11 +40,11 @@ class EndOfRun:
         """The tester's line when acceptance tests are due, else None."""
         return Test.hand_out(self.c) if self.tests_due() else None
 
-    def before(self, base_due, busy=()):
+    def before(self, base_due):
         """The run steps before a ticket is picked (the base gate, the tester): a Result when one hands out a line."""
         if base_due and run_steps.lacks_gate(self.c, "each"):
-            guards.before_ticket(self.c, busy, only=("base",))
-        return interpreter.walk(self.c, "run", {"stage": "before", "end": self, "base_due": base_due, "busy": busy})
+            guards.before_ticket(self.c, only=("base",))
+        return interpreter.walk(self.c, "run", {"stage": "before", "end": self, "base_due": base_due})
 
     def run_acceptance(self):
         """Run the Acceptance command from the top of the repo. It must leave the working tree as it was."""
@@ -152,10 +150,9 @@ class EndOfRun:
         return checkpoint.due(c) and not (c.num_all("final_round") and not Final.tickets_left(c))
 
     def finish(self, managed):
-        """Every ticket is resolved (and, with lanes, merged): the run steps after the tickets (the last checkpoint of
-        a checkpointed gate, the acceptance run, the feature review for the deferred tickets), then DONE. Serial runs
-        check tests due before they ask for the next ticket, lane runs only when no lane is busy, so the tester is not
-        part of this step."""
+        """Every ticket is resolved: the run steps after the tickets (the last checkpoint of a checkpointed gate,
+        the acceptance run, the feature review for the deferred tickets), then DONE. Tests due are checked before the
+        next ticket is asked for, so the tester is not part of this step."""
         c = self.c
         if run_steps.lacks_gate(c, "end") and checkpoint.due(c, at_end=True) and checkpoint.run(c) == checkpoint.REOPENED:
             return self.scheduler.resume()
@@ -169,18 +166,10 @@ class EndOfRun:
         completion.verify(c, managed)
         if completion.delivery_review_required(c) and c.all.get("delivery_review_head") != git.head():
             return Final.hand_out(c)
-        if self.lanes:
-            try:
-                lanes.remove_all(c.top, c.feature)
-            except RuntimeError as err:
-                raise Stop("lane cleanup stopped: %s. Run next again after saving the files" % err)
         done = c.num("done")
         followups = c.num("followups")
-        if self.lanes:
-            c.all["owner"] = ""
-        else:
-            c.st["phase"] = ""
-            c.st["owner"] = ""
+        c.st["phase"] = ""
+        c.st["owner"] = ""
         if c.gate_on and c.all.get("delivery_id"):
             c.all["completion_head"] = git.head()
         c.save()

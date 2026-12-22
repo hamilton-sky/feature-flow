@@ -139,8 +139,7 @@ def diagnose(feature, top, digest=None, root=None):
         where = "phase %s, ticket %s (%s, %s)" % (phase, num, ticket, tickets.status(str(top / ticket))
                                                   if ticket and (top / ticket).is_file() else "file missing") \
             if phase else "between tickets"
-        lanes = run.get("lanes", "")
-        out.append(("run", where + (", %s lanes" % lanes if lanes and lanes != "1" else "")))
+        out.append(("run", where))
     owner = run.get("owner", "")
     last = rows[-1][0] if rows else ""
     if owner:
@@ -212,11 +211,6 @@ def diagnose(feature, top, digest=None, root=None):
             pending.append("%s has %d findings section(s), the last round %s (%s)" % (
                 tickets.name(ticket), len(rounds), rounds[-1][0], rounds[-1][1]))
     out.append(("findings", "; ".join(pending) or "none pending"))
-    lane_file = re.compile(r"flow-" + re.escape(feature) + r"\.state\.lane-\d+\.findings")
-    lane_paths = sorted(folder.glob("*.findings")) if not folder.is_symlink() and not folder.parent.is_symlink() else []
-    for path in lane_paths:
-        if lane_file.fullmatch(path.name) and path.is_file() and not path.is_symlink():
-            out.append(("lane findings", path.relative_to(top).as_posix()))
     for path in review_history.retained(folder, feature):
         out.append(("review history", path.relative_to(top).as_posix()))
     try:

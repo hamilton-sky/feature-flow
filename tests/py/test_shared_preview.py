@@ -1,11 +1,10 @@
-"""Scheduling and story declarations when several plans share project commands."""
-from io import StringIO
+"""Story declarations when several plans share project commands."""
 from pathlib import Path
 import tempfile
 import unittest
 
-from test_lanes_width import CSV, write_plan
-from skywrights.plan import lint, status
+from helpers import CSV, write_plan
+from skywrights.plan import lint
 
 
 class SharedPreview(unittest.TestCase):
@@ -19,22 +18,8 @@ class SharedPreview(unittest.TestCase):
         self.local.unlink()
         self.shared = self.root / ".skywrights/commands.md"
         self.shared.parent.mkdir()
-        self.shared.write_text("Test: echo yes\nLanes: auto\nStory elsewhere: strict\n", encoding="utf-8")
+        self.shared.write_text("Test: echo yes\nStory elsewhere: strict\n", encoding="utf-8")
         (self.plan / "spec.md").write_text("Mode: careful\n", encoding="utf-8")
-
-    def width(self):
-        out = StringIO()
-        self.assertEqual(status.run(["csv", "--width"], out, StringIO(), cwd=self.root), 0)
-        return out.getvalue()
-
-    def test_shared_settings_use_real_plan_mode_and_held_lanes(self):
-        self.assertIn("2 starting: 01, 02 (auto, careful limit 2)", self.width())
-        saved = self.shared.parent / "state/flow-csv.state"
-        saved.parent.mkdir()
-        held = "lanes=2\nL1.phase=review\nL1.num=01\n"
-        saved.write_text(held, encoding="utf-8")
-        self.assertIn("1 starting: 02 (resuming occupied lanes, 1 occupied)", self.width())
-        self.assertEqual(saved.read_text(encoding="utf-8"), held)
 
     def test_shared_story_depths_can_belong_to_other_plans(self):
         def stories():

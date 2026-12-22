@@ -17,7 +17,7 @@ Before a planner, builder or reviewer starts, the session can spawn cheap helper
 | a level 3 ticket's first review | one reviewer scout on the conventions the diff must follow |
 | the feature review (fast path) | one reviewer scout |
 
-`scouts [lane]` lists `SCOUT <k> <agent> <reply file>` lines (or `NONE`) and clears the last ones' replies; `scout-prompt <k> [lane]` prints one scout's prompt. The session saves each reply into its file, and the phase's `prompt` adds them under `## Scout findings (unverified)`, cut to 60 lines each. A reply saved for one phase never reaches another. Retries and later rounds get no scouts. `Scouts: off` in the mode turns them off. After a brainstorm, its `Scouts:` levels apply here too: `off` lists none of that kind, `light` only the first, and `deep` code scouts ask before a build as for a ticket one level higher ([Brainstorm types](brainstorm.md#brainstorm-before-planning)).
+`scouts` lists `SCOUT <k> <agent> <reply file>` lines (or `NONE`) and clears the last ones' replies; `scout-prompt <k>` prints one scout's prompt. The session saves each reply into its file, and the phase's `prompt` adds them under `## Scout findings (unverified)`, cut to 60 lines each. A reply saved for one phase never reaches another. Retries and later rounds get no scouts. `Scouts: off` in the mode turns them off. After a brainstorm, its `Scouts:` levels apply here too: `off` lists none of that kind, `light` only the first, and `deep` code scouts ask before a build as for a ticket one level higher ([Brainstorm types](brainstorm.md#brainstorm-before-planning)).
 
 ## Questions for the architect, designer or product owner
 

@@ -16,9 +16,9 @@ from skywrights.conductor.errors import Stop
 def _handoff(c, step, ctx):
     if ctx.get("stage") != "handoff":
         return None
-    limit, busy = c.per_session, ctx.get("busy", [])
-    if limit > 0 and c.num("session_done") + len(busy) >= limit:
-        return Result(c.emit("WAIT %s" % ",".join(map(str, busy))) if busy else c.handoff(), True)
+    limit = c.per_session
+    if limit > 0 and c.num("session_done") >= limit:
+        return Result(c.handoff(), True)
     return None
 
 

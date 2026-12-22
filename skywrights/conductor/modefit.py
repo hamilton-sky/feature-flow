@@ -18,7 +18,7 @@ import os
 import re
 from pathlib import Path
 
-from skywrights.conductor import lanes
+from skywrights.conductor import footprint
 from skywrights.conductor.policy import levels
 from skywrights.infra import plan_approval
 from skywrights.plan import commands as plan_commands, draft_edit, modes, tickets
@@ -47,10 +47,10 @@ def facts(folder):
         body = Path(path).read_text(encoding="utf-8")
         num = tickets.number(path)
         level, why = levels.declared(body)
-        touches = lanes.touches(body)
+        touches = footprint.touches(body)
         if touches is None:
             unknown.append(num)
-        hits = [p for p in (touches or []) if not lanes.disjoint([p], sensitive)] if sensitive else []
+        hits = [p for p in (touches or []) if not footprint.disjoint([p], sensitive)] if sensitive else []
         if level >= 3:
             level3.append((num, why or "it says Level: 3"))
         elif hits:
@@ -59,15 +59,14 @@ def facts(folder):
 
 
 def plan_mode(folder):
-    """The mode on the plan's `Mode:` line (an old `Profile:` line is read too), "" for none."""
+    """The mode on the plan's `Mode:` line (an old `Profile:` line is refused), "" for none."""
     commands = plan_commands.resolve(folder)
     if not commands.is_file():
         return ""
     text = commands.read_text(encoding="utf-8")
     try:
-        return modes.resolve({}, plan_commands.mode(folder),
-                             tickets.commands_text_value(text, "Profile"))[0]
-    except modes.UnknownProfile:
+        return modes.resolve({}, plan_commands.mode(folder), tickets.commands_text_value(text, "Profile"))
+    except modes.UnknownMode:
         return ""
 
 

@@ -506,6 +506,7 @@ setst() { awk -v s="$1" 'FNR<=20 && !d && /^Status:/ {print "Status: " s; d=1; n
 resolve() { echo "work" > "work-$RANDOM.txt"; setst resolved "$1"; git add -A; git commit -qm "${2:-feat: work}"; }
 
 echo "flow.py, build and checks"
+EXTRA="review=ticket"  # the private per-ticket review switch: these checks judge one ticket's review; no mode sets it
 D="$(flowrepo pyflow_build)"
 cd "$D" || exit 1
 SHA="$(git rev-parse HEAD)"
@@ -567,10 +568,7 @@ pyflow f verdict .git/reply.txt
 expect_has "a PASS reply is recorded" "OK" "$OUT"
 expect_has "and logged" "VERDICT-PASS" "$(cat .skywrights/state/flow-f.log)"
 pyflow f next
-expect_has "after the spec PASS next hands out the quality review" "REVIEW plans/f/tasks/01-a.md 01" "$OUT"
-pyflow f verdict .git/reply.txt
-pyflow f next
-expect_has "after the quality PASS next hands out the next ticket" "BUILD plans/f/tasks/02-b.md 02" "$OUT"
+expect_has "after the PASS next hands out the next ticket" "BUILD plans/f/tasks/02-b.md 02" "$OUT"
 pyflow f verdict .git/reply.txt
 expect_rc "verdict after the review was judged exits 2" 2 "$RC"
 for t in 02-b 03-c 04-d; do
@@ -589,14 +587,14 @@ REVIEW: FAIL"
   pyflow f verdict .git/reply.txt; pyflow f next
   if [ "$r" = 1 ]; then
     expect_has "a FAIL reply builds the ticket again" "BUILD plans/f/tasks/01-a.md 01" "$OUT"
-    expect_has "with the reply under its findings heading" "## Review findings (round 1, spec review)" "$(cat plans/f/tasks/01-a.md)"
+    expect_has "with the reply under its findings heading" "## Review findings (round 1, single review)" "$(cat plans/f/tasks/01-a.md)"
     expect_has "and the reviewer's text" "major x.py: a bug round 1" "$(cat plans/f/tasks/01-a.md)"
     expect_has "committed" "chore(f): 01 review findings, round 1" "$(git log -1 --format=%s)"
     expect_has "and logged" "VERDICT-FAIL" "$(cat .skywrights/state/flow-f.log)"
   fi
 done
 expect_rc "the 4th review failure exits 1" 1 "$RC"
-expect_has "and stops after 3 rounds" "STOP 01-a still fails the spec review after 3 round(s)" "$OUT"
+expect_has "and stops after 3 rounds" "STOP 01-a still fails the single review after 3 round(s)" "$OUT"
 
 D="$(flowrepo pyflow_noverdict)"
 cd "$D" || exit 1
@@ -643,6 +641,7 @@ if [ "$before" = "$(cat .skywrights/state/flow-f.state; git rev-parse HEAD; git 
 cd "$ROOT" || exit 1
 
 echo "flow.py, sessions, handoff and relay"
+EXTRA="review=ticket"
 D="$(flowrepo pyflow_session)"
 cd "$D" || exit 1
 pyflow nope start
@@ -679,7 +678,7 @@ expect_has "and the attempt counts" "attempt=2" "$(cat .skywrights/state/flow-f.
 D="$(flowrepo pyflow_handoff)"
 cd "$D" || exit 1
 git rm -q plans/f/tasks/03-c.md plans/f/tasks/04-d.md; git commit -qm "two tickets"
-EXTRA="tickets_per_session=1"
+EXTRA="review=ticket tickets_per_session=1"
 pyflow f start; SESSION="${OUT#OK }"
 pyflow f next; resolve plans/f/tasks/01-a.md; pyflow f next
 printf 'REVIEW: PASS\n' > .git/reply.txt; pyflow f verdict .git/reply.txt
@@ -699,15 +698,16 @@ SESSION=""; EXTRA=""
 
 D="$(flowrepo pyflow_invoke)"
 cd "$D" || exit 1
+EXTRA="review=ticket"
 pyflow f next; resolve plans/f/tasks/01-a.md; pyflow f next
 printf 'REVIEW: PASS\n' > .git/reply.txt; pyflow f verdict .git/reply.txt
-pyflow f next; pyflow f verdict .git/reply.txt
-OUT="$(SKYWRIGHTS_INTERNAL="$(chan $HERMETIC tickets_per_session=1 invoke='$skywrights' trusted=1)" python3 scripts/flow.py f next 2> /dev/null)"
+OUT="$(SKYWRIGHTS_INTERNAL="$(chan $HERMETIC review=ticket tickets_per_session=1 invoke='$skywrights' trusted=1)" python3 scripts/flow.py f next 2> /dev/null)"
 expect_has "the invoke key sets the line to type" 'HANDOFF $skywrights f' "$OUT"
+EXTRA=""
 
 D="$(flowrepo pyflow_relay)"
 cd "$D" || exit 1
-EXTRA="relay=1"
+EXTRA="review=ticket relay=1"
 pyflow f start; SESSION="${OUT#OK }"
 pyflow f next
 expect_has "relay: the first session gets BUILD" "BUILD plans/f/tasks/01-a.md 01" "$OUT"
@@ -724,24 +724,17 @@ seq="$(cut -d, -f3 .skywrights/state/flow-f.log | grep -E '^(BUILD|REVIEW|HANDOF
 expect_has "relay: the log shows BUILD, HANDOFF, REVIEW, HANDOFF" "BUILD HANDOFF REVIEW HANDOFF " "$seq"
 pyflow f start; SESSION="${OUT#OK }"
 pyflow f next
-expect_has "relay: the third session gets the quality REVIEW" "REVIEW plans/f/tasks/01-a.md 01" "$OUT"
-pyflow f verdict .git/reply.txt
-pyflow f next
-expect_has "relay: after the quality REVIEW it hands off" "HANDOFF /skywrights f" "$OUT"
-pyflow f start; SESSION="${OUT#OK }"
-pyflow f next
-expect_has "relay: the fourth session gets the next ticket" "BUILD plans/f/tasks/02-b.md 02" "$OUT"
+expect_has "relay: the third session gets the next ticket" "BUILD plans/f/tasks/02-b.md 02" "$OUT"
 SESSION=""; EXTRA=""
 cd "$ROOT" || exit 1
 
 echo "flow.py, guides and prompt"
+EXTRA="review=ticket"
 for g in build review plan show brief plan-review debug; do
   if [ -f "$ROOT/guides/$g.md" ]; then ok "guides/$g.md exists"; else bad "guides/$g.md exists"; fi
   n="$(grep -cE '\$ARGUMENTS|(^|[^$])/skywrights|\$skywrights' "$ROOT/guides/$g.md")"
   expect_rc "guides/$g.md names no runtime's skill invocation" 0 "$n"
 done
-expect_has "the planner checks effective starts" "--width" "$planner_prompt"
-expect_has "the plan reviewer checks effective starts" "--width" "$review_plan_prompt"
 expect_has "the plan guide writes into the draft folder" ".skywrights/state/draft/" "$(cat "$ROOT/guides/plan.md")"
 if [ -f "$ROOT/guides/templates/ticket.md" ]; then ok "guides/templates/ticket.md exists"; else bad "guides/templates/ticket.md exists"; fi
 D="$(flowrepo pyflow_prompt)"
@@ -764,7 +757,7 @@ resolve plans/f/tasks/01-a.md
 pyflow f next
 pyflow f prompt
 expect_has "the review prompt has the reviewer role" "You are the reviewer, not the author." "$OUT"
-expect_has "and the review guide" "Verdict 1: does it meet the ticket?" "$OUT"
+expect_has "and the review guide" "Verdict: does it meet the ticket, and is it good?" "$OUT"
 expect_has "and the base sha" "$SHA" "$OUT"
 for ph in '<ticket>' '<NN>' '<sha>'; do expect_lacks "no $ph placeholder is left in the review prompt" "$ph" "$OUT"; done
 printf 'REVIEW: PASS\n' > .git/reply.txt; pyflow f verdict .git/reply.txt
@@ -784,6 +777,7 @@ cp -R "$ROOT/guides" "$ROOT/agents" .skywrights/; git add -A; git commit -qm "ow
 pyflow f next; pyflow f prompt
 expect_rc "an unrelated guides/ or agents/ folder does not hide .skywrights/" 0 "$RC"
 expect_has "and the installed role is used" "You are the builder." "$OUT"
+EXTRA=""
 cd "$ROOT" || exit 1
 
 echo "skywrights skills"
@@ -812,13 +806,13 @@ expect_rc "it never says /skywrights or \$ARGUMENTS" 0 "$(grep -cE '(^|[^$])/sky
 mode="$(grep -E '^Codex mode: (subagents|relay)$' "$ROOT/plans/interactive-flow/tasks/02-probe-codex-sessions.md" | sed 's/^Codex mode: //')"
 relay="$(grep -c '"relay":"1"' "$CX_SKILL")"
 if { [ "$mode" = subagents ] && [ "$relay" = 0 ]; } || { [ "$mode" = relay ] && [ "$relay" -ge 1 ]; }; then ok "its mode matches ticket 02 ($mode)"; else bad "its mode matches ticket 02 ($mode)"; fi
+CX_ALL="$(cat "$ROOT"/adapters/codex/skywrights/*.md)"
 for n in Claude Codex; do
   s="$CS_ALL"; [ "$n" = Claude ] || s="$CX_ALL"
   for w in plan-prompt plan-review-prompt plan-accept feature-planner plan-reviewer guides/brief.md; do
     if grep -qF -- "$w" <<< "$s"; then ok "the $n skill plans with $w"; else bad "the $n skill plans with $w"; fi
   done
 done
-CX_ALL="$(cat "$ROOT"/adapters/codex/skywrights/*.md)"
 expect_has "the Codex planner never sees the conversation" 'task_name="feature_planner", fork_turns="none"' "$CX_ALL"
 for n in Claude Codex; do
   s="$CS_ALL"; [ "$n" = Claude ] || s="$CX_ALL"
@@ -868,6 +862,7 @@ HELLO_CODE=$'def greet(name):\n    return "Hello, %s!" % name\n'
 drive_log() { cat .skywrights/state/flow-hello.log; }
 vreply() { printf 'SPEC\n- checked\n%s\n' "$1" > .git/reply.txt; }
 resolve_hello() { setst resolved plans/hello/tasks/01-greet-function.md; }
+EXTRA="review=ticket"  # the private per-ticket review switch, as above
 P3="$TMP/drive_ok"
 bash "$SM" --prepare "$P3" > /dev/null 2>&1
 cd "$P3" || exit 1
@@ -888,9 +883,7 @@ expect_has "and DONEWHEN-PASS" ",01,DONEWHEN-PASS" "$log"
 expect_has "and TESTFIRST-PASS" ",01,TESTFIRST-PASS" "$log"
 vreply "REVIEW: PASS"
 pyflow hello verdict .git/reply.txt; pyflow hello next
-expect_has "after one PASS the demo gets its second REVIEW" "REVIEW plans/hello/tasks/01-greet-function.md 01 $BASE" "$OUT"
-pyflow hello verdict .git/reply.txt; pyflow hello next
-expect_has "after the second PASS it gets BUILD for 02" "BUILD plans/hello/tasks/02-command-line.md 02" "$OUT"
+expect_has "after the PASS it gets BUILD for 02" "BUILD plans/hello/tasks/02-command-line.md 02" "$OUT"
 SESSION=""
 cd "$ROOT" || exit 1
 
@@ -904,7 +897,7 @@ pyflow hello next
 expect_has "the demo with test and code in one commit is built again" "BUILD plans/hello/tasks/01-greet-function.md 01" "$OUT"
 expect_has "with a test first finding" "test first" "$(cat plans/hello/tasks/01-greet-function.md)"
 expect_has "and TESTFIRST-FAIL in the log" ",01,TESTFIRST-FAIL" "$(drive_log)"
-SESSION=""
+SESSION=""; EXTRA=""
 cd "$ROOT" || exit 1
 
 if [ -n "$UNIT_PID" ]; then

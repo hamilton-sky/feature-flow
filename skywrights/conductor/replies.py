@@ -3,7 +3,6 @@
 import hashlib
 import re
 
-from skywrights.infra import state
 from skywrights.conductor.contract import ANSWER, CONTRACT_LINE, VERDICT
 
 
@@ -29,13 +28,12 @@ def demote(text):
 SECOND = "=== SECOND REVIEWER ==="  # splits a pair review's prompt: the quality reviewer's, then the ticket reviewer's
 
 
-def prompt_files(state_file, feature, lane, text, jobs=()):
+def prompt_files(state_file, feature, text, jobs=()):
     """Write each prompt in text (a pair review has two, split at SECOND) to a file beside the state file, and
     return one `PROMPT-FILE <path> <sha256>` line per file."""
     lines = []
     for k, part in enumerate(text.split("\n%s\n" % SECOND), 1):
-        folder = state.handoffs(state_file.parent, feature) if lane else state_file.parent
-        path = folder / ("prompt-%s%s-%d.md" % (feature, "-L%s" % lane if lane else "", k))
+        path = state_file.parent / ("prompt-%s-%d.md" % (feature, k))
         if jobs:
             path = jobs[k - 1].with_suffix(".md")
         data = (part.strip("\n") + "\n").encode("utf-8")

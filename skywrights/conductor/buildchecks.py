@@ -10,11 +10,11 @@ import json
 import re
 import shlex
 
-from skywrights.conductor import escalate, gateskip, lanes, ruledchecks
+from skywrights.conductor import escalate, gateskip, footprint, ruledchecks
 from skywrights.conductor.testfirst import TestFirst
 from skywrights.verify import checks, execution, gate, proof
 from skywrights.plan import tickets
-from skywrights.infra import git
+from skywrights.infra import envvars, git
 from skywrights.conductor.errors import Stop
 from skywrights.conductor.policy import engineering
 from skywrights.conductor.revisions import changed_files
@@ -113,7 +113,7 @@ EXTRA = re.compile(r"^(?:[ \t]*[-*+][ \t]+)?\**Extra file:\**[ \t]*`?([^`\s]+)`?
 
 class Footprint:
     def run(self, c):
-        patterns = lanes.touches(c.ticket_at_base())
+        patterns = footprint.touches(c.ticket_at_base())
         changed = changed_files(c, c.get("base"))
         c.log("CHANGED %s" % json.dumps(sorted(changed)[:200]))  # plan vs reality (skywrights/plan/reality.py) reads it
         if patterns is None:
@@ -306,7 +306,7 @@ def ticket_behavior(*, final=False):
 
 def required(c, gate=True):
     """Ordered build checks due at the effective cadence, regardless of scheduler or flow template."""
-    checkpoint = c.checkpointing()
+    checkpoint = c.checkpointing() and envvars.get("gate_full") != "1"  # careful gates every ticket in full
     found = {}
     if gate and c.gate_on and (not checkpoint or c.has_quick()):
         found["gate"] = Gate(quick=True) if checkpoint else Gate()

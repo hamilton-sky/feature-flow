@@ -137,41 +137,5 @@ class UnsafeGate(unittest.TestCase):
                                                     (None, "02", "REBUILD", "")]), {"2": 1})
 
 
-class Lanes(unittest.TestCase):
-    def repo(self, lanes_line, tickets=(("01-a", "A", "—"), ("02-b", "B", "—"), ("03-c", "C", "—"))):
-        repo = Repo(tickets=tickets)
-        self.addCleanup(repo.close)
-        for n, (slug, _, _) in enumerate(tickets, 1):
-            path = repo.path("plans/f/tasks/%s.md" % slug)
-            text = path.read_text(encoding="utf-8")
-            path.write_text(text.replace("Status: open\n", "Status: open\nTouches: src/%s/\n" % slug, 1), encoding="utf-8")
-        if lanes_line:
-            add_commands(repo, lanes_line)
-        repo.commit("plan")
-        return repo
-
-    def started(self, repo, **env):
-        rc, out = repo.flow("start", **env)
-        self.assertEqual(rc, 0, out)
-        return repo.state().get("lanes", "")
-
-    def test_auto_takes_the_width_capped_by_the_profile(self):
-        self.assertEqual(self.started(self.repo("Lanes: `auto`")), "3")
-        self.assertEqual(self.started(self.repo("Lanes: auto"), SKYWRIGHTS_MODE="careful"), "2")
-        self.assertEqual(self.started(self.repo("Lanes: auto"), SKYWRIGHTS_MODE="small"), "")  # fast batches
-        repo = self.repo("Lanes: auto")
-        self.started(repo)
-        self.assertIn("LANES-AUTO-3", repo.log())
-
-    def test_flow_lanes_wins_a_number_is_kept_and_no_line_is_one(self):
-        self.assertEqual(self.started(self.repo("Lanes: auto"), lanes="2"), "2")
-        self.assertEqual(self.started(self.repo("Lanes: 2")), "2")
-        self.assertEqual(self.started(self.repo("")), "")
-        repo = self.repo("Lanes: many")
-        rc, out = repo.flow("start")
-        self.assertEqual(rc, 1)
-        self.assertIn("Lanes: must be auto or 1 to 4, not many", out)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -59,15 +59,15 @@ What you can change before you say yes:
 
 | Choice | Options | Written to the draft |
 |---|---|---|
-| Mode | `small`, `feature`, `careful` (and the plan's own, when it is `fix` or `explore`) | `Mode:` in `commands.md`, in place of an old `Profile:` line |
-| When the full gate and review run | `each`, `batch 2`, `batch 3`, `batch 5` or `end`; the profile's default is shown (`fast` end, `standard` batch 3, `careful` each) | `Gate:` in `commands.md`, left out when it is the profile's default |
+| Mode | `small`, `feature`, `careful` (and the plan's own, when it is `fix` or `explore`) | `Mode:` in `commands.md` |
+| When the full gate and review run | `each`, `batch 2`, `batch 3`, `batch 5` or `end`; the mode's default is shown (`small` end, `feature` batch 3, `careful` batch 3) | `Gate:` in `commands.md`, left out when it is the mode's default |
 | Full review | any tickets, which are then treated as level 3 (the hostile caller probe) | `Review: full` in the ticket |
 | Role specialties | pick feature defaults and ticket overrides for builders, reviewers, testers, architects, designers and the PO | `<Role> default:` in commands.md and `<Role>:` in the ticket |
 | Add a check | ask in the chat: a type check, a security scan, or a command for one part of the repo | `Typecheck:`, `Security:` or `Check <path>:` in `commands.md` |
 | Relax a check | ask in the chat, and give the reason | `Floor: allow <category>, reason: <why>` in `commands.md`, and the reason in `decisions.md` |
 
 
-**When the gate runs.** With `each`, every ticket gets the full gate, its Done when checks and its own review. With `batch N` or `end`, each ticket gets only the cheap checks (Quick, the floor guard, the footprint, test first), and every N tickets (or once at the end) the conductor runs the full gate and the Done when checks at HEAD, then one reviewer reads those tickets together. A failure is put on the one ticket that caused it, which alone is built again. The Build flow section says which one the plan uses (`When: Gate: batch 3, ...`). See [When the gate runs](speed.md#when-the-gate-runs-checkpoints).
+**When the gate runs.** With `each`, every ticket gets the full gate and its Done when checks, and the review waits for the end (a ticket's own review is a private test switch, `review=ticket`). With `batch N` or `end`, each ticket gets only the cheap checks (Quick, the floor guard, the footprint, test first), and every N tickets (or once at the end) the conductor runs the full gate and the Done when checks at HEAD, then one reviewer reads those tickets together. A failure is put on the one ticket that caused it, which alone is built again. The Build flow section says which one the plan uses (`When: Gate: batch 3, ...`). See [When the gate runs](speed.md#when-the-gate-runs-checkpoints).
 
 Turning the gate off is possible only as `Gate: off unsafe`. The session says plainly that the run is then unsafe, and the report and eval say so in their first line.
 
@@ -103,7 +103,7 @@ A guided brainstorm has **three stops**, including plan approval. Say "ok" to ac
 | **Plan** (stop 3, the plan-yes card) | the drafted tickets, their order, each ticket's level and review, and the checks | the mode, which tickets get a full review, feature and ticket specialties, and adding or relaxing checks in the chat | the draft's `commands.md` (`Mode:`, check lines) and tickets (`Review: full`, `Builder:`) |
 | **Build** | each ticket's status as the run goes | nothing: the plan's yes froze the build setup | the run's log and state |
 
-**The plan-yes card sets up the build.** One yes approves the plan and its build flow together, and both are frozen with the plan, so a picked profile cannot change mid-run. The card says it in one line, for example "standard, gate + typecheck":
+**The plan-yes card sets up the build.** One yes approves the plan and its build flow together, and both are frozen with the plan, so a picked mode cannot change mid-run. The card says it in one line, for example "feature, gate + typecheck":
 
 - **Specialist profiles.** The planner suggests frontend, backend or docs builder notes from ticket paths. You can choose a registered specialty, set feature defaults, and override a role on one ticket.
 - **Adding checks.** Ask in the chat and the session adds the line to the draft's `commands.md`: `Typecheck:` and `Security:` run after Lint, and `Check <path>: <command>` runs only for a ticket that changes that path. The checks have their own 3 send-backs, so a flaky test does not use up a ticket's review rounds.

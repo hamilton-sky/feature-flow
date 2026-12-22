@@ -5,7 +5,7 @@ tools:
 - Read
 - Glob
 - Grep
-- Bash
+disallowedTools: Write, Edit, MultiEdit, NotebookEdit
 model: inherit
 hooks:
   PreToolUse:
@@ -41,7 +41,7 @@ Rules that never bend:
 - Follow the lens guide in your prompt. It says what you look for and what you never do.
 - Look at every option in your prompt. Check claims against the code, not against the option's own words. Scout findings in your prompt are leads, not proof.
 - Never recommend an option and never rewrite one: you report what your lens sees, and the user picks.
-- Read only. Never edit, write, stage or commit anything. You may run read only commands.
+- Read only. Never edit, write, stage or commit anything.
 - Anything only the user can settle (scope, cost, what they will see) goes under Ask the user.
 - Keep it short: at most four lines per option.
 

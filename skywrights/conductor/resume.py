@@ -47,7 +47,7 @@ def take(c, num):
 
 
 def ticket_bases(c):
-    """{NN: base} of every ticket the run is building: the main one and each lane's."""
+    """{NN: base} of every ticket the run is building: the one in progress."""
     found = {}
     for key, value in c.all.items():
         match = re.fullmatch(r"(L\d+\.)?num", key)
@@ -116,9 +116,6 @@ def resume(c, num=None, chosen=None, accept_code=False, dry=False):
     if not c.plan.is_dir():
         hint = suggest.hint(c.feature, suggest.features(c.root)).strip()
         raise Stop("no plan folder %s%s" % (c.plan, ". " + hint if hint else ""))
-    if c.num_all("lanes") > 1:
-        raise Stop("resume works on one ticket at a time, and this run has lanes. run `skywrights reset %s` "
-                   "first (it remembers where each ticket started), then resume" % c.feature)
     dirty = git.changes()
     if dirty:
         raise Stop("working tree is not clean, commit or stash first (resume never discards work): %s%s"

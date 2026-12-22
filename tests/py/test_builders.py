@@ -57,8 +57,8 @@ class InTheRepo(unittest.TestCase):
     def ticket(self, line):
         Path("plans/f/tasks/01-a.md").write_text(TICKET % line, encoding="utf-8")
 
-    def prompt(self, phase="build", workdir=None):
-        return prompts.build(phase, SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc", workdir=workdir)
+    def prompt(self, phase="build"):
+        return prompts.build(phase, SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc")
 
     def test_the_build_prompt_carries_the_named_notes_after_the_task(self):
         self.ticket("Builder: `frontend`\n")
@@ -76,13 +76,6 @@ class InTheRepo(unittest.TestCase):
     def test_an_unknown_name_builds_with_the_guide_alone(self):
         self.ticket("Builder: robots\n")
         self.assertIn("names the `robots` builder, which has no notes in guides/builders/", self.prompt())
-
-    def test_a_lane_reads_the_ticket_in_its_own_folder(self):
-        lane = self.dir / "lane"
-        (lane / "plans/f/tasks").mkdir(parents=True)
-        (lane / "plans/f/tasks/01-a.md").write_text(TICKET % "Builder: docs\n", encoding="utf-8")
-        self.ticket("")
-        self.assertIn("# Docs builder notes", self.prompt(workdir=(str(lane), "lane-01")))
 
     def test_the_plan_check_refuses_an_unknown_builder(self):
         Path("plans/f/commands.md").write_text("Test: `true`\n", encoding="utf-8")

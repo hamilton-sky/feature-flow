@@ -1,34 +1,17 @@
 # scenario test_mode_errors
 # env
-$ lanes=2 relay=1 start
-exit 1
-STOP relay hands off after every phase, which lanes cannot do. drop one of them
-$ lanes=9 start
-exit 1
-STOP lanes must be 1 to 4, not 9
-$ lanes=x start
-exit 1
-STOP the lanes setting must be a whole number, not x
 $ driver=robot start
 exit 1
 STOP driver must be person or agent, not robot
 $ fast=2 start
 exit 1
 STOP fast must be 1 or 0, not 2
-# from the folder <repo>/sub
-$ dir=<repo>/plans lanes=2 start
-exit 1
-STOP run the conductor from the top of the repo (<repo>) to use lanes
 $ start
 exit 0
 OK <token>
 === log events ===
--,STOP relay hands off after every phase, which lanes cannot do. drop one of them
--,STOP lanes must be 1 to 4, not 9
--,STOP the lanes setting must be a whole number, not x
 -,STOP driver must be person or agent, not robot
 -,STOP fast must be 1 or 0, not 2
--,STOP run the conductor from the top of the repo (<repo>) to use lanes
 -,START
 -,DRIVER-PERSON
 === state keys ===

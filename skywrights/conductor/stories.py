@@ -114,6 +114,12 @@ SECOND_NOTE = ("a second reviewer checks the code's quality at the same time: do
                "guide's checks 1 and 4)")
 
 
+CHECKPOINT_FIRST = ("a second reviewer checks the round's Done when and scope at the same time: do the quality "
+                    "review only (the guide's checks 2 and 3), and probe the combined diff as a hostile caller")
+CHECKPOINT_SECOND = ("a second reviewer checks the code's quality at the same time: do the spec checks only (the "
+                     "guide's checks 1 and 4)")
+
+
 def _conductor(ws):
     return getattr(ws, "c", ws)
 
@@ -148,8 +154,12 @@ def level3(c, name):
 
 
 def pair(ws):
-    """True when the review under way is a strict story's pair."""
-    return (review(ws) or ("", ""))[1] == "strict"
+    """True when the review under way is a pair: a strict story's, any story's or checkpoint's review when the run
+    has two reviewers (careful), but never the review of the whole delivery at the end."""
+    found = review(ws)
+    if found:
+        return found[1] == "strict" or ws.reviewers == 2
+    return ws.reviewers == 2 and ws.all.get("checkpoint_mid") == "1"
 
 
 def notes(ws, part=0):
@@ -157,7 +167,7 @@ def notes(ws, part=0):
     reviewer, 1 the second reviewer of a pair. [] outside a story review."""
     found = review(ws)
     if not found:
-        return []
+        return [CHECKPOINT_SECOND if part else CHECKPOINT_FIRST] if pair(ws) else []
     out = ["this is the review of story `%s`, not of the whole feature: only its tickets are in scope" % found[0]]
     out.append("When two API requirements conflict, start a numbered major or blocker finding with "
                "API-CONFLICT and name both behaviors. Require one regression exercising them together.")
@@ -167,7 +177,7 @@ def notes(ws, part=0):
                    "Fail the review if either behavior lacks evidence.")
     if found[1] == "lightest":
         out.append(LIGHTEST)
-    if found[1] == "strict":
+    if pair(ws):
         out.append(SECOND_NOTE if part else FIRST)
     return out
 
@@ -262,15 +272,8 @@ def failed(ws, findings):
     c.log("STORY-FAIL %s" % name)
 
 
-def stops(c, lanes):
-    """Keep active stories on their assigned lanes when the run is resumed."""
+def stops(c):
+    """Stories need the gate on and no relay."""
     if not c.gate_on and _read(c)[0].story:
         raise Stop("story claims require verification. Enable the gate before starting")
-    found = active(c)
-    if found and lanes > 1:
-        mode_ok("stories_lanes", stories=len(load(c)) < 2, lanes=lanes)
-    if found:
-        for key, owner in c.all.items():
-            if key.startswith("story_lane.") and not (owner == "0" if lanes == 1 else 1 <= int(owner) <= lanes):
-                raise Stop("resume with the original lanes while story %s is claimed" % key.split(".", 1)[1])
-    mode_ok("stories_relay", stories=found, relay=c.relay)
+    mode_ok("stories_relay", stories=active(c), relay=c.relay)

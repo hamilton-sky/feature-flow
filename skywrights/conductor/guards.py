@@ -4,14 +4,13 @@ snapshotted the code, the smoke test), with the whole gate once per run at the b
 next before it judges anything. Also the owner check every command makes, the handoff, and the re-plan prompt."""
 
 import hashlib
-import os
 import re
 import time
 from pathlib import Path
 
-from skywrights.conductor import lane_policy, prompts
+from skywrights.conductor import prompts
 from skywrights.verify import checks, floorguard, gate
-from skywrights.plan import proof, repaircheck, status, tickets
+from skywrights.plan import proof, repaircheck, tickets
 from skywrights.infra import envvars, git
 from skywrights.conductor import budget, health, planning, repair, specialty_plan, stories
 from skywrights.conductor.errors import Stop
@@ -40,8 +39,7 @@ def check_owner(c):
 
 
 def before_start(c):
-    """start's checks before it takes the feature: the owner (takeover), the lanes, the driver. Returns
-    (takeover, the lanes wanted, the driver)."""
+    """start's checks before it takes the feature: the owner (takeover), the driver. Returns (takeover, the driver)."""
     engineering.check_plan(c, start=True)
     problems = proof.plan_issues(c.at(c.plan))
     if problems:
@@ -53,20 +51,7 @@ def before_start(c):
                    % (c.feature, owner[:8]))
     if c.settings.mode:
         c.log("MODE-%s" % c.settings.mode.upper())
-    busy = c.lane_sched().busy_lanes()
-    wanted, auto = lanes_wanted(c, busy)
-    mode_ok("lanes_range", lanes=wanted)
-    mode_ok("lanes_relay", lanes=wanted, relay=c.relay)
-    mode_ok("lanes_top", lanes=wanted, cwd=Path.cwd().resolve(), top=c.top)
-    stories.stops(c, wanted)
-    if busy and wanted != c.num("lanes") and not auto:
-        raise Stop("lane(s) %s still hold tickets from the last session, which ran with %d lanes. start with "
-                   "that (commands.md Lanes:), or reset to drop them" % (",".join(map(str, busy)), c.num("lanes")))
-    if wanted > 1 and c.all.get("phase") in ("build", "review", "ask"):
-        raise Stop("finish the pending serial %s before switching to lanes. set commands.md's Lanes: to 1"
-                   % c.all["phase"])
-    if wanted > 1 and (repair.suspended(c) or c.all.get("repair_num")):
-        raise Stop("finish the in-progress serial repair before switching to lanes. set commands.md's Lanes: to 1")
+    stories.stops(c)
     driver = envvars.get("driver", "")
     mode_ok("driver", driver=driver)
     refuse_flow_json(c)
@@ -74,7 +59,7 @@ def before_start(c):
     relaxed(c)
     if not c.all.get("specialty_sha"):
         specialty_plan.pin(c, allow_unborn=True)
-    return takeover, wanted, driver
+    return takeover, driver
 
 
 def session_settings(c):
@@ -125,22 +110,6 @@ def relaxed(c):
         c.log("GATE-END" if c.settings.gate_every == 0 else "GATE-BATCH-%d" % c.settings.gate_every)
 
 
-def lanes_wanted(c, busy):
-    """Resolve the plan and environment once. Read the graph only when auto needs a fresh width."""
-    value = "" if envvars.get("lanes") else tickets.commands_text_value(c.show_head(c.commands), "Lanes")
-    fresh = value.strip().lower() == "auto" and not busy
-    folder = tickets.ticket_folder(c.plan)
-    graph = tickets.Graph(tickets.ticket_files(folder)) if fresh else None
-    story = graph is not None and c.gate_on and len(set(graph.story.values())) == 1
-    serial = lane_policy.serial_reason(os.environ, c.fast(), c.relay, Path.cwd().resolve() == c.top, story)
-    width = status.width_of(graph, str(c.commands))[0] if fresh and not serial else 1
-    wanted, auto, _ = lane_policy.decide(value, os.environ, profile=c.profile, width=width,
-                                         busy=c.num("lanes") if busy else 0, serial=serial)
-    if fresh and not serial:
-        c.log("LANES-AUTO-%d" % wanted)
-    return wanted, auto
-
-
 def handoff(c):
     """Release the owner; the user continues in a new session with the printed line."""
     c.all["owner"] = ""
@@ -160,8 +129,6 @@ def replan_prompt(c, mode=None, consulted=None):
         raise Stop("replan-prompt takes nothing, or repair, not %s" % mode)
     if mode == "repair":
         require_plan_repair(c)
-    if c.lane_sched().busy_lanes():
-        raise Stop("lanes hold tickets. run replan-prompt once no lane is busy")
     if consulted is not None and mode != "repair":
         raise Stop("replan-prompt takes a consultant's answers only with repair: replan-prompt repair <file>")
     if mode == "repair":
@@ -266,59 +233,57 @@ def run_smoke(c):
 
 
 class Guard:
-    """run(c, busy) is None to go on, or the line to print instead of starting a ticket; a Stop stops the run.
-    busy lists the lanes that hold a ticket (always empty one ticket at a time). stage says when it runs: "pick"
-    before the scheduler picks the ticket, "start" once start_ticket has set the ticket up."""
+    """run(c) is None to go on, or the line to print instead of starting a ticket; a Stop stops the run.
+    stage says when it runs: "pick" before the scheduler picks the ticket, "start" once start_ticket has set the ticket up."""
 
     name = ""
     stage = "pick"
 
-    def run(self, c, busy):
+    def run(self, c):
         raise NotImplementedError
 
 
 class SessionHandoff(Guard):
-    """The tickets per session reached (busy lanes count): hand off, or with lanes still busy, wait for them."""
+    """The tickets per session reached: hand off."""
 
     name = "session"
 
-    def run(self, c, busy):
+    def run(self, c):
         from skywrights.conductor import interpreter
 
-        result = interpreter.walk(c, "run", {"stage": "handoff", "busy": busy})
+        result = interpreter.walk(c, "run", {"stage": "handoff"})
         return None if result is None else result.line
 
 
 class Replan(Guard):
-    """The re-plan check, only with no lane busy."""
+    """The re-plan check."""
 
     name = "replan"
 
-    def run(self, c, busy):
-        if not busy:
-            check_replan(c)
+    def run(self, c):
+        check_replan(c)
         return None
 
 
 class Budget(Guard):
-    """The time budget; its re-plan offer only with no lane busy, as a stop while lanes work would strand them."""
+    """The time budget and its re-plan offer."""
 
     name = "budget"
 
-    def run(self, c, busy):
-        budget.check_budget(c, offer=not busy)
+    def run(self, c):
+        budget.check_budget(c)
         return None
 
 
 class BaseGate(Guard):
     """The whole gate once per run, at the base, before the first ticket: a red Lint or Test there would fail
     the first ticket's gate for something no builder may touch. Only with the base gate on (the standard and
-    careful profiles), the gate on and no lane busy."""
+    careful profiles) and the gate on."""
 
     name = "base"
 
-    def run(self, c, busy):
-        if busy or not c.settings.base_gate or not c.gate_on or c.all.get("base_gate"):
+    def run(self, c):
+        if not c.settings.base_gate or not c.gate_on or c.all.get("base_gate"):
             return None
         head = git.head() if c.all.get("delivery_id") else None
         result = checks.gate(c.scripts, c.feature, c.gate_timeout, log=c.log,
@@ -345,7 +310,7 @@ class Smoke(Guard):
     name = "smoke"
     stage = "start"
 
-    def run(self, c, busy):
+    def run(self, c):
         from skywrights.conductor import interpreter
 
         interpreter.walk(c, "ticket", {"stage": "start"})
@@ -355,14 +320,13 @@ class Smoke(Guard):
 BEFORE_TICKET = (SessionHandoff(), Replan(), Budget(), BaseGate(), Smoke())
 
 
-def before_ticket(c, busy=(), stage="pick", only=None):
+def before_ticket(c, stage="pick", only=None):
     """Run the guards of stage (those named in only, when given) in BEFORE_TICKET's order: the first line one
     returns, else None."""
-    busy = list(busy)
     for guard in BEFORE_TICKET:
         if guard.stage != stage or (only is not None and guard.name not in only):
             continue
-        line = guard.run(c, busy)
+        line = guard.run(c)
         if line is not None:
             return line
     return None

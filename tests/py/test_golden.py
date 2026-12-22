@@ -341,51 +341,6 @@ class Golden(unittest.TestCase):
         s.call("next")
         s.check()
 
-    def lanes_plan(self):
-        return (("01-a", "A", "—", ["Level: 2", "Touches: a/"]), ("02-b", "B", "—", ["Level: 2", "Touches: b/"]),
-                ("03-c", "C", "01", ["Level: 2", "Touches: a/"]))
-
-    def test_lanes(self):
-        s = Session(self, self.lanes_plan(), tickets_per_session="99", lanes="2")
-        s.start()
-        s.call("next")
-        s.call("next")
-        s.call("next")
-        s.scouts("1")
-        s.call("prompt", "1")
-        s.build(T2, {"b/y.txt": "y\n"}, lane=2)
-        s.call("next", "2")
-        s.build(T1, {"a/x.txt": "x\n"}, lane=1)
-        s.call("next", "1")
-        s.call("prompt", "2")
-        s.verdict(PASS, "2")
-        s.call("next", "2")
-        s.verdict(PASS, "1")
-        s.call("next", "1")
-        s.call("next")
-        s.build(T3, {"a/z.txt": "z\n"}, lane=1)
-        s.call("next", "1")
-        s.verdict(PASS, "1")
-        s.call("next", "1")
-        s.note("lane branches left: %d" % len(git(s.dir, "branch", "--list", "ff/*").split()))
-        s.check()
-
-    def test_fast_lanes(self):
-        s = Session(self, self.lanes_plan()[:2], tickets_per_session="99", lanes="2")
-        s.start(fast="1")
-        s.call("next")
-        s.call("next")
-        s.call("next")
-        s.build(T1, {"a/x.txt": "a\n"}, lane=1)
-        s.call("next", "1")
-        s.build(T2, {"b/y.txt": "b\n"}, lane=2)
-        s.call("next", "2")
-        s.call("next", "1")  # the feature review has no lane
-        s.call("prompt")
-        s.verdict(PASS)
-        s.call("next")
-        s.check()
-
     def write_tests(self, s, text=PASSES_WHEN_BUILT):
         s.write(ACCEPT, text)
         s.repo.commit("test(f): acceptance tests")
@@ -403,28 +358,6 @@ class Golden(unittest.TestCase):
         s.call("next")
         s.verdict(PASS)
         s.call("next")
-        s.check()
-
-    def test_lanes_acceptance(self):
-        plan = (("01-a", "A", "—", ["Level: 2", "Touches: a/"]), ("02-b", "B", "—", ["Level: 2", "Touches: b/, feature.txt"]))
-        s = Session(self, plan, commands="Acceptance: `%s %s`\n" % (PYTHON, ACCEPT), spec=SPEC,
-                    tickets_per_session="99", scouts="off", lanes="2")
-        s.start()
-        s.call("next")
-        s.call("prompt", "1")  # the tester has no lane
-        s.call("prompt")
-        self.write_tests(s)
-        s.call("next")
-        s.call("next")
-        s.call("next")
-        s.build(T1, {"a/x.txt": "x\n"}, lane=1)
-        s.call("next", "1")
-        s.verdict(PASS, "1")
-        s.call("next", "1")
-        s.build(T2, {"b/y.txt": "y\n", "feature.txt": "done\n"}, lane=2)
-        s.call("next", "2")
-        s.verdict(PASS, "2")
-        s.call("next", "2")
         s.check()
 
     def test_agent(self):
@@ -458,29 +391,6 @@ class Golden(unittest.TestCase):
         s.call("next")
         s.check()
 
-    def test_ask_in_a_lane(self):
-        s = Session(self, self.lanes_plan()[:2], tickets_per_session="99", lanes="2")
-        s.start()
-        s.call("next")
-        s.call("next")
-        s.call("next")
-        s.append(T1, "\n## Ask: architect\n\nShould the cache live in a/ or b/?\n", lane=1)
-        s.call("next", "1")
-        s.scouts("1")
-        s.call("prompt", "1")
-        s.verdict("## Answer\n\nIn a/.\n\nANSWER: GIVEN\n", "1")
-        s.call("next", "1")
-        s.call("prompt", "1")
-        s.build(T1, {"a/x.txt": "x\n"}, lane=1)
-        s.call("next", "1")
-        s.verdict(PASS, "1")
-        s.call("next", "1")
-        s.build(T2, {"b/y.txt": "y\n"}, lane=2)
-        s.call("next", "2")
-        s.verdict(PASS, "2")
-        s.call("next", "2")
-        s.check()
-
     def test_failing_feature_review(self):
         s = Session(self, (("01-a", "A", "—", ["Level: 1"]), ("02-b", "B", "01", ["Level: 2"])),
                     tickets_per_session="99", scouts="off")
@@ -503,13 +413,8 @@ class Golden(unittest.TestCase):
 
     def test_mode_errors(self):
         s = Session(self, (("01-a", "A", "—", ["Level: 2"]),))
-        s.call("start", lanes="2", relay="1")
-        s.call("start", lanes="9")
-        s.call("start", lanes="x")
         s.call("start", driver="robot")
         s.call("start", fast="2")
-        s.repo.path("sub").mkdir()
-        s.call_in(s.repo.path("sub"), "start", lanes="2", dir=str(s.dir / "plans"))
         s.start()  # nothing was kept from the refused starts
         s.check()
 

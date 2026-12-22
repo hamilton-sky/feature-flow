@@ -96,7 +96,7 @@ def verify(c, paths):
             if source:
                 raise Stop("the full gate failed at completion on revision %s. Inspect the gate log" % head[:12])
         for path, checks in per_ticket.items():
-            if (not checks and not previous and current and not c.scheduler().lanes
+            if (not checks and not previous and current
                     and c.all.get("ticket_pass." + tickets.number(path)) == head):
                 continue
             c.st.update({"ticket": path, "num": tickets.number(path), "base": head,

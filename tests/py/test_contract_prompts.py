@@ -98,10 +98,6 @@ class Direct(Case):
             self.assertNotIn("--serve", text)
             if retry:
                 self.assertIn("The debugging guide follows", text)
-        lane = prompts.build("build", SCRIPTS, "f", "plans/f/tasks/01-a.md", "01", "abc", workdir=("/tmp/w", "b"))
-        self.check(lane, "builder")
-        self.assertIn("Status: resolved", lane)
-        self.assertNotIn("Status: submitted", lane)
 
     def test_story_builder_only_receives_the_story_completion_status(self):
         for retry in (False, True):
@@ -165,7 +161,7 @@ class Direct(Case):
             self.assertEqual(text.count(contract.ending("planner")), 1)
 
     def test_the_scout_prompt_puts_the_section_before_role(self):
-        text = scouts.prompt("You are a scout.", "builder", "What does it do?", workdir="w")
+        text = scouts.prompt("You are a scout.", "builder", "What does it do?")
         self.check(text, "scout")
         self.assertLess(text.index(HEADING), text.index("ROLE: builder"))
 

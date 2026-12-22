@@ -13,7 +13,7 @@ import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from skywrights.commands import doctor, drive_result, retro, retro_events, run_loop
+from skywrights.commands import doctor, drive_result, retro, retro_events
 from skywrights.conductor import role_events
 from unittest.mock import patch
 from skywrights.infra import state
@@ -104,20 +104,12 @@ class NativeRetrospective(unittest.TestCase):
         self.assertEqual(report["external_scout_returns"], 1)
         self.assertNotIn("private-scout-content", output)
 
-    def test_live_wait_is_distinct_from_owner_policy_stop(self):
-        flags = {"lanes": "2", "SKYWRIGHTS_MODE": "feature"}
+    def test_owner_policy_stop_is_blocked(self):
+        flags = {"SKYWRIGHTS_MODE": "feature"}
         code, line = self.repo.flow("start", **flags)
         self.assertEqual(code, 0)
         flags["session"] = line.split()[-1]
         self.assertTrue(self.repo.flow("next", **flags)[1].startswith("BUILD "))
-        code, line = self.repo.flow("next", **flags)
-        self.assertEqual(code, 0)
-        self.assertTrue(line.startswith("WAIT "))
-        self.assertEqual(run_loop.wake_for(line, "f")[0], "waiting")
-        self.assertEqual(drive_result.exit_code("waiting"), 18)
-        report = json.loads(self.retro("--strict").stdout)
-        self.assertEqual(report["status"], "waiting")
-        self.assertEqual(report["stops"], 0)
         flags.pop("session")
         code, line = self.repo.flow("next", **flags)
         self.assertEqual(code, 1)

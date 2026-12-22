@@ -1,17 +1,17 @@
 """The ticket graph reader, ported from the bash script of the same name.
 
-usage: python3 scripts/flow-status.py <feature> [--next | --ready | --counts | --check | --lint [--baseline <commit>] | --doctor [--trust <digest>] | --mermaid [plain] | --json | --width | --clean [--yes] | --eval [--later] | --import <tasks.md or folder> [--dry-run] | --fix <diagnosis.md> [--dry-run]]
+usage: python3 scripts/flow-status.py <feature> [--next | --ready | --counts | --check | --lint [--baseline <commit>] | --doctor [--trust <digest>] | --mermaid [plain] | --json | --clean [--yes] | --eval [--later] | --import <tasks.md or folder> [--dry-run] | --fix <diagnosis.md> [--dry-run]]
 Exit codes for --next: 0 a ready ticket path is printed, 10 all done, 11 unfinished but nothing ready.
 --ready prints every ready ticket path, one per line, with the same exit codes.
 """
 
 import os
 
-from skywrights.plan import commands as plan_commands, tickets
+from skywrights.plan import tickets
 from skywrights.plan.lint import _check, _under, lint, specialty_problems
 from skywrights.infra import envvars, suggest
 
-USAGE = "usage: python3 scripts/flow-status.py <feature> [--next | --ready | --counts | --check | --lint [--baseline <commit>] | --doctor [--trust <digest>] | --mermaid [plain] | --json | --width | --clean [--yes] | --eval [--later] | --import <tasks.md or folder> [--dry-run] | --fix <diagnosis.md> [--dry-run]]"
+USAGE = "usage: python3 scripts/flow-status.py <feature> [--next | --ready | --counts | --check | --lint [--baseline <commit>] | --doctor [--trust <digest>] | --mermaid [plain] | --json | --clean [--yes] | --eval [--later] | --import <tasks.md or folder> [--dry-run] | --fix <diagnosis.md> [--dry-run]]"
 
 
 def jstr(s):
@@ -122,9 +122,6 @@ def _report(g, mode, opt, feature, out, err, root="plans", cwd=None):
                   '"waiting":%d,"parked":%d,"unknown":%d,"ready":%d}}\n' % ((jstr(feature), ",".join(parts)) + counts))
         return 0
 
-    if mode == "--width":
-        return width(g, os.path.join(root, feature), cwd, out)
-
     if mode == "--mermaid":
         out.write("flowchart TD\n")
         for t in g.order:
@@ -158,47 +155,6 @@ def _report(g, mode, opt, feature, out, err, root="plans", cwd=None):
         bl = ",".join("%02d" % d for d in g.blk[t])
         out.write("%s  %-9s %-6s %-12s %s\n" % (g.lab[t], g.stat[t], "READY" if ready[t] else "-",
                                                  "after " + bl if bl else "", g.title[t]))
-    return 0
-
-
-def width_of(g, commands):
-    """(how many of the plan's open tickets can build at once, [(ticket, the one it waits for, why)]), from the
-    tickets' Touches:, Level: and Blocked by: lines and the Shared: line of commands.md."""
-    from skywrights.conductor import lanes
-    shared = lanes.touches("Touches: " + tickets.commands_value(commands, "Shared")) or []
-    info = lanes.footprints(g)
-    items = [(t, *info[t], g.blk[t],
-              g.stat[t] in ("resolved", "parked")) for t in g.order]
-    return lanes.plan_width(items, shared)
-
-
-def schedule(g, commands, cwd, wide, env=None, *, plan_dir=None):
-    from skywrights.conductor import lanes
-    shared = lanes.touches("Touches: " + tickets.commands_value(commands, "Shared")) or []
-    directory = plan_dir if plan_dir is not None else os.path.dirname(commands)
-    return lanes.schedule(g, commands, cwd, os.environ if env is None else env, wide, shared, directory)
-
-
-def starts_text(g, commands, cwd, wide, env=None, *, plan_dir=None):
-    ready, compatible, starts, why = schedule(g, commands, cwd, wide, env, plan_dir=plan_dir)
-    return "%d ready, %d compatible, %d starting: %s (%s)" % (
-        len(ready), len(compatible), len(starts), ", ".join(g.lab[t] for t in starts) or "none", why)
-
-
-def width(g, plan_dir, cwd, out):
-    commands = _under(cwd, plan_commands.resolve(plan_dir, cwd or "."))
-    wide, waits = width_of(g, commands)
-    out.write("up to %d ticket%s can build at once\n" % (wide, "" if wide == 1 else "s"))
-    out.write(starts_text(g, commands, cwd, wide, plan_dir=os.path.abspath(_under(cwd, plan_dir))) + "\n")
-    if waits:
-        out.write("Plan conflicts at full width\n")
-    for t, other, why in waits:
-        out.write("  %s waits for %s: %s\n" % (g.lab[t], g.lab[other], why))
-        if (why.startswith("level 3 shares") and t in g.story and other in g.story
-                and g.story[t] != g.story[other]):
-            out.write("    Stories %s and %s reserve all their tickets' paths. Level 3 keeps work in the "
-                      "same top-level folder serial even when individual files differ.\n"
-                      % (g.story[t], g.story[other]))
     return 0
 
 

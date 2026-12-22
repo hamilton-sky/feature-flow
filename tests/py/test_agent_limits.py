@@ -96,7 +96,7 @@ class AgentTimeout(unittest.TestCase):
     def test_each_mode_has_its_default_in_minutes(self):
         for mode, minutes in (("fix", 30), ("small", 30), ("feature", 45), ("explore", 45), ("careful", 60)):
             self.assertEqual(self.seconds("Mode: `%s`\n" % mode), minutes * 60, mode)
-            self.assertEqual(modes.AGENT_MINUTES[modes.MODES[mode]] * 60, minutes * 60, mode)
+            self.assertEqual(modes.AGENT_MINUTES[mode] * 60, minutes * 60, mode)
 
     def test_a_plan_with_no_mode_gets_the_feature_default(self):
         self.assertEqual(self.seconds(), 45 * 60)

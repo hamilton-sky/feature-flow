@@ -19,7 +19,7 @@ from skywrights.conductor.replies import SECOND
 
 class Final(Phase):
     name = "final"
-    lane_scoped = False
+    ticket_scoped = False
     who = "feature review"
 
     @classmethod
@@ -95,7 +95,7 @@ class Final(Phase):
             return Outcome(ws.scheduler().resume())
         if verdict == "fail" and story:
             if ws.get("scout_key") == ws.phase_key() and scouts.section(
-                    ws.state_file.parent, ws.feature, ws.scout_slot(), ws.num("scout_n")):
+                    ws.state_file.parent, ws.feature, "", ws.num("scout_n")):
                 ws.all["story_scout_scope"] = cls.story_scout_scope(ws, story[0])
             stories.failed(ws, state.read_text(ws.findings_file, "findings") or "")
             return Outcome(ws.scheduler().resume())

@@ -1,14 +1,9 @@
-"""The Workspace a phase works in: the main worktree, lane k, or the integration worktree that `integrate`
-merges in. It holds the folder, the state view (the run's keys plain, a lane's keys as `L<k>.<key>`), the lane
-number (0 outside lanes) and the repo top, and the per-ticket steps that read them. Phases, schedulers, guards
-and build checks read the state, the lane and the lane word from the Workspace they are handed.
-
-The Conductor is the main worktree's Workspace: one ticket at a time, the run-wide phases and the facade's own
-commands work on it. A lane's or the integration worktree's Workspace is its own object over the Conductor:
-what it does not hold itself (the settings, the paths, the scheduler, the whole run state) comes from there.
+"""The Workspace a phase works in: the main worktree. It holds the state view, the repo top and the per-ticket
+steps that read them. Phases, schedulers, guards and build checks read the state from the Workspace they are
+handed. The Conductor is that Workspace: one ticket at a time, the run-wide phases and the facade's own commands
+work on it.
 """
 
-import contextlib
 from pathlib import Path
 
 from skywrights.infra import envvars, redaction
@@ -25,37 +20,16 @@ from skywrights.conductor.policy.levels import CONVERT
 from skywrights.conductor.policy.review import FINDING, FULL_ROUNDS
 from skywrights.conductor.store import NOTE_SEP, TicketState
 
-MAIN, LANE, INTEGRATION = "main", "lane", "integration"
-
 
 class Workspace:
-    folder = None  # the folder git, the checks and relative paths work in; None: the working folder
+    folder = None  # the folder git and relative paths work in: None, the working folder
+    lane = 0  # kept in the records that name it (consultations, specialty handoffs, story claims)
+    prompts_top = "."  # where prompts look for an install's .skywrights/
 
-    def __init__(self, c, kind=MAIN, lane=0, folder=None):
+    def __init__(self, c):
         self.c = c
-        self.kind = kind
-        self.lane = lane  # 0 outside lanes
-        self.top = c.top  # the main worktree's top
-        self.folder = Path(folder) if folder is not None else None  # None: the working folder, never changed
-        self.st = TicketState(c.all, lane)  # the run's keys plain, a lane's as L<k>.<key>
-        # where prompts look for an install's .skywrights/: as before, the working folder in the main worktree,
-        # the main worktree's top elsewhere, so the guides and roles are never a lane's copies
-        self.prompts_top = "." if kind == MAIN else str(c.top)
-
-    def __getattr__(self, name):
-        """What a lane's or the integration Workspace does not hold itself comes from the Conductor."""
-        c = self.__dict__.get("c")
-        if c is None or c is self:
-            raise AttributeError(name)
-        return getattr(c, name)
-
-    @contextlib.contextmanager
-    def entered(self):
-        """Work in this Workspace. The working folder never changes: every helper gets cwd=self.folder, and a
-        relative ticket or plan path is read and written through at()."""
-        if self.folder is not None and self.all.get("project_commands_sha"):
-            self.c.check_project_commands(self.folder)
-        yield self
+        self.top = c.top
+        self.st = TicketState(c.all)
 
     def at(self, path):
         """path, relative to this Workspace's folder, for a file read or write; unchanged without a folder."""
@@ -89,12 +63,6 @@ class Workspace:
 
     def ticket_name(self):
         return tickets.name(self.ticket())
-
-    def lane_word(self):
-        return " %d" % self.lane if self.lane else ""
-
-    def scout_slot(self):
-        return "L%d" % self.lane if self.lane else ""
 
     def count_run(self):
         runs = self.num("runs") + 1
@@ -145,7 +113,7 @@ class Workspace:
 
     def prompt_text(self):
         phase = self.pending()
-        if not phase.lane_scoped:
+        if not phase.ticket_scoped:
             raise NoPhase("no BUILD or REVIEW is pending for %s" % self.feature)
         return phase.prompt(self)
 
@@ -166,13 +134,13 @@ class Workspace:
             raise NoPhase("no BUILD or REVIEW is pending for %s" % self.feature)
         found = self.scout_questions()  # the tester's raises NoPhase: it gets no scouts
         folder = self.state_file.parent
-        scouts.clear(folder, self.feature, self.scout_slot())
+        scouts.clear(folder, self.feature, "")
         self.st["scout_key"] = self.phase_key()
         self.st["scout_n"] = len(found)
         self.save()
         if found:
             self.log("SCOUTS-%d" % len(found))
-        return scouts.listing(folder, self.feature, self.scout_slot(), found)
+        return scouts.listing(folder, self.feature, "", found)
 
     def show_head(self, path):
         """path's text at HEAD of the main worktree, or "" when it is not there."""
@@ -185,7 +153,7 @@ class Workspace:
         """The scout replies saved for the phase handed out last, as a section for its prompt, or ""."""
         if self.get("scout_key") != self.phase_key():
             return ""
-        text = scouts.section(self.state_file.parent, self.feature, self.scout_slot(), self.num("scout_n"),
+        text = scouts.section(self.state_file.parent, self.feature, "", self.num("scout_n"),
                               on_reply=lambda k: role_events.scout(self, k, returned=True))
         return text
 
@@ -358,8 +326,7 @@ class Workspace:
                        % (who, rule, sha[:12], "question" if rule == "a consultant" else "review", sha[:12]))
         if git.tracked_clean(cwd=self.folder):
             return ""
-        patch = self.state_file.parent / ("edit-%s-%s%s.patch" % (self.feature, self.get("num") or "plan",
-                                                                    "-L%d" % self.lane if self.lane else ""))
+        patch = self.state_file.parent / ("edit-%s-%s.patch" % (self.feature, self.get("num") or "plan"))
         first, attempt = patch, 1
         while patch.exists():
             attempt += 1

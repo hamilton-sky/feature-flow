@@ -53,8 +53,6 @@ def wake_for(line, feature):
     """(reason, what to do) when the conductor line needs the orchestrator, else None for a routine step."""
     words = line.split()
     kind = words[0] if words else ""
-    lane = {"BUILD": len(words) > 4, "REVIEW": len(words) > 4 and words[-1] != "pair", "TEST": False,
-            "ASK": len(words) > ASK_WORDS}
     if kind == "DONE":
         return "done", "%s. Report it: the result's eval field names the run's eval.json when there is one, else record it with skywrights retro %s --eval" % (line, feature)
     if kind == "HANDOFF":
@@ -68,10 +66,6 @@ def wake_for(line, feature):
         if "replan-prompt" in reason:
             return "replan", "%s. Re-plan or repair the plan, then continue with skywrights run --resume %s" % (reason, feature)
         return "stop", "%s. Report it and show skywrights doctor %s" % (reason, feature)
-    if kind == "WAIT":
-        return "waiting", "Wait for the active worker, then check the conductor again"
-    if kind in lane and lane[kind]:
-        return "lanes", "%s. run is serial: set commands.md's Lanes: to 1" % line
     if kind in ("BUILD", "REVIEW", "ASK", "TEST") and len(words) >= {"BUILD": 4, "REVIEW": 4, "ASK": 5, "TEST": 3}[kind]:
         return None
     return "unknown", "the conductor said %r, which run does not know" % line

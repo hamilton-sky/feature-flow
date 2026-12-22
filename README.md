@@ -73,7 +73,7 @@ The CLI uses `--route auto` to select a path. `quick` handles a low-risk edit wi
 | `fix` | one bug with one cause: a failing test first, then the fix, one reviewer |
 | `small` | a clear change: tickets in batches, one review of the whole feature at the end |
 | `feature` | most work, and the default: the quick checks after every ticket, the full tests and one review every 3 tickets, two reviewers side by side |
-| `careful` | code where a wrong "done" is expensive: the full test suite and two reviewers for every ticket |
+| `careful` | code where a wrong "done" is expensive: the full test suite after every ticket and two reviewers for each story or checkpoint |
 | `explore` | an idea you are not sure of yet: a brainstorm first, then built as `feature` |
 
 Name one in the command (`/skywrights csv-export careful`), or let Skywrights choose one and explain why in the plan. You can change it before approving. A level 3 ticket keeps its own review in every mode. [docs/modes.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/modes.md) has what each mode sets. When the full checks run can also be set on its own, every ticket or every few tickets, and tickets that touch different files can build side by side. [docs/speed.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md) covers all of it. `skywrights config <feature>` shows the mode and every setting a run will use, and where each came from.
@@ -90,7 +90,7 @@ Name one in the command (`/skywrights csv-export careful`), or let Skywrights ch
 | Fix a bug: find the cause, then one checked ticket ([how](https://github.com/hamilton-sky/skywrights/blob/main/docs/fix.md)) | `/skywrights empty-export fix` | `$skywrights empty-export fix` |
 | Weigh ways to build it first | `/skywrights csv-export brainstorm` | `$skywrights csv-export brainstorm` |
 | Small, clear change: one review at the end | `/skywrights csv-export small` | `$skywrights csv-export small` |
-| Costly to get wrong: full checks and review per ticket | `/skywrights csv-export careful` | `$skywrights csv-export careful` |
+| Costly to get wrong: full checks per ticket, a pair of reviewers per story | `/skywrights csv-export careful` | `$skywrights csv-export careful` |
 | Not sure what to build yet | `/skywrights csv-export explore` | `$skywrights csv-export explore` |
 | Another agent drives the session | `/skywrights csv-export agent` | `$skywrights csv-export agent` |
 
@@ -124,7 +124,7 @@ builder subagent builds the ticket and commits
 any failure → back to the builder with the findings, a few rounds at most, then the run stops for you
 ```
 
-Every check but the review is a script, not an agent, so a builder cannot talk its way past it. The **gate** is your own commands from the plan's `commands.md`. The **floor guard** reads the diff for work that weakens the checks. A ticket marked `Test first: yes` must also show a failing test commit before the code. With the `standard` and `fast` profiles, the full test suite and the review of level 1 and 2 tickets wait for a checkpoint every few tickets (or the end), and a failure there is traced back to the one ticket that caused it.
+Every check but the review is a script, not an agent, so a builder cannot talk its way past it. The **gate** is your own commands from the plan's `commands.md`. The **floor guard** reads the diff for work that weakens the checks. A ticket marked `Test first: yes` must also show a failing test commit before the code. With the `feature` and `small` modes, the full test suite and the review of level 1 and 2 tickets wait for a checkpoint every few tickets (or the end), and a failure there is traced back to the one ticket that caused it.
 
 Each ticket has a **level**, set by the planner and approved by you with the plan. The script can raise it from what the diff touches, and nobody but you can lower it.
 
@@ -142,7 +142,6 @@ Each ticket has a **level**, set by the planner and approved by you with the pla
 | [Acceptance tests](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md#acceptance-tests-the-tester) | a tester writes tests from the spec before any code; builders cannot change them |
 | [Ask the architect, designer or PO](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md#questions-for-the-architect-designer-or-product-owner) | agents answer design and product questions before they reach you |
 | [Read-ahead helpers](https://github.com/hamilton-sky/skywrights/blob/main/docs/helpers.md#scouts) | cheap agents read the code and the web ahead of each step |
-| [Side by side](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md#tickets-side-by-side-lanes) | tickets that touch different files build at the same time, in their own worktrees |
 | [Time budget](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md#a-time-budget) | switches to fast mode by itself when the run takes too long |
 | [Graph view](https://github.com/hamilton-sky/skywrights/blob/main/docs/how-it-works.md#see-the-graph) | an animated page of the tickets, with a replay of the run |
 | [Run record](https://github.com/hamilton-sky/skywrights/blob/main/docs/field-run.md#recording-a-run-eval) | `eval.json`: cost, time, and what each check caught |

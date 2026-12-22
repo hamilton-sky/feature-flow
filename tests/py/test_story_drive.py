@@ -323,14 +323,8 @@ class StoryDrive(unittest.TestCase):
         self.assertNotIn("STORY-BUILD", self.repo.log())
         self.assertEqual([line.split()[2] for line in seen if line.startswith("BUILD")], ["01", "02", "03"])
 
-    def test_lanes_and_relay_stop_a_plan_with_stories(self):
+    def test_relay_stops_a_plan_with_stories(self):
         spec = [("s1", []), ("s1", []), ("s1", [])]
-        self.setup(spec, depths=(("s1", "light"),), lanes="2")
-        self.assertNotEqual(self.start[0], 0)
-        self.assertIn("lanes", self.start[1])
-        self.setup(spec, depths=(("s1", "light"),), extra="Lanes: 2\n")
-        self.assertNotEqual(self.start[0], 0)
-        self.assertIn("Lanes:", self.start[1])
         self.setup(spec, depths=(("s1", "light"),), relay="1")
         self.assertNotEqual(self.start[0], 0)
         self.assertIn("relay", self.start[1])

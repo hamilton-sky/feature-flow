@@ -1,6 +1,6 @@
 """The `Python:` line of commands.md: the interpreter the prompts' script commands run with.
 
-prompts._runner and phases.base.lane_runner rewrite `python3 scripts/<name>` through one helper,
+prompts._runner rewrites `python3 scripts/<name>` through one helper,
 prompts.point_scripts, which takes the interpreter from that line. Without it the word stays python3.
 """
 
@@ -16,7 +16,6 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights.conductor import prompts  # the package under test, from this checkout
-from skywrights.conductor.phases import base
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -57,16 +56,10 @@ class RewriteTests(unittest.TestCase):
         self.assertIn("`python %s f --next`" % shlex.quote(folder.absolute().as_posix() + "/flow-status.py"), text)
         self.assertIn("python3 -m unittest", text)  # only script commands change
 
-    def test_runner_and_lane_runner_share_the_rewrite(self):
+    def test_runner_shares_the_rewrite(self):
         folder = Path(tempfile.gettempdir()) / "lane-home" / "scripts"
         for word in ("python3", "python", "py -3"):
-            self.assertEqual(base.lane_runner(TEXT, folder, word), prompts.point_scripts(TEXT, folder, word))
             self.assertEqual(prompts._runner(TEXT, folder, word), prompts.point_scripts(TEXT, folder, word))
-
-    def test_a_lane_rewrites_text_prompts_already_gave_the_word(self):
-        folder = Path(tempfile.gettempdir()) / "lane-home" / "scripts"
-        once = prompts.point_scripts(TEXT, None, "python")
-        self.assertEqual(base.lane_runner(once, folder, "python"), prompts.point_scripts(TEXT, folder, "python"))
 
 
 class DriveTests(unittest.TestCase):

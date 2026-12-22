@@ -6,12 +6,6 @@ Every script command and every setting. The skill runs these for you; you need t
 
 The `skywrights` command comes in two profiles ([install.md](install.md#profiles)). The lean engine answers `run`, `status`, `resume`, `reset`, `doctor`, `config`, `models`, `retro`, `publish` (verify only) and `--version`; `install`, `uninstall`, `import`, `eval`, `report` and `publish --draft` need the full install, and the engine says so and exits 2.
 
-## Check the first assignments
-
-Run `python3 scripts/flow-status.py FEATURE --width` from the repository root. The first line estimates peak concurrency across the plan. The next line shows unleased ready tickets, how many can safely coexist with current work (up to four), and the assignments that fit the available lanes. The preview assumes startup checks pass. It does not reserve work. A ticket can be ready while another holds the same file or protected folder.
-
-Use `Lanes: auto` for independent work. Feature mode can use four lanes and careful mode can use two automatically. Each story holds one lane. Two or more independent stories can use separate lanes in the interactive conductor. Explicit counts remain authoritative. Older plans without a setting keep one lane. Run `python3 benchmarks/lane_replay.py` in a source checkout to compare four schedules without starting agents.
-
 ## Check the runner and map requirements
 
 `skywrights run` checks the launcher, duplicate command settings and simple executable names before starting agents for a new task. It checks the selected plan configuration after approval. Dry runs never execute probes. A resume uses the existing session and checks.
@@ -100,7 +94,6 @@ skywrights retro [feature] --models [--launcher claude|codex|subagent] [--role R
 skywrights retro <feature> --usage <role> <tokens> [<model>]   record the tokens one subagent used, for eval where no Claude Code transcript can be read (`run` records its own agents)
 skywrights retro <feature> --usage                      what the run recorded: tokens by role, model and ticket
 skywrights mode-fit <feature> [set <mode>]              the drafted plan's MODE-FIT line; set rewrites its Mode: line
-python3 scripts/flow-status.py <feature> --width          how many tickets can build at once, and why each waiting ticket waits
 python3 scripts/flow-status.py <feature> --clean [--yes]  list (or delete) the brainstorm's spent files once the plan is accepted
 python3 scripts/flow-status.py <feature> --mermaid        the ticket graph, coloured by status (add "plain" for none)
 python3 scripts/flow-status.py <feature> --json           every ticket with status, blockers and readiness
@@ -145,13 +138,12 @@ A driver such as AI Teammate sets these with flags, not environment variables.
 | `--plan-docs-fix` | With `--plan-checklist`, allow one read-only citation proposal when only check 10 fails. |
 | `--claude-structured` | Ask Claude for structured replies. |
 
-`run` always builds with one lane (`Lanes:` is ignored), and an unattended run always stops on a re-plan, because a re-plan needs a person. Neither has a setting.
+`run` always builds one ticket at a time (a `Lanes:` line is ignored), and an unattended run always stops on a re-plan, because a re-plan needs a person. Neither has a setting.
 
 ### Plan lines that tune a run
 
 | Line | Meaning |
 |---|---|
-| `Lanes:` | `auto` or `1` to `4`: tickets with disjoint `Touches:` build side by side in worktrees (not with relay). |
 | `Gate:` | `each`, `batch N`, `end` or `off unsafe`: when the full gate and the review run. The mode picks without it. |
 | `Gate timeout:` | Minutes each gate command and the smoke test may run (default `30`, `0` for no limit). The driver derives its per-call timeout from it: (3 x minutes + 5) x 60 seconds, 5700 by default, with 30 used when it is `0`. |
 | `Agent timeout:` | Minutes one agent call may run, above `0`. The call's process group is killed and the run ends with `WAKE time` (exit 14); `run --resume` repeats the step. Without the line the [mode](modes.md#agent-time-limit) sets it: 60 for `careful`, 45 for `feature` and `explore`, 30 for `small` and `fix`. |
@@ -165,8 +157,8 @@ A [mode](modes.md) fills these; there is no variable for them. `skywrights confi
 
 | Setting | Meaning | Careful | Feature, explore | Small | Fix |
 |---|---|---|---|---|---|
-| `review` | when reviewers run: `ticket` (on every ticket), `story` (one per story, then one of the whole delivery) or `end` (one of the whole delivery, after the last ticket) | ticket | story | end | end |
-| `reviewers` | `2` runs a quality and a ticket reviewer side by side on a ticket's review (not in lanes); only `ticket` reviews are per ticket | 2 | 1 | 1 | 1 |
+| `review` | when reviewers run: `story` (one per story or checkpoint, then one of the whole delivery) or `end` (one of the whole delivery, after the last ticket); `ticket` (on every ticket) is a private test switch no mode sets | story | story | end | end |
+| `reviewers` | `2` runs a quality and a ticket reviewer side by side on each story or checkpoint review (not on the review of the whole delivery) | 2 | 1 | 1 | 1 |
 | `base_gate` | `on` runs the whole gate once at the base, before the first ticket, and stops if it is red | on | on | off | off |
 | `gate_full` | `1` runs the full Build, Test and Lint after every ticket, even with a `Quick:` line | 1 | unset | unset | unset |
 | `fast` | `1` defers the reviews of tickets below level 3 to one feature review at the end | 0 | unset | 1 | unset |
@@ -203,7 +195,6 @@ Every `FLOW_*` name of 0.75 and what replaced it. None is read: setting one stop
 | `FLOW_HOME`, `FEATURE_FLOW_HOME` | `SKYWRIGHTS_HOME` |
 | `FLOW_ON_REPLAN` | removed: an unattended run always stops on a re-plan |
 | `FLOW_REPAIR_MAX` | removed: three repairs a run |
-| `FLOW_LANES` | `Lanes:` in `commands.md`; `run` always uses one lane |
 | `FLOW_TICKETS_PER_SESSION` | the mode's default; `run --tickets-per-session N` |
 | `FLOW_PRIVATE_DIAGNOSTICS` | `run --private-diagnostics DIR` |
 | `FLOW_PLAN_REVISIONS` | `run --plan-revisions` |
@@ -222,6 +213,7 @@ Every `FLOW_*` name of 0.75 and what replaced it. None is read: setting one stop
 | `FLOW_PROGRESS` | removed: a progress line every 180 seconds |
 | `FLOW_AGENT_TIMEOUT` | removed: 900 seconds |
 | `FLOW_GATE_INPUTS` | removed |
+| `FLOW_LANES` | removed: `run` always builds one ticket at a time, and a `Lanes:` line is ignored |
 | `FLOW_MODEL_POLICY` | `Model policy:` in `commands.md` |
 | `FLOW_MODEL_PROVIDER`, `FLOW_MODEL_TIERS`, `FLOW_AVAILABLE_MODELS`, `FLOW_MODEL_ESCALATION` | the keys `model_provider`, `model_tiers`, `available_models`, `model_escalation` of the [private channel](#the-private-channel), for a host that is not Claude Code or Codex ([model routing](model-routing.md)) |
 | `FLOW_DIR`, `FLOW_TICKETS` | removed: `plans/` and `tasks/` |

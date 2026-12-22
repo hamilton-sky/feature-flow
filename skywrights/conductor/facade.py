@@ -21,7 +21,7 @@ from skywrights.conductor.phases import REGISTRY, specialty
 from skywrights.conductor.planning import Planner, one_scout
 from skywrights.conductor.policy.review import followups_only
 from skywrights.conductor.replies import demote, prompt_files, section_after  # the package exports them
-from skywrights.conductor.schedulers import BatchScheduler, LaneScheduler
+from skywrights.conductor.schedulers import BatchScheduler
 from skywrights.conductor.settings import Settings, check_project_commands
 from skywrights.conductor.store import RunState
 from skywrights.conductor.workspace import Workspace
@@ -39,7 +39,7 @@ class Conductor(Workspace):
         self.commands = commands.resolve(self.plan)
         if self.commands == commands.project().absolute():
             self.commands = commands.project()
-        for name in ("profile", "max_retries", "max_rounds", "gate_timeout", "gate_on", "small_files",
+        for name in ("max_retries", "max_rounds", "gate_timeout", "gate_on", "small_files",
                      "small_lines", "batch_size", "scouts_on", "relay", "invoke", "reviewers", "review"):
             setattr(self, name, getattr(settings, name))
         self.checks_ran = False
@@ -131,27 +131,25 @@ class Conductor(Workspace):
         if self.commands == commands.project():
             self.check_project_commands()
         completion.start(self)
-        takeover, wanted, driver = guards.before_start(self)
+        takeover, driver = guards.before_start(self)
         token = secrets.token_hex(8)
         if driver:
             self.all["driver"] = driver
         self.all["owner"] = owner_hash(token)
+        self.all["lanes"] = ""  # the recorded state keys still list it
         self.all["session_done"] = 0
-        self.all["lanes"] = wanted if wanted > 1 else ""
         guards.session_settings(self)
         self.save()
         self.log("TAKEOVER" if takeover else "START")
         guards.log_resumes(self)
         self.log("DRIVER-%s" % self.driver().upper())
-        if self.profile:
-            self.log("PROFILE-%s" % self.profile.upper())
         return "OK %s" % token
 
-    def next(self, lane=None):
+    def next(self):
         self.check_owner()
         guards.before_next(self)
         time_budget.tick(self)
-        wide = self.run_wide("next", lane)
+        wide = self.run_wide()
         if wide is not None:
             if not self.plan.is_dir():
                 raise Stop("no plan folder %s" % self.plan)
@@ -160,10 +158,6 @@ class Conductor(Workspace):
                 return line
             run_reset.counters(self)  # a reset that kept the tester's phase has none
             return wide.judge(self).line
-        if self.scheduler().lanes:
-            return self.scheduler().next(lane)
-        if lane is not None:
-            raise Stop("next %s: this run has no lanes (set commands.md's Lanes: to 2 or more for lanes)" % lane)
         self.scheduler().put_back()
         if not self.plan.is_dir():
             raise Stop("no plan folder %s" % self.plan)
@@ -177,38 +171,33 @@ class Conductor(Workspace):
         phase = REGISTRY.get(self.get("phase"))
         if phase is not None:
             return phase.judge(self).line
-        return self.scheduler().next(lane)
+        return self.scheduler().next()
 
     def scheduler(self):
-        """The scheduler of this call, picked once: lanes, else one ticket at a time (a batch when it may be)."""
+        """The scheduler of this call, picked once: one ticket at a time (a batch when it may be)."""
         if self.sched is None:
-            self.sched = LaneScheduler(self) if self.num_all("lanes") > 1 else BatchScheduler(self)
+            self.sched = BatchScheduler(self)
         return self.sched
 
-    def run_wide(self, command, lane):
-        """The class of the run-wide phase (the tester, the feature review) pending, else None. It has no lane."""
+    def run_wide(self):
+        """The class of the run-wide phase (the tester, the feature review) pending, else None."""
         phase = REGISTRY.get(self.all.get("phase"))
-        if phase is None or phase.lane_scoped:
-            return None
-        if lane is not None:
-            raise Stop("%s %s: the %s has no lane. run %s without one" % (command, lane, phase.who, command))
-        return phase
+        return None if phase is None or phase.ticket_scoped else phase
 
     def reset(self, num=None):
         """Put the feature back to a clean start: reopen a half-built ticket (or ticket num), commit that,
         and forget the run. The tickets stay the truth; only the conductor's note and counters go."""
         return run_reset.reset(self, num)
 
-    def prompt(self, lane=None, to_file=False):
+    def prompt(self, to_file=False):
         """The full prompt for the BUILD or REVIEW that `next` handed out (NoPhase when none is). to_file: in files,
         a `PROMPT-FILE <path> <sha256>` line each, so the session hands a subagent a path, not 20 KB of text."""
         self.check_owner()
-        wide = self.run_wide("prompt", lane)
-        with self.pending_phase("prompt", lane) as ws:
-            text = wide.prompt(self) if wide is not None else ws.prompt_text()
-            result = specialty.deliver(ws, text, lane=lane, to_file=to_file)
-            role_events.assigned(ws, len(text.split("\n%s\n" % SECOND)))
-            return result
+        wide = self.run_wide()
+        text = wide.prompt(self) if wide is not None else self.prompt_text()
+        result = specialty.deliver(self, text, to_file=to_file)
+        role_events.assigned(self, len(text.split("\n%s\n" % SECOND)))
+        return result
 
     def consult_prompt(self, role, question_file):
         """A consultant's prompt for the planner's question: before the plan exists, or during a repair of it."""
@@ -221,28 +210,17 @@ class Conductor(Workspace):
 
     # ---- scouts: cheap read only helpers the session spawns before a role starts --
 
-    def pending_phase(self, command, lane):
-        """A context with the Workspace of the pending phase: the run's (the feature review's too), or the lane's."""
-        if self.run_wide(command, lane) is not None:
-            return contextlib.nullcontext(self)
-        if self.scheduler().lanes or lane is not None:
-            sched = self.lane_sched()
-            return sched.workspace(sched.lane_number(lane, command)).entered()
-        return contextlib.nullcontext(self)
-
-    def scouts(self, lane=None):
+    def scouts(self):
         """`SCOUT <k> <agent> <reply file>` lines for the phase handed out last, or NONE. Clears old replies."""
         self.check_owner()
-        with self.pending_phase("scouts", lane) as ws:
-            return ws.list_scouts()
+        return self.list_scouts()
 
-    def scout_prompt(self, k, lane=None):
+    def scout_prompt(self, k):
         """The whole prompt of scout k for the phase handed out last."""
         self.check_owner()
-        with self.pending_phase("scout-prompt", lane) as ws:
-            if ws.get("scout_key") != ws.phase_key():
-                raise NoPhase("run scouts first: no scouts are listed for the phase pending for %s" % self.feature)
-            return one_scout(self, ws.scout_questions(), k, str(ws.folder.resolve()) if ws.lane else None, ws.prompts_top, ws)
+        if self.get("scout_key") != self.phase_key():
+            raise NoPhase("run scouts first: no scouts are listed for the phase pending for %s" % self.feature)
+        return one_scout(self, self.scout_questions(), k, self.prompts_top, self)
 
     def plan_scouts(self, brief):
         """The scouts before planning: saves the brief and lists `SCOUT` lines as `scouts` does."""
@@ -251,36 +229,18 @@ class Conductor(Workspace):
     def plan_scout_prompt(self, k):
         return Planner(self).plan_scout_prompt(k)
 
-    def verdict(self, reply, lane=None):
+    def verdict(self, reply):
         """Record the reviewer's reply. Exit 2 (NoPhase) unless a review is pending."""
         self.check_owner()
         reply = Path(reply).resolve()
         wide = REGISTRY.get(self.all.get("phase"))
-        if wide is not None and not wide.lane_scoped:
+        if wide is not None and not wide.ticket_scoped:
             paired.reject_outside_review(self, reply)
             if wide.takes_verdict:
-                if lane is not None:
-                    raise Stop("verdict for lane %s: the %s has no lane. run verdict without one" % (lane, wide.who))
                 self.all["findings_for"] = ""
             return wide.record(self, reply)
-        if self.scheduler().lanes or lane is not None:
-            sched = self.lane_sched()
-            k = sched.lane_number(lane, "verdict")
-            with sched.workspace(k).entered() as ws:
-                paired.reject_outside_review(ws, reply)
-                line = ws.pending().record(ws, reply)
-            self.all["findings_for"] = str(k)
-            self.save()
-            return line
         paired.reject_outside_review(self, reply)
         return self.pending().record(self, reply)
-
-    # ---- lanes: tickets side by side in their own worktrees ---------------
-
-    def lane_sched(self):
-        """The lane scheduler: this call's in a lane run, else one for the lane checks, start and reset."""
-        sched = self.scheduler()
-        return sched if sched.lanes else LaneScheduler(self)
 
     # ---- planning: stateless, the brief and the draft are all there is --
 

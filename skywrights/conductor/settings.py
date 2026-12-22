@@ -1,8 +1,8 @@
-"""The run settings, read once from the environment, the profile and commands.md, and MODE_RULES, the one
+"""The run settings, read once from the environment, the mode and commands.md, and MODE_RULES, the one
 table of which modes may run together.
 
 Validation stays lazy: Settings reads only what `Conductor.__init__` always read, in the same order, and
-each mode rule is asked where its check ran before (`start`, `lane_next`, `batch_for`).
+each mode rule is asked where its check ran before (`start`, `batch_for`).
 """
 
 from __future__ import annotations
@@ -17,23 +17,22 @@ from skywrights.infra import envvars, state
 from skywrights.conductor.errors import Stop
 
 
-MAX_LANES = 4
 MAX_BATCH = 5  # most tickets one builder takes at once in fast mode
 EACH, END = 1, 0  # gate_every: the full gate and a review after each ticket, or one checkpoint at the end
-GATE_DEFAULTS = {"fast": "end", "standard": "batch 3", "careful": "each"}  # a profile's Gate: when the plan names none
+GATE_DEFAULTS = {"small": "end", "feature": "batch 3", "explore": "batch 3", "careful": "batch 3"}  # a mode's Gate: when the plan names none
 MAX_GATE_BATCH = 20
 REVIEWS = ("end", "story", "ticket")  # when reviewers run: once at the end, per story then at the end, per ticket
 
 
-def gate_every(value, profile):
+def gate_every(value, mode):
     """commands.md's Gate: line as (gate on, gate_every): gate_every is EACH (1), N for `batch N`, or END (0).
-    "" and `on` take the profile's default (each without one); `off unsafe` turns the gate off. A ValueError
+    "" and `on` take the mode's default (each without one); `off unsafe` turns the gate off. A ValueError
     names the forms for any other value."""
     value = " ".join(value.lower().split())
     if value == "off unsafe":
         return False, EACH
     if value in ("", "on"):
-        value = GATE_DEFAULTS.get(profile, "each")
+        value = GATE_DEFAULTS.get(mode, "each")
     if value == "each":
         return True, EACH
     if value == "end":
@@ -80,16 +79,15 @@ def _review(environ):
 @dataclass(frozen=True)
 class Settings:
     root: Path
-    profile: str  # the profile that holds the mode's settings, "" for none
     mode: str  # fix, small, feature, careful or explore; "" for none (a plan from before modes)
-    filled: Tuple[str, ...]  # the keys the profile filled into the private channel
+    filled: Tuple[str, ...]  # the keys the mode filled into the private channel
     max_retries: int
     max_rounds: int
     gate_timeout: int
     gate_on: bool
     gate_every: int  # EACH: checks and a review after each ticket; N: a checkpoint every N tickets; END: at the end
     per_session: int  # tickets_per_session as read; session_limit applies the agent-driver rule
-    per_session_given: bool  # tickets_per_session was set, and not by the profile
+    per_session_given: bool  # tickets_per_session was set, and not by the mode
     small_files: int
     small_lines: int
     batch_size: int
@@ -109,18 +107,18 @@ class Settings:
     @classmethod
     def load(cls, feature, environ=None, *, cwd="."):
         """The settings of feature's run. Stops on the first bad value, in the order the conductor always
-        checked them: the profile, the scout levels, then the whole numbers. Fills the profile's settings into environ."""
+        checked them: the mode, the scout levels, then the whole numbers. Fills the mode's settings into environ."""
         environ = os.environ if environ is None else environ
         root = Path(envvars.get("dir", environ=environ) or "plans")
         try:
             commands = Path(cwd) / plan_commands.resolve(root / feature, cwd)
-            run_mode, profile = modes.resolve(environ, plan_commands.mode(root / feature, cwd),
+            run_mode = modes.resolve(environ, plan_commands.mode(root / feature, cwd),
                                              tickets.commands_value(commands, "Profile"))
-        except modes.UnknownProfile as err:
+        except modes.UnknownMode as err:
             raise Stop(str(err))
-        filled = modes.apply(environ, profile)
+        filled = modes.apply(environ, run_mode)
         try:
-            plan_gate, every = gate_every(tickets.commands_value(commands, "Gate"), profile)
+            plan_gate, every = gate_every(tickets.commands_value(commands, "Gate"), run_mode)
         except ValueError as err:
             raise Stop(str(err))
         try:
@@ -130,7 +128,6 @@ class Settings:
             raise Stop("%s. fix the header of the brainstorm of %s" % (err, feature))
         return cls(
             root=root,
-            profile=profile,
             mode=run_mode,
             filled=tuple(filled),
             max_retries=_env_int("max_retries", 2, environ),
@@ -174,22 +171,12 @@ class ModeRule:
 
 
 MODE_RULES = (
-    ModeRule("lanes_range", lambda f: not 1 <= f["lanes"] <= MAX_LANES,
-             "lanes must be 1 to %d, not %%(lanes)d" % MAX_LANES),
-    ModeRule("lanes_relay", lambda f: f["lanes"] > 1 and f["relay"],
-             "relay hands off after every phase, which lanes cannot do. drop one of them"),
-    ModeRule("lanes_top", lambda f: f["lanes"] > 1 and f["cwd"] != f["top"],
-             "run the conductor from the top of the repo (%(top)s) to use lanes"),
     ModeRule("driver", lambda f: f["driver"] not in ("", "person", "agent"),
              "driver must be person or agent, not %(driver)s"),
     ModeRule("fast", lambda f: f["fast"] not in ("", "0", "1"),
              "fast must be 1 or 0, not %(fast)s"),
-    ModeRule("batch", lambda f: (f["size"] < 2 or not f["fast_mode"] or not f["gate_on"] or f["relay"]
-                                 or f["lanes"] > 1),
+    ModeRule("batch", lambda f: (f["size"] < 2 or not f["fast_mode"] or not f["gate_on"] or f["relay"]),
              None),
-    ModeRule("stories_lanes", lambda f: bool(f.get("stories")) and f["lanes"] > 1,
-             "a single story needs one lane: commands.md's Lanes: above 1 cannot be "
-             "used with it. drop the lanes or the Story: lines"),
     ModeRule("stories_relay", lambda f: bool(f.get("stories")) and f["relay"],
              "relay hands off after every phase, which a story's one build cannot do. drop relay or the "
              "Story: lines"),
@@ -229,9 +216,9 @@ def check_project_commands(conductor, cwd="."):
     written = plan_commands.mode(folder, cwd)
     try:
         approved = modes.resolve({}, written)
-    except modes.UnknownProfile as error:
+    except modes.UnknownMode as error:
         raise Stop(str(error)) from error
-    if approved != (conductor.settings.mode, conductor.settings.profile):
+    if approved != conductor.settings.mode:
         raise Stop("the effective mode must match the approved project plan mode")
     signature = plan_commands.digest(path) + ":" + written
     if pinned and signature != pinned:

@@ -7,6 +7,7 @@ tools:
 - Grep
 - Bash
 - Agent(skywrights:flow-review-helper, flow-review-helper)
+disallowedTools: Write, Edit, MultiEdit, NotebookEdit
 model: inherit
 hooks:
   PreToolUse:

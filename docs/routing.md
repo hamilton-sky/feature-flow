@@ -20,7 +20,7 @@ Both modes write JSON to stdout. Interactive prompts use stderr and require both
 
 Answers from the assessment and planning steps are private. A retry restores them only for the same feature, task, starting commit and execution mode. A resolved discovery question can proceed to implementation while retaining the original risk and file constraints. An answer never authorizes a plan.
 
-The result includes `execution_mode` and, once routed, `strategy`. Direct edits use `quick`. Discovery uses `explore`. Planned work keeps the `fix`, `small`, `feature` and `careful` profiles so existing plans retain their checks. Normally let the router choose. An assessment must be a single JSON object with unique keys. A consultation cannot lower the assessed risk or change a known file list.
+The result includes `execution_mode` and, once routed, `strategy`. Direct edits use `quick`. Discovery uses `explore`. Planned work keeps the `fix`, `small`, `feature` and `careful` modes so existing plans retain their checks. Normally let the router choose. An assessment must be a single JSON object with unique keys. A consultation cannot lower the assessed risk or change a known file list.
 
 Existing `--non-interactive` and `SKYWRIGHTS_UNATTENDED=1` callers select CI. The run command sets the driver from this choice. The same table of [who answers a stop](ci.md#who-answers-a-stop) applies in both modes. In CI, delegating a ticket question to the product owner and allowing bounded plan repairs remain separate opt-ins. Neither grants plan approval or permits a full replan.
 
@@ -105,7 +105,7 @@ Check ui/: make test-ui
 
 Direct work needs a tracked Test fallback. A Quick pattern matching no files runs Test. Actual scope is checked against the original commit, including renamed files and a clean worktree requirement. A project requiring independent acceptance goes through planning. Shared files, unknown scope, reduced assertion counts and changes outside scope cannot pass as a successful quick edit. Verification cannot establish more than the configured checks cover. For visual work provide an appropriate project check.
 
-Story scheduling reserves all paths touched by the story. Use `python3 scripts/flow-status.py <feature> --width` to see which ticket must wait and why. For Level 3 work, different filenames in the same top-level source folder do not prove independence. Review depth and lane count are separate decisions.
+Story scheduling reserves all paths touched by the story.
 
 When an independent story reviewer finds conflicting API requirements, use a numbered `major` or `blocker` finding beginning with `API-CONFLICT` and identify both requirements. After a prior rejection of that story the engine asks an architect once, before the next builder assignment, to compare the approved requirements and specify a combined regression. The builder and subsequent reviewers must check both behaviors. Scope changes still need a human decision and the original repair limit applies.
 

@@ -1,5 +1,5 @@
 """The standard profile and the 0.30.0 run fixes, driven through the CLI the way the skill does: the gate once at
-the base, careful's two reviewers side by side on each ticket, prompts written to a
+the base, careful's two reviewers side by side (in these tests on each ticket, through the private review=ticket switch), prompts written to a
 file, an install refused while a run is open, and where the run's time went.
 """
 
@@ -85,7 +85,7 @@ class StandardDrive(unittest.TestCase):
         self.assertNotIn("BASE-GATE", repo.log())
 
     def pair(self, **env):
-        repo = self.setup(SKYWRIGHTS_MODE="careful", **env)
+        repo = self.setup(SKYWRIGHTS_MODE="careful", review="ticket", **env)
         self.flow("next")
         repo.resolve(T1)
         rc, line = self.flow("next")

@@ -13,28 +13,16 @@ import helpers
 sys.path.insert(0, str(helpers.ROOT))
 from skywrights.infra import envvars
 from skywrights.conductor.errors import Stop  # the package under test, from this checkout
-from skywrights.conductor.settings import MAX_BATCH, MAX_LANES, MODE_RULES, Settings, mode_ok
+from skywrights.conductor.settings import MAX_BATCH, MODE_RULES, Settings, mode_ok
 
 TOP = Path("/repo")
-GOOD = {"lanes": 1, "relay": False, "cwd": TOP, "top": TOP, "driver": "", "fast": "",
+GOOD = {"relay": False, "cwd": TOP, "top": TOP, "driver": "", "fast": "",
         "size": 3, "fast_mode": True, "gate_on": True}
 
 
 class ModeRules(unittest.TestCase):
     # (rule, facts that differ from GOOD, the exact STOP text, or None for no STOP, or "" when the rule holds)
     ROWS = (
-        ("lanes_range", {"lanes": 1}, ""),
-        ("lanes_range", {"lanes": MAX_LANES}, ""),
-        ("lanes_range", {"lanes": 9}, "lanes must be 1 to 4, not 9"),
-        ("lanes_range", {"lanes": 0}, "lanes must be 1 to 4, not 0"),
-        ("lanes_relay", {"lanes": 2, "relay": True},
-         "relay hands off after every phase, which lanes cannot do. drop one of them"),
-        ("lanes_relay", {"lanes": 1, "relay": True}, ""),
-        ("lanes_relay", {"lanes": 2}, ""),
-        ("lanes_top", {"lanes": 2, "cwd": TOP / "sub"},
-         "run the conductor from the top of the repo (%s) to use lanes" % TOP),
-        ("lanes_top", {"lanes": 1, "cwd": TOP / "sub"}, ""),
-        ("lanes_top", {"lanes": 2}, ""),
         ("driver", {"driver": "robot"}, "driver must be person or agent, not robot"),
         ("driver", {"driver": ""}, ""),
         ("driver", {"driver": "person"}, ""),
@@ -48,13 +36,6 @@ class ModeRules(unittest.TestCase):
         ("batch", {"fast_mode": False}, None),
         ("batch", {"gate_on": False}, None),
         ("batch", {"relay": True}, None),
-        ("batch", {"lanes": 2}, None),
-        ("stories_lanes", {"stories": True, "lanes": 2},
-         "a single story needs one lane: commands.md's Lanes: above 1 cannot be "
-         "used with it. drop the lanes or the Story: lines"),
-        ("stories_lanes", {"stories": True, "lanes": 1}, ""),
-        ("stories_lanes", {"stories": False, "lanes": 2}, ""),
-        ("stories_lanes", {"lanes": 2}, ""),
         ("stories_relay", {"stories": True, "relay": True},
          "relay hands off after every phase, which a story's one build cannot do. drop relay or the "
          "Story: lines"),
@@ -62,11 +43,10 @@ class ModeRules(unittest.TestCase):
         ("stories_relay", {"stories": True}, ""),
     )
 
-    def test_the_table_has_the_eight_rules(self):
+    def test_the_table_has_the_four_rules(self):
         self.assertEqual([rule.name for rule in MODE_RULES],
-                         ["lanes_range", "lanes_relay", "lanes_top", "driver", "fast", "batch", "stories_lanes",
-                          "stories_relay"])
-        self.assertEqual([rule.stop is None for rule in MODE_RULES], [False] * 5 + [True, False, False])
+                         ["driver", "fast", "batch", "stories_relay"])
+        self.assertEqual([rule.stop is None for rule in MODE_RULES], [False, False, True, False])
 
     def test_each_row_gives_its_condition_and_stop_text(self):
         for name, change, want in self.ROWS:
@@ -107,7 +87,7 @@ class SettingsLoad(unittest.TestCase):
 
     def test_the_defaults(self):
         s, _ = self.load()
-        self.assertEqual((s.root, s.profile, s.max_retries, s.max_rounds, s.gate_timeout, s.gate_on, s.per_session,
+        self.assertEqual((s.root, s.mode, s.max_retries, s.max_rounds, s.gate_timeout, s.gate_on, s.per_session,
                           s.small_files, s.small_lines, s.batch_size, s.scouts_on, s.relay, s.invoke),
                          (self.dir, "", 2, 3, 30, True, 4, 3, 60, MAX_BATCH, True, False, "/skywrights"))
         self.assertEqual(Settings.load("f", {}).root, Path("plans"))
@@ -121,18 +101,18 @@ class SettingsLoad(unittest.TestCase):
                          (5, 6, 7, True, 2, 1, 0, MAX_BATCH, False, True, "$skywrights"))
         self.assertEqual(self.load(batch="3")[0].batch_size, 3)
 
-    def test_the_profile_comes_from_commands_md_and_fills_the_environment(self):
+    def test_the_mode_comes_from_commands_md_and_fills_the_environment(self):
         (self.dir / "f").mkdir()
-        (self.dir / "f" / "commands.md").write_text("Profile: fast\n", encoding="utf-8")
+        (self.dir / "f" / "commands.md").write_text("Mode: small\n", encoding="utf-8")
         s, env = self.load()
-        self.assertEqual(s.profile, "fast")
+        self.assertEqual(s.mode, "small")
         self.assertEqual((s.per_session, s.scouts_on), (6, False))
         self.assertEqual(envvars.get("fast", environ=env), "1")  # filled for the code that reads it later, as before
 
     def test_the_agent_driver_has_no_session_limit_unless_it_set_one(self):
         self.assertEqual(self.load()[0].session_limit("person"), 4)
         self.assertEqual(self.load()[0].session_limit("agent"), 0)
-        self.assertEqual(self.load(SKYWRIGHTS_MODE="small")[0].session_limit("agent"), 0)  # a profile's 6 does not count
+        self.assertEqual(self.load(SKYWRIGHTS_MODE="small")[0].session_limit("agent"), 0)  # a mode's 6 does not count
         self.assertEqual(self.load(SKYWRIGHTS_MODE="small")[0].session_limit("person"), 6)
         self.assertEqual(self.load(tickets_per_session="2")[0].session_limit("agent"), 2)
 
