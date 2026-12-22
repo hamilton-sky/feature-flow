@@ -199,7 +199,7 @@ class CheckpointDrive(unittest.TestCase):
         self.assertEqual(seen, [("BUILD", "01"), ("REVIEW", "01"), ("BUILD", "02"), ("REVIEW", "02")])
         self.assertEqual(self.events("CHECKPOINT-PASS"), [])
 
-    def test_the_fast_profile_gates_at_the_end_and_standard_every_3(self):
+    def test_small_gates_at_the_end_and_feature_every_3(self):
         self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], gate=None, SKYWRIGHTS_MODE="small")
         self.assertIn(",GATE-END", self.repo.log())
         self.assertEqual(self.drive(), [("BUILD", "01"), ("BUILD", "02"), ("REVIEW", "all")])

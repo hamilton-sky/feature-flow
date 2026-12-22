@@ -3,7 +3,7 @@
 Each scenario builds a throwaway repo (helpers.Repo), writes a small plan, commands.md and fixture role and guide
 files, and plays a session the way the skill does. Per call it records the command, its exit code and its stdout;
 at the end the run log's events (without the timestamp column) and the sorted keys of the state file. Commit shas,
-session tokens, the temp repo path, the lane worktree paths and the interpreter path are replaced with placeholders
+session tokens, the temp repo path and the interpreter path are replaced with placeholders
 first, so a recording holds only what a user or a caller can rely on.
 
 `python3 tests/py/test_golden.py --record` rewrites the recordings in tests/py/golden/; any other run compares.
@@ -171,12 +171,9 @@ class Session:
         self.test.assertEqual(rc, 0, out)
         return out
 
-    def lane_dir(self, lane):
-        return self.repo.path(".skywrights/lanes/f/lane-%s" % lane)
-
-    def build(self, rel, files=None, lane=None, status="resolved"):
-        """The builder writes files (path: text), sets the ticket's Status and commits, in the lane if given."""
-        where = self.lane_dir(lane) if lane else self.dir
+    def build(self, rel, files=None, status="resolved"):
+        """The builder writes files (path: text), sets the ticket's Status and commits."""
+        where = self.dir
         name = Path(rel).stem
         for path, text in (files or {"work-%s.txt" % name: "work\n"}).items():
             (where / path).parent.mkdir(parents=True, exist_ok=True)
@@ -186,30 +183,30 @@ class Session:
                         encoding="utf-8")
         git(where, "add", "-A")
         git(where, "commit", "-qm", "feat: %s" % name)
-        self.note("built %s%s" % (rel, " in lane %s" % lane if lane else ""))
+        self.note("built %s" % rel)
 
-    def append(self, rel, text, lane=None, message="ask"):
-        where = self.lane_dir(lane) if lane else self.dir
+    def append(self, rel, text, message="ask"):
+        where = self.dir
         with open(str(where / rel), "a", encoding="utf-8") as handle:
             handle.write(text)
         git(where, "add", "-A")
         git(where, "commit", "-qm", message)
-        self.note("appended to %s%s: %s" % (rel, " in lane %s" % lane if lane else "", text.strip().splitlines()[0]))
+        self.note("appended to %s: %s" % (rel, text.strip().splitlines()[0]))
 
-    def verdict(self, text, *lane):
+    def verdict(self, text):
         if isinstance(text, tuple):
-            return self.call("verdict", self.repo.paired_replies(*text), *lane)
+            return self.call("verdict", self.repo.paired_replies(*text))
         self.reply.write_text(text, encoding="utf-8")
         self.note("reply: %s" % " | ".join(text.strip().splitlines()))
-        return self.call("verdict", str(self.reply), *lane)
+        return self.call("verdict", str(self.reply))
 
-    def scouts(self, *lane):
+    def scouts(self):
         """`scouts`, then every scout's prompt, and a reply saved for each."""
-        rc, out = self.call("scouts", *lane)
+        rc, out = self.call("scouts")
         if out.startswith("SCOUT"):
             for line in out.splitlines():
                 k, reply = line.split()[1], line.split(" ", 3)[3]
-                self.call("scout-prompt", k, *lane)
+                self.call("scout-prompt", k)
                 Path(reply).write_text("scout %s found the code in src/\n" % k, encoding="utf-8")
                 self.note("scout %s replied" % k)
         return rc, out

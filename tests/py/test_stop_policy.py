@@ -173,10 +173,8 @@ class Runs(unittest.TestCase):
             self.assertEqual((stopped[ci]["exit_code"], stopped[ci]["status"]), (10, "clarification_required"))
             self.assertFalse(any(call["unattended"] for call in seen(fx)))
         self.assertEqual(set(stopped[True]) ^ set(stopped[False]), set())
-        fx = fixture(self, ASKS)
-        done = self.approved(fx, True, SKYWRIGHTS_ON_ASK_USER="po")
-        self.assertEqual((done["exit_code"], done["status"]), (0, "completed"))
-        self.assertTrue(any(call["unattended"] for call in seen(fx)))
+        # test_drive_unattended.test_po_makes_the_final_call_and_it_is_logged_as_an_assumption covers a CI run
+        # whose PO answers and finishes.
 
     def test_the_person_answers_with_resume_and_answer(self):
         for ci in (False, True):

@@ -427,7 +427,7 @@ if [ ! -e "$BAR/a/scripts" ] && [ ! -e "$BAR/a/.skywrights/installed.txt" ] && [
 LEFT="$(find "$BAR/home" -type f)"
 if [ -z "$LEFT" ]; then ok "the user uninstall leaves no files in the home"; else bad "the user uninstall leaves no files in the home" "$LEFT"; fi
 if [ ! -e "$BAR/home/.skywrights" ]; then ok "and ~/.skywrights is gone"; else bad "and ~/.skywrights is gone"; fi
-expect_has "--version prints the version" "skywrights 0.76.0" "$(cd "$ROOT" && python3 -m skywrights --version 2>&1)"
+expect_has "--version prints the version" "skywrights 0.77.0" "$(cd "$ROOT" && python3 -m skywrights --version 2>&1)"
 if [ ! -e "$I/repo/.agents" ]; then ok "the default install writes no .agents"; else bad "the default install writes no .agents"; fi
 if cmp -s "$ROOT/skills/skywrights/SKILL.md" "$I/repo/.claude/skills/skywrights/SKILL.md"; then ok "the Claude install copies the skill byte for byte"; else bad "the Claude install copies the skill byte for byte"; fi
 mkdir -p "$C/both"

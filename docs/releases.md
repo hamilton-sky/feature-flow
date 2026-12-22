@@ -4,6 +4,11 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.77.0 — A smaller test suite
+
+- Tests only, plus two always-empty eval fields. Drop two unattended-run tests that repeat the stop-policy runs (a CI question stops with exit 10; repair is off by default), and the stop-policy run that repeats the PO's unattended answer. The story round-limit test seeds the rounds it used to play (about 50 s less). Rename the checkpoint test that still said "fast profile" and "standard". Remove the lane helpers left in the golden harness.
+- `eval.json` totals no longer carry `lanes` and `rebuilds_by_lane`: lanes are gone, so they were always false and empty.
+
 ## 0.76.0 — Renamed to Skywrights
 
 - Feature Flow is now Skywrights by Sky Studio. **Breaking:** the PyPI distribution is `skywrights` (was `feature-flow-cli`), the command is `skywrights` (the `feature-flow` and `feature-flow-cli` commands are gone), the Python package is `skywrights`, the Claude Code skill is `/skywrights`, the state folder is `.skywrights/` (user install `~/.skywrights`), `FEATURE_FLOW_HOME` is `SKYWRIGHTS_HOME`, and `flow-trust.py` is re-pinned. Entries below are history and keep the old names. See [the rename](rename-skywrights.md) and `skywrights migrate`.

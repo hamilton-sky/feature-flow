@@ -106,7 +106,7 @@ def records(home, top, window):
 
 def tokens(found, rows):
     """Token use of the records found (read once, each message counted once), split per ticket by the last log line
-    before each record (approximate; with lanes the slices overlap and the caller drops it). None if nothing."""
+    before each record (approximate). None if nothing."""
     marks = sorted((t, num) for t, num, _, _ in rows if t is not None)
     times = [t for t, _ in marks]
     seen, total, models, per, files = set(), {}, {}, {}, set()
@@ -298,9 +298,6 @@ def build(feature, top, out_dir, home, with_later):
         "wakes": wakes(folder, feature),
     }
     record.update(eval_health.summary(top, feature))
-    if record["tokens"] and totals["lanes"]:
-        record["tokens"].pop("by_ticket", None)
-        record["tokens"]["by_ticket_note"] = "not split: lanes ran tickets at the same time"
     if with_later:
         record["later"] = later(plan_dir, window[1] if window else None)
     return record, catch_ids(rows)
@@ -312,9 +309,6 @@ def render(record, out_dir, wrote_form):
              % (record["feature"], t["tickets"], t["builds"], t["reviews"], t["catches"],
                 ", gate off (unsafe)" if t.get("gate_off") else "",
                 ", floor relaxed: %s" % ", ".join(t["floor_relaxed"]) if t.get("floor_relaxed") else "")]
-    if t.get("rebuilds_by_lane"):
-        lines.append("  rebuilds after a merge conflict, by lane: " + ", ".join(
-            "lane %s x%d" % kv for kv in sorted(t["rebuilds_by_lane"].items())))
     if t["catches_by_check"]:
         lines.append("  caught by: " + ", ".join("%s x%d" % kv for kv in sorted(t["catches_by_check"].items())))
     counted = eval_counts.line(t)

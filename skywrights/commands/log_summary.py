@@ -180,17 +180,6 @@ def catch_ids(rows):
     return ids
 
 
-def rebuilds_by_lane(rows):
-    """{lane: rebuilds after a merge conflict} for a run with lanes: a LEASE-k gives the ticket's lane."""
-    lane_of, out = {}, {}
-    for _, num, event, _ in rows:
-        if event.startswith("LEASE-"):
-            lane_of[num] = event[len("LEASE-"):]
-        elif event == "REBUILD" and num in lane_of:
-            out[lane_of[num]] = out.get(lane_of[num], 0) + 1
-    return out
-
-
 def run_summary(rows):
     plain = [(num, event, detail) for _, num, event, detail in rows]
     per_id, run, stops = summarize(plain)
@@ -220,14 +209,12 @@ def run_summary(rows):
         "reworked": sorted(n for n, r in out.items() if r["builds"] > 1),
         "catches": sum(by_check.values()),
         "catches_by_check": by_check,
-        "lanes": any(event.startswith("LEASE-") for _, _, event, _ in rows),
         "deferred_checks": sum(int(detail or 1) for _, _, event, detail in rows if event == "DONEWHEN-DEFERRED"
                                and (detail or "1").isdigit()),
         "fast": any(event in ("REVIEW-DEFERRED", "BUDGET-FAST") for _, _, event, _ in rows),
         "gate_off": any(event == "GATE-OFF-UNSAFE" for _, _, event, _ in rows),
         "floor_relaxed": sorted({event[len("FLOOR-RELAXED-"):].lower() for _, _, event, _ in rows
                                  if event.startswith("FLOOR-RELAXED-")}),
-        "rebuilds_by_lane": rebuilds_by_lane(rows),
         **eval_counts.counts((event + " " + detail).strip() for _, _, event, detail in rows),
         "depth_changes": eval_counts.depth_changes(rows),
         "mode_fit": next((detail for _, _, event, detail in rows if event == "MODE-FIT"), ""),

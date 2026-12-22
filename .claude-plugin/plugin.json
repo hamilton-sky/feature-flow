@@ -1,6 +1,6 @@
 {
   "name": "skywrights",
-  "version": "0.76.0",
+  "version": "0.77.0",
   "description": "Skywrights, a lightweight SDLC orchestration engine for AI coding agents. Plan a feature as a graph of small tickets, then build each with a fresh builder subagent and check it with scripts and a fresh reviewer that never saw the builder's reasoning.",
   "author": { "name": "hamilton-sky" },
   "homepage": "https://github.com/hamilton-sky/skywrights",
