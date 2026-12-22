@@ -251,6 +251,8 @@ def check_plan(c, *, start=False):
                                  test_evidence=saved_layout["obligations"]["test_evidence"])
                 if saved_layout.get("delivery_base"):
                     c.all["completion_base"] = saved_layout["delivery_base"]
+                if saved_layout.get("obligations", {}).get("done_before"):
+                    c.all["done_before"] = " ".join(saved_layout["obligations"]["done_before"])
                 c.all["approved_inputs"] = saved_layout["approved_inputs"]
                 c.all["approved_acceptance"] = saved_layout["approved_acceptance"]
                 result = {KEY: saved(c.all)}

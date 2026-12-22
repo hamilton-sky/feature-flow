@@ -290,6 +290,27 @@ class Runs(unittest.TestCase):
         self.assertIn("also cache the result", fx.read(T2))
         self.assertIn("Status: resolved", fx.read(T2))
 
+    def test_a_fresh_approval_of_a_plan_with_a_resolved_ticket_builds_the_rest(self):
+        # Promise: approving a plan whose first ticket was already resolved (an earlier session, or by hand) builds
+        # the open tickets and finishes; the resolved one is not built again.
+        fx = fixture(self)
+        fx.repo.resolve(T1, "feat: 01 done in an earlier session")
+        done = self.approved(fx, False)
+        self.assertEqual((done["exit_code"], done["status"]), (0, "completed"), done)
+        self.assertIn("Status: resolved", fx.read(T2))
+        self.assertEqual([call["agent"] for call in seen(fx)].count("ticket-builder"), 1)
+
+    def test_control_a_ticket_resolved_by_hand_after_approval_still_stops(self):
+        fx = fixture(self)
+        session = ("--tickets-per-session", "1")
+        digest = self.run_run(fx, "--plan", "plans/f", *session, "--dry-run", ci=False)
+        handoff = self.run_run(fx, "--plan", "plans/f", *session, "--approve", digest["approval_digest"], ci=False)
+        self.assertEqual(handoff["exit_code"], 15, handoff)
+        fx.repo.resolve(T2, "feat: 02 by hand")
+        stopped = self.run_run(fx, "--resume", "f", *session, ci=False)
+        self.assertEqual(stopped["exit_code"], 12, stopped)
+        self.assertIn("02-b is resolved without completion evidence", fx.read(".skywrights/state/result-f.json"))
+
     def test_a_repair_needs_a_resume_and_a_plan_gap(self):
         fx = Fixture(self)
         self.assertEqual(self.run_run(fx, "--plan", "plans/f", "--repair", ci=True)["exit_code"], 12)

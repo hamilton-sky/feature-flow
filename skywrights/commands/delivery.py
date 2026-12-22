@@ -151,6 +151,9 @@ def preview(result, folder, doc, revision, plan_digest, parent=None):
         tickets_per_session=effective.session_limit("agent" if result["execution_mode"] == "ci" else "person"),
         repair_reviews=result.get("repair_reviews", []),
         parked=[tickets.number(p) for p in paths if tickets.status(p) in ("parked", "wontfix")],
+        # Tickets the reviewed plan already shows resolved are earlier work this delivery does not build again.
+        done_before=(result["obligations"].get("done_before", []) if parent else
+                     [tickets.number(p) for p in paths if tickets.status(p) in tickets.DONE]),
     )
     approval = dict(reviewed_revision=revision, plan_digest=plan_digest, approved_scope=scope,
                     execution_policy=result["execution_policy"], obligations=obligations,
@@ -344,7 +347,7 @@ def proof(top, result, run, head):
     if not events["event_cutoff"] or any(events.get(k) != result.get(k) for k in events):
         return False
     rules = binding["obligations"]
-    required = set(binding["approved_scope"]) - set(rules["parked"])
+    required = set(binding["approved_scope"]) - set(rules["parked"]) - set(rules.get("done_before", []))
     passed = {k.split(".", 1)[1]: v for k, v in run.items() if k.startswith("ticket_pass.")}
     verified = bool(head and run.get("completion_head") == result.get("revision") == head
                     and run.get("completion_verified") and set(passed) == required
