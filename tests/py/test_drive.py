@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -394,7 +395,7 @@ class Runs(unittest.TestCase):
         self.assertIsNotNone(match, lines[-3:])
         text = fx.read(HANDOFF)
         self.assertIn(found[0], text)
-        self.assertIn("## Resume\n\nskywrights run --resume f\n", text)
+        self.assertIn("## Resume\n\nskywrights run --launcher %s --resume f\n" % shlex.quote(fx.fake()), text)  # the run's launcher is repeated
         self.assertNotIn(fx.token, text)
         return found[0]
 

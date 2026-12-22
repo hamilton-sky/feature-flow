@@ -13,6 +13,7 @@ Every WAKE also writes .skywrights/state/result-<feature>.json (drive_result.py)
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -55,7 +56,7 @@ def wake_for(line, feature):
     lane = {"BUILD": len(words) > 4, "REVIEW": len(words) > 4 and words[-1] != "pair", "TEST": False,
             "ASK": len(words) > ASK_WORDS, "DECIDE": len(words) > DECIDE_WORDS}
     if kind == "DONE":
-        return "done", "%s. Record the run with flow-status.py %s --eval and report it, as the skill says" % (line, feature)
+        return "done", "%s. Report it: the result's eval field names the run's eval.json when there is one, else record it with skywrights retro %s --eval" % (line, feature)
     if kind == "HANDOFF":
         return "handoff", "%s. Tell the user to open a new session and type exactly the line after HANDOFF" % line
     if kind == "ASK-HUMAN":
@@ -68,7 +69,7 @@ def wake_for(line, feature):
             return "ask-user", "%s. Ask the user, then continue with skywrights run --resume %s --answer TEXT" % (reason, feature)
         if "replan-prompt" in reason:
             return "replan", "%s. Re-plan or repair the plan, then continue with skywrights run --resume %s" % (reason, feature)
-        return "stop", "%s. Report it and show python3 scripts/flow-status.py %s" % (reason, feature)
+        return "stop", "%s. Report it and show skywrights doctor %s" % (reason, feature)
     if kind == "WAIT":
         return "waiting", "Wait for the active worker, then check the conductor again"
     if kind in lane and lane[kind]:
@@ -475,7 +476,7 @@ class Driver:
         except Wake as wake:
             return self.finish(wake)
         except (Exception, KeyboardInterrupt) as err:  # any other failure still ends in one WAKE line
-            return self.finish(Wake("stop", "the run failed: %s: %s. Report it and show python3 scripts/flow-status.py %s"
+            return self.finish(Wake("stop", "the run failed: %s: %s. Report it and show skywrights doctor %s"
                                     % (type(err).__name__, err, self.feature), ""))
 
     def start_run(self):
@@ -522,7 +523,16 @@ class Driver:
     # -- the handoff file
 
     def resume_line(self):
-        return "skywrights run %s--resume %s" % ("--ci " if drive_result.unattended(self.environ) else "", self.feature)
+        """The command that continues this run: a resume is refused unless it repeats the run's launcher and settings."""
+        flags = ["--ci"] if drive_result.unattended(self.environ) else []
+        spec = getattr(self.launcher, "spec", "claude")
+        if spec != "claude":
+            flags += ["--launcher", shlex.quote(spec)]
+        flags += ["--" + key.replace("_", "-") for key in ("plan_revisions", "plan_checklist", "plan_docs_fix", "claude_structured")
+                  if envvars.get(key, environ=self.environ) == "1"]
+        if envvars.get("tickets_per_session", environ=self.environ):
+            flags += ["--tickets-per-session", shlex.quote(envvars.get("tickets_per_session", environ=self.environ))]
+        return " ".join(["skywrights run", *flags, "--resume", self.feature])
 
     def write_atomic(self, text):
         self.state.mkdir(parents=True, exist_ok=True)
@@ -634,6 +644,7 @@ def main(feature, name=None, *, start=False, from_state=False, depths=(), exit_c
         try:
             name = name or os.environ.get("SKYWRIGHTS_LAUNCHER") or "claude"
             launcher = launch.get(name)
+            launcher.spec = name
             launcher.router = model_policy.for_feature(launcher.name, top, feature, environ)
             model_policy.check_binding(launcher.router, top, feature, from_state)
             stop_policy.check_binding(top, feature, name, launcher.router, environ)

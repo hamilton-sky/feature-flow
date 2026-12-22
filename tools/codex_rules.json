@@ -108,11 +108,7 @@
   "read `recovery.md` (next "
  ],
  [
-  "read `guides/replan.md` in full",
-  "read `.skywrights/guides/replan.md` in full"
- ],
- [
-  "spawn a `feature-planner` subagent. Its prompt names",
-  "start the planner as in planning, with a new `task_name`. Its prompt names"
+  "spawn a `feature-planner` subagent. Its whole prompt is",
+  "start the planner as in planning, with a new `task_name`. Its whole prompt is"
  ]
 ]

@@ -2,15 +2,31 @@
 
 import json
 import os
+from pathlib import Path
 
 from skywrights.commands import run_loop, drive_result, fixer, plan_checklist, plan_sources, preflight, routing
 from skywrights.commands.run_agents import Stop
-from skywrights.conductor import contract, modefit, plan_steps, scouts
+from skywrights.conductor import contract, modefit, plan_steps, prompts, scouts
 from skywrights.conductor.policy import engineering
-from skywrights.infra import envvars, exits, git, plan_approval, plan_lock
+from skywrights.infra import envvars, exits, git, plan_approval, plan_lock, state
 from skywrights.infra.paths import guides_home, scripts_folder
 from skywrights.plan import commands, draft_edit, proof, stories, tickets
 from skywrights.verify import direct, draft_checks
+
+
+def replan_prompt(top, feature, environ):
+    """The planner's prompt to fold the open tickets after an exit 11, read-only: it needs no owner token, records
+    nothing and approves nothing. The person approves the plan the planner writes; `run --resume --amend` checks it."""
+    folder = drive_result.plan_folder(top, feature, environ)
+    if folder.is_symlink() or not folder.is_dir() or not state.state_path(top / state.STATE_DIR, feature).is_file():
+        raise ValueError("there is no run of %s to re-plan" % feature)
+    open_ones = [p for p in tickets.ticket_files(str(tickets.ticket_folder(folder)))
+                 if tickets.status(p) not in tickets.DONE + ("parked", "wontfix")]
+    if len(open_ones) < 2:
+        raise ValueError("%d open ticket(s) left, nothing to fold together" % len(open_ones))
+    return prompts.replan(scripts_folder(top, require_package=True), feature, folder.relative_to(top).as_posix(),
+                          [Path(p).relative_to(top).as_posix() for p in open_ones], (folder / "brainstorm.md").is_file(),
+                          top=top, python=prompts.python_word(commands.resolve(folder)))
 
 
 def diagnose(top, feature, draft, agents):
