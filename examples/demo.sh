@@ -1,19 +1,15 @@
 #!/bin/bash
-# usage: bash examples/demo.sh [target-dir] [--open]
+# usage: bash examples/demo.sh [target-dir]
 # builds a throwaway git repo that holds a 10 ticket plan in the middle of a run, with commit
 # history (two tickets were sent back), a ticket in progress and tickets ready to
-# start, then writes the animated graph page for it. use it to see the viewer without a real project.
+# start, then prints its status. use it to see what a plan looks like without a real project.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET=""
-OPEN=0
 for arg in "$@"; do
-  case "$arg" in
-    --open) OPEN=1 ;;
-    *) TARGET="$arg" ;;
-  esac
+  TARGET="$arg"
 done
 [ -n "$TARGET" ] || TARGET="$(mktemp -d)"
 mkdir -p "$TARGET"
@@ -82,8 +78,4 @@ commit 55 "feat(demo): 04 Add the API endpoints"
 ticket 05 migrate-data "Migrate the old data" convert "03" claimed
 
 echo "demo repo: $TARGET"
-if [ "$OPEN" = 1 ]; then
-  python3 "$ROOT/scripts/flow-view.py" demo
-else
-  python3 "$ROOT/scripts/flow-view.py" demo --no-open
-fi
+python3 "$ROOT/scripts/flow-status.py" demo

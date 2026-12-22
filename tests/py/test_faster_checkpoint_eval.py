@@ -9,15 +9,15 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
-from helpers import ROOT, Repo
+from helpers import ROOT, Repo, slow
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.commands import evaluate
-from feature_flow.conductor import checkpoint, codeintel
-from feature_flow.infra import git
-from feature_flow.plan import tickets
-from feature_flow.verify import proof
+from skywrights.commands import evaluate
+from skywrights.conductor import checkpoint
+from skywrights.infra import git
+from skywrights.plan import tickets
+from skywrights.verify import proof
 
 
 def old_ticket_ends(c, items, base):
@@ -122,6 +122,7 @@ class TicketEnds(unittest.TestCase):
             self.assertEqual(new, old_ticket_ends(c, items, base))
         return len(calls), took
 
+    @slow
     def test_git_calls_grow_with_the_tickets_not_their_square(self):
         small, _ = self.git_calls(10)
         large, _ = self.git_calls(40)
@@ -153,19 +154,6 @@ class EvalStreaming(unittest.TestCase):
         out = evaluate.tokens(iter([record(1, 1)]), self.rows())
         self.assertEqual(list(out["by_ticket"]), ["01"])
         self.assertEqual(out["total"]["input"], 1)
-
-    def test_mentions_never_misses_what_codeintel_counts(self):
-        items = [
-            {"message": {"content": [{"type": "tool_use", "id": "a", "name": "mcp__codeintel__find", "input": {}}]}},
-            {"message": {"content": [{"type": "tool_use", "id": "b", "name": "Bash",
-                                      "input": {"command": "codeintel query --op callers --target x"}}]}},
-            {"message": {"content": [{"type": "text", "text": "codeintel: callers x: helped"}]}},
-            {"message": {"content": [{"type": "text", "text": "nothing here"}]}},
-        ]
-        for item in items:
-            counted = codeintel.use([item]) is not None
-            self.assertTrue(codeintel.mentions(item) or not counted, item)
-        self.assertFalse(codeintel.mentions(items[3]))
 
     def test_the_index_is_faster_than_the_old_scan_with_many_marks(self):
         rows = [(at(i / 100), "%02d" % (i % 99), "BUILD", "") for i in range(5000)]

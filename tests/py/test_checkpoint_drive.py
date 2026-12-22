@@ -12,7 +12,6 @@ import sys
 import unittest
 
 from helpers import ROOT, Repo
-from test_lanes_drive import Drive as LaneDrive
 
 PYTHON = '"%s"' % sys.executable
 # the Test command fails while bad.txt exists
@@ -36,7 +35,7 @@ class CheckpointDrive(unittest.TestCase):
         """plan: [(slug, header lines, file a Done when check waits for or None)]."""
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(
@@ -54,7 +53,7 @@ class CheckpointDrive(unittest.TestCase):
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(reply.unlink, missing_ok=True)
         self.repo, self.env, self.reply = repo, env, reply
@@ -187,105 +186,29 @@ class CheckpointDrive(unittest.TestCase):
         self.assertEqual(seen, [("BUILD", "01"), ("BUILD", "02"), ("REVIEW", "all"),
                                 ("BUILD", "03"), ("REVIEW", "all")])
 
-    def test_a_level_3_ticket_keeps_its_own_review(self):
+    def test_a_level_3_ticket_is_deferred_like_the_others(self):
         self.setup([("01-a", ["Level: 3"], None), ("02-b", ["Level: 2"], None)], gate="end")
         seen = self.drive()
-        self.assertEqual(seen, [("BUILD", "01"), ("REVIEW", "01"), ("BUILD", "02"), ("REVIEW", "all")])
-        self.assertEqual(self.events("GATE-FULL"), ["01", "all"])  # with its own review, its own full gate too
+        self.assertEqual(seen, [("BUILD", "01"), ("BUILD", "02"), ("REVIEW", "all")])
+        self.assertEqual(self.events("GATE-FULL"), ["all"])  # no review of its own, so no full gate of its own
         self.assertEqual(self.events("DONEWHEN-PASS"), ["01", "02"] * 2)
 
     def test_each_keeps_a_review_and_the_full_gate_per_ticket(self):
-        self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], gate="each")
+        self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], gate="each", review="ticket")
         seen = self.drive()
         self.assertEqual(seen, [("BUILD", "01"), ("REVIEW", "01"), ("BUILD", "02"), ("REVIEW", "02")])
         self.assertEqual(self.events("CHECKPOINT-PASS"), [])
 
     def test_the_fast_profile_gates_at_the_end_and_standard_every_3(self):
-        self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], gate=None, FLOW_PROFILE="fast")
+        self.setup([("01-a", ["Level: 2"], None), ("02-b", ["Level: 2"], None)], gate=None, SKYWRIGHTS_MODE="small")
         self.assertIn(",GATE-END", self.repo.log())
         self.assertEqual(self.drive(), [("BUILD", "01"), ("BUILD", "02"), ("REVIEW", "all")])
-        self.setup([("01-a", ["Level: 2"], None)], gate=None, FLOW_PROFILE="standard")
+        self.setup([("01-a", ["Level: 2"], None)], gate=None, SKYWRIGHTS_MODE="feature")
         self.assertIn(",GATE-BATCH-3", self.repo.log())
 
     def test_the_gate_off_keeps_every_review(self):
         self.setup([("01-a", ["Level: 2"], None)], gate="off unsafe")
         self.assertEqual(self.drive(), [("BUILD", "01"), ("REVIEW", "01")])
-
-    def test_level_three_lanes_gate_the_combined_revision_without_deferred_tickets(self):
-        repo = Repo(tickets=())
-        self.addCleanup(repo.close)
-        both = """-c "import os,sys; sys.exit(os.path.exists('a/x.txt') and os.path.exists('b/y.txt'))" """
-        drive = LaneDrive(self, repo, (
-            ("01-a", "A", "—", ["Level: 3", "Touches: a/"]),
-            ("02-b", "B", "—", ["Level: 3", "Touches: b/"]),
-        ), test_command=both, extra="Mode: feature\nLanes: 2\n")
-        drive.fill()
-        drive.build("01", {"a/x.txt": "x\n"})
-        drive.build("02", {"b/y.txt": "y\n"})
-        drive.review("01")
-        self.assertEqual(drive.review("02"), "WAIT 2")
-        self.assertEqual(drive.find("BUILD", "02")[1], "2")
-        self.assertIn("REFRESH-GATE-FULL-FAIL", repo.log())
-        self.assertFalse(repo.path("b/y.txt").exists())
-        drive.build("02", {"b/z.txt": "z\n"})
-        drive.reply.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")
-        self.assertEqual(drive.call("verdict", str(drive.reply), "2")[0], 0)
-        self.assertTrue(drive.call("next", "2")[1].startswith("REVIEW plans/f all "))
-        self.assertEqual(repo.state()["gate_at"], "full " + repo.head())
-        self.assertEqual(drive.call("verdict", str(drive.reply))[0], 0)
-        self.assertTrue(drive.call("next")[1].startswith("DONE"))
-
-    def test_merge_and_refresh_quick_checks_receive_changed_files(self):
-        repo = Repo(tickets=())
-        self.addCleanup(repo.close)
-        quick = '%s -c "import sys; assert len(sys.argv) == 2" {changed:*.txt}' % PYTHON
-        drive = LaneDrive(self, repo, (
-            ("01-a", "A", "—", ["Level: 3", "Touches: a/"]),
-            ("02-b", "B", "—", ["Level: 3", "Touches: b/"]),
-            ("03-c", "C", "01, 02", ["Level: 2", "Touches: c/"]),
-        ), extra="Gate: batch 3\nQuick: " + quick + "\n")
-        drive.fill()
-        drive.build("01", {"a/x.txt": "x\n"})
-        drive.build("02", {"b/y.txt": "y\n"})
-        drive.review("01")
-        drive.review("02")
-        self.assertIn("MERGE-GATE-QUICK-PASS", repo.log())
-        self.assertIn("REFRESH-GATE-QUICK-PASS", repo.log())
-        # Two ticket checks, then one merge and one refresh. A skipped placeholder has no timing.
-        self.assertEqual(repo.log().count("GATE-TIME Quick="), 4)
-
-    def test_lanes_stop_leasing_until_the_checkpoint_has_run(self):
-        repo = Repo(tickets=())
-        self.addCleanup(repo.close)
-        drive = LaneDrive(self, repo, (
-            ("01-a", "A", "—", ["Level: 2", "Touches: a/"]),
-            ("02-b", "B", "—", ["Level: 2", "Touches: b/"]),
-            ("03-c", "C", "—", ["Level: 2", "Touches: c/"]),
-        ), extra="Gate: `batch 2`\n")
-        self.assertEqual(drive.fill(), "WAIT 1,2")
-        self.assertEqual(drive.build("01", {"a/x.txt": "x\n"}), "WAIT 1,2")  # merged, deferred, 03 leased to lane 1
-        self.assertEqual(drive.build("02", {"b/y.txt": "y\n"}), "WAIT 1")  # two deferred: lane 1 drains first
-        item = drive.find("BUILD", "03")  # built by hand: the feature review it leads to takes no `next`
-        drive.pending.remove(item)
-        where = drive.lane_dir(item[1])
-        (where / "c").mkdir()
-        (where / "c/z.txt").write_text("z\n", encoding="utf-8")
-        path = where / item[2]
-        path.write_text(path.read_text(encoding="utf-8").replace("Status: open", "Status: resolved", 1), encoding="utf-8")
-        repo.git("-C", str(where), "add", "-A")
-        repo.git("-C", str(where), "commit", "-qm", "feat: 03")
-        rc, out = drive.call("next", item[1])
-        self.assertTrue(out.startswith("REVIEW plans/f all "), out)  # one review of the three, no lane
-        self.assertEqual(self.events_of(repo, "CHECKPOINT-PASS"), ["all"])
-        self.assertEqual(self.events_of(repo, "REVIEW-DEFERRED"), ["01", "02", "03"])
-        self.assertEqual([e for e in self.events_of(repo, "MERGE-GATE-FULL-PASS")], [])  # no Quick: merges ungated
-        drive.reply.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")
-        self.assertEqual(drive.call("verdict", str(drive.reply))[0], 0)
-        rc, out = drive.call("next")
-        self.assertTrue(out.startswith("DONE f is complete: 3 ticket(s)"), out)
-
-    def events_of(self, repo, name):
-        return re.findall(r"^[^,]*,([^,]*),%s$" % re.escape(name), repo.log(), re.MULTILINE)
 
     def test_a_bad_gate_line_stops(self):
         repo = Repo(tickets=())

@@ -3,7 +3,6 @@
 import hashlib
 import json
 import shutil
-import subprocess
 import unittest
 from pathlib import Path
 
@@ -27,8 +26,8 @@ class SpecialtyDispatch(unittest.TestCase):
             repo.path(path).write_text(ticket(path, "—" if path == T1 or independent else "01", fields), encoding="utf-8")
         repo.commit("approve plan")
         self.revision = repo.head()
-        self.env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
-        self.env["FLOW_SESSION"] = self.command("start").split()[1]
+        self.env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
+        self.env["session"] = self.command("start").split()[1]
 
     def command(self, *args):
         rc, out = self.repo.flow(*args, **self.env)
@@ -71,7 +70,7 @@ class SpecialtyDispatch(unittest.TestCase):
         self.assertEqual(len(self.history()), 2)
 
     def test_pair_review_keeps_two_prompts_and_records_the_exact_file_digests(self):
-        self.setup([["Level: 2", "Reviewer: security"]], FLOW_REVIEWERS="2")
+        self.setup([["Level: 2", "Reviewer: security"]], reviewers="2", review="ticket")
         self.next("BUILD")
         self.repo.resolve(T1)
         self.next("REVIEW")
@@ -86,30 +85,10 @@ class SpecialtyDispatch(unittest.TestCase):
             self.assertEqual(row["prompt_sha256"], digest)
             self.assertEqual(digest, hashlib.sha256(data).hexdigest())
 
-    def test_lane_consultants_get_their_scope_without_changing_permissions(self):
-        self.setup([["Level: 2", "Touches: lane/", "Tester: security"]],
-                   "Architect default: backend\nDesigner default: frontend\n"
-                   "PO default: accessibility\nReviewer default: api-compatibility\n",
-                   FLOW_LANES="2")
-        self.next("BUILD")
-        lane = self.repo.path(".feature-flow/lanes/f/lane-1")
-        with (lane / T1).open("a", encoding="utf-8") as handle:
-            handle.write("\n## Ask: tester\n\nWhich outcome must the test assert?\n")
-        subprocess.run(["git", "add", T1], cwd=lane, check=True)
-        subprocess.run(["git", "commit", "-qm", "request tester advice"], cwd=lane, check=True)
-        self.next("ASK", "1")
-        text = self.command("prompt", "1")
-        self.assertIn("Authorization outcomes", text)
-        self.assertIn("Do not edit any file or create a commit.", text)
-        self.assertIn("the tester owns the tests", text)
-        self.assertIn(str(lane.resolve()), text)
-        row, = self.history()
-        self.assertEqual((row["phase"], row["lane"], row["ticket"]), ("ask-tester", 1, "01"))
-
     def test_tester_uses_feature_profile_and_feature_review_uses_feature_reviewer(self):
         self.setup([["Level: 1", "Tester: security", "Reviewer: security"], ["Level: 1", "Reviewer: none"]],
                    "Acceptance: `%s %s`\nTester default: accessibility\nReviewer default: backend\n"
-                   % (PYTHON, ACCEPT), FLOW_FAST="1")
+                   % (PYTHON, ACCEPT), fast="1")
         self.next("TEST")
         text = self.command("prompt")
         self.assertIn("Keyboard-only journeys", text)
@@ -137,7 +116,7 @@ class SpecialtyDispatch(unittest.TestCase):
     def test_batch_builder_keeps_specialties_scoped_to_each_ticket(self):
         self.setup([["Level: 1", "Touches: a/", "Builder: security"],
                     ["Level: 1", "Touches: b/", "Builder: accessibility"]],
-                   independent=True, FLOW_FAST="1")
+                   independent=True, fast="1")
         self.next("BUILD")
         text = self.command("prompt")
         self.assertIn("This build is a batch of 2 small tickets", text)
@@ -174,9 +153,9 @@ class SpecialtyDispatch(unittest.TestCase):
         self.setup([["Builder: security"]])
         self.next("BUILD")
         self.command("prompt")
-        self.env["FLOW_TAKEOVER"] = "1"
+        self.env["takeover"] = "1"
         self.command("reset")
-        self.env["FLOW_SESSION"] = self.command("start").split()[1]
+        self.env["session"] = self.command("start").split()[1]
         self.next("BUILD")
         self.command("prompt")
         old, new = self.history()

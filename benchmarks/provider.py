@@ -17,8 +17,9 @@ DENIED = re.compile(r"permission denied|operation not permitted|not allowed to|p
 
 def arguments(engine, argv):
     if engine == "codex":
-        return argv + ([] if "--json" in argv else ["--json"]) + ["--ephemeral", "--ignore-user-config"]
-    tools = argv[argv.index("--allowedTools") + 1]
+        return (argv + ([] if "--json" in argv else ["--json"]) + ([] if "--ephemeral" in argv else ["--ephemeral"])
+                + ["--ignore-user-config"])
+    tools = ",".join(dict.fromkeys(rule.split("(")[0] for rule in argv[argv.index("--allowedTools") + 1].split(",")))
     return argv + ["--no-session-persistence", "--strict-mcp-config", "--tools", tools] + (
         [] if "--model" in argv else ["--model", "sonnet"])
 
@@ -36,8 +37,8 @@ def restricted(engine, argv):
         raise ValueError("unexpected Codex sandbox or Git directory")
     index = args.index("--allowedTools") + 1
     tools = args[index].split(",")
-    if "Bash" in tools:
-        tools.remove("Bash")
+    if any(rule == "Bash" or rule.startswith("Bash(") for rule in tools):
+        tools = [rule for rule in tools if rule != "Bash" and not rule.startswith("Bash(")]
         commands = ["git status:*", "git log:*", "git diff:*", "git show:*", "git rev-parse HEAD",
                     "python3 -m unittest test_public test_solution", 'python3 -c "from solution import solve"']
         if not os.environ.get("BENCH_DIRECT") and os.environ.get("BENCH_STATUS"):
@@ -60,7 +61,7 @@ def role(engine, argv, prompt):
     found = re.match(r"Read (.+) in full \(its sha256 is [a-f0-9]{64}\)", first)
     if found:
         path = Path(found[1])
-        if path.parent.resolve() == Path.cwd() / ".feature-flow/state" and not path.is_symlink():
+        if path.parent.resolve() == Path.cwd() / ".skywrights/state" and not path.is_symlink():
             with path.open(encoding="utf-8") as handle:
                 first = handle.readline()
     if first.startswith("Read the approved spec"):
@@ -148,7 +149,7 @@ def main():
         json.dump(dict(role=name, outcome="timeout", model="default", tokens=None, denials=0), handle)
     path = partial.with_suffix(".json")
     partial.replace(path)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENCH_", "FLOW_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENCH_", "SKYWRIGHTS_"))}
     if "BENCH_HOME" in os.environ:
         env["HOME"] = os.environ["BENCH_HOME"]
     env["PATH"] = env["PATH"].split(os.pathsep, 1)[-1]

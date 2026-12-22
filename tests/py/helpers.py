@@ -6,9 +6,46 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from skywrights.infra import envvars  # noqa: E402
+
+# A fixture run never calls a pyrepnix this machine has installed.
+HERMETIC = {"health": "off"}
+envvars.put("health", "off")
+
+
+# The multi-process resume and restore variants: run on push to main, nightly and on demand, not on a pull request.
+slow = unittest.skipUnless(os.environ.get("SKYWRIGHTS_SLOW_TESTS") == "1", "slow group: nightly and main")
+
+
+def clean_environ():
+    """The process environment without any FLOW_* or SKYWRIGHTS_* variable, the private channel included."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(("FLOW_", "SKYWRIGHTS_"))}
+
+
+def pack(env=None, **settings):
+    """A copy of env (the process environment by default) for a child process. The lower-case keys of env and
+    settings are the private settings: they move into SKYWRIGHTS_INTERNAL with the hermetic switches, over
+    whatever channel env already holds. Every other key stays as it is."""
+    env = dict(os.environ if env is None else env)
+    private = dict(HERMETIC, **envvars.private(env))
+    for key in [k for k in env if k.islower()]:
+        private[key] = str(env.pop(key))
+    private.update({k: str(v) for k, v in settings.items()})
+    envvars.store({k: v for k, v in private.items() if v != ""}, env)
+    return env
+
+
+def checkout_state():
+    """The files under the source checkout's .skywrights, as a set. Compare before and after, never to empty:
+    an old run may have left the folder behind, and only what a test adds is a leak."""
+    folder = ROOT / ".skywrights"
+    return {p.relative_to(ROOT).as_posix() for p in folder.rglob("*") if p.is_file()} if folder.is_dir() else set()
 
 
 def insert_after_line(data, marker, line):
@@ -25,14 +62,14 @@ def run_loader(line, runner, args, cwd, env):
     as runner. Returns the finished process, output as text."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    from feature_flow.verify import gate  # the package under test, from this checkout
+    from skywrights.verify import gate  # the package under test, from this checkout
 
     if not line.startswith("python3 "):
         raise AssertionError("the loader line does not start with python3: %s" % line)
     cmd = '"%s"' % sys.executable + line[len("python3"):]
     cmd = cmd.replace("<S>/flow-trust.py", '"%s"' % runner) + " " + " ".join(args)
     argv, use_shell = gate.shell(cmd)
-    return subprocess.run(argv, shell=use_shell, cwd=str(cwd), env=env,
+    return subprocess.run(argv, shell=use_shell, cwd=str(cwd), env=pack(env),
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
 
 
@@ -49,8 +86,7 @@ class Repo:
         if local:
             (self.dir / "scripts").mkdir()
             shutil.copy(ROOT / "scripts" / "flow.py", self.dir / "scripts")
-            shutil.copytree(ROOT / "feature_flow", self.dir / "feature_flow",
-                            ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "skywrights", self.dir / "skywrights")  # with the .pyc files tests/shard.py compiled
         tasks = self.dir / "plans" / "f" / "tasks"
         tasks.mkdir(parents=True)
         for slug, title, blocked in tickets:
@@ -91,17 +127,20 @@ class Repo:
         return self.git("status", "--porcelain")
 
     def flow(self, *args, **env):
-        full = dict(os.environ)
-        for key in list(full):
-            if key.startswith("FLOW_"):
-                del full[key]
-        full["FLOW_TRUSTED"] = "1"
-        full["FLOW_INTERNAL"] = "1"  # fixtures set retired settings such as FLOW_FAST directly
+        full = clean_environ()
         full.update(env)
+        full.setdefault("trusted", "1")
+        full = pack(full)
         result = subprocess.run([sys.executable, self.script, "f"] + list(args), cwd=str(self.dir),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
                                 env=full)
         return result.returncode, result.stdout.strip()
+
+    def review_each_ticket(self):
+        """Make every later flow() call run with the per-ticket review cadence (review="ticket"). A run with no mode
+        reviews at the end of the delivery, so a test that judges one ticket's review opts in here."""
+        flow = self.flow
+        self.flow = lambda *args, **env: flow(*args, **dict({"review": "ticket"}, **env))
 
     def path(self, rel):
         return self.dir / rel
@@ -124,15 +163,35 @@ class Repo:
     def paired_replies(self, first, second):
         """Save one reply per job using the two paths issued by the current review."""
         _, a, b = self.state()["review_jobs"].split()
-        paths = [self.path(".feature-flow/state/prompt-f-%s.reply" % token) for token in (a, b)]
+        paths = [self.path(".skywrights/state/prompt-f-%s.reply" % token) for token in (a, b)]
         for path, reply in zip(paths, (first, second)):
             path.write_text(reply, encoding="utf-8")
         return str(paths[0])
 
     def state(self):
-        text = self.path(".feature-flow/state/flow-f.state").read_text(encoding="utf-8")
+        text = self.path(".skywrights/state/flow-f.state").read_text(encoding="utf-8")
         return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
 
     def log(self):
-        path = self.path(".feature-flow/state/flow-f.log")
+        path = self.path(".skywrights/state/flow-f.log")
         return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+TICKET = "# %(n)s %(title)s\n\nStatus: %(status)s\nLevel: %(level)s\n%(touches)s%(blocked)s\n## Done when\n\n- it works\n"
+
+
+def write_plan(root, tickets, shared=""):
+    folder = Path(root) / "plans" / "csv" / "tasks"
+    folder.mkdir(parents=True)
+    (Path(root) / "plans" / "csv" / "commands.md").write_text("# Commands\n\nTest: `true`\n%s" % (
+        "Shared: %s\n" % shared if shared else ""), encoding="utf-8")
+    for n, (title, level, touches, blocked, st) in tickets.items():
+        (folder / ("%02d-%s.md" % (n, title))).write_text(TICKET % {
+            "n": "%02d" % n, "title": title, "status": st, "level": level,
+            "touches": "Touches: %s\n" % touches if touches else "",
+            "blocked": "Blocked by: %s\n" % blocked if blocked else ""}, encoding="utf-8")
+
+
+CSV = {1: ("model", 2, "src/model/", "", "open"), 2: ("csv-writer", 1, "src/csv/", "", "open"),
+       3: ("export-api", 3, "app/api/", "", "open"), 4: ("export-button", 3, "app/web/", "", "open"),
+       5: ("docs", 1, "docs/export.md", "", "open"), 6: ("cli", 2, "src/cli/", "", "open")}

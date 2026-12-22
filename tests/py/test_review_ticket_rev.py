@@ -30,19 +30,19 @@ class TicketRevision(unittest.TestCase):
     def setup(self, **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off", "review": "ticket"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(
             "# Commands: f\n\nSmoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\n" % (PYTHON, PYTHON), encoding="utf-8")
-        level = 1 if env.get("FLOW_FAST") else 2
+        level = 1 if env.get("fast") else 2
         repo.path(T1).write_text(ticket("T1", "—", level), encoding="utf-8")
         repo.path(T2).write_text(ticket("T2", "01", level), encoding="utf-8")
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
-        env.pop("FLOW_FAST", None)  # the run keeps it; later calls do not pass it
+        env["session"] = out.split()[1]
+        env.pop("fast", None)  # the run keeps it; later calls do not pass it
         self.repo, self.env = repo, env
         return repo
 
@@ -103,7 +103,7 @@ class TicketRevision(unittest.TestCase):
 
     def test_the_feature_review_reads_the_tickets_at_the_repaired_plan(self):
         self.fast = True
-        repo = self.setup(FLOW_FAST="1")
+        repo = self.setup(fast="1")
         start = self.repair_with_code_kept()
         approved = repo.state()["specialty_sha"]  # moved to the repair when it was accepted
         self.assertNotEqual(approved, start)
@@ -118,7 +118,7 @@ class TicketRevision(unittest.TestCase):
 
     def test_the_feature_review_reads_the_tickets_at_its_base_when_nothing_was_repaired(self):
         self.fast = True
-        self.setup(FLOW_FAST="1")
+        self.setup(fast="1")
         line = self.until("REVIEW")
         base = line.split()[3]
         self.assertEqual(line, "REVIEW plans/f all %s" % base)

@@ -4,6 +4,10 @@ What each version added, newest first. The [README](../README.md) and the [docs]
 
 Upgrade between features, not in the middle of a run (see [Upgrading](install.md#upgrading)).
 
+## 0.76.0 — Renamed to Skywrights
+
+- Feature Flow is now Skywrights by Sky Studio. **Breaking:** the PyPI distribution is `skywrights` (was `feature-flow-cli`), the command is `skywrights` (the `feature-flow` and `feature-flow-cli` commands are gone), the Python package is `skywrights`, the Claude Code skill is `/skywrights`, the state folder is `.skywrights/` (user install `~/.skywrights`), `FEATURE_FLOW_HOME` is `SKYWRIGHTS_HOME`, and `flow-trust.py` is re-pinned. Entries below are history and keep the old names. See [the rename](rename-skywrights.md) and `skywrights migrate`.
+
 ## 0.75.11 — Distinguish missing controls from runner interruptions
 
 - Teach testers to verify readiness and assert observed UI counts. Recognize corroborated appearance assertions in named pre-build acceptance reports while preserving interruption checks for commands and final verification.
@@ -101,7 +105,7 @@ Upgrade between features, not in the middle of a run (see [Upgrading](install.md
 - Inspect [attempt history and recovery guidance](retro.md) in CI. Detailed reviewer findings and tester diagnostics stay local. Tester retries retain a link to private output on Windows when the checkout path uses an alias.
 - [Verification reuse](performance.md) checks ignored local inputs within bounded limits. Large input sets trigger fresh verification.
 
-In a follow-up to the [0.69.0 Baatra trial](benchmarks/0.69.0/baatra/report.md), independent browser checks passed, but the driver withheld acceptance after a test changed during implementation. Keep human review in place for similar runs. Require both exit code zero and `status == "completed"` before treating a run as delivered.
+In a follow-up to the 0.69.0 Baatra trial (its report lives outside the repository), independent browser checks passed, but the driver withheld acceptance after a test changed during implementation. Keep human review in place for similar runs. Require both exit code zero and `status == "completed"` before treating a run as delivered.
 
 ## 0.69.0 — Unified routing, direct edits and retrospectives
 
@@ -194,10 +198,10 @@ From the orchestrator-depth run's eval: where its time and stops went.
 
 ## 0.59.0 — Unattended answers and plan repairs
 
-A run nobody watches (`FLOW_UNATTENDED=1`) can be allowed to go past two stops by itself. Every default is `stop`, so nothing changes unless you opt in. [Commands and settings](commands-and-settings.md)
+A run nobody watches (`SKYWRIGHTS_UNATTENDED=1`) can be allowed to go past two stops by itself. Every default is `stop`, so nothing changes unless you opt in. [Commands and settings](commands-and-settings.md)
 
-- `FLOW_ON_ASK_USER=po`: when a ticket asks you, the product owner gives the final answer. It is written under `## Consulted (user)` marked as an assumption made in an unattended run, committed, and logged `ASSUMPTION <ticket> <answer>`.
-- `FLOW_ON_REPAIR=allow`: a ticket stopped by a plan gap gets a plan repair with no person. `repair-check` must pass, and a repair that relaxes any check is refused and undone. Logged `REPAIR-UNATTENDED <ticket> <why>`, at most `FLOW_REPAIR_MAX` (3) per run and one per ticket.
+- `SKYWRIGHTS_ON_ASK_USER=po`: when a ticket asks you, the product owner gives the final answer. It is written under `## Consulted (user)` marked as an assumption made in an unattended run, committed, and logged `ASSUMPTION <ticket> <answer>`.
+- `SKYWRIGHTS_ON_REPAIR=allow`: a ticket stopped by a plan gap gets a plan repair with no person. `repair-check` must pass, and a repair that relaxes any check is refused and undone. Logged `REPAIR-UNATTENDED <ticket> <why>`, at most `FLOW_REPAIR_MAX` (3) per run and one per ticket.
 - `FLOW_ON_REPLAN=stop`: a re-plan always waits for a person.
 - `result-<feature>.json` lists the run's `assumptions` and `repairs` (also kept in `.feature-flow/state/unattended-<feature>.json`), so the draft PR can name them for review.
 
@@ -205,9 +209,9 @@ A run nobody watches (`FLOW_UNATTENDED=1`) can be allowed to go past two stops b
 
 A CI job that is thrown away after each run can start drive from a shell and carry the run on in the next job. [Commands and settings](commands-and-settings.md)
 
-- `drive --start` takes the feature itself (`FLOW_TRUST=new`, `FLOW_DRIVER=agent`), so a shell can start the build after the planning session has ended. `drive --from-state` reads the digest and token from `.feature-flow/state/session-<feature>` (mode 0600, refused when it is a link, not yours or readable by others), which drive writes after every call with either flag or `FLOW_UNATTENDED=1`.
+- `drive --start` takes the feature itself (`FLOW_TRUST=new`, `FLOW_DRIVER=agent`), so a shell can start the build after the planning session has ended. `drive --from-state` reads the digest and token from `.feature-flow/state/session-<feature>` (mode 0600, refused when it is a link, not yours or readable by others), which drive writes after every call with either flag or `SKYWRIGHTS_UNATTENDED=1`.
 - The flow code's fingerprints (the TRUST digest's code half and the conductor's code snapshot) name a file outside the repo by where it is installed (`<install>/...`, `<claude-home>/...`, `<package>/...`) instead of its absolute path, so the same version installed again on another machine or Python matches. The digest changes once with this version: upgrade between features. flow-trust.py's pin changes in the skills.
-- `FLOW_DRIVE_MINUTES=<n>`: drive hands back with `WAKE time` (exit 14 with exit codes) between steps once n minutes have passed, so a job's time limit never cuts a conductor call in half.
+- `SKYWRIGHTS_DRIVE_MINUTES=<n>`: drive hands back with `WAKE time` (exit 14 with exit codes) between steps once n minutes have passed, so a job's time limit never cuts a conductor call in half.
 - `feature-flow doctor <feature> --portable`: read-only check of a restored machine: state files, full Git history, the run's commits, no cut-off step, the session file and the digest; exits 1 with one fix per failing row.
 
 Needed on the new machine: all of `.feature-flow/state/`, the pushed branch with full history (`fetch-depth: 0`), and the same feature-flow version installed the same way.
@@ -217,7 +221,7 @@ Needed on the new machine: all of `.feature-flow/state/`, the pushed branch with
 `drive` can be run by a script or a CI job that reads its result instead of a session that reads the WAKE line. [Commands and settings](commands-and-settings.md)
 
 - `.feature-flow/state/result-<feature>.json` on every WAKE: the reason, its text and conductor line, each ticket with its status (and story and level), the `eval.json` path, `limit_reset`, the version. No session token and no TRUST digest.
-- `drive --exit-codes`, or `FLOW_UNATTENDED=1`: 0 `done`, 10 `ask-user`, 11 `replan`, 12 `stop`, 13 `limit`, 14 `time`, 15 `handoff`, 16 `launcher`, 17 any other. Without either, `drive` still exits 0 after a WAKE. With `FLOW_UNATTENDED=1` a `done` run is evaluated first.
+- `drive --exit-codes`, or `SKYWRIGHTS_UNATTENDED=1`: 0 `done`, 10 `ask-user`, 11 `replan`, 12 `stop`, 13 `limit`, 14 `time`, 15 `handoff`, 16 `launcher`, 17 any other. Without either, `drive` still exits 0 after a WAKE. With `SKYWRIGHTS_UNATTENDED=1` a `done` run is evaluated first.
 - `WAKE limit`: when a launched agent fails on a usage or rate limit (Claude Code's "You've hit your ... limit · resets ...", a 429, Codex's usage limit), drive stops before the reply reaches the conductor, so the step is not counted as a failed attempt and the next `drive` repeats it. The reset time, when given, is in the WAKE line and the result file. Agents' stderr is now read for this.
 
 Interactive runs behave as in 0.56.0.
@@ -252,7 +256,7 @@ A plan without stories runs as in 0.54.0.
 
 The routine build loop now runs in `feature-flow drive <feature>`, so the orchestrating session spends its context only on what needs it. `drive` starts each agent itself (Claude Code, Codex, or the orchestrator's own subagents) and ends with one `WAKE <reason>: <what to do>` line when a question, a stop, a re-plan, a handoff or the end needs the session. [The drive script](how-it-works.md#the-drive-script)
 
-- The launchers: `claude`, `codex` and `subagent` (`FLOW_LAUNCHER`), each role on its own tools and hooks, with models from one table that `FLOW_MODELS` changes per run.
+- The launchers: `claude`, `codex` and `subagent` (`SKYWRIGHTS_LAUNCHER`), each role on its own tools and hooks, with models from one table that `SKYWRIGHTS_MODELS` changes per run.
 - The subagent fallback: on a host without an agent CLI, `WAKE spawn` hands a step's roles to the session, and the next `drive` carries on from the saved replies.
 - Progress and handoff: `PROGRESS` lines every `FLOW_PROGRESS` seconds, `.feature-flow/state/progress-<feature>.log`, and a handoff file the session reads after clearing its context.
 - `drive_status`, a read tool of the block MCP server, and `wakes` in `eval.json`. [MCP](block-integrations.md)
@@ -335,7 +339,7 @@ Use `feature-flow blocks add-check FEATURE CHECK_ID --after tickets` to add a fe
 
 | Version | Added |
 |---|---|
-| 0.45.0 | **The mode on the start card** ([docs](modes.md#on-the-guided-page)): a brainstorm's Style tab starts with a Mode row, `feature` or `careful`, how the plan is built once the brainstorm ends, with the session's guess picked. It writes the brainstorm's new `Mode:` header line, which the brief and then `commands.md` take. A `careful` brainstorm allows the careful helper limits (3 consultants, 3 lenses), unless `FLOW_MODE` names another mode. `fix` and `small` still never open a page. |
+| 0.45.0 | **The mode on the start card** ([docs](modes.md#on-the-guided-page)): a brainstorm's Style tab starts with a Mode row, `feature` or `careful`, how the plan is built once the brainstorm ends, with the session's guess picked. It writes the brainstorm's new `Mode:` header line, which the brief and then `commands.md` take. A `careful` brainstorm allows the careful helper limits (3 consultants, 3 lenses), unless `SKYWRIGHTS_MODE` names another mode. `fix` and `small` still never open a page. |
 
 ## 0.44: feature-flow config
 
@@ -347,7 +351,7 @@ Use `feature-flow blocks add-check FEATURE CHECK_ID --after tickets` to add a fe
 
 | Version | Added |
 |---|---|
-| 0.43.0 | **Modes** ([docs](modes.md)): one word says what kind of work a run is, `fix`, `small`, `feature` (the default), `careful` or `explore`, and sets the reviews, the gate, the lanes and the scouts. They replace the profiles and the `fast` word: each mode stands on an old profile (`small` on fast, `feature` and `explore` on standard, `fix` on normal), so nothing builds differently. The plan says it on a `Mode:` line in `commands.md` (the template says `feature`, a fix plan `fix`), `FLOW_MODE` overrides it, and `FLOW_PROFILE` and `Profile:` are still read. The session guesses the mode from your words when you name none and says why. The plan-yes card picks a mode. Mid-run, `mode small` is `fast on`, and `mode <the plan's mode>` goes back; a heavier mode needs a re-plan. **Fewer settings**: `start` warns when `FLOW_FAST`, `FLOW_REVIEWERS`, `FLOW_ROUND_REVIEW`, `FLOW_BASE_GATE`, `FLOW_GATE_FULL`, `FLOW_BATCH`, `FLOW_MAX_RETRIES` or `FLOW_MAX_REVIEW_ROUNDS` is set by hand, or `FLOW_GATE=off`: from 0.44.0 the mode sets them alone, and only `Gate: off unsafe` turns the gate off. A shorter `commands.md` template: the required lines first, then the optional ones. |
+| 0.43.0 | **Modes** ([docs](modes.md)): one word says what kind of work a run is, `fix`, `small`, `feature` (the default), `careful` or `explore`, and sets the reviews, the gate, the lanes and the scouts. They replace the profiles and the `fast` word: each mode stands on an old profile (`small` on fast, `feature` and `explore` on standard, `fix` on normal), so nothing builds differently. The plan says it on a `Mode:` line in `commands.md` (the template says `feature`, a fix plan `fix`), `SKYWRIGHTS_MODE` overrides it, and `FLOW_PROFILE` and `Profile:` are still read. The session guesses the mode from your words when you name none and says why. The plan-yes card picks a mode. Mid-run, `mode small` is `fast on`, and `mode <the plan's mode>` goes back; a heavier mode needs a re-plan. **Fewer settings**: `start` warns when `FLOW_FAST`, `FLOW_REVIEWERS`, `FLOW_ROUND_REVIEW`, `FLOW_BASE_GATE`, `FLOW_GATE_FULL`, `FLOW_BATCH`, `FLOW_MAX_RETRIES` or `FLOW_MAX_REVIEW_ROUNDS` is set by hand, or `FLOW_GATE=off`: from 0.44.0 the mode sets them alone, and only `Gate: off unsafe` turns the gate off. A shorter `commands.md` template: the required lines first, then the optional ones. |
 
 ## 0.42: a local live page
 

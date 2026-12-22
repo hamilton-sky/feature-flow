@@ -1,8 +1,7 @@
 """Brainstorm types and scout levels: a brainstorm's `Type:` and `Scouts:` header lines set how far the code and
 web scouts look and how many helpers it may use, and the plan's and the build's scouts follow the same levels.
-FLOW_SCOUTS=off still turns every scout off."""
+scouts=off still turns every scout off."""
 
-import os
 import shutil
 import subprocess
 import sys
@@ -12,15 +11,15 @@ import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import scouts  # the package under test, from this checkout
-from feature_flow.plan import brainstorm_mode
-from feature_flow.plan.brainstorm_mode import BadMode
+from skywrights.conductor import scouts  # the package under test, from this checkout
+from skywrights.plan import brainstorm_mode
+from skywrights.plan.brainstorm_mode import BadMode
 from test_scouts_drive import SCOUT
 
 
 class Header(unittest.TestCase):
     def test_it_reads_the_type_and_the_scout_levels_from_the_header_only(self):
-        text = ("# Brainstorm: g\n\nPicked by: person\nStyle: route\nType: Learn\nScouts: web=off code=deep\n\n"
+        text = ("# Brainstorm: g\n\nPicked by: person\nType: Learn\nScouts: web=off code=deep\n\n"
                 "## Idea\n\nType: map\n")
         self.assertEqual(brainstorm_mode.parse(text), {"type": "learn", "code": "deep", "web": "off"})
         self.assertEqual(brainstorm_mode.parse("# B\n\nType: <standard|learn|map|quick|explore>\n"
@@ -38,10 +37,9 @@ class Header(unittest.TestCase):
 
     def test_the_helper_limits_follow_flow_mode_then_the_mode_line(self):
         careful = {"mode": "careful"}
-        self.assertEqual(brainstorm_mode.helper_profile({}, careful), "careful")
-        self.assertEqual(brainstorm_mode.helper_profile({}, {"mode": "explore"}), "normal")
-        self.assertEqual(brainstorm_mode.helper_profile({"FLOW_MODE": "feature"}, careful), "normal")
-        self.assertEqual(brainstorm_mode.helper_profile({"FLOW_PROFILE": "careful"}, {}), "careful")
+        self.assertEqual(brainstorm_mode.helper_profile(helpers.pack({}), careful), "careful")
+        self.assertEqual(brainstorm_mode.helper_profile(helpers.pack({}), {"mode": "explore"}), "normal")
+        self.assertEqual(brainstorm_mode.helper_profile(helpers.pack({"SKYWRIGHTS_MODE": "feature"}), careful), "normal")
 
     def test_the_helpers_line_reads_names_and_lenses_and_writes_back(self):
         self.assertEqual(brainstorm_mode.parse("Helpers: architect PO skeptic lens=ux,security\n")["helpers"],
@@ -71,7 +69,7 @@ class Credit(unittest.TestCase):
 
 class Levels(unittest.TestCase):
     def level(self, kind, mode, filled=(), **env):
-        return brainstorm_mode.level(kind, env, filled, mode)
+        return brainstorm_mode.level(kind, helpers.pack(env), filled, mode)
 
     def test_the_type_sets_the_levels_and_the_header_wins_over_it(self):
         self.assertEqual((self.level("code", {}), self.level("web", {})), ("normal", "normal"))
@@ -83,11 +81,11 @@ class Levels(unittest.TestCase):
 
     def test_flow_scouts_off_set_by_you_wins_and_a_profiles_off_does_not(self):
         mode = {"type": "map", "web": "deep"}
-        self.assertEqual(self.level("code", mode, FLOW_SCOUTS="off"), "off")
-        self.assertEqual(self.level("web", mode, FLOW_SCOUTS="off"), "off")
-        self.assertEqual(self.level("code", mode, ["FLOW_SCOUTS"], FLOW_SCOUTS="off"), "deep")  # fast filled it
-        self.assertEqual(self.level("code", {}, ["FLOW_SCOUTS"], FLOW_SCOUTS="off"), "off")  # and nothing chose
-        self.assertEqual(self.level("code", mode, FLOW_SCOUTS="on"), "deep")
+        self.assertEqual(self.level("code", mode, scouts="off"), "off")
+        self.assertEqual(self.level("web", mode, scouts="off"), "off")
+        self.assertEqual(self.level("code", mode, ["scouts"], scouts="off"), "deep")  # fast filled it
+        self.assertEqual(self.level("code", {}, ["scouts"], scouts="off"), "off")  # and nothing chose
+        self.assertEqual(self.level("code", mode, scouts="on"), "deep")
 
     def test_the_limits_follow_the_profile_the_levels_and_the_type(self):
         normal = {"code": "normal", "web": "normal"}
@@ -116,21 +114,21 @@ class Brainstorm(unittest.TestCase):
         self.repo = Repo()
         self.addCleanup(self.repo.close)
         for folder in ("guides", "agents"):
-            shutil.copytree(str(ROOT / folder), str(self.repo.path(".feature-flow/" + folder)))
+            shutil.copytree(str(ROOT / folder), str(self.repo.path(".skywrights/" + folder)))
         self.repo.commit("guides")
         self.repo.path("q.md").write_text("How does the code export rows today?\n", encoding="utf-8")
 
     def header(self, lines):
-        path = self.repo.path(".feature-flow/state/brainstorm-g.md")
+        path = self.repo.path(".skywrights/state/brainstorm-g.md")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# Brainstorm: g\n\nPicked by: person\n%s\n## Idea\n\nExport rows.\n" % lines,
                         encoding="utf-8")
 
     def flow(self, *args, **env):
-        full = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        full = helpers.clean_environ()
         full.update(env)
         done = subprocess.run([sys.executable, "scripts/flow.py", "g"] + list(args), cwd=str(self.repo.dir),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=full,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=helpers.pack(full),
                               encoding="utf-8")
         return done.returncode, done.stdout.strip()
 
@@ -164,13 +162,7 @@ class Brainstorm(unittest.TestCase):
 
     def test_flow_scouts_off_still_turns_them_off(self):
         self.header("Type: map\n")
-        self.assertEqual(self.used("scout", FLOW_SCOUTS="off"), 0)
-
-    def test_a_light_scout_gets_no_codeintel_note(self):
-        self.header("Type: quick\n")
-        rc, out = self.flow("brainstorm-prompt", "scout", "q.md")
-        self.assertEqual(rc, 0, out)
-        self.assertNotIn("codeintel", out)
+        self.assertEqual(self.used("scout", scouts="off"), 0)
 
     def test_a_bad_header_stops_with_what_to_fix(self):
         self.header("Type: fast\n")
@@ -198,7 +190,7 @@ class Brainstorm(unittest.TestCase):
     def test_asked_logs_a_guided_stop_and_refuses_another_word(self):
         rc, out = self.flow("asked", "setup")
         self.assertEqual((rc, out), (0, "OK asked setup"))
-        log = self.repo.path(".feature-flow/state/flow-g.log").read_text(encoding="utf-8")
+        log = self.repo.path(".skywrights/state/flow-g.log").read_text(encoding="utf-8")
         self.assertIn(",GUIDED-SETUP", log)
         rc, out = self.flow("asked", "build")
         self.assertEqual(rc, 1)
@@ -218,14 +210,14 @@ class PlanScoutLevels(unittest.TestCase):
         brief = repo.dir.parent / (repo.dir.name + "-brief.md")
         self.addCleanup(brief.unlink, missing_ok=True)
         brief.write_text("What: export CSV\nThe bar: `make test` passes\n", encoding="utf-8")
-        state = repo.path(".feature-flow/state/brainstorm-x.md")
+        state = repo.path(".skywrights/state/brainstorm-x.md")
         state.parent.mkdir(parents=True, exist_ok=True)
-        full = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        full = helpers.clean_environ()
 
         def agents(header):
             state.write_text("# Brainstorm: x\n\n%s\n## Idea\n" % header, encoding="utf-8")
             done = subprocess.run([sys.executable, repo.script, "x", "plan-scouts", str(brief)], cwd=str(repo.dir),
-                                  env=full, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+                                  env=helpers.pack(full), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
             out = done.stdout.strip()
             return [] if out == "NONE" else [SCOUT.match(l).group(2) for l in out.splitlines()]
 

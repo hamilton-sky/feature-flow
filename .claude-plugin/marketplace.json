@@ -1,16 +1,19 @@
 {
-  "name": "feature-flow",
+  "name": "skywrights",
   "owner": {
     "name": "hamilton-sky"
   },
   "metadata": {
-    "description": "feature-flow, a ticket-graph workflow for coding agents."
+    "description": "Skywrights by Sky Studio: from requirements to verified delivery."
   },
   "plugins": [
     {
-      "name": "feature-flow",
+      "name": "skywrights",
       "source": "./",
-      "description": "A ticket-graph workflow: planner, builders and fresh reviewers, with a script that runs the checks and decides every step."
+      "description": "A ticket-graph workflow: planner, builders and fresh reviewers, with a script that runs the checks and decides every step.",
+      "version": "0.76.0",
+      "homepage": "https://github.com/hamilton-sky/skywrights",
+      "repository": "https://github.com/hamilton-sky/skywrights"
     }
   ]
 }

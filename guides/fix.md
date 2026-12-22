@@ -2,9 +2,9 @@
 
 You are the user's session. The user named something that is broken. You find out why, without changing anything, show the user what you found, and on their yes turn it into a plan of one ticket that a builder fixes and a reviewer checks, like any other ticket. There is no brief, no planner and no plan reviewer: the diagnosis is the plan. Only you talk to the user.
 
-Use this path for one bug with one cause. When the diagnosis shows more than that (two causes, a fix across many parts of the code, or a choice that changes what the user gets), say so and offer the usual plan instead (`/feature-flow <feature>`, with `brainstorm` when there are real options). For a one-line edit you could check by eye, say feature-flow is more than it needs.
+Use this path for one bug with one cause. When the diagnosis shows more than that (two causes, a fix across many parts of the code, or a choice that changes what the user gets), say so and offer the usual plan instead (`/skywrights <feature>`, with `brainstorm` when there are real options). For a one-line edit you could check by eye, say skywrights is more than it needs.
 
-The state folder is `.feature-flow/state/`, which git ignores. `<S>` is the scripts folder the skill names.
+The state folder is `.skywrights/state/`, which git ignores. `<S>` is the scripts folder the skill names.
 
 ## Step 1: Reproduce
 
@@ -28,7 +28,7 @@ Stop when you can say the cause in one paragraph and point at the code. Name the
 
 ## Step 3: Write the diagnosis
 
-Write it with the shell into `.feature-flow/state/fix-<feature>.md`. `<feature>` is a short name for the bug, lowercase with dashes (`fix-empty-export`):
+Write it with the shell into `.skywrights/state/fix-<feature>.md`. `<feature>` is a short name for the bug, lowercase with dashes (`fix-empty-export`):
 
 ```
 # Fix: <one line: what is broken>
@@ -51,10 +51,10 @@ This is the only stop. Show the cause, the fix and the `Repro:` command, and ask
 
 ## Step 5: The plan of one ticket
 
-Run `python3 <S>/flow-status.py <feature> --fix .feature-flow/state/fix-<feature>.md`. It writes `plans/<feature>/` with one ticket: `Type: fix`, `Test first: yes`, your `Touches:` and level, and a check block that runs the `Repro:` command. Its `commands.md` takes the command lines (Build, Test, Lint, Smoke and the rest) of the newest plan in the repo, under `Mode: fix`, so the ticket gets the full gate and its own review.
+Run `python3 <S>/flow-status.py <feature> --fix .skywrights/state/fix-<feature>.md`. It writes `plans/<feature>/` with one ticket: `Type: fix`, `Test first: yes`, your `Touches:` and level, and a check block that runs the `Repro:` command. Its `commands.md` takes the command lines (Build, Test, Lint, Smoke and the rest) of the newest plan in the repo, under `Mode: fix`, so the ticket gets the full gate and its own review.
 
 - When it says it took the commands from another plan, show them in one line. When it says no plan has commands, fill in `commands.md` from the project's own config (package.json, Makefile, CI) and show it.
 - Run `python3 <S>/flow-status.py <feature> --lint` until it is clean.
 - The user's yes in Step 4 covers the plan and the build. Commit the folder and nothing else: `git add -- plans/<feature> && git commit -m "docs(<feature>): fix plan" -- plans/<feature>`.
 
-Then build it as the skill says, from Before building on: `start`, and the loop. The builder gets the debugging guide from its first attempt. It writes the failing regression test and commits it on its own, then the fix. The conductor proves that the test failed before the fix, runs the gate, the floor guard, the footprint and the `Repro:` check, and a reviewer reads the change.
+Then build it as the skill says, with `skywrights run`. The builder gets the debugging guide from its first attempt. It writes the failing regression test and commits it on its own, then the fix. The conductor proves that the test failed before the fix, runs the gate, the floor guard, the footprint and the `Repro:` check, and a reviewer reads the change.

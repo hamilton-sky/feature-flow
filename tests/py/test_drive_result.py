@@ -1,7 +1,8 @@
 """drive's machine-readable end for unattended runs: result-<feature>.json on every WAKE, one exit code per reason
-with --exit-codes or FLOW_UNATTENDED=1, and WAKE limit when a launched agent stops on a usage or rate limit."""
+with --exit-codes or SKYWRIGHTS_UNATTENDED=1, and WAKE limit when a launched agent stops on a usage or rate limit."""
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,9 +12,10 @@ import helpers
 from test_drive import Fixture, brief, wakes
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import drive_result, launch
+from skywrights.commands import drive_result, launch
+from skywrights.infra import runner
 
-RESULT = ".feature-flow/state/result-f.json"
+RESULT = ".skywrights/state/result-f.json"
 # The first ticket-builder call stops the way `claude -p` does on a usage limit, then the normal fake agent runs.
 LIMITED = r'''
 import json, runpy, sys
@@ -34,51 +36,15 @@ def result(fx):
 
 
 class ResultFile(unittest.TestCase):
-    def test_done_writes_the_result_and_exits_0(self):
-        fx = Fixture(self)
-        fx.start()
-        done = fx.drive("--launcher", fx.fake())
-        self.assertEqual(done.returncode, 0, brief(done))
-        found = result(fx)
-        self.assertEqual(found["schema"], 1)
-        self.assertEqual(found["reason"], "done")
-        self.assertEqual(found["exit_code"], 0)
-        self.assertEqual([(t["num"], t["status"]) for t in found["tickets"]], [("01", "resolved"), ("02", "resolved")])
-        self.assertTrue(found["line"].startswith("DONE"), found)
-        text = fx.read(RESULT)
-        self.assertNotIn(fx.token, text)
-        self.assertNotIn(fx.digest, text)
-        self.assertNotIn("FLOW_SESSION", text)
+    """The done run's result file is asserted in test_drive.Runs.test_done_gives_one_wake_and_resolves_both_tickets,
+    and the ask-user one (with and without exit codes) in test_drive.Runs and test_drive_unattended.AskUser."""
 
-    def test_ask_user_exits_10_only_with_exit_codes(self):
-        scenario = {"builder_asks": {"01-a.md": "user"}, "po_last": "ANSWER: USER"}
-        fx = Fixture(self, scenario)
-        fx.start()
-        done = fx.drive("--launcher", fx.fake(), "--exit-codes")
-        self.assertEqual(done.returncode, 10, brief(done))
-        self.assertTrue(wakes(done)[0].startswith("WAKE ask-user: "), brief(done))
-        self.assertEqual(result(fx)["reason"], "ask-user")
-        self.assertEqual(result(fx)["exit_code"], 10)
-        plain = Fixture(self, scenario)
-        plain.start()
-        done = plain.drive("--launcher", plain.fake())
-        self.assertEqual(done.returncode, 0, brief(done))
-        self.assertEqual(result(plain)["exit_code"], 0)
-
-    def test_unattended_turns_exit_codes_on_and_evaluates_a_done_run(self):
+    def test_unattended_turns_exit_codes_on_for_a_stopped_run(self):
         fx = Fixture(self, {"builder_noop": True})
         fx.start()
-        done = fx.drive("--launcher", fx.fake(), FLOW_UNATTENDED="1", FLOW_MAX_RETRIES="1")
+        done = fx.drive("--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1", max_retries="1")
         self.assertEqual(done.returncode, 12, brief(done))
         self.assertEqual(result(fx)["reason"], "stop")
-        ok = Fixture(self)
-        ok.start()
-        done = ok.drive("--launcher", ok.fake(), FLOW_UNATTENDED="1")
-        self.assertEqual(done.returncode, 0, brief(done))
-        found = result(ok)
-        self.assertEqual(found["eval"], ".feature-flow/state/eval/f/eval.json", found)
-        self.assertTrue(ok.repo.path(found["eval"]).is_file(), found)
-        self.assertEqual(ok.repo.porcelain(), "")
 
 
 class Limit(unittest.TestCase):
@@ -88,40 +54,39 @@ class Limit(unittest.TestCase):
         real.write_text(fx.script.read_text(encoding="utf-8"), encoding="utf-8")
         fx.script.write_text(LIMITED, encoding="utf-8")
         fx.start()
-        done = fx.drive("--launcher", fx.fake(), "--exit-codes", FLOW_MAX_RETRIES="1")
+        done = fx.drive("--launcher", fx.fake(), "--exit-codes")
         self.assertEqual(done.returncode, 13, brief(done))
         wake = wakes(done)[0]
         self.assertTrue(wake.startswith("WAKE limit: ticket-builder through fake stopped on a usage or rate limit"), wake)
         self.assertIn("resets (3:45pm)", wake)
         self.assertEqual(result(fx)["limit_reset"], "3:45pm")
         self.assertNotIn("ticket-builder", fx.counts(), "the real agent ran")
-        text = fx.read(HANDOFF)
-        fx.digest = text.split("FLOW_TRUST=")[1].split()[0]
-        again = fx.drive("--launcher", fx.fake(), "--exit-codes", FLOW_MAX_RETRIES="1")
+        fx.digest = re.search(r"^TRUST (\S+)$", done.stdout, re.M)[1]
+        again = fx.drive("--launcher", fx.fake(), "--exit-codes")
         self.assertEqual(again.returncode, 0, brief(again))
         self.assertTrue(wakes(again)[0].startswith("WAKE done: "), brief(again))
         self.assertEqual(fx.counts().get("build:01-a.md"), 1, fx.counts())
 
 
-HANDOFF = ".feature-flow/state/handoff-f.md"
+HANDOFF = ".skywrights/state/handoff-f.md"
 
 
 class Units(unittest.TestCase):
     def test_shared_error_result_redacts_resume_values(self):
-        from feature_flow.commands.drive import Wake
+        from skywrights.commands.run_loop import Wake
 
         digest = "0123456789abcdef.0123456789abcdef"
         token = "secret-token"
-        wake = Wake("stop", "FLOW_SESSION=" + token, "TRUST " + digest)
+        wake = Wake("stop", "session=" + token, "TRUST " + digest)
         with tempfile.TemporaryDirectory() as top:
-            record = drive_result.record(top, "f", {"FLOW_SESSION": token}, wake, 12, "now")
-        self.assertEqual(record["text"], "FLOW_SESSION=[redacted]")
+            record = drive_result.record(top, "f", helpers.pack({"session": token}), wake, 12, "now")
+        self.assertEqual(record["text"], "session=[redacted]")
         self.assertEqual(record["line"], "TRUST [redacted]")
 
     def test_failed_process_and_reported_errors_override_pass_text(self):
         for code, body in [(1, "REVIEW: PASS"), (0, '{"is_error":true,"result":"REVIEW: PASS"}')]:
-            self.assertTrue(launch.failed(launch.Claude(), subprocess.CompletedProcess([], code, body)))
-        self.assertFalse(launch.failed(launch.Claude(), subprocess.CompletedProcess([], 0, "REVIEW: PASS")))
+            self.assertTrue(runner.failed(launch.Claude(), subprocess.CompletedProcess([], code, body)))
+        self.assertFalse(runner.failed(launch.Claude(), subprocess.CompletedProcess([], 0, "REVIEW: PASS")))
 
     def test_exit_codes(self):
         self.assertEqual([drive_result.exit_code(r) for r in ("done", "ask-user", "replan", "stop", "limit", "time",

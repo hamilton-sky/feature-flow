@@ -7,15 +7,16 @@ import unittest
 from unittest.mock import Mock, patch
 
 import helpers
+from helpers import slow
 import test_run_drive
 import test_run_entry
 from test_drive import FAKE, Fixture, T1
 
-from feature_flow.commands import decisions, drive_unattended, run_agents
-from feature_flow.conductor import contract
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.phases import review
-from feature_flow.conductor.policy import engineering as policy
+from skywrights.commands import decisions, stop_policy, run_agents
+from skywrights.conductor import contract
+from skywrights.conductor.errors import Stop
+from skywrights.conductor.phases import review
+from skywrights.conductor.policy import engineering as policy
 
 
 def line(action, **extra):
@@ -55,15 +56,16 @@ class Reports(unittest.TestCase):
         agents.result = {}
         agents.call = Mock(return_value=ASK + STOP)
         agents.consult = Mock(side_effect=AssertionError("consulted"))
-        with patch("feature_flow.commands.run_agents.git.head", return_value="base"), \
+        with patch("skywrights.commands.run_agents.git.head", return_value="base"), \
                 patch.object(decisions.sys, "stdin", Mock(isatty=Mock(side_effect=AssertionError("stdin")))):
             agents.top = Path(".")
             with self.assertRaises(decisions.Stop) as caught:
                 agents.work("feature-planner", "plan", "planner")
             self.assertEqual(caught.exception.code, 10)
             self.assertEqual(decisions.ask(decisions.Mode.CI, "expand?", "risk"), "")
-        unattended = drive_unattended.Unattended.__new__(drive_unattended.Unattended)
-        unattended.policy = {"FLOW_ON_ASK_USER": "po", "FLOW_ON_REPAIR": "allow"}
+        unattended = stop_policy.Answers.__new__(stop_policy.Answers)
+        unattended.mode = decisions.Mode.CI
+        unattended.policy = {"SKYWRIGHTS_ON_ASK_USER": "po", "SKYWRIGHTS_ON_REPAIR": "allow"}
         self.assertFalse(unattended.handle(SimpleNamespace(reason="ask-user", text=policy.APPROVAL)))
 
     def test_reviewer_cannot_defer_an_authorization_at_retry_limit(self):
@@ -160,8 +162,9 @@ class Planned(unittest.TestCase):
         preview = self.invoke(fx, 0, *plan, "--dry-run")
         return self.invoke(fx, expected, *plan, "--approve", preview["approval_digest"])
 
+    @slow
     def test_approved_story_resumes_with_story_and_delivery_reviews(self):
-        fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
+        fx = Fixture(self, tickets_per_session="1")
         with fx.repo.path("plans/f/commands.md").open("a", encoding="utf-8") as commands:
             commands.write("\nStory reader: light\n")
         for path in (T1, test_run_drive.T2):
@@ -183,7 +186,7 @@ class Planned(unittest.TestCase):
         self.assertIn("Status: resolved", fx.read(test_run_drive.T2))
 
     def test_approved_scope_stops_before_retry_and_keeps_the_change(self):
-        fx = Fixture(self, FLOW_ON_REPAIR="allow")
+        fx = Fixture(self, SKYWRIGHTS_ON_REPAIR="allow")
         fx.repo.path(T1).write_text(fx.read(T1).replace("Type: task", "Type: task\nTouches: allowed/"), encoding="utf-8")
         fx.repo.commit("limit approved scope")
         result = self.approved(fx, 10)
@@ -193,7 +196,7 @@ class Planned(unittest.TestCase):
         self.assertNotIn("feature-planner", fx.counts())
 
     def test_pending_builder_stops_before_po_and_survives_resume(self):
-        fx = Fixture(self, FLOW_ON_ASK_USER="po", FLOW_ON_REPAIR="allow")
+        fx = Fixture(self, SKYWRIGHTS_ON_ASK_USER="po", SKYWRIGHTS_ON_REPAIR="allow")
         fx.script.write_text(FAKE.replace('print("built\\nSTATUS: done")', "print(" + repr(ASK + STOP) + ")"))
         first = self.approved(fx, 10)
         self.assertEqual(first["status"], "approval_required")
@@ -203,6 +206,7 @@ class Planned(unittest.TestCase):
         self.assertNotIn("flow-po", fx.counts())
         self.assertTrue(fx.repo.path("work-01-a.txt").is_file())
 
+    @slow
     def test_approved_reuse_and_debt_across_tickets(self):
         fx = Fixture(self)
         fx.script.write_text(FAKE.replace('print("built\\nSTATUS: done")', "print(" + repr(NOTE + "\n" + DEFER + DONE) + ")"))

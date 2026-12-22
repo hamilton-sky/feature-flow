@@ -1,5 +1,5 @@
-"""flow-status.py <feature> --clean (feature_flow/commands/clean.py): the brainstorm's spent files go once the plan exists;
-the final page and the brainstorm stay, and without --yes it only lists."""
+"""flow-status.py <feature> --clean (skywrights/commands/clean.py): the brainstorm's spent files go once the plan exists;
+the brainstorm stays, and without --yes it only lists."""
 
 import io
 import os
@@ -11,7 +11,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import clean  # the module under test, from this checkout
+from skywrights.commands import clean  # the module under test, from this checkout
 
 
 class Clean(unittest.TestCase):
@@ -19,7 +19,7 @@ class Clean(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.cwd = os.getcwd()
         os.chdir(self.tmp.name)
-        self.state = Path(".feature-flow/state")
+        self.state = Path(".skywrights/state")
         (self.state / "brainstorm-csv-live").mkdir(parents=True)
         for name in ("brainstorm-csv.md", "brainstorm-csv.html", "brainstorm-csv.helpers", "brainstorm-csv-scout-1.txt",
                      "ask-csv-brainstorm.md", "brainstorm-other-scout-1.txt", "brainstorm-csv-live/index.html"):
@@ -55,7 +55,7 @@ class Clean(unittest.TestCase):
         Path("plans/csv").mkdir(parents=True)
         rc, out, _ = self.run_clean()
         self.assertEqual(rc, 0)
-        self.assertIn("would delete .feature-flow/state/brainstorm-csv-scout-1.txt\n", out)
+        self.assertIn("would delete .skywrights/state/brainstorm-csv-scout-1.txt\n", out)
         self.assertTrue((self.state / "brainstorm-csv.html").is_file())
         rc, out, _ = self.run_clean("--yes")
         self.assertEqual(sorted(p.name for p in self.state.iterdir()),

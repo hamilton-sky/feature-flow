@@ -1,6 +1,6 @@
 # scenario test_agent
-# env FLOW_SCOUTS=off
-$ FLOW_DRIVER=agent start
+# env scouts=off
+$ driver=agent start
 exit 0
 OK <token>
 $ next
@@ -95,7 +95,6 @@ runs
 seen
 session_done
 slowest
-spec_ok
 specialty_sha
 spent
 ticket

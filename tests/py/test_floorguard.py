@@ -6,7 +6,7 @@ import re
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.verify import checks, floorguard  # the package under test, from this checkout
+from skywrights.verify import checks, floorguard  # the package under test, from this checkout
 
 
 def diff(*files):
@@ -270,7 +270,7 @@ class RunTests(unittest.TestCase):
 
     def guard(self, *args, **env):
         out, err = [], []
-        code = floorguard.run(list(args), out.append, err.append, env)
+        code = floorguard.run(list(args), out.append, err.append, helpers.pack(env))
         return code, "".join(out), "".join(err)
 
     def test_usage(self):
@@ -278,7 +278,7 @@ class RunTests(unittest.TestCase):
 
     def test_missing_ticket(self):
         self.assertEqual(self.guard("f", "99"), (2, "", "no ticket 99 in plans/f/tasks\n"))
-        self.assertEqual(self.guard("f", "01", FLOW_DIR="x", FLOW_TICKETS="y"), (2, "", "no ticket 01 in x/f/y\n"))
+        self.assertEqual(self.guard("f", "01", dir="x", tickets="y"), (2, "", "no ticket 01 in x/f/y\n"))
 
     def test_clean(self):
         self.repo.resolve("plans/f/tasks/01-a.md")

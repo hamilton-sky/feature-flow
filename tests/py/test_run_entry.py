@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import unittest
 
 import helpers
@@ -44,25 +45,51 @@ class Entry(unittest.TestCase):
         self.repo = helpers.Repo(local=False)
         self.addCleanup(self.repo.close)
         self.root = self.repo.dir
-        self.config = self.root / ".feature-flow/commands.md"
+        self.config = self.root / ".skywrights/commands.md"
         self.config.parent.mkdir()
         (self.root / "check.py").write_text("assert 1 + 1 == 2\nprint('TAP version 13\\nok 1\\n1..1')\n")
         self.config.write_text(f"Test: \"{sys.executable}\" check.py\nLint: echo lint\nSensitive: billing/\nShared: shared/\n")
         (self.root / "agent.py").write_text(FAKE)
         self.repo.commit("project defaults")
 
-    def invoke(self, *args, expected=0, models="", mode="--non-interactive", launcher=""):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env.update(FLOW_MODELS=models, PYTHONPATH=str(helpers.ROOT), FLOW_SESSION="never-echo-this")
-        env["FLOW_LAUNCHER"] = launcher
-        p = subprocess.run([sys.executable, "-B", "-m", "feature_flow", "run", *args, mode],
-                           stdin=subprocess.DEVNULL, cwd=self.root, env=env, capture_output=True, timeout=35,
+    def invoke(self, *args, expected=0, models="", mode="--non-interactive", launcher="", **private):
+        env = helpers.clean_environ()
+        env.update(private)
+        env.update(SKYWRIGHTS_MODELS=models, PYTHONPATH=str(helpers.ROOT), session="never-echo-this")
+        env["SKYWRIGHTS_LAUNCHER"] = launcher
+        p = subprocess.run([sys.executable, "-B", "-m", "skywrights", "run", *args, mode],
+                           stdin=subprocess.DEVNULL, cwd=self.root, env=helpers.pack(env), capture_output=True, timeout=35,
                            text=True, encoding="utf-8")
         self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
         self.assertNotIn("never-echo-this", p.stdout + p.stderr)
         result = json.loads(p.stdout)
         self.assertEqual(result["exit_code"], expected)
         return result
+
+    def test_a_read_only_scout_that_writes_a_file_blocks_the_run_and_the_file_stays(self):
+        scout = 'if role == "flow-scout":\n'
+        (self.root / "agent.py").write_text(FAKE.replace(scout, scout + '    Path("stray.txt").write_text("x")\n'))
+        self.repo.commit("a scout that writes")
+        result = self.invoke("--task", "edit button", "--launcher", "fake:agent.py", expected=12)
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("flow-scout is read only but changed the workspace (stray.txt)", result["reason"])
+        self.assertTrue((self.root / "stray.txt").is_file())
+
+    def test_an_agent_past_its_time_limit_is_killed_and_the_run_pauses_with_exit_14(self):
+        (self.root / "agent.py").write_text("import os, sys, time\nopen('pid.txt', 'w').write(str(os.getpid()))\ntime.sleep(60)\n")
+        self.repo.commit("a slow agent")
+        result = self.invoke("--task", "edit button", "--launcher", "fake:agent.py", expected=14, agent_timeout="2")
+        self.assertEqual(result["status"], "paused")
+        self.assertIn("agent timed out", result["reason"])
+        pid = int((self.root / "pid.txt").read_text())
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("the agent is still running")
 
     def test_run_uses_environment_launcher_when_option_is_empty(self):
         result = self.invoke("--task", "edit button", "--launcher", "", launcher="fake:agent.py")
@@ -82,13 +109,13 @@ class Entry(unittest.TestCase):
     def test_direct_delivery_and_strict_retro_track_the_verified_revision(self):
         result = self.invoke("--task", "edit button", "--launcher", "fake:agent.py")
         self.assertTrue(result["outcome"]["scoped_success"])
-        saved = json.loads((self.root / ".feature-flow/state" /
+        saved = json.loads((self.root / ".skywrights/state" /
                             ("delivery-" + result["feature"] + ".json")).read_text(encoding="utf-8"))
         self.assertEqual(result["delivery_id"], saved["delivery_id"])
         self.assertEqual(result["outcome"], saved["latest"]["outcome"])
         (self.root / "ui/button label").write_text("new change", encoding="utf-8")
         self.repo.commit("change after verification")
-        proc = subprocess.run([sys.executable, "-m", "feature_flow", "retro", result["feature"], "--strict",
+        proc = subprocess.run([sys.executable, "-m", "skywrights", "retro", result["feature"], "--strict",
                                "--format", "json"], cwd=self.root, capture_output=True, text=True, timeout=30,
                               env=dict(os.environ, PYTHONPATH=str(helpers.ROOT)))
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
@@ -100,7 +127,7 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["consultations"], ["designer"])
         self.assertEqual(result["verification"]["checks"], ["Test", "Lint"])
         self.assertEqual(result["status"], "completed")
-        report = self.root / ".feature-flow/state/reports" / (result["feature"] + ".json")
+        report = self.root / ".skywrights/state/reports" / (result["feature"] + ".json")
         self.assertEqual(json.loads(report.read_text())["agent_calls"], 4)
         self.assertEqual(self.repo.porcelain(), "")
 
@@ -110,7 +137,7 @@ class Entry(unittest.TestCase):
         self.assertEqual(result["status"], "clarification_required")
 
     def test_corrupt_saved_consultation_blocks_before_launch(self):
-        state = self.root / ".feature-flow/state"
+        state = self.root / ".skywrights/state"
         state.mkdir(exist_ok=True)
         context = dict(task=hashlib.sha256(b"work").hexdigest(), mode="ci", head=self.repo.head())
         (state / "consult-example.json").write_text(json.dumps(dict(context=context, answers=[{}])))
@@ -121,7 +148,7 @@ class Entry(unittest.TestCase):
     def test_dry_run_never_invokes_launcher_or_writes_state(self):
         result = self.invoke("--ticket", "agent.py", "--route", "small", "--launcher", "fake:bad", "--dry-run")
         self.assertEqual(result["selected_route"], "small")
-        self.assertFalse((self.root / ".feature-flow/state").exists())
+        self.assertFalse((self.root / ".skywrights/state").exists())
 
     def test_forced_quick_cannot_override_risk(self):
         for path, route in [("billing/a", "careful"), ("shared/a", "feature")]:
@@ -131,7 +158,7 @@ class Entry(unittest.TestCase):
     def test_invalid_paths_and_saved_state_block(self):
         for path in ("../other", "/etc/test", "."):
             self.invoke("--task", "demo", "--route", "quick", "--scope", path, "--dry-run", expected=12)
-        state = self.root / ".feature-flow/state"
+        state = self.root / ".skywrights/state"
         state.mkdir(exist_ok=True)
         (state / "flow-test.state").write_text("owner=old")
         self.invoke("--task", "test", "--feature", "test", "--route", "small", expected=12)
@@ -181,7 +208,7 @@ class Entry(unittest.TestCase):
 
     def test_recovery_rejects_widened_or_missing_quick_checkpoint(self):
         first = self.invoke("--task", "too large", "--launcher", "fake:agent.py", expected=11)
-        marker = self.root / ".feature-flow/state" / ("direct-" + first["feature"] + ".json")
+        marker = self.root / ".skywrights/state" / ("direct-" + first["feature"] + ".json")
         original = json.loads(marker.read_text())
         for key, value in (("scope", ["outside"]), ("base", self.repo.head())):
             with self.subTest(key=key):
@@ -202,7 +229,7 @@ class Entry(unittest.TestCase):
 
     def test_malformed_consultation_cannot_launch_an_agent(self):
         first = self.invoke("--task", "choose layout", "--route", "explore", expected=10)
-        path = self.root / ".feature-flow/state" / ("routing-" + first["feature"] + ".json")
+        path = self.root / ".skywrights/state" / ("routing-" + first["feature"] + ".json")
         saved = json.loads(path.read_text())
         saved["facts"]["consult"] = "user"
         path.write_text(json.dumps(saved))
@@ -226,7 +253,7 @@ class Entry(unittest.TestCase):
         self.assertEqual(final["agent_calls"], 0)
 
     def test_interrupted_repair_cannot_complete(self):
-        marker = self.root / ".feature-flow/state/direct-example.json"
+        marker = self.root / ".skywrights/state/direct-example.json"
         marker.parent.mkdir()
         marker.write_text(json.dumps(dict(base=self.repo.head(), scope=["a.txt"], ready=False)))
         (self.root / "a.txt").write_text("partial\n")
@@ -276,7 +303,7 @@ class Entry(unittest.TestCase):
         result = self.invoke("--task", "edit", "--route", "quick", "--scope", "label",
                              "--launcher", "fake:agent.py", expected=12, models="bad")
         self.assertEqual(result["status"], "blocked")
-        self.assertFalse(list((self.root / ".feature-flow/state").glob("direct-*.json")))
+        self.assertFalse(list((self.root / ".skywrights/state").glob("direct-*.json")))
         self.assertEqual(self.invoke("--task", "edit", "--launcher", "fake:agent.py")["status"], "completed")
 
     def test_failed_preflight_stops_before_assessment(self):
@@ -285,7 +312,7 @@ class Entry(unittest.TestCase):
         result = self.invoke("--task", "edit", "--launcher", "fake:agent.py", expected=12)
         self.assertEqual((result["preflight"], result["agent_calls"]), ("failed", 0))
         self.assertIn("exited 7", result["reason"])
-        report = self.root / ".feature-flow/state/reports" / (result["feature"] + ".json")
+        report = self.root / ".skywrights/state/reports" / (result["feature"] + ".json")
         self.assertEqual(json.loads(report.read_text())["terminal_reason"], "preflight_failed")
 
     def test_preflight_never_executes_in_preview_or_from_dirty_config(self):

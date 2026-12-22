@@ -1,7 +1,6 @@
 """`resume [NN] [--from <commit>]`: carry on after an upgrade, a flow code change or a reset without losing where the
 ticket started, and the stops and reset lines that point to it."""
 
-import os
 import subprocess
 import sys
 import unittest
@@ -29,10 +28,12 @@ class Resume(unittest.TestCase):
         self.prepare()
         base = self.repo.state()["base"]
         self.failing_test()
+        rc, out = self.repo.flow("next")  # the engine saw the test fail: the fix call is out
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
         rc, out = self.repo.flow("reset", "01")
         self.assertEqual(rc, 0, out)
         self.assertIn("01 had 1 commit(s) since it started at %s" % base[:10], out)
-        self.assertIn("feature-flow resume f 01", out)
+        self.assertIn("skywrights resume f 01", out)
         rc, out = self.repo.flow("resume")
         self.assertEqual(rc, 0, out)
         self.assertIn("ticket 01 starts again when it is picked from %s (where it was before the reset)" % base[:10], out)
@@ -40,30 +41,15 @@ class Resume(unittest.TestCase):
         rc, out = self.repo.flow("next")
         self.assertEqual((rc, out), (0, "BUILD %s 01 %s" % (T1, base)))
         self.assertIn("RESUMED-START", self.repo.log())
+        self.assertEqual(self.repo.state().get("red"), "1")  # a reset forgets the red record: the red call is out again
+        rc, out = self.repo.flow("next")  # the test commit is already there: the engine takes it
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
+        self.assertEqual(self.repo.state().get("red", ""), "")
         self.resolve_with("code.txt")
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
         self.assertIn("TESTFIRST-PASS", self.repo.log())
-
-    def test_a_start_moved_past_the_failing_test_stops_and_resume_puts_it_back(self):
-        self.prepare()
-        test = self.failing_test()
-        state = self.repo.path(".feature-flow/state/flow-f.state")
-        state.unlink()  # an old reset: it forgot where the ticket started
-        rc, out = self.repo.flow("next")
-        self.assertEqual((rc, out), (0, "BUILD %s 01 %s" % (T1, test)))
-        self.resolve_with("code.txt")
-        rc, out = self.repo.flow("next")
-        self.assertEqual(rc, 1, out)
-        self.assertIn("failing test commit %s is before where this build started" % test[:10], out)
-        self.assertIn("feature-flow resume f 01", out)
-        rc, out = self.repo.flow("resume")
-        self.assertEqual(rc, 0, out)
-        parent = self.repo.git("rev-parse", test + "^")
-        self.assertIn("ticket 01 carries on from %s (just before its failing test commit %s)" % (parent[:10], test[:10]), out)
-        rc, out = self.repo.flow("next")
-        self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
-        self.assertIn("TESTFIRST-PASS", self.repo.log())
+        self.assertEqual(self.repo.log().count("TESTFIRST-RED"), 2)
 
     def test_resume_still_runs_the_test_first_check(self):
         self.prepare()
@@ -79,17 +65,19 @@ class Resume(unittest.TestCase):
     def test_a_flow_code_change_stops_with_resume_and_resume_accepts_it(self):
         self.prepare()
         self.failing_test()
-        flow = self.repo.path("feature_flow/__init__.py")
+        rc, out = self.repo.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
+        flow = self.repo.path("skywrights/__init__.py")
         flow.write_text(flow.read_text(encoding="utf-8") + "\n# upgraded\n", encoding="utf-8")
         self.resolve_with("code.txt")
-        self.repo.git("update-index", "--assume-unchanged", "feature_flow/__init__.py")  # an upgrade outside git
+        self.repo.git("update-index", "--assume-unchanged", "skywrights/__init__.py")  # an upgrade outside git
         rc, out = self.repo.flow("next")
         self.assertEqual(rc, 1, out)
         self.assertIn("flow code changed while building", out)
-        self.assertIn("feature-flow resume f --accept-code", out)
+        self.assertIn("skywrights resume f --accept-code", out)
         rc, out = self.repo.flow("resume", "--accept-code")
         self.assertEqual(rc, 0, out)
-        self.assertIn("accepted the flow code as it is now (changed: feature_flow/__init__.py)", out)
+        self.assertIn("accepted the flow code as it is now (changed: skywrights/__init__.py)", out)
         rc, out = self.repo.flow("next")
         self.assertTrue(out.startswith("REVIEW %s 01 " % T1), out)
 
@@ -117,7 +105,7 @@ class Resume(unittest.TestCase):
     def test_no_ticket_in_progress_asks_which(self):
         rc, out = self.repo.flow("resume")
         self.assertEqual(rc, 1, out)
-        self.assertIn("say which one: `feature-flow resume f NN`", out)
+        self.assertIn("say which one: `skywrights resume f NN`", out)
 
     def test_a_dirty_tree_stops_first(self):
         self.prepare()
@@ -126,12 +114,12 @@ class Resume(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("commit or stash first (resume never discards work): loose.txt", out)
 
-    def test_feature_flow_resume_runs_in_the_current_repo(self):
+    def test_skywrights_resume_runs_in_the_current_repo(self):
         self.prepare()
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env = helpers.clean_environ()
         env["PYTHONPATH"] = str(helpers.ROOT)
-        result = subprocess.run([sys.executable, "-m", "feature_flow", "resume", "f"], cwd=str(self.repo.dir),
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=env)
+        result = subprocess.run([sys.executable, "-m", "skywrights", "resume", "f"], cwd=str(self.repo.dir),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=helpers.pack(env))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("ticket 01 carries on", result.stdout)
 
@@ -154,22 +142,12 @@ class Resume(unittest.TestCase):
         self.assertNotIn("ATTEMPT-NOTE", self.repo.log())
         self.assertIn("loose.txt", self.repo.porcelain())
 
-    def test_the_same_test_first_failure_twice_stops_with_the_resume_line(self):
-        self.prepare()
-        self.resolve_with("code.txt")
-        rc, out = self.repo.flow("next")
-        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)  # the first time: sent back
-        self.resolve_with("more.txt")
-        rc, out = self.repo.flow("next")
-        self.assertEqual(rc, 1, out)
-        self.assertIn("failed the test-first check the same way twice", out)
-        self.assertIn("feature-flow resume f 01 --from", out)
-        self.assertIn("TESTFIRST-SAME", self.repo.log())
-
     def test_resume_takes_over_a_pending_plan_repair(self):
         self.prepare()
         base = self.repo.state()["base"]
         test = self.failing_test()
+        rc, out = self.repo.flow("next")
+        self.assertTrue(out.startswith("BUILD %s 01 " % T1), out)
         self.repo.flow("replan-prompt", "repair")
         self.assertTrue(self.repo.state().get("repair_sha"))
         path = self.repo.path(T1)
@@ -192,19 +170,19 @@ class OldConductor(unittest.TestCase):
     def test_an_older_repo_conductor_is_named(self):
         import tempfile
         from pathlib import Path
-        from feature_flow import command
+        from skywrights import command
         with tempfile.TemporaryDirectory() as tmp:
             top = Path(tmp)
             (top / "scripts").mkdir()
             (top / "scripts" / "flow.py").write_text("", encoding="utf-8")
-            (top / ".feature-flow" / "feature_flow").mkdir(parents=True)
-            (top / ".feature-flow" / "feature_flow" / "__init__.py").write_text('__version__ = "0.1.0"\n',
+            (top / ".skywrights" / "skywrights").mkdir(parents=True)
+            (top / ".skywrights" / "skywrights" / "__init__.py").write_text('__version__ = "0.1.0"\n',
                                                                                 encoding="utf-8")
             said = []
             command.warn_old_conductor(top, said.append)
             self.assertEqual(len(said), 1)
-            self.assertIn("its own conductor, feature-flow 0.1.0, older than this feature-flow", said[0])
-            (top / ".feature-flow" / "feature_flow" / "__init__.py").write_text(
+            self.assertIn("its own conductor, skywrights 0.1.0, older than this skywrights", said[0])
+            (top / ".skywrights" / "skywrights" / "__init__.py").write_text(
                 '__version__ = "%s"\n' % command.__version__, encoding="utf-8")
             said = []
             command.warn_old_conductor(top, said.append)

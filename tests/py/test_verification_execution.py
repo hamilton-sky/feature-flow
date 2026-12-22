@@ -4,7 +4,7 @@ import unittest
 
 from helpers import ROOT
 sys.path.insert(0, str(ROOT))
-from feature_flow.verify import execution
+from skywrights.verify import execution
 
 
 class VerificationExecution(unittest.TestCase):
@@ -92,3 +92,54 @@ class VerificationExecution(unittest.TestCase):
         self.assertEqual(execution.problem(passing + "\n" + report), "")
         self.assertIn("incomplete TAP", execution.problem("TAP version 13\nok 1\n1..2"))
         self.assertIn("incomplete TAP", execution.problem(passing + "\nBail out!"))
+
+
+class NegativeEvidenceWithZeroExit(unittest.TestCase):
+    """A flush-left, whole-line pytest or unittest summary is live evidence. Indented, quoted or
+    mid-line text that merely looks like one is not."""
+
+    FAILING = ("1 failed, 1 passed in 0.27s", "===== 1 failed, 1 passed in 0.27s =====",
+               "Ran 2 tests in 0.21s\n\nFAILED (failures=1)", "Ran 2 tests in 0.21s\nFAILED (errors=1)")
+
+    def test_a_failing_python_summary_contradicts_a_zero_exit_without_structured_proof(self):
+        for output in self.FAILING:
+            for required in (False, True):
+                with self.subTest(output=output, required=required):
+                    issue = execution.problem_lines(("noise\n" + output + "\n").splitlines(), required=required)
+                    self.assertIn("exit", issue)
+                    self.assertIn("failure", issue)
+
+    def test_the_same_summary_is_consistent_with_a_nonzero_exit(self):
+        for output in self.FAILING:
+            with self.subTest(output=output):
+                self.assertEqual(execution.problem_lines(output.splitlines(), success=False), "")
+
+    def test_mixed_runner_output_keeps_the_failure(self):
+        output = "Ran 1 test in 0.1s\n\nOK\n1 failed, 3 passed in 0.5s\n"
+        self.assertTrue(execution.problem(output))
+
+    def test_quoted_or_indented_examples_do_not_count(self):
+        for output in ("  1 failed, 1 passed in 0.27s", "> 1 failed in 0.27s", "saw '1 failed in 0.27s' earlier",
+                       "Ran 2 tests in 0.21s\n  FAILED (failures=1)", "FAILED (failures=1) with no Ran line",
+                       "Ran 1 test in 0.1s\nsome output\nFAILED (failures=1)"):
+            with self.subTest(output=output):
+                self.assertEqual(execution.problem(output), "")
+
+    def test_a_plain_green_summary_alone_never_satisfies_a_required_check(self):
+        for output in ("2 passed in 0.10s", "Ran 2 tests in 0.21s\n\nOK"):
+            with self.subTest(output=output):
+                self.assertEqual(execution.problem(output), "")
+                self.assertIn("evidence is missing", execution.problem_lines(output.splitlines(), required=True))
+
+    def test_an_intentional_red_replay_is_still_recognised(self):
+        evidence, issue = execution.replay_lines(["1 failed, 1 passed in 0.27s"], success=False, required=True)
+        self.assertEqual(issue, "")
+        tap = "TAP version 13\nnot ok 1\n1..1".splitlines()
+        self.assertEqual(execution.replay_lines(tap, success=False, required=True), (True, ""))
+
+    def test_a_large_streaming_log_is_read_line_by_line(self):
+        def log():
+            for n in range(200000):
+                yield "progress line %d" % n
+            yield "1 failed, 5 passed in 12.00s"
+        self.assertIn("failure", execution.problem_lines(log(), success=True))

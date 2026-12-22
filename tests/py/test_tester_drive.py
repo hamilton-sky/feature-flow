@@ -15,9 +15,9 @@ from unittest.mock import patch
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.conductor import fix_floor
-from feature_flow.conductor.phases.test import _attempt_log
-from feature_flow.verify import floorguard
+from skywrights.conductor import fix_floor
+from skywrights.conductor.phases.test import _attempt_log
+from skywrights.verify import floorguard
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -37,7 +37,7 @@ class AttemptLog(unittest.TestCase):
             (root / "child").mkdir()
             with patch("os.getcwd", return_value=str(root / "child" / "..")):
                 link = _attempt_log("diagnostics")
-            self.assertTrue(link.startswith(".feature-flow/state/acceptance-attempts/"), link)
+            self.assertTrue(link.startswith(".skywrights/state/acceptance-attempts/"), link)
             self.assertEqual((root / link).read_text(encoding="utf-8"), "diagnostics")
 
     def test_redirected_state_does_not_receive_output(self):
@@ -46,7 +46,7 @@ class AttemptLog(unittest.TestCase):
             outside = root / "outside"
             outside.mkdir()
             try:
-                (root / ".feature-flow").symlink_to(outside, target_is_directory=True)
+                (root / ".skywrights").symlink_to(outside, target_is_directory=True)
             except OSError as error:
                 self.skipTest(str(error))
             with patch("os.getcwd", return_value=str(root)):
@@ -58,7 +58,7 @@ class TesterDrive(unittest.TestCase):
     def setup(self, acceptance=True, test=None, floor="", criteria="", **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off", "review": "ticket"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         commands = "# Commands: f\n\nSmoke: `%s -c \"pass\"`\nTest: `%s`\n" % (PYTHON, test or "%s -c \"pass\"" % PYTHON)
@@ -72,7 +72,7 @@ class TesterDrive(unittest.TestCase):
                                  "## Done when\n\n- x\n\n" + CHECK + "## Answer\n", encoding="utf-8")
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         self.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(self.reply.unlink, missing_ok=True)
         self.repo, self.env = repo, env
@@ -201,10 +201,10 @@ raise SystemExit(0 if built else 1)
         self.assertTrue(self.flow("next")[1].startswith("TEST plans/f "))
         prompt = self.flow("prompt")[1]
         self.assertIn("harness timed out during application startup", prompt)
-        self.assertIn("Read the private command output in .feature-flow/state/acceptance-attempts/", prompt)
+        self.assertIn("Read the private command output in .skywrights/state/acceptance-attempts/", prompt)
         self.assertNotIn("private diagnostics", prompt)
         self.assertNotIn("private diagnostics", repo.log())
-        logs = list(repo.path(".feature-flow/state/acceptance-attempts").glob("*.log"))
+        logs = list(repo.path(".skywrights/state/acceptance-attempts").glob("*.log"))
         self.assertEqual(len(logs), 1)
         self.assertIn("private diagnostics", logs[0].read_text(encoding="utf-8"))
 
@@ -229,7 +229,7 @@ raise SystemExit(0 if built else 1)
         self.assertIn("git reset --hard", out)
 
     def test_a_builder_may_not_change_the_acceptance_tests(self):
-        repo = self.setup(FLOW_MAX_RETRIES="3")
+        repo = self.setup(max_retries="3")
         self.flow("next")
         self.write_tests()
         self.flow("next")
@@ -266,7 +266,7 @@ raise SystemExit(0 if built else 1)
         self.assertIn("ACCEPT-REPAIR-PROOF 02 " + repo.head(), repo.log())
 
     def test_a_fix_ticket_takes_only_flow_edit_from_the_plan(self):
-        repo = self.setup(floor="flow-edit, skip")  # the plan lets this feature change feature-flow's own code
+        repo = self.setup(floor="flow-edit, skip")  # the plan lets this feature change skywrights's own code
         self.flow("next")
         self.write_tests()
         self.flow("next")
@@ -339,7 +339,7 @@ raise SystemExit(0 if built else 1)
         self.assertEqual(repo.state().get("accept_rulings", ""), "")
 
     def test_the_acceptance_run_stops_after_the_rounds(self):
-        self.setup(FLOW_MAX_REVIEW_ROUNDS="1")
+        self.setup(max_review_rounds="1")
         self.flow("next")
         self.write_tests()
         self.flow("next")
@@ -351,14 +351,13 @@ raise SystemExit(0 if built else 1)
         self.assertEqual(rc, 1)
         self.assertIn("STOP the acceptance tests of f still fail after 1 round(s) of fixes", out)
 
-    def test_the_tester_has_no_lane(self):
-        self.setup(FLOW_LANES="2")
+    def test_the_tester_runs_before_the_first_build(self):
+        self.setup()
         rc, line = self.flow("next")
         self.assertTrue(line.startswith("TEST plans/f "), line)
-        self.assertEqual(self.flow("prompt", "1")[0], 1)
         self.write_tests()
         rc, line = self.flow("next")
-        self.assertTrue(line.startswith("BUILD %s 01 " % T1) and line.endswith(" 1"), line)
+        self.assertTrue(line.startswith("BUILD %s 01 " % T1), line)
 
 
 class FixFloor(unittest.TestCase):

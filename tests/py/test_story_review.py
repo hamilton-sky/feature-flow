@@ -199,7 +199,7 @@ class StoryReview(unittest.TestCase):
     def test_story_repair_scouts_when_orientation_is_missing_or_scope_changes(self):
         for returned, repaired_file in ((True, "x.txt"), (True, "added.txt"), (False, "x.txt")):
             with self.subTest(returned=returned, repaired_file=repaired_file):
-                self.d.setup([("s1", [])], depths=[("s1", "strict")], FLOW_SCOUTS="on")
+                self.d.setup([("s1", [])], depths=[("s1", "strict")], scouts="on")
                 self.assertTrue(self.drive(until=lambda line: line.startswith("REVIEW"))[-1].endswith(" pair"))
                 rc, listed = self.flow("scouts")
                 self.assertEqual(rc, 0, listed)
@@ -271,7 +271,7 @@ class StoryReview(unittest.TestCase):
 
     def test_another_story_does_not_consume_the_active_review_limit(self):
         self.to_review("light")
-        path = self.repo.path(".feature-flow/state/flow-f.state")
+        path = self.repo.path(".skywrights/state/flow-f.state")
         with path.open("a", encoding="utf-8") as handle:
             handle.write("checkpoint_round=3\nstory_round.s2=3\n")
         self.answer(FAIL_02)

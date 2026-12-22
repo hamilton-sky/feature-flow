@@ -11,8 +11,9 @@ from unittest.mock import patch
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.verify import checks, gate  # the package under test, from this checkout
-from feature_flow.infra import proc
+from skywrights.infra import envvars
+from skywrights.verify import checks, gate  # the package under test, from this checkout
+from skywrights.infra import proc
 
 
 def timeless(text):
@@ -28,13 +29,14 @@ class GateTests(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         (self.dir / "plans" / "f").mkdir(parents=True)
         self.cwd = os.getcwd()
-        self.flow_dir = os.environ.pop("FLOW_DIR", None)
+        self.flow_dir = envvars.get("dir") or None
+        envvars.drop("dir")
         os.chdir(str(self.dir))
 
     def tearDown(self):
         os.chdir(self.cwd)
         if self.flow_dir is not None:
-            os.environ["FLOW_DIR"] = self.flow_dir
+            envvars.put("dir", self.flow_dir)
         self.tmp.cleanup()
 
     def commands(self, text):
@@ -130,11 +132,11 @@ class GateTests(unittest.TestCase):
     def test_flow_dir_moves_the_plans(self):
         (self.dir / "other" / "f").mkdir(parents=True)
         (self.dir / "other" / "f" / "commands.md").write_text("Test: `echo moved`\n", encoding="utf-8")
-        os.environ["FLOW_DIR"] = "other"
+        envvars.put("dir", "other")
         try:
             code, out, _ = self.run_gate()
         finally:
-            del os.environ["FLOW_DIR"]
+            envvars.drop("dir")
         self.assertEqual((code, out), (0, "gate: Test: echo moved\ngate: 1 command(s) passed in Ns (Test Ns)\n"))
 
     def test_command_preserves_backticks_inside_markdown_wrappers(self):
@@ -172,7 +174,7 @@ class GateTests(unittest.TestCase):
         self.git_init()
         self.commands(b"Build: `echo built`\nTest: `echo tested`\n")
         code, out, _ = self.run_gate()
-        log = (self.dir / ".feature-flow" / "state" / "gate-f.log").resolve()
+        log = (self.dir / ".skywrights" / "state" / "gate-f.log").resolve()
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith("gate: output in "), out)
         self.assertEqual(Path(out.split("\n")[0][len("gate: output in "):]).resolve(), log)
@@ -180,7 +182,7 @@ class GateTests(unittest.TestCase):
                          "==== gate: Build: echo built\nbuilt\n==== gate: Test: echo tested\ntested\n")
         status = subprocess.run(["git", "status", "--porcelain"], cwd=str(self.dir), stdout=subprocess.PIPE,
                                 universal_newlines=True, check=True).stdout
-        self.assertNotIn(".feature-flow", status)
+        self.assertNotIn(".skywrights", status)
 
     def test_a_failure_shows_only_the_failed_commands_output_and_the_log_keeps_all(self):
         self.git_init()
@@ -188,7 +190,7 @@ class GateTests(unittest.TestCase):
         code, out, _ = self.run_gate()
         self.assertEqual(code, 1)
         self.assertTrue(out.endswith("gate: Test failed after Ns. the last lines of its output:\nit broke\n"), out)
-        log = self.dir / ".feature-flow" / "state" / "gate-f.log"
+        log = self.dir / ".skywrights" / "state" / "gate-f.log"
         self.assertIn("built\n", log.read_text(encoding="utf-8"))
 
     def test_the_next_run_starts_a_fresh_log(self):
@@ -197,7 +199,7 @@ class GateTests(unittest.TestCase):
         self.run_gate()
         self.commands(b"Test: `echo second`\n")
         self.run_gate()
-        text = (self.dir / ".feature-flow" / "state" / "gate-f.log").read_text(encoding="utf-8")
+        text = (self.dir / ".skywrights" / "state" / "gate-f.log").read_text(encoding="utf-8")
         self.assertEqual(text, "==== gate: Test: echo second\nsecond\n")
 
     def test_interrupted_attempt_is_kept_when_retried(self):
@@ -312,7 +314,7 @@ class GateTests(unittest.TestCase):
     def test_the_shim_runs_the_gate(self):
         self.commands(b"Build: `echo b`\nTest: `echo t; exit 2`\n")
         env = dict(os.environ)
-        env.pop("FLOW_DIR", None)
+        env.pop("dir", None)
         shim = str(helpers.ROOT / "scripts" / "gate.py")
         expected = (
             (["f"], 1, "gate: Build: echo b\ngate: Test: echo t; exit 2\ngate: Test failed after Ns. the last lines of its output:\nt\n", ""),

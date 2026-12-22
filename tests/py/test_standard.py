@@ -1,5 +1,5 @@
 """The standard profile and the 0.30.0 run fixes, driven through the CLI the way the skill does: the gate once at
-the base, two reviewers side by side on each ticket, one review of the whole round at the end, prompts written to a
+the base, careful's two reviewers side by side (in these tests on each ticket, through the private review=ticket switch), prompts written to a
 file, an install refused while a run is open, and where the run's time went.
 """
 
@@ -15,7 +15,8 @@ from pathlib import Path
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import evaluate, install  # noqa: E402
+from skywrights.commands import evaluate, install  # noqa: E402
+from skywrights.commands import log_summary
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -32,7 +33,7 @@ class StandardDrive(unittest.TestCase):
     def setup(self, test="pass", two=False, **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(
@@ -44,7 +45,7 @@ class StandardDrive(unittest.TestCase):
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         self.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(self.reply.unlink, missing_ok=True)
         self.repo, self.env = repo, env
@@ -62,15 +63,15 @@ class StandardDrive(unittest.TestCase):
         return self.flow("verdict", str(self.reply))
 
     def test_a_red_base_stops_before_the_first_ticket(self):
-        repo = self.setup(test="import sys; sys.exit(1)", FLOW_BASE_GATE="on")
+        repo = self.setup(test="import sys; sys.exit(1)", base_gate="on")
         rc, out = self.flow("next")
         self.assertEqual(rc, 1)
         self.assertIn("the base is already red", out)
-        self.assertTrue(repo.path(".feature-flow/state/f.base-gate.log").exists())
+        self.assertTrue(repo.path(".skywrights/state/f.base-gate.log").exists())
         self.assertIn("BASE-GATE-FAIL", repo.log())
 
     def test_a_green_base_is_checked_once(self):
-        repo = self.setup(FLOW_BASE_GATE="on", two=True)
+        repo = self.setup(base_gate="on", review="ticket", two=True)
         self.assertTrue(self.flow("next")[1].startswith("BUILD %s" % T1))
         repo.resolve(T1)
         self.assertTrue(self.flow("next")[1].startswith("REVIEW"))
@@ -84,7 +85,7 @@ class StandardDrive(unittest.TestCase):
         self.assertNotIn("BASE-GATE", repo.log())
 
     def pair(self, **env):
-        repo = self.setup(FLOW_PROFILE="standard", **env)
+        repo = self.setup(SKYWRIGHTS_MODE="careful", review="ticket", **env)
         self.flow("next")
         repo.resolve(T1)
         rc, line = self.flow("next")
@@ -93,7 +94,7 @@ class StandardDrive(unittest.TestCase):
         return repo
 
     def test_pair_rejects_one_file_duplicates_stale_and_malformed_jobs(self):
-        repo = self.pair(FLOW_MAX_RETRIES="6")
+        repo = self.pair(max_retries="6")
         passed = "STATUS: done\nREVIEW: PASS\n"
         bad = "REVIEW: PASS\nSTATUS: done\nREVIEW: PASS\n"
         self.assertEqual(self.verdict(passed), (1, "STOP submit the first assigned paired review reply file"))
@@ -172,18 +173,6 @@ class StandardDrive(unittest.TestCase):
         self.assertTrue(line.startswith("REVIEW ") and line.endswith(" pair"), line)
         self.assertEqual(self.flow("verdict", repo.paired_replies(passed, passed)), (0, "OK"))
 
-    def test_the_whole_round_is_reviewed_once_at_the_end(self):
-        repo = self.pair()
-        self.assertEqual(self.verdict("fine\nREVIEW: PASS\n\n=== SECOND REVIEWER ===\n\nfine\nREVIEW: PASS\n"),
-                         (0, "OK"))
-        rc, line = self.flow("next")
-        self.assertTrue(line.startswith("REVIEW plans/f all "), line)
-        self.assertIn("this review is of the whole round", self.flow("prompt")[1])
-        self.assertEqual(self.verdict("fine\nREVIEW: PASS\n"), (0, "OK"))
-        rc, out = self.flow("next")
-        self.assertTrue(out.startswith("DONE f is complete"), out)
-        self.assertIn("FEATURE-PASS", repo.log())
-
     def test_a_prompt_can_be_written_to_a_file(self):
         repo = self.setup()
         self.flow("next")
@@ -244,7 +233,7 @@ class InstallWhileRunning(unittest.TestCase):
         repo.flow("start")
         out, err = io.StringIO(), io.StringIO()
         self.assertEqual(install.run([str(repo.dir)], ROOT, out.write, err.write), 2)
-        self.assertIn("a feature-flow run is open", err.getvalue())
+        self.assertIn("a skywrights run is open", err.getvalue())
         self.assertIn("(f)", err.getvalue())
 
     def test_no_open_run_finds_nothing(self):
@@ -262,7 +251,7 @@ class Timing(unittest.TestCase):
         return [(start + datetime.timedelta(minutes=m), n, e, "") for m, n, e in events]
 
     def test_the_wall_clock_is_split_by_phase_ticket_and_level(self):
-        result = evaluate.timing(self.rows(), {"01": {"level": 2}, "02": {"level": 1}})
+        result = log_summary.timing(self.rows(), {"01": {"level": 2}, "02": {"level": 1}})
         self.assertEqual(result["wall_minutes"], 24)
         self.assertEqual(result["by_phase"]["build"], 12)
         self.assertEqual(result["by_phase"]["checks"], 3)
@@ -277,11 +266,11 @@ class Timing(unittest.TestCase):
         rows = self.rows()
         rows.insert(4, (rows[3][0], "01", "GATE-TIME", "Test=150 Lint=6"))
         rows.insert(5, (rows[3][0], "02", "GATE-TIME", "Test=90 Check_web/=30"))
-        result = evaluate.timing(rows, {"01": {"level": 2}, "02": {"level": 1}})
+        result = log_summary.timing(rows, {"01": {"level": 2}, "02": {"level": 1}})
         self.assertEqual(result["gate_minutes"], {"Check_web/": 0.5, "Lint": 0.1, "Test": 4.0})
 
     def test_a_log_without_dates_has_no_timing(self):
-        self.assertIsNone(evaluate.timing([(None, "01", "BUILD", "")], {}))
+        self.assertIsNone(log_summary.timing([(None, "01", "BUILD", "")], {}))
 
     def test_compare_puts_earlier_runs_beside_this_one(self):
         earlier = Path(self.id().replace(".", "-") + ".json")

@@ -1,5 +1,5 @@
-"""Ticket 06 of thin-orchestrator: with FLOW_LAUNCHER=subagent, drive hands each agent step back as `WAKE spawn`, and
-the next drive picks the saved replies up from .feature-flow/state/spawn-<feature>.json and carries the step on."""
+"""With SKYWRIGHTS_LAUNCHER=subagent, drive hands each agent step back as `WAKE spawn`, and
+the next drive picks the saved replies up from .skywrights/state/spawn-<feature>.json and carries the step on."""
 
 import hashlib
 import json
@@ -8,10 +8,13 @@ import re
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
+from helpers import slow
 from test_drive import T1, TRUST, Fixture, brief, wakes
+from skywrights.commands import run
 
-PENDING = ".feature-flow/state/spawn-f.json"
+PENDING = ".skywrights/state/spawn-f.json"
 PROMPT = re.compile(r"Read (\S+) in full \(its sha256 is ([0-9a-f]{64})\)")
 REPLY = re.compile(r"save its whole reply to (\S+)")
 NAMES = ("ticket-builder", "ticket-reviewer", "flow-scout", "flow-web", "flow-tester", "flow-advisor", "flow-po")
@@ -32,20 +35,22 @@ def roles(wake):
 
 
 class Spawn(unittest.TestCase):
-    def begin(self, scouts=False, pair=False):
-        self.fx = Fixture(self, {}, **({} if scouts else {"FLOW_SCOUTS": "off"}))
+    def begin(self, scouts=False, pair=False, review=""):
+        self.fx = Fixture(self, {}, **({} if scouts else {"scouts": "off"}))
+        if review:
+            self.fx.extra.update({"internal": "1", "review": review})
         if pair:
             for rel in ("plans/f/tasks/01-a.md", "plans/f/tasks/02-b.md"):
                 path = self.fx.repo.path(rel)
                 path.write_text(path.read_text(encoding="utf-8").replace("Test first: no", "Test first: no\nLevel: 2"),
                                 encoding="utf-8")
             self.fx.repo.commit("level 2")
-            self.fx.extra.update({"FLOW_INTERNAL": "1", "FLOW_REVIEWERS": "2"})
+            self.fx.extra.update({"internal": "1", "reviewers": "2", "review": "ticket"})
         self.fx.start()
 
     def drive(self, *args, **env):
-        env.setdefault("FLOW_LAUNCHER", "subagent")
-        env.setdefault("FLOW_PROGRESS", "0")
+        env.setdefault("SKYWRIGHTS_LAUNCHER", "subagent")
+        env.setdefault("progress", "0")
         done = self.fx.drive(*args, **env)
         trusted = [m.group(1) for m in map(TRUST.match, done.stdout.splitlines()) if m]
         if trusted:
@@ -73,24 +78,25 @@ class Spawn(unittest.TestCase):
         found = self.spawn(done)
         self.assertEqual([r["agent"] for r in found], ["ticket-builder"])
         self.assertEqual(hashlib.sha256(self.fx.repo.path(found[0]["prompt"]).read_bytes()).hexdigest(), found[0]["sha"])
-        self.assertIn(".feature-flow/state/", found[0]["reply"])
+        self.assertIn(".skywrights/state/", found[0]["reply"])
         self.assertFalse(self.fx.repo.path(found[0]["reply"]).exists())
         self.assertEqual(self.fx.calls(), [])
-        result = json.loads(self.fx.read(".feature-flow/state/result-f.json"))
+        result = json.loads(self.fx.read(".skywrights/state/result-f.json"))
         self.assertEqual(result["driver_agent_calls"], 0)
-        self.assertIn(wakes(done)[0], self.fx.read(".feature-flow/state/handoff-f.md"))
+        self.assertIn(wakes(done)[0], self.fx.read(".skywrights/state/handoff-f.md"))
         pending = json.loads(self.fx.read(PENDING))
         self.assertEqual((pending["digest"], pending["step"]), (self.fx.digest, "build"))
         if os.name != "nt":  # Windows has no group or other mode bits
             self.assertEqual(self.fx.repo.path(PENDING).stat().st_mode & 0o077, 0)
 
     def test_the_next_drive_carries_the_build_on_and_names_the_reviewer_not_the_builder(self):
-        self.begin()
+        self.begin(review="ticket")
         self.work(self.spawn(self.drive())[0])
         second = self.drive()
         self.assertEqual([r["agent"] for r in self.spawn(second)], ["ticket-reviewer"])
         self.assertNotIn("ticket-builder", wakes(second)[0])
 
+    @slow
     def test_saving_every_named_reply_reaches_done_and_removes_the_pending_file(self):
         self.begin(scouts=True)
         seen = set()
@@ -160,7 +166,7 @@ class Spawn(unittest.TestCase):
         first_reply.write_text(FAIL, encoding="utf-8")
         self.assertEqual([item["agent"] for item in self.spawn(self.drive())], ["ticket-builder"])
         self.assertNotEqual(json.loads(self.fx.read(PENDING))["agents"], pending["agents"])
-        evidence = self.fx.repo.path(".feature-flow/state/review-history/f")
+        evidence = self.fx.repo.path(".skywrights/state/review-history/f")
         self.assertTrue(any("major - compatibility regression" in path.read_text(encoding="utf-8")
                             for path in evidence.glob("*.md")))
 
@@ -209,13 +215,14 @@ class Spawn(unittest.TestCase):
         self.stopped(self.drive())
 
     def test_the_launcher_option_wins_over_flow_launcher(self):
-        self.begin()
-        done = self.drive("--launcher", self.fx.fake())
-        self.assertTrue(wakes(done)[0].startswith("WAKE done: "), brief(done))
+        with mock.patch.dict(os.environ, {"SKYWRIGHTS_LAUNCHER": "subagent"}):
+            self.assertEqual(run.options(["--task", "x", "--launcher", "fake:agent.py"]).launcher, "fake:agent.py")
+            self.assertEqual(run.options(["--task", "x"]).launcher, "subagent")
+            self.assertEqual(run.options(["--task", "x", "--launcher", ""]).launcher, "subagent")
 
     def test_an_unknown_flow_launcher_exits_2_naming_it(self):
         self.begin()
-        done = self.drive(FLOW_LAUNCHER="bogus-launcher")
+        done = self.drive(SKYWRIGHTS_LAUNCHER="bogus-launcher")
         self.assertEqual(done.returncode, 2, brief(done))
         self.assertIn("bogus-launcher", done.stderr)
         self.assertEqual(wakes(done), [])

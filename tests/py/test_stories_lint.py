@@ -7,7 +7,7 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.plan import status, stories, tickets
+from skywrights.plan import status, stories, tickets
 
 CHECKED = "\n```check\n$ true\n```\n"
 
@@ -127,11 +127,11 @@ class StoriesLintTests(unittest.TestCase):
 
     def test_gate_and_mode(self):
         self.story()
-        self.commands("Gate: batch 3\nMode: careful\n")
+        self.commands("Gate: batch 3\nMode: fix\n")
         g, text = self.graph()
         self.assertEqual(stories.problems(g, text), [
             "commands.md: a plan with stories sets its own gate. remove the Gate: line",
-            "commands.md: stories need Mode: feature or small, not careful"])
+            "commands.md: stories need Mode: feature, small or careful, not fix"])
         self.assertEqual(self.lint()[0], 1)
 
     def test_stories_cannot_disable_verification(self):

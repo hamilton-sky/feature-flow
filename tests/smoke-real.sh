@@ -1,10 +1,10 @@
 #!/bin/bash
 # the demo project, two tickets, for trying the flow with a real agent.
-# usage: [FLOW_AGENT=claude|codex] bash tests/smoke-real.sh --prepare DIR
+# usage: [SMOKE_AGENT=claude|codex] bash tests/smoke-real.sh --prepare DIR
 #          builds the project in the empty folder DIR, installed for the agent, and stops.
 #          no model is called, so it costs nothing: use it to try the skill by hand in the agent's own UI.
-#        RUN_REAL=1 [FLOW_MAX_BUDGET_USD=6] [FLOW_TICKETS_PER_SESSION=1] bash tests/smoke-real.sh --interactive
-#          the acceptance run of the one-skill flow, and it spends money: claude -p "/feature-flow hello auto",
+#        RUN_REAL=1 [SMOKE_MAX_BUDGET_USD=6] [SMOKE_TICKETS_PER_SESSION=1] bash tests/smoke-real.sh --interactive
+#          the acceptance run of the one-skill flow, and it spends money: claude -p "/skywrights hello auto",
 #          one session after another while the flow hands off, at most three. the project folder is kept and printed.
 
 set -euo pipefail
@@ -27,12 +27,12 @@ case "${1:-}" in
     ;;
 esac
 
-AGENT="${FLOW_AGENT:-claude}"
+AGENT="${SMOKE_AGENT:-claude}"
 [ -n "$PREPARE" ] || AGENT=claude
 case "$AGENT" in
   claude | codex) ;;
   *)
-    echo "FLOW_AGENT must be claude or codex, not $AGENT" >&2
+    echo "SMOKE_AGENT must be claude or codex, not $AGENT" >&2
     exit 2
     ;;
 esac
@@ -168,29 +168,30 @@ git commit -qm init
 if [ -n "$PREPARE" ]; then
   echo "prepared $TMP for $AGENT. no model was called."
   if [ "$AGENT" = codex ]; then
-    echo "try it by hand:  cd $TMP && codex    then type:  \$feature-flow hello"
+    echo "try it by hand:  cd $TMP && codex    then type:  \$skywrights hello"
   else
-    echo "try it by hand:  cd $TMP && claude   then type:  /feature-flow hello"
+    echo "try it by hand:  cd $TMP && claude   then type:  /skywrights hello"
   fi
   exit 0
 fi
 
 # one session after another, each started the way a user would type it. the flow log in
-# .feature-flow/state/, not the session's chat, says how each session ended.
-export FLOW_TICKETS_PER_SESSION="${FLOW_TICKETS_PER_SESSION:-1}"
-TOOLS="${FLOW_ALLOWED_TOOLS:-Agent,Task,Bash,Read,Glob,Grep,Edit,Write}"
-BUDGET="${FLOW_MAX_BUDGET_USD:-6}"
+# .skywrights/state/, not the session's chat, says how each session ended.
+TICKETS_PER_SESSION="${SMOKE_TICKETS_PER_SESSION:-1}"
+export SKYWRIGHTS_INTERNAL="{\"tickets_per_session\":\"$TICKETS_PER_SESSION\"}"
+TOOLS="${SMOKE_ALLOWED_TOOLS:-Agent,Task,Bash,Read,Glob,Grep,Edit,Write}"
+BUDGET="${SMOKE_MAX_BUDGET_USD:-6}"
 ended=""
 echo "project: $TMP (kept)"
 for n in 1 2 3; do
-  echo "session $n: claude -p \"/feature-flow hello auto\""
-  claude -p "/feature-flow hello auto" --allowedTools "$TOOLS" --max-budget-usd "$BUDGET" < /dev/null || true
-  ended="$(cut -d, -f3 .feature-flow/state/flow-hello.log 2> /dev/null | grep -E '^(HANDOFF|DONE|STOP)$' | tail -1 || true)"
-  last="$(tail -1 .feature-flow/state/flow-hello.log 2> /dev/null | cut -d, -f3 || true)"
+  echo "session $n: claude -p \"/skywrights hello auto\""
+  claude -p "/skywrights hello auto" --allowedTools "$TOOLS" --max-budget-usd "$BUDGET" < /dev/null || true
+  ended="$(cut -d, -f3 .skywrights/state/flow-hello.log 2> /dev/null | grep -E '^(HANDOFF|DONE|STOP)$' | tail -1 || true)"
+  last="$(tail -1 .skywrights/state/flow-hello.log 2> /dev/null | cut -d, -f3 || true)"
   if [ "$ended" != "$last" ] || [ -z "$ended" ]; then
     echo "  FAIL  session $n ended without HANDOFF, DONE or STOP"
     echo "the feature is still owned by that session. once you are sure no claude session is working in $TMP, continue with:"
-    echo "  cd $TMP && FLOW_TAKEOVER=1 FLOW_TICKETS_PER_SESSION=$FLOW_TICKETS_PER_SESSION claude -p \"/feature-flow hello auto\" --allowedTools \"$TOOLS\" --max-budget-usd $BUDGET"
+    echo "  cd $TMP && SKYWRIGHTS_INTERNAL='{\"takeover\":\"1\",\"tickets_per_session\":\"$TICKETS_PER_SESSION\"}' claude -p \"/skywrights hello auto\" --allowedTools \"$TOOLS\" --max-budget-usd $BUDGET"
     exit 1
   fi
   echo "session $n ended on $ended"
@@ -198,7 +199,7 @@ for n in 1 2 3; do
 done
 fails=0
 check() { if eval "$2" > /dev/null 2>&1; then echo "  ok    $1"; else echo "  FAIL  $1"; fails=$((fails + 1)); fi; }
-has() { grep -q ",$1,$2\$" .feature-flow/state/flow-hello.log; }
+has() { grep -q ",$1,$2\$" .skywrights/state/flow-hello.log; }
 echo "checks"
 check "the run ended on DONE" '[ "$ended" = DONE ]'
 check "the bar holds" '[ "$(python3 hello.py Ada)" = "Hello, Ada!" ]'
@@ -209,10 +210,10 @@ for t in 01 02; do
   for e in BUILD GATE-PASS GUARD-PASS DONEWHEN-PASS REVIEW VERDICT-PASS; do check "ticket $t: the log has $e" "has $t $e"; done
 done
 check "ticket 01: the log has TESTFIRST-PASS" "has 01 TESTFIRST-PASS"
-check "ticket 01 (Review: full): no REVIEW-SMALL, two verdicts" '! has 01 REVIEW-SMALL && [ "$(grep -c ",01,VERDICT-PASS$" .feature-flow/state/flow-hello.log)" = 2 ]'
-check "ticket 02: the log has REVIEW-SMALL, one verdict" 'has 02 REVIEW-SMALL && [ "$(grep -c ",02,VERDICT-PASS$" .feature-flow/state/flow-hello.log)" = 1 ]'
-check "the first session handed off once, between the tickets" '[ "$(grep -c ",HANDOFF$" .feature-flow/state/flow-hello.log)" = 1 ] && [ "$(grep -n ",HANDOFF$" .feature-flow/state/flow-hello.log | cut -d: -f1)" -lt "$(grep -n ",02,BUILD$" .feature-flow/state/flow-hello.log | head -1 | cut -d: -f1)" ]'
+check "ticket 01 (Review: full): no REVIEW-SMALL, two verdicts" '! has 01 REVIEW-SMALL && [ "$(grep -c ",01,VERDICT-PASS$" .skywrights/state/flow-hello.log)" = 2 ]'
+check "ticket 02: the log has REVIEW-SMALL, one verdict" 'has 02 REVIEW-SMALL && [ "$(grep -c ",02,VERDICT-PASS$" .skywrights/state/flow-hello.log)" = 1 ]'
+check "the first session handed off once, between the tickets" '[ "$(grep -c ",HANDOFF$" .skywrights/state/flow-hello.log)" = 1 ] && [ "$(grep -n ",HANDOFF$" .skywrights/state/flow-hello.log | cut -d: -f1)" -lt "$(grep -n ",02,BUILD$" .skywrights/state/flow-hello.log | head -1 | cut -d: -f1)" ]'
 echo
-cat .feature-flow/state/flow-hello.log
+cat .skywrights/state/flow-hello.log
 git log --oneline
 [ "$fails" -eq 0 ]

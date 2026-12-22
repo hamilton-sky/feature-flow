@@ -30,7 +30,7 @@ class Base(unittest.TestCase):
     def setup(self, count=4, **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off", "review": "ticket"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(
@@ -40,7 +40,7 @@ class Base(unittest.TestCase):
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         self.repo, self.env = repo, env
         return repo
 
@@ -50,7 +50,7 @@ class Base(unittest.TestCase):
     def spend(self, minutes, **more):
         """Write the minutes spent into the state, with the last step just now."""
         values = dict({"spent": minutes * 60, "seen": int(time.time())}, **more)
-        file = self.repo.path(".feature-flow/state/flow-f.state")
+        file = self.repo.path(".skywrights/state/flow-f.state")
         lines = [line for line in file.read_text(encoding="utf-8").splitlines()
                  if line.split("=", 1)[0] not in values]
         file.write_text("\n".join(lines + ["%s=%s" % kv for kv in values.items()]) + "\n", encoding="utf-8")
@@ -63,7 +63,7 @@ class Base(unittest.TestCase):
 
 class BudgetDrive(Base):
     def test_over_budget_turns_fast_on_then_stops_once_with_a_replan_offer(self):
-        repo = self.setup(FLOW_BUDGET="30")
+        repo = self.setup(budget="30")
         self.assertTrue(self.flow("next")[1].startswith("BUILD %s" % path(1)))
         rc, line = self.build(1)
         self.assertTrue(line.startswith("REVIEW"), line)  # under budget, fast off: a review of its own
@@ -86,7 +86,7 @@ class BudgetDrive(Base):
         self.assertTrue(line.startswith("BUILD %s" % path(3)), line)
 
     def test_fast_already_on_gets_the_offer_at_once(self):
-        self.setup(FLOW_FAST="1", FLOW_BUDGET="10")
+        self.setup(fast="1", budget="10")
         self.flow("next")
         self.spend(11)
         rc, out = self.build(1)
@@ -94,7 +94,7 @@ class BudgetDrive(Base):
         self.assertIn("over the time budget", out)
 
     def test_a_stuck_ticket_is_named_as_stuck(self):
-        self.setup(FLOW_FAST="1", FLOW_BUDGET="10")
+        self.setup(fast="1", budget="10")
         self.flow("next")
         self.spend(100, slowest="07:3600:3", ticket_clock=6000)  # 01 itself took no time
         rc, out = self.build(1)
@@ -116,7 +116,7 @@ class BudgetDrive(Base):
         self.assertEqual(self.flow("budget", "off")[1], "OK no budget. 0 active minute(s) spent so far")
         self.assertEqual(self.flow("budget", "soon"),
                          (1, "STOP the budget is a number of minutes, +minutes or off, not soon"))
-        self.assertIn("flow-trust.py", repo.flow("budget", "5", FLOW_TRUSTED="0", FLOW_SESSION=self.env["FLOW_SESSION"])[1])
+        self.assertIn("flow-trust.py", repo.flow("budget", "5", trusted="0", session=self.env["session"])[1])
 
     def test_a_long_pause_counts_as_one_hour_at_most_and_a_new_session_as_none(self):
         repo = self.setup()
@@ -124,21 +124,21 @@ class BudgetDrive(Base):
         self.flow("next")
         self.assertTrue(3600 <= int(repo.state()["spent"]) < 3700)
         self.spend(0, seen=int(time.time()) - 5 * 3600)
-        rc, out = repo.flow("start", FLOW_TAKEOVER="1", FLOW_SCOUTS="off")
-        self.env["FLOW_SESSION"] = out.split()[1]
+        rc, out = repo.flow("start", takeover="1", scouts="off")
+        self.env["session"] = out.split()[1]
         self.flow("next")
         self.assertLess(int(repo.state()["spent"]), 60)
 
 
     def test_reset_keeps_the_budget_and_the_time_spent(self):
-        repo = self.setup(FLOW_BUDGET="30")
+        repo = self.setup(budget="30")
         self.spend(12)
-        self.assertEqual(repo.flow("reset", FLOW_TAKEOVER="1")[0], 0)
+        self.assertEqual(repo.flow("reset", takeover="1")[0], 0)
         self.assertEqual((repo.state()["budget"], repo.state()["spent"]), ("30", "720"))
 
 class Replan(Base):
     def test_replan_prompt_lists_the_open_tickets_between_tickets_only(self):
-        self.setup(FLOW_FAST="1", FLOW_BUDGET="10")
+        self.setup(fast="1", budget="10")
         self.flow("next")
         self.assertEqual(self.flow("replan-prompt"), (1, "STOP a ticket is in progress. run replan-prompt between "
                                                          "tickets, when next would start a new one, or replan-prompt repair "

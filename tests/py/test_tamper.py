@@ -7,7 +7,7 @@ import helpers
 from helpers import Repo
 
 T1 = "plans/f/tasks/01-a.md"
-EDITS = ("feature_flow/verify/floorguard.py", "scripts/flow.py")
+EDITS = ("skywrights/verify/floorguard.py", "scripts/flow.py")
 
 
 class Tamper:
@@ -18,6 +18,7 @@ class Tamper:
 
     def setUp(self):
         self.repo = Repo()
+        self.repo.review_each_ticket()
         self.layout()
         if self.allow:
             path = self.repo.path(T1)
@@ -33,13 +34,13 @@ class Tamper:
         pass
 
     def edited(self):
-        return (self.prefix + "feature_flow/verify/floorguard.py", "scripts/flow.py")
+        return (self.prefix + "skywrights/verify/floorguard.py", "scripts/flow.py")
 
     def begin(self):
         rc, out = self.repo.flow("start")
         self.assertEqual(rc, 0, out)
         self.token = out.split()[1]
-        rc, out = self.repo.flow("next", FLOW_SESSION=self.token)
+        rc, out = self.repo.flow("next", session=self.token)
         self.assertEqual(rc, 0, out)
         self.assertTrue(out.startswith("BUILD "), out)
 
@@ -50,7 +51,7 @@ class Tamper:
 
     def finish(self):
         self.repo.resolve(T1)
-        return self.repo.flow("next", FLOW_SESSION=self.token)
+        return self.repo.flow("next", session=self.token)
 
     def test_an_edit_during_the_build_stops_the_run(self):
         self.begin()
@@ -75,11 +76,11 @@ class SourceCheckout(Tamper, unittest.TestCase):
 
 
 class InstallTamper(Tamper):
-    prefix = ".feature-flow/"
+    prefix = ".skywrights/"
     private = False
 
     def layout(self):
-        shutil.rmtree(str(self.repo.path("feature_flow")))
+        shutil.rmtree(str(self.repo.path("skywrights")))
         shutil.rmtree(str(self.repo.path("scripts")))
         self.repo.commit("remove the source copy")
         args = [sys.executable, str(helpers.ROOT / "install.py"), str(self.repo.dir)]

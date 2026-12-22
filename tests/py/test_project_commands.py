@@ -9,13 +9,12 @@ from unittest.mock import patch
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import modefit, plan_steps, settings
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.facade import Conductor
-from feature_flow.infra import plan_approval
-from feature_flow.pages import flow_plan
-from feature_flow.plan import commands, lint
-from feature_flow.verify import gate
+from skywrights.conductor import modefit, plan_steps, settings
+from skywrights.conductor.errors import Stop
+from skywrights.conductor.facade import Conductor
+from skywrights.infra import plan_approval
+from skywrights.plan import commands, lint
+from skywrights.verify import gate
 
 
 class ProjectCommands(unittest.TestCase):
@@ -40,14 +39,14 @@ class ProjectCommands(unittest.TestCase):
         self.assertEqual(gate.run("f", lambda s: None, self.fail, outcomes=results), 0)
         self.assertEqual([r.key for r in results], ["Test"])
 
-    def test_modes_are_feature_specific_and_page_edits_never_mutate_project_commands(self):
+    def test_modes_are_feature_specific_and_mode_edits_never_mutate_project_commands(self):
         original = self.shared.read_bytes()
         self.assertEqual(plan_steps.resolve_mode("f", environ={}), "small")
         self.assertEqual(settings.Settings.load("f", {}).mode, "small")
         self.assertEqual(modefit.plan_mode(self.plan), "small")
         modefit.set_mode(self.plan, "careful")
-        self.assertEqual(flow_plan.Plan(self.plan).mode(), "careful")
-        flow_plan.apply_picks(self.plan, {"profile": "feature"})
+        self.assertEqual(modefit.plan_mode(self.plan), "careful")
+        modefit.set_mode(self.plan, "feature")
         self.assertEqual(settings.Settings.load("f", {}).mode, "feature")
         self.assertEqual(self.shared.read_bytes(), original)
         self.assertFalse(self.local.exists())
@@ -63,13 +62,13 @@ class ProjectCommands(unittest.TestCase):
         self.assertEqual(settings.Settings.load("f", {}).mode, "fix")
 
     def test_changed_settings_or_plan_override_stop_the_next_call(self):
-        code, out = self.repo.flow("start", FLOW_HEALTH="off")
+        code, out = self.repo.flow("start")
         self.assertEqual(code, 0, out)
         token = out.split()[1]
         self.shared.write_text("Test: echo changed\n", encoding="utf-8")
-        self.assertIn("changed since approval", self.repo.flow("next", FLOW_SESSION=token)[1])
+        self.assertIn("changed since approval", self.repo.flow("next", session=token)[1])
         self.local.write_text("Test: echo override\n", encoding="utf-8")
-        self.assertIn("restore the approved", self.repo.flow("next", FLOW_SESSION=token)[1])
+        self.assertIn("restore the approved", self.repo.flow("next", session=token)[1])
 
     def test_nested_gate_and_conductor_cannot_miss_shared_verification(self):
         folder = Path("web")
@@ -83,10 +82,10 @@ class ProjectCommands(unittest.TestCase):
             Conductor("f", "scripts")
 
     def test_override_cannot_change_the_effective_mode_at_start_or_after_approval(self):
-        self.assertIn("effective mode", self.repo.flow("start", FLOW_MODE="feature")[1])
-        code, out = self.repo.flow("start", FLOW_HEALTH="off")
+        self.assertIn("effective mode", self.repo.flow("start", SKYWRIGHTS_MODE="feature")[1])
+        code, out = self.repo.flow("start")
         self.assertEqual(code, 0, out)
-        code, out = self.repo.flow("next", FLOW_SESSION=out.split()[1], FLOW_PROFILE="standard")
+        code, out = self.repo.flow("next", session=out.split()[1], SKYWRIGHTS_MODE="feature")
         self.assertIn("effective mode", out)
 
     def test_lane_uses_its_own_spec_for_the_mode_check(self):

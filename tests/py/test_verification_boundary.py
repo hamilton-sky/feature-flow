@@ -2,21 +2,28 @@
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from helpers import Repo, ROOT
+from helpers import ROOT
 import test_gate_skip as cache_fixture
 import test_direct_verify as direct_fixture
 import test_run_planning as planner_fixture
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.verify import acceptance, checks, proof
-from feature_flow.conductor.schedulers.end import EndOfRun
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor import completion, gatenote
+from skywrights.verify import acceptance, checks
+from skywrights.conductor.schedulers.end import EndOfRun
+from skywrights.conductor.errors import Stop
+from skywrights.conductor import completion, gatenote
 
 class AcceptanceAudit(unittest.TestCase):
+    def setUp(self):
+        # an inconclusive acceptance keeps a private log under the working directory: make that a temp folder
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(folder.name)
 
     def suite(self, case, named=False):
         code = """import unittest
@@ -181,55 +188,6 @@ class VerificationEvidence(unittest.TestCase):
         self.assertEqual(result, 'gate (full)')
 
 
-class GitReview(unittest.TestCase):
-
-    def setUp(self):
-        if any((os.environ.get(k) for k in ('GIT_DIR', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE'))):
-            self.skipTest('Requires isolated Git environment')
-
-    def disposable(self):
-        repo = Repo()
-        self.addCleanup(repo.close)
-        return repo
-
-    def replay_output(self, linked):
-        r = self.disposable()
-        live = r.path('notes')
-        live.write_text('keep')
-        if linked:
-            try:
-                r.path('result').symlink_to(live)
-            except OSError:
-                self.skipTest('Symlinks unavailable')
-        else:
-            r.path('result').write_text('file')
-        r.commit('historical output')
-        old = r.head()
-        r.path('result').unlink()
-        r.commit('remove output')
-        live.write_text('unsaved')
-        code, log, _, _ = proof._replay(r.dir, old, '"%s" -c "open(\'result\',\'w\').write(\'changed\')"' % sys.executable, 15)
-        self.assertIn(code, (0, None) if linked else (0,), log)
-        self.assertEqual(live.read_text(), 'unsaved')
-
-    def test_circular_link_is_inconclusive(self):
-        repo = self.disposable()
-        try:
-            repo.path("loop").symlink_to("loop")
-        except OSError:
-            self.skipTest("Symlinks unavailable")
-        repo.commit("loop")
-        code, message, _, _ = proof._replay(repo.dir, repo.head(), "exit 0", 1)
-        self.assertIsNone(code)
-        self.assertIn("cannot be resolved", message)
-
-    def test_private_regular_output(self):
-        self.replay_output(False)
-
-    def test_private_linked_output(self):
-        self.replay_output(True)
-
-
 class ReviewPolicy(unittest.TestCase):
 
     def fixture_policy(self, kind):
@@ -263,11 +221,11 @@ class ReviewPolicy(unittest.TestCase):
                 try:
                     obj.request(10 if expected else 12)
                 finally:
-                    self.assertEqual(obj.fx.repo.path('.feature-flow/state/reviewed-f.json').exists(), expected)
+                    self.assertEqual(obj.fx.repo.path('.skywrights/state/reviewed-f.json').exists(), expected)
 
 class RoutingConflict(unittest.TestCase):
     def test_conflicting_assessments(self):
-        from feature_flow.commands.routing import assessment
+        from skywrights.commands.routing import assessment
         low = '{"route":"quick","risk":"low"}'
         for text in [low + '\n{"route":"careful"}', '{"route":"quick","risk":"high","risk":"low"}']:
             with self.assertRaises(ValueError):

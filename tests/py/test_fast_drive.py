@@ -1,7 +1,7 @@
 """Drive plans through the conductor in fast mode, the way the skill does.
 
-The bar of the fast path: level 1 and 2 tickets pass their checks with no review of their own, a level 3 or
-Sensitive ticket still gets its reviews, and once every ticket is resolved one REVIEW covers the whole feature.
+The bar of the fast path: tickets pass their checks with no review of their own (level 3 and Sensitive ones too),
+and once every ticket is resolved one REVIEW covers the whole feature.
 A FAIL there becomes a new fix ticket, built and then reviewed with the feature again. `fast on` mid-run defers
 the reviews from the next ticket on, `fast off` brings them back, and the lanes take part the same way.
 """
@@ -12,7 +12,6 @@ import sys
 import unittest
 
 from helpers import ROOT, Repo
-from test_lanes_drive import Drive
 
 PYTHON = '"%s"' % sys.executable
 COMMANDS = ("# Commands: f\n\nSmoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\nSensitive: `src/auth/`\n"
@@ -27,22 +26,22 @@ def ticket(index, header):
 
 
 class FastDrive(unittest.TestCase):
-    def setup(self, plan, **env):
+    def setup(self, plan, commands="", **env):
         """plan: (slug, header lines, file the builder writes). Returns (repo, env, reply file)."""
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99"}, **env)
+        env = dict({"tickets_per_session": "99"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
-        repo.path("plans/f/commands.md").write_text(COMMANDS, encoding="utf-8")
+        repo.path("plans/f/commands.md").write_text(COMMANDS + commands, encoding="utf-8")
         for index, (slug, header, _) in enumerate(plan, 1):
             repo.path("plans/f/tasks/%s.md" % slug).write_text(ticket(index, header), encoding="utf-8")
         repo.commit("plan")
         self.files = {slug: name for slug, _, name in plan}
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
-        env.pop("FLOW_FAST", None)  # the run keeps it; later calls do not pass it
+        env["session"] = out.split()[1]
+        env.pop("fast", None)  # the run keeps it; later calls do not pass it
         reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(reply.unlink, missing_ok=True)
         return repo, env, reply
@@ -78,26 +77,26 @@ class FastDrive(unittest.TestCase):
                              if verdict == "FAIL" else "fine\nREVIEW: PASS\n", encoding="utf-8")
             self.assertEqual(repo.flow("verdict", str(reply), **env), (0, "OK"))
 
-    def test_only_level_3_and_sensitive_tickets_are_reviewed_then_the_feature_once(self):
+    def test_no_ticket_is_reviewed_of_its_own_and_the_feature_once(self):
         repo, env, reply = self.setup((
             ("01-light", ["Level: 1"], "a.txt"),
             ("02-standard", ["Level: 2"], "b.txt"),
             ("03-boundary", ["Level: 3"], "c.txt"),
             ("04-sensitive", ["Level: 2"], "src/auth/d.txt"),
             ("05-no-level", [], "e.txt"),
-        ), FLOW_FAST="1")
+        ), fast="1")
         seen, done = self.drive(repo, env, reply)
         reviews = [(num, kind) for word, num, kind in seen if word == "REVIEW"]
-        self.assertEqual(reviews, [("03", "single"), ("04", "single"), ("all", "feature")])
+        self.assertEqual(reviews, [("all", "feature")])  # level 3 and Sensitive tickets are deferred too
         self.assertIn("DONE f is complete", done)
         log = repo.log()
-        self.assertEqual(len(re.findall(r",(0[125]),REVIEW-DEFERRED$", log, re.MULTILINE)), 3)
+        self.assertEqual(len(re.findall(r",(0[1-5]),REVIEW-DEFERRED$", log, re.MULTILINE)), 5)
         self.assertIn("FEATURE-PASS", log)
         self.assertEqual(repo.state().get("deferred"), "")
 
     def test_the_feature_review_prompt_names_the_range_and_the_deferred_tickets(self):
         repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"), ("02-b", ["Level: 2"], "b.txt")),
-                                      FLOW_FAST="1")
+                                      fast="1")
         base = repo.head()
         line = None
         while line is None or not line.startswith("REVIEW"):
@@ -110,11 +109,10 @@ class FastDrive(unittest.TestCase):
         self.assertIn("(feature pass), from commit `%s` to HEAD" % base, prompt)
         self.assertIn("without a review of their own: 01, 02.", prompt)
         self.assertIn("# Review a whole feature", prompt)
-        self.assertEqual(repo.flow("prompt", "1", **env)[0], 1)  # the feature review has no lane
 
     def test_a_failed_feature_review_becomes_a_fix_ticket_and_the_feature_is_reviewed_again(self):
         repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"), ("02-b", ["Level: 2"], "b.txt")),
-                                      FLOW_FAST="1")
+                                      fast="1")
         seen, done = self.drive(repo, env, reply, verdicts=["FAIL"])
         self.assertEqual(seen, [("BUILD", "01", ""), ("BUILD", "02", ""), ("REVIEW", "all", "feature"),
                                 ("BUILD", "03", ""), ("REVIEW", "all", "feature")])
@@ -133,7 +131,7 @@ class FastDrive(unittest.TestCase):
     def test_a_feature_review_fix_ticket_takes_only_flow_edit_from_the_plan(self):
         repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"),
                                        ("02-b", ["Level: 2", "Floor: allow flow-edit, skip"], "b.txt")),
-                                      FLOW_FAST="1")
+                                      fast="1")
         seen, done = self.drive(repo, env, reply, verdicts=["FAIL"])
         self.assertIn("DONE", done)
         fix = repo.path("plans/f/tasks/03-feature-review-fixes-1.md").read_text(encoding="utf-8")
@@ -142,7 +140,7 @@ class FastDrive(unittest.TestCase):
 
     def test_a_feature_review_without_a_verdict_is_handed_out_again_then_stops(self):
         repo, env, reply = self.setup((("01-a", ["Level: 3"], "a.txt"), ("02-b", ["Level: 1"], "b.txt")),
-                                      FLOW_FAST="1")
+                                      fast="1")
         reply.write_text("fine\nREVIEW: PASS\n", encoding="utf-8")
         line = ""
         while not line.startswith("REVIEW plans/f all"):
@@ -161,7 +159,7 @@ class FastDrive(unittest.TestCase):
         self.assertEqual((rc, out), (1, "STOP no verdict from the feature review of f after 2 attempt(s)"))
 
     def test_the_feature_review_stops_after_its_rounds(self):
-        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"),), FLOW_FAST="1", FLOW_MAX_REVIEW_ROUNDS="1")
+        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"),), fast="1", max_review_rounds="1")
         with self.assertRaises(AssertionError) as caught:
             self.drive(repo, env, reply, verdicts=["FAIL", "FAIL"])
         self.assertIn("STOP the feature review of f still fails after 1 round(s)", str(caught.exception))
@@ -171,7 +169,7 @@ class FastDrive(unittest.TestCase):
             ("01-a", ["Level: 1"], "a.txt"),
             ("02-b", ["Level: 1"], "b.txt"),
             ("03-c", ["Level: 1"], "c.txt"),
-        ))
+        ), review="ticket")  # fast on|off only moves the reviews of a run that reviews each ticket
 
         def switch(num):
             if num == "01":  # switched before the conductor judges 01, so 01 is the first deferred
@@ -190,10 +188,10 @@ class FastDrive(unittest.TestCase):
     def test_fast_needs_the_session_and_on_or_off(self):
         repo, env, _ = self.setup((("01-a", ["Level: 1"], "a.txt"),))
         self.assertEqual(repo.flow("fast", "maybe", **env), (1, "STOP fast takes on or off, not maybe"))
-        rc, out = repo.flow("fast", "on", FLOW_SESSION="nope")
+        rc, out = repo.flow("fast", "on", session="nope")
         self.assertEqual(rc, 1)
         self.assertIn("owned by another session", out)
-        rc, out = repo.flow("fast", "on", FLOW_TRUSTED="0", FLOW_SESSION=env["FLOW_SESSION"])
+        rc, out = repo.flow("fast", "on", trusted="0", session=env["session"])
         self.assertIn("flow-trust.py", out)
 
     def test_mode_small_is_fast_on_and_the_plans_own_mode_is_fast_off(self):
@@ -207,98 +205,49 @@ class FastDrive(unittest.TestCase):
                          (1, "STOP the mode must be fix, small, feature, careful, explore, not turbo"))
 
     def test_with_the_gate_off_every_ticket_keeps_its_review(self):
-        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"),), FLOW_FAST="1", FLOW_GATE="off")
-        env["FLOW_GATE"] = "off"
+        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"),), fast="1", commands="Gate: off unsafe\n")
         seen, _ = self.drive(repo, env, reply)
         self.assertEqual([num for word, num, _ in seen if word == "REVIEW"], ["01"])
 
     def test_reset_keeps_the_deferred_tickets_for_the_feature_review(self):
         repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"), ("02-b", ["Level: 1"], "b.txt")),
-                                      FLOW_FAST="1")
+                                      fast="1")
         rc, line = repo.flow("next", **env)
         repo.resolve(line.split()[1])
         rc, line = repo.flow("next", **env)  # 01 deferred, 02 handed out
         self.assertTrue(line.startswith("BUILD plans/f/tasks/02-b.md"), line)
-        rc, out = repo.flow("reset", FLOW_TAKEOVER="1")
+        rc, out = repo.flow("reset", takeover="1")
         self.assertEqual(rc, 0, out)
         self.assertIn("kept 1 ticket(s) built in fast mode for the feature review", out)
         rc, out = repo.flow("start")
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         seen, _ = self.drive(repo, env, reply)
         self.assertEqual([num for word, num, _ in seen if word == "REVIEW"], ["all"])
         self.assertEqual(len(re.findall(r"REVIEW-DEFERRED", repo.log())), 2)
 
     def test_relay_hands_off_before_the_feature_review_is_judged(self):
-        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"),), FLOW_FAST="1", FLOW_RELAY="1")
-        env["FLOW_RELAY"] = "1"
+        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"),), fast="1", relay="1")
+        env["relay"] = "1"
         rc, line = repo.flow("next", **env)
         repo.resolve(line.split()[1])
         self.assertEqual(repo.flow("next", **env)[1].split()[0], "HANDOFF")  # after the build
-        env["FLOW_SESSION"] = repo.flow("start", **env)[1].split()[1]
+        env["session"] = repo.flow("start", **env)[1].split()[1]
         rc, line = repo.flow("next", **env)
         self.assertTrue(line.startswith("REVIEW plans/f all"), line)
         reply.write_text("ok\nREVIEW: PASS\n", encoding="utf-8")
         self.assertEqual(repo.flow("verdict", str(reply), **env), (0, "OK"))
         self.assertEqual(repo.flow("next", **env)[1].split()[0], "HANDOFF")  # after the feature review
-        env["FLOW_SESSION"] = repo.flow("start", **env)[1].split()[1]
+        env["session"] = repo.flow("start", **env)[1].split()[1]
         rc, out = repo.flow("next", **env)
         self.assertTrue(out.startswith("DONE"), out)
         self.assertRegex(repo.log(), r",all,REVIEW\n")
 
     def test_without_fast_nothing_changes(self):
-        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"), ("02-b", ["Level: 2"], "b.txt")))
+        repo, env, reply = self.setup((("01-a", ["Level: 1"], "a.txt"), ("02-b", ["Level: 2"], "b.txt")),
+                                     review="ticket")
         seen, _ = self.drive(repo, env, reply)
         self.assertNotIn("all", [num for _, num, _ in seen])
         self.assertNotIn("REVIEW-DEFERRED", repo.log())
-
-
-class FeatureDrive(Drive):
-    """The lanes drive, but a REVIEW with no lane word (the feature review) ends a fill, as WAIT does."""
-
-    def take(self, rc, out):
-        if out.startswith("REVIEW ") and len(out.split()) == 4:
-            self.test.assertEqual(rc, 0, out)
-            return out
-        return Drive.take(self, rc, out)
-
-
-class FastLanes(unittest.TestCase):
-    def test_lanes_merge_deferred_tickets_and_the_feature_review_runs_without_a_lane(self):
-        repo = Repo(tickets=())
-        self.addCleanup(repo.close)
-        base = repo.head()
-        drive = FeatureDrive.__new__(FeatureDrive)  # Drive starts the run itself; start it with FLOW_FAST=1 instead
-        drive.test, drive.repo, drive.pending, drive.lines = self, repo, [], []
-        for folder in ("agents", "guides"):
-            shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
-        repo.path("plans/f/commands.md").write_text(
-            "# Commands: f\n\nSetup: `%s -c \"pass\"`\nSmoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\n"
-            % (PYTHON, PYTHON, PYTHON), encoding="utf-8")
-        for slug, touches in (("01-a", "a/"), ("02-b", "b/")):
-            repo.path("plans/f/tasks/%s.md" % slug).write_text(
-                ticket(1, ["Level: 2", "Touches: %s" % touches]), encoding="utf-8")
-        repo.commit("plan")
-        plan_head = repo.head()
-        drive.env = {"FLOW_TICKETS_PER_SESSION": "99", "FLOW_LANES": "2", "FLOW_FAST": "1"}
-        rc, out = repo.flow("start", **drive.env)
-        self.assertEqual(rc, 0, out)
-        drive.env["FLOW_SESSION"] = out.split()[1]
-        drive.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
-        self.addCleanup(drive.reply.unlink, missing_ok=True)
-
-        self.assertEqual(drive.fill(), "WAIT 1,2")
-        self.assertEqual(drive.build("01", {"a/x.txt": "a\n"}), "WAIT 2")
-        last = drive.build("02", {"b/y.txt": "b\n"})
-        self.assertEqual(last, "REVIEW plans/f all %s" % plan_head)
-        self.assertNotIn("REVIEW", " ".join(l for l in drive.lines if l != last))
-        self.assertEqual(repo.flow("next", "1", **drive.env)[0], 1)  # no lane for the feature review
-        drive.reply.write_text("ok\nREVIEW: PASS\n", encoding="utf-8")
-        self.assertEqual(repo.flow("verdict", str(drive.reply), **drive.env), (0, "OK"))
-        rc, out = repo.flow("next", **drive.env)
-        self.assertEqual(rc, 0, out)
-        self.assertTrue(out.startswith("DONE f is complete: 2 ticket(s)"), out)
-        self.assertTrue(repo.path("a/x.txt").is_file() and repo.path("b/y.txt").is_file())
-        self.assertNotEqual(base, plan_head)
 
 
 if __name__ == "__main__":

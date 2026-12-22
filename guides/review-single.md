@@ -49,6 +49,10 @@ Read the files that diff touches. For the ticket's own `Status` line, grep the h
 
 Edit, write, stage, commit, stash, check out or reset anything. You may run read-only commands and the commands in `Done when`. If a command leaves files behind, say so in your report and leave them.
 
+## Helpers (optional)
+
+On a large diff you may send read-only helpers (`flow-review-helper`) to check slices of it, by area or by question. Hand each one its slice, never a ticket's `## Answer`. You still read the whole diff and write the one verdict; a helper's report is a lead to check, not a finding of yours. In a careful pair, use only your own helpers, so the two verdicts stay independent. Helpers are read only, have no shell and never start agents, so you run the checks yourself. If you cannot start helper agents (no subagent tool, as in Codex), work alone. Helpers cost tokens too; the launcher may or may not report them inside the call's usage.
+
 ## Verdict: does it meet the ticket, and is it good?
 
 One pass covers both the spec and the quality. Do these four in order.
@@ -74,7 +78,7 @@ When `commands.md` has a `Rules:` line, read every file it lists before you judg
 
 ## Raising the ticket's level
 
-The conductor's notes say the ticket's level (1 light, 2 standard, 3 boundary). If the change touches a trust boundary the level does not account for (auth, tokens or secrets, who may do what, money, cost or run limits, data that could be lost, the flow's own code, anything a hostile caller reaches), put a line `LEVEL: 3` (or `LEVEL: 2` for a level 1 ticket that is really ordinary code) flush left above your verdict line, and say why in a finding. A level can only go up: a lower `LEVEL:` line is ignored. A raise to 3 during a single pass adds a quality review after it.
+The conductor's notes say the ticket's level (1 light, 2 standard, 3 boundary). If the change touches a trust boundary the level does not account for (auth, tokens or secrets, who may do what, money, cost or run limits, data that could be lost, the flow's own code, anything a hostile caller reaches), put a line `LEVEL: 3` (or `LEVEL: 2` for a level 1 ticket that is really ordinary code) flush left above your verdict line, and say why in a finding. A level can only go up: a lower `LEVEL:` line is ignored.
 
 ## Asking instead of judging
 

@@ -34,8 +34,8 @@ class StoryDrive(unittest.TestCase):
         self.reply = Path(tmp.name) / "reply.txt"
         # red also where tests/red.txt is committed and w*/code.txt is not: the test of a Test first ticket
         test = ("%s -c \"import glob, sys; open(r'%s', 'a').write('x'); "
-                "sys.exit(1 if glob.glob('w*/bad.txt') or (glob.glob('tests/red.txt') and not glob.glob('w*/code.txt')) "
-                "else 0)\"" % (PYTHON, self.counts))
+                "red = glob.glob('tests/red.txt') and not glob.glob('w*/code.txt'); "
+                "red and print('AssertionError: red'); sys.exit(1 if glob.glob('w*/bad.txt') or red else 0)\"" % (PYTHON, self.counts))
         lines = ["# Commands: f\n", "Smoke: `%s -c \"pass\"`" % PYTHON, "Test: `%s`" % test, "Quick: `%s`" % QUICK,
                  "Sensitive: `src/auth/`"] + ["Story %s: %s" % depth for depth in depths]
         repo.path("plans/f/commands.md").write_text("\n".join(lines) + "\n" + extra, encoding="utf-8")
@@ -52,12 +52,12 @@ class StoryDrive(unittest.TestCase):
             repo.path(self.paths[num]).write_text(text, encoding="utf-8")
         repo.commit("plan")
         self.repo = repo
-        self.env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        self.env = dict({"tickets_per_session": "99", "scouts": "off"}, **env)
         self.built = {}
         rc, out = repo.flow("start", **self.env)
         self.start = (rc, out)
         if rc == 0:
-            self.env["FLOW_SESSION"] = out.split()[1]
+            self.env["session"] = out.split()[1]
         return repo
 
     def flow(self, *args):
@@ -232,7 +232,7 @@ class StoryDrive(unittest.TestCase):
         self.assertEqual(self.repo.state()["checkpoint_round"], "1")
         self.assertIn("CHECKPOINT-FAIL", self.events())
 
-    def test_a_reopened_story_ticket_keeps_its_test_first_pass(self):
+    def test_a_reopened_story_ticket_keeps_its_red_commit_and_skips_the_red_call(self):
         self.setup([("s1", []), ("s1", ["Touches: w2/, tests/"]), ("s1", []), ("s2", []), ("s2", []), ("s2", [])], first=(2,))
         self.flow("next")
         self.finish(1)
@@ -240,6 +240,8 @@ class StoryDrive(unittest.TestCase):
         self.repo.path("tests").mkdir(exist_ok=True)
         self.repo.path("tests/red.txt").write_text("red\n", encoding="utf-8")
         self.repo.commit("test(f): 02 failing test")
+        rc, out = self.flow("next")  # the engine saw the test fail: the fix call is out
+        self.assertTrue(out.startswith("BUILD %s 02 " % self.paths[2]), out)
         self.finish(2, "bad.txt")
         self.advance(3)
         self.finish(3)
@@ -254,8 +256,7 @@ class StoryDrive(unittest.TestCase):
         self.advance(3)
         self.finish(3)
         rc, out = self.flow("next")
-        self.assertNotIn("TESTFIRST-LOST-START", self.events())
-        self.assertIn("TESTFIRST-KEPT", self.events())
+        self.assertEqual(self.events().count("TESTFIRST-RED"), 1)
         self.assertNotIn("STOP", out.split()[0], out)
 
     def test_a_red_full_run_at_the_last_ticket_reopens_only_that_ticket(self):
@@ -293,7 +294,7 @@ class StoryDrive(unittest.TestCase):
         self.drive(until=lambda line: line.startswith("BUILD %s" % self.paths[4]))
         self.finish(4)
         rc, out = self.flow("next")
-        self.assertTrue(out.startswith("REVIEW %s 04 " % self.paths[4]), out)
+        self.assertTrue(out.startswith("REVIEW plans/f all "), out)  # no review of its own: the end review covers it
         self.assertEqual(self.repo.log().count("STORY-BUILD"), 1)
 
     def test_a_builder_stopping_mid_story_keeps_the_verified_prefix(self):
@@ -322,17 +323,11 @@ class StoryDrive(unittest.TestCase):
         self.assertNotIn("STORY-BUILD", self.repo.log())
         self.assertEqual([line.split()[2] for line in seen if line.startswith("BUILD")], ["01", "02", "03"])
 
-    def test_lanes_and_relay_stop_a_plan_with_stories(self):
+    def test_relay_stops_a_plan_with_stories(self):
         spec = [("s1", []), ("s1", []), ("s1", [])]
-        self.setup(spec, depths=(("s1", "light"),), FLOW_LANES="2")
+        self.setup(spec, depths=(("s1", "light"),), relay="1")
         self.assertNotEqual(self.start[0], 0)
-        self.assertIn("FLOW_LANES", self.start[1])
-        self.setup(spec, depths=(("s1", "light"),), extra="Lanes: 2\n")
-        self.assertNotEqual(self.start[0], 0)
-        self.assertIn("Lanes:", self.start[1])
-        self.setup(spec, depths=(("s1", "light"),), FLOW_RELAY="1")
-        self.assertNotEqual(self.start[0], 0)
-        self.assertIn("FLOW_RELAY", self.start[1])
+        self.assertIn("relay", self.start[1])
 
     def test_lanes_auto_takes_one_lane_with_stories(self):
         self.setup([("s1", []), ("s1", []), ("s1", [])], depths=(("s1", "light"),), chained=False,

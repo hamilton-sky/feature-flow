@@ -6,8 +6,8 @@ import unittest
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import report  # the package under test, from this checkout
-from feature_flow.infra import state
+from skywrights.commands import log_summary  # the package under test, from this checkout
+from skywrights.infra import state
 
 LOG = """10:00:00,-,START
 10:00:01,01,BUILD
@@ -35,7 +35,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn(("01", "STOP", "the gate failed: Test exited 1"), rows)
 
     def test_summary_counts_per_ticket_and_run(self):
-        tickets, run, stops = report.summarize(state.parse_log(LOG))
+        tickets, run, stops = log_summary.summarize(state.parse_log(LOG))
         self.assertEqual(tickets["01"]["BUILD"], 2)
         self.assertEqual(tickets["01"]["GATE-FAIL"], 1)
         self.assertEqual(tickets["02"]["VERDICT-FAIL"], 1)
@@ -43,19 +43,19 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(stops, [("01", "the gate failed: Test exited 1")])
 
     def test_render_names_the_reworked_ticket_and_the_stop(self):
-        text = report.render("f", state.parse_log(LOG))
+        text = log_summary.render("f", state.parse_log(LOG))
         self.assertIn("tickets built more than once (reworked): 01", text)
         self.assertIn("STOP at ticket 01: the gate failed: Test exited 1", text)
         self.assertIn("GATE-FAIL x1", text)
         self.assertIn("trust-runner STOPs are not in this log", text)
 
     def test_old_acceptance_log_does_not_invent_a_command_or_reason(self):
-        text = report.render("f", [("01", "ACCEPT-GATE-SKIP", ""), ("accept", "ACCEPT-PASS", "")])
+        text = log_summary.render("f", [("01", "ACCEPT-GATE-SKIP", ""), ("accept", "ACCEPT-PASS", "")])
         self.assertIn("Ticket 01 — Mapped ticket check skipped.\n", text)
         self.assertIn("Feature — Final feature acceptance suite passed.\n", text)
 
     def test_an_empty_log_says_so(self):
-        self.assertIn("no ticket events yet", report.render("f", []))
+        self.assertIn("no ticket events yet", log_summary.render("f", []))
 
 
 class ReportCommandTests(unittest.TestCase):
@@ -70,11 +70,11 @@ class ReportCommandTests(unittest.TestCase):
 
     def run_report(self, *args):
         out, err = io.StringIO(), io.StringIO()
-        code = report.main(list(args), out, err)
+        code = log_summary.main(list(args), out, err)
         return code, out.getvalue(), err.getvalue()
 
     def test_no_log_is_a_usage_style_error_with_a_hint(self):
-        folder = self.repo.dir / ".feature-flow" / "state"
+        folder = self.repo.dir / ".skywrights" / "state"
         folder.mkdir(parents=True)
         (folder / "flow-feature.log").write_text(LOG, encoding="utf-8")
         code, _, err = self.run_report("featur")
@@ -83,7 +83,7 @@ class ReportCommandTests(unittest.TestCase):
         self.assertIn("did you mean: feature?", err)
 
     def test_reads_the_log_in_the_state_folder(self):
-        folder = self.repo.dir / ".feature-flow" / "state"
+        folder = self.repo.dir / ".skywrights" / "state"
         folder.mkdir(parents=True)
         (folder / "flow-f.log").write_text(LOG, encoding="utf-8")
         code, out, _ = self.run_report("f")
@@ -95,9 +95,9 @@ class ReportCommandTests(unittest.TestCase):
         self.assertEqual(self.run_report("--bad")[0], 2)
 
     def test_the_command_is_wired_in(self):
-        from feature_flow import command
-        self.assertIn("report", command.COMMANDS)
-        self.assertIn("feature-flow report <feature>", command.USAGE)
+        from skywrights import command
+        self.assertNotIn("report", command.COMMANDS)
+        self.assertIn("skywrights retro FEATURE (--report", command.USAGE)
 
 
 if __name__ == "__main__":

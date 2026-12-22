@@ -15,11 +15,11 @@ import test_trust_runner
 
 sys.path.insert(0, str(ROOT))
 
-from feature_flow.conductor import specialty_plan
-from feature_flow.conductor.errors import Stop
-from feature_flow.infra import git
+from skywrights.conductor import specialty_plan
+from skywrights.conductor.errors import Stop
+from skywrights.infra import git
 
-from feature_flow.plan import specialties, status
+from skywrights.plan import specialties, status
 
 
 class Specialties(unittest.TestCase):
@@ -196,7 +196,7 @@ class TrustedSpecialties(test_trust_runner.Base):
         self.repo.commit("Republish the plan")
         self.assertNotEqual(self.repo.head(), first)
 
-        rc, lines, err = self.passed("start", FLOW_TAKEOVER="1")
+        rc, lines, err = self.passed("start", takeover="1")
         self.assertEqual(rc, 0, (lines, err))
         self.assertEqual(self.repo.state()["specialty_sha"], first)
 

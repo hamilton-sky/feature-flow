@@ -1,0 +1,198 @@
+"""The machine-readable end of a drive run, for scripts and CI: `.skywrights/state/result-<feature>.json`, written
+on every WAKE beside the handoff file, and one exit code per WAKE reason.
+
+The file contains private handoff text. Export the sanitized retrospective for CI. The exit codes are on only
+with SKYWRIGHTS_UNATTENDED=1 or `drive --exit-codes`, since an orchestrating session reads exit 0 and the WAKE line today.
+"""
+
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import skywrights
+from skywrights.infra import envvars, exits, redaction
+from skywrights.plan import tickets as plan_tickets
+from skywrights.conductor.policy import engineering
+from skywrights.infra import state
+
+SCHEMA = 1
+EXIT_CODES = exits.BY_REASON
+OTHER = exits.OTHER
+# The `run` status each driver reason reports; any other exit is "blocked". Exit codes live only in EXIT_CODES.
+STATUS = {"done": "completed", "ask-user": "clarification_required", "replan": "escalation_required",
+          "limit": "paused", "time": "paused", "handoff": "paused", "waiting": "waiting"}
+
+
+def unattended(environ):
+    return environ.get("SKYWRIGHTS_UNATTENDED", "") == "1"
+
+
+def exit_code(reason):
+    return EXIT_CODES.get(reason, OTHER)
+
+
+def status(code):
+    return next((name for reason, name in STATUS.items() if EXIT_CODES[reason] == code), "blocked")
+
+
+def path(state_dir, feature):
+    return Path(state_dir) / ("result-%s.json" % feature)
+
+
+def plan_folder(top, feature, environ):
+    return Path(top) / (envvars.get("dir", environ=environ) or "plans") / feature
+
+
+def ticket_list(top, feature, environ):
+    """[{num, title, status, story?, level?}] of the feature's tickets, in number order; [] when none can be read."""
+    folder = plan_tickets.ticket_folder(plan_folder(top, feature, environ), environ)
+    try:
+        graph = plan_tickets.Graph(plan_tickets.ticket_files(folder))
+    except (OSError, ValueError):
+        return []
+    found = []
+    for num in graph.order:
+        item = {"num": "%02d" % num if isinstance(num, int) else str(num), "title": graph.title.get(num, ""), "status": graph.stat.get(num, "unknown")}
+        if graph.story.get(num):
+            item["story"] = graph.story[num]
+        if graph.level.get(num):
+            item["level"] = graph.level[num]
+        found.append(item)
+    return found
+
+
+def run_eval(top, feature, environ):
+    """Evaluate an unattended run without introducing files into the feature's checkout."""
+    out = top.resolve() / state.STATE_DIR / "eval" / feature
+    found = out / "eval.json"
+    if (not state.plain_feature(feature) or out.resolve() != out
+            or found.is_symlink() or (out / "eval-verdict.md").is_symlink()):
+        return None, "eval output path is redirected"
+    from io import StringIO
+    try:
+        from skywrights.commands import evaluate
+    except ImportError as missing:
+        return None, "eval did not run: %s" % missing
+    here, code, errors = os.getcwd(), 2, StringIO()
+    try:
+        os.chdir(str(top))
+        code = evaluate.main([feature, "--out", str(out)], out=StringIO(), err=errors)
+    except (OSError, ValueError) as problem:
+        return None, "eval did not run: %s" % problem
+    finally:
+        os.chdir(here)
+    if code != 0 or not found.is_file():
+        return None, "eval failed (exit %s): %s" % (code, " ".join(errors.getvalue().split())[:400])
+    return found, None
+
+
+def record(top, feature, environ, wake, code, when, evaluate=False):
+    """The result as a dict. With evaluate, a done run is evaluated first so `eval` names its eval.json."""
+    from skywrights.commands import retro, retro_events
+
+    top = Path(top)
+    cutoff = retro_events.evidence(top / state.STATE_DIR, feature)
+    found, error = None, None
+    if wake.reason == "done" and not retro.wrapped():
+        if evaluate:
+            found, error = run_eval(top, feature, environ)
+        else:
+            candidate = plan_folder(top, feature, environ) / "eval.json"
+            found = candidate if candidate.is_file() else None
+    result = {**cutoff, "schema": SCHEMA, "feature": feature, "version": skywrights.__version__, "reason": wake.reason,
+              "text": wake.text, "line": wake.line, "exit_code": code, "tickets": ticket_list(top, feature, environ),
+              "eval": found.relative_to(top).as_posix() if found is not None and _inside(found, top) else
+              (str(found) if found is not None else None),
+              "limit_reset": getattr(wake, "reset", None),
+              "handoff": ".skywrights/state/handoff-%s.md" % feature, "finished_at": when}
+    from skywrights.conductor import health  # pyrepnix's report on the run, when it kept one
+
+    result["health"] = health.line(health.read(top / ".skywrights" / "state", feature)) or None
+    if error:
+        result["eval_error"] = error
+    from skywrights.commands import stop_policy  # the unattended policies' record, when there is one
+
+    result["assumptions"], result["repairs"] = stop_policy.listed(top / ".skywrights" / "state", feature)
+    engineering.merge(result, engineering.saved(state.load(state.state_path(top / state.STATE_DIR, feature))))
+    return redaction.public(result, envvars.get("session", environ=environ))
+
+
+def _inside(found, top):
+    try:
+        found.resolve().relative_to(top.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def write(state_dir, feature, result):
+    """Write the result atomically; the folder is the run's state folder."""
+    target = path(state_dir, feature)
+    standard = target.parent.parts[-2:] == (".skywrights", "state")
+    if standard:
+        from skywrights.commands import retro, retro_events
+        if "event_digest" not in result:
+            result = {**result, **retro_events.evidence(target.parent, feature)}
+    if standard and retro.wrapped():
+        # This is an internal handoff until run has durably committed the decision.
+        result = dict(result, pending_delivery=True, driver_exit_code=result["exit_code"],
+                      exit_code=result["exit_code"] or exits.STOP, feature_accepted=False)
+        if result["reason"] == "done":
+            result.update(reason="pending", driver_reason="done")
+        write_json(target, result)
+        return
+    write_json(target, result)
+    if standard:
+        retro.record(target.parents[2], feature, result, drive=True)
+
+
+def publish(top, result, wake):
+    """Publish the compatibility view only after the canonical attempt exists."""
+    from skywrights.commands import retro
+
+    feature = result["feature"]
+    wake.pop("pending_delivery", None)
+    for key in ("exit_code", "outcome", "feature_accepted", "delivery_id", "attempt", "approval_digest",
+                "delivery_base", "approved_scope", "obligations", "evidence", "status"):
+        if key in result:
+            wake[key] = result[key]
+    if not result["feature_accepted"] and wake["reason"] == "done":
+        wake.update(reason="stop", text=result["reason"])
+    target = path(top / state.STATE_DIR, feature)
+    write_json(target, wake)
+    if result["feature_accepted"] and result["execution_mode"] == "ci":
+        try:
+            found, error = run_eval(top, feature, os.environ)
+            if error:
+                wake["eval_error"] = redaction.diagnostic(error)
+                result.setdefault("warnings", []).append("Evaluation unavailable")
+                print("skywrights: evaluation unavailable", file=sys.stderr)
+            if found:
+                result["eval"] = wake["eval"] = found.relative_to(top).as_posix()
+            write_json(target, wake)
+        except Exception:
+            result.setdefault("warnings", []).append("Evaluation unavailable")
+            print("skywrights: evaluation unavailable", file=sys.stderr)
+    # Capture the final driver view once, including any evaluation result.
+    with retro.wrapper(result):
+        retro.record(top, feature, wake, drive=True)
+
+
+def write_json(target, result):
+    write_text(target, json.dumps(result, indent=2, sort_keys=True) + "\n")
+
+
+def write_text(target, text):
+    state_dir = target.parent
+    state_dir.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(dir=str(state_dir), prefix=".result-", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
+            out.write(text)
+        os.replace(name, str(target))
+    except BaseException:
+        if os.path.exists(name):
+            os.unlink(name)
+        raise

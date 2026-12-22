@@ -1,6 +1,6 @@
 # scenario test_failing_feature_review
-# env FLOW_SCOUTS=off FLOW_TICKETS_PER_SESSION=99
-$ FLOW_FAST=1 start
+# env scouts=off tickets_per_session=99
+$ fast=1 start
 exit 0
 OK <token>
 $ next
@@ -86,7 +86,7 @@ Before the status lines, report each discovery flush left as ENGINEERING: {"acti
 - When every Done when criterion is proved, commit `Status: resolved` in the assigned ticket. Otherwise leave it `open` with an Attempt note or a `## Ask: <role>` section for a question.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py` and `skywrights resume`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 # built plans/f/tasks/03-feature-review-fixes-1.md
 $ next
@@ -97,6 +97,7 @@ exit 0
 Your task: review the whole feature `f` (feature pass), from commit `<sha>` to HEAD. The plan is in `plans/f`. Tickets without a review of their own: 01, 02, 03.
 Run `git log` and `git status` yourself before you start: a git snapshot taken when your session began can be stale.
 Do not edit any file or create a commit.
+Every reviewer, of a ticket, a story or the whole delivery, also answers three questions and reports a finding for each one that fails: (1) the design: does the change fit the plan and the code around it, without a shortcut the next change must undo? (2) missed cases: which inputs, failures and edge cases does the change not handle or test? (3) cross-ticket effects: does it break or duplicate what another ticket of this plan built?
 The conductor notes: this is round 2 of the feature review: the last round's findings are in the newest feature-review-fixes ticket. check that each blocker and major is fixed
 The conductor notes: the conductor's gate ran the whole Test command (`"<python>" -c "pass"`) at commit <sha> and it passed. Count only this exact command and exit 0 as MET (conductor). Verify subsets, other flags, additional output requirements or changed inputs separately.
 
@@ -125,7 +126,7 @@ Before the status lines, report each discovery flush left as ENGINEERING: {"acti
 - Use `MET (conductor)` only for evidence from the conductor covering the same command, revision and relevant inputs, including required output and exit code. Verify uncovered or stale checks yourself within this pass's scope and command restrictions.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py` and `skywrights resume`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 - Edit a file or commit: your reply is your only output.
 # reply: fine | REVIEW: PASS
@@ -221,7 +222,6 @@ scout_key
 seen
 session_done
 slowest
-spec_ok
 specialty_sha
 spent
 ticket

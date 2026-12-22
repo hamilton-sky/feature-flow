@@ -30,7 +30,21 @@ HERE = Path(__file__).resolve().parent / "py"
 # test has already added it to sys.path. Prefer it over an installed release.
 sys.path.insert(0, str(HERE.parents[1]))
 TIMINGS = HERE / "timings.json"
-os.environ.setdefault("FLOW_HEALTH", "off")  # no fixture run calls a pyrepnix this machine has installed
+
+
+def _health_off():
+    """No run calls the pyrepnix this machine has installed. Written into the private channel by hand, because
+    the timing test copies this file to a folder that has no skywrights package."""
+    try:
+        data = json.loads(os.environ.get("SKYWRIGHTS_INTERNAL") or "{}")
+    except ValueError:
+        data = {}
+    if isinstance(data, dict) and not data.get("health"):
+        data["health"] = "off"
+        os.environ["SKYWRIGHTS_INTERNAL"] = json.dumps(data)
+
+
+_health_off()
 DEFAULT_SHARDS = 4
 TICK = 30  # seconds between the "still running" lines of `all`
 TAIL = 60
@@ -66,18 +80,44 @@ def shards(n):
     return out
 
 
+def compile_package():
+    """Byte-compile skywrights/ once, before any worker starts. helpers.Repo copies the package, .pyc files included,
+    into every test repo (copytree keeps each file's mtime, so the copies stay valid) and the conductor never writes
+    bytecode itself, so without this every conductor call in every repo would compile about 185 modules again."""
+    package = HERE.parents[1] / "skywrights"
+    if package.is_dir():
+        subprocess.run([sys.executable, "-m", "compileall", "-q", str(package)], stdout=subprocess.DEVNULL)
+
+
 def clock(seconds):
     seconds = int(round(seconds))
     return "%dm%02ds" % (seconds // 60, seconds % 60) if seconds >= 60 else "%ds" % seconds
+
+
+def checkout_state():
+    """The files under this checkout's .skywrights. Compared before and after a run, never to empty: an old run
+    may have left the folder behind, and only what the tests add is a leak."""
+    root = HERE.parents[1]
+    folder = root / ".skywrights"
+    return {p.relative_to(root).as_posix() for p in folder.rglob("*") if p.is_file()} if folder.is_dir() else set()
+
+
+def run_guarded(suite, verbose):
+    """Run suite; fail when it left new files in this checkout's .skywrights (tests must work in temp folders)."""
+    before = checkout_state()
+    result = unittest.TextTestRunner(verbosity=2 if verbose else 1).run(suite)
+    leaked = sorted(checkout_state() - before)
+    if leaked:
+        print("tests wrote into the source checkout (run them in a temp folder):\n  " + "\n  ".join(leaked[:10]),
+              file=sys.stderr)
+    return 0 if result.wasSuccessful() and not leaked else 1
 
 
 def one(k, n, verbose):
     names = shards(n)[k - 1]
     print("shard %s of %s: %s" % (k, n, " ".join(names)), flush=True)
     sys.path.insert(0, str(HERE))
-    suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-    result = unittest.TextTestRunner(verbosity=2 if verbose else 1).run(suite)
-    return 0 if result.wasSuccessful() else 1
+    return run_guarded(unittest.defaultTestLoader.loadTestsFromNames(names), verbose)
 
 
 def only(names, verbose):
@@ -90,8 +130,7 @@ def only(names, verbose):
             return 2
         modules.append(path.stem)
     sys.path.insert(0, str(HERE))
-    result = unittest.TextTestRunner(verbosity=2 if verbose else 1).run(unittest.defaultTestLoader.loadTestsFromNames(modules))
-    return 0 if result.wasSuccessful() else 1
+    return run_guarded(unittest.defaultTestLoader.loadTestsFromNames(modules), verbose)
 
 
 def shard_command(k, n, verbose):
@@ -198,6 +237,7 @@ def main(argv):
             print("usage: python tests/shard.py group <k> <n> <workers> [-v]  (1 <= k <= n, workers >= 1)", file=sys.stderr)
             return 2
         group, groups, workers = map(int, args[1:])
+        compile_package()
 
         def command(worker, total, verbose):
             # Deal the longest files to different runners before assigning their second workers.
@@ -209,6 +249,7 @@ def main(argv):
             print("usage: python tests/shard.py %s [n]  (n >= 1)" % args[0], file=sys.stderr)
             return 2
         say = lambda text: print(text, flush=True)  # noqa: E731
+        compile_package()
         if args[0] == "time":
             return time_files(int(args[1]) if len(args) == 2 else DEFAULT_SHARDS, say=say)
         return every(int(args[1]) if len(args) == 2 else max(DEFAULT_SHARDS, os.cpu_count() or 1), verbose, say=say)
@@ -216,6 +257,7 @@ def main(argv):
         if len(args) < 2:
             print("usage: python tests/shard.py only <test file>...", file=sys.stderr)
             return 2
+        compile_package()
         return only(args[1:], verbose)
     if len(args) < 2 or not args[0].isdigit() or not args[1].isdigit() or not 1 <= int(args[0]) <= int(args[1]):
         print("usage: python tests/shard.py <k> <n>  (1 <= k <= n), or python tests/shard.py all [n], "

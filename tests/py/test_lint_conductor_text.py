@@ -9,10 +9,10 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow import cli
-from feature_flow.conductor.phases.final import Final
-from feature_flow.conductor.schedulers.end import EndOfRun
-from feature_flow.plan import lint
+from skywrights import cli
+from skywrights.conductor.phases.final import Final
+from skywrights.conductor.schedulers.end import EndOfRun
+from skywrights.plan import lint
 
 RULE = "sets a conductor state or runs a conductor command"
 CHECK = "```check\n$ true\n```\n"
@@ -84,10 +84,10 @@ class Offends(Plan):
     def test_a_check_block_line_is_read(self):
         self.flagged("Do it.", "scripts/flow.py", check="```check\n$ python3 scripts/flow.py f reset\n```\n")
 
-    def test_feature_flow_command(self):
-        for words in ("resume", "reset", "start", "next", "verdict", "blocks propose"):
+    def test_skywrights_command(self):
+        for words in ("resume", "reset", "start", "next", "verdict"):
             with self.subTest(words=words):
-                self.flagged("Do it.\nRun `feature-flow %s f` yourself." % words, "feature-flow " + words)
+                self.flagged("Do it.\nRun `skywrights %s f` yourself." % words, "skywrights " + words)
 
     def test_the_error_names_the_matched_text(self):
         self.assertIn("(Set the last ticket's Status: parked)", self.flagged("Set the last ticket's Status: parked.", "Set the last"))
@@ -119,7 +119,7 @@ class Passes(Plan):
 
     def test_text_under_the_answer_and_review_findings(self):
         answer = ("\nI wrote Status: parked in my notes and ran `python3 scripts/flow.py f next`.\n\n"
-                  "## Review findings\n\nREVIEW: FAIL\nSet Status: wontfix. Run feature-flow resume.\n")
+                  "## Review findings\n\nREVIEW: FAIL\nSet Status: wontfix. Run skywrights resume.\n")
         self.ticket("01-a", ticket_text(answer=answer))
         self.assertEqual(self.problems(), [])
 

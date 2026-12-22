@@ -3,22 +3,21 @@ each one's prompt, the session saves each reply where the line says, and the pha
 
 The bar: none at level 1, one before a build below level 3, two before a level 3 build and one before its spec
 review, one before the feature review, two (code and web) before planning. Replies never reach another
-phase's prompt, and FLOW_SCOUTS=off turns them all off.
+phase's prompt, and scouts=off turns them all off.
 """
 
-import os
 import re
 import shutil
 import subprocess
 import sys
 import unittest
 
+import helpers
 from helpers import ROOT, Repo
-from test_lanes_drive import Drive
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import retro
-from feature_flow.infra import state
+from skywrights.commands import retro
+from skywrights.infra import state
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -35,7 +34,7 @@ class ScoutsDrive(unittest.TestCase):
     def setup(self, headers, brainstorm="", **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99"}, **env)
+        env = dict({"tickets_per_session": "99", "review": "ticket"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(
@@ -48,8 +47,8 @@ class ScoutsDrive(unittest.TestCase):
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
-        env.pop("FLOW_FAST", None)
+        env["session"] = out.split()[1]
+        env.pop("fast", None)
         reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(reply.unlink, missing_ok=True)
         return repo, env, reply
@@ -128,12 +127,12 @@ class ScoutsDrive(unittest.TestCase):
         self.assertEqual(repo.flow("scout-prompt", "1", **env)[0], 2)
         self.assertEqual(repo.flow("scouts", **env)[0], 0)
         self.assertEqual(repo.flow("scout-prompt", "2", **env), (1, "STOP no scout 2: there are 1"))
-        rc, out = repo.flow("scouts", FLOW_TRUSTED="0", FLOW_SESSION=env["FLOW_SESSION"])
+        rc, out = repo.flow("scouts", trusted="0", session=env["session"])
         self.assertIn("flow-trust.py", out)
 
     def test_flow_scouts_off_lists_none(self):
         repo, env, reply = self.setup((["Level: 3"],))
-        env["FLOW_SCOUTS"] = "off"
+        env["scouts"] = "off"
         seen = self.drive(repo, env, reply)
         self.assertEqual([r for _, _, _, r, _ in seen], [[], []])
 
@@ -151,7 +150,7 @@ class ScoutsDrive(unittest.TestCase):
         self.assertEqual([r for _, _, _, r, _ in self.drive(repo, env, reply)], [[], []])
 
     def test_the_feature_review_gets_a_reviewer_scout(self):
-        repo, env, reply = self.setup((["Level: 1"], ["Level: 2"]), FLOW_FAST="1")
+        repo, env, reply = self.setup((["Level: 1"], ["Level: 2"]), fast="1")
         seen = self.drive(repo, env, reply)
         final = [s for s in seen if s[1] == "all"]
         self.assertEqual([(w, p, r) for w, _, p, r, _ in final], [("REVIEW", "feature", [("flow-scout", "reviewer")])])
@@ -169,8 +168,8 @@ class PlanScouts(unittest.TestCase):
         self.addCleanup(brief.unlink, missing_ok=True)
         brief.write_text("What: export CSV with the csvkit library\nThe bar: `make test` passes\n", encoding="utf-8")
         def flow(*args):
-            full = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-            done = subprocess.run([sys.executable, repo.script, "x"] + list(args), cwd=str(repo.dir), env=full,
+            full = helpers.clean_environ()
+            done = subprocess.run([sys.executable, repo.script, "x"] + list(args), cwd=str(repo.dir), env=helpers.pack(full),
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
             return done.returncode, done.stdout.strip()
 
@@ -197,27 +196,6 @@ class PlanScouts(unittest.TestCase):
         rc, prompt = flow("plan-prompt", str(brief))
         self.assertNotIn("Scout findings", prompt)  # the replies were for the other brief
         self.assertEqual(flow("plan-scout-prompt", "1")[0], 2)  # and so were the scouts listed
-
-
-class LaneScouts(unittest.TestCase):
-    def test_a_lane_scout_works_in_its_lane_and_saves_to_its_own_file(self):
-        repo = Repo(tickets=())
-        self.addCleanup(repo.close)
-        drive = Drive(self, repo, (("01-a", "A", "—", ["Level: 2", "Touches: a/"]),
-                                   ("02-b", "B", "—", ["Level: 2", "Touches: b/"])))
-        self.assertEqual(drive.fill(), "WAIT 1,2")
-        for lane in ("1", "2"):
-            rc, out = repo.flow("scouts", lane, **drive.env)
-            self.assertEqual(rc, 0, out)
-            k, agent, path = SCOUT.match(out).groups()
-            self.assertIn("scout-f-L%s-1.txt" % lane, path)
-            text = repo.flow("scout-prompt", k, lane, **drive.env)[1]
-            self.assertRegex(text, r"Work in the folder `[^`]*lane-%s`" % lane)
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write("lane %s finding\n" % lane)
-        prompt = repo.flow("prompt", "2", **drive.env)[1]
-        self.assertIn("lane 2 finding", prompt)
-        self.assertNotIn("lane 1 finding", prompt)
 
 
 if __name__ == "__main__":

@@ -1,25 +1,22 @@
-"""The program a version 3 flow compiles to, and the interpreter walk over it."""
+"""The program a mode template compiles to, and the interpreter walk over it."""
 
 import sys
 import unittest
 from copy import deepcopy
-from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest import mock
 
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.conductor import interpreter
-from feature_flow.conductor.errors import Stop
-from feature_flow.conductor.handlers import HANDLERS
-from feature_flow.conductor.handlers._result import Result
-from feature_flow.plan.block_catalog import validate_flow
-from feature_flow.plan.block_modes_v3 import mode_flow_v3
-from feature_flow.plan.block_program import compile_program
-from feature_flow.plan.modes import ORDER
+from skywrights.conductor import interpreter
+from skywrights.conductor.errors import Stop
+from skywrights.conductor.handlers import HANDLERS
+from skywrights.conductor.handlers._result import Result
+from skywrights.plan.mode_steps import mode_flow_v3
+from skywrights.plan.step_program import compile_program
+from skywrights.plan.modes import ORDER
 
-needs_jsonschema = unittest.skipUnless(find_spec("jsonschema"), "requires the optional blocks extra")
 BUILD = tuple(mode for mode in ORDER if mode != "explore")
 FEATURE_RUN = ["base-gate", "tester", "tickets", "remainder-checkpoint", "acceptance-run", "acceptance-fixes",
                "feature-review", "feature-review-fixes", "plan-repair", "handoff"]
@@ -37,10 +34,9 @@ class FakeConductor:
         self.events.append(event)
 
 
-def program_of(*steps, approved=False):
-    program = compile_program({"version": 3, "flow": "feature", "steps": [
+def program_of(*steps):
+    return compile_program({"version": 3, "flow": "feature", "steps": [
         {"id": "build-approved", "type": "when", "inputs": {"then": [s["id"] for s in steps]}}, *steps]})
-    return SimpleNamespace(**{**program.__dict__, "approved": approved})
 
 
 def step(name, kind="command"):
@@ -138,12 +134,6 @@ class CompileTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             compile_program(flow)
 
-    @needs_jsonschema
-    def test_a_hooked_tester_flow_is_still_a_valid_flow(self):
-        flow = mode_flow_v3("feature")
-        next(s for s in flow["steps"] if s["id"] == "tester")["inputs"]["after_ticket"] = "01"
-        self.assertTrue(validate_flow(flow)["valid"])
-
 
 class HandlersTest(unittest.TestCase):
     def test_only_supported_steps_have_handlers(self):
@@ -157,7 +147,7 @@ class HandlersTest(unittest.TestCase):
         self.assertNotIn(("ticket", "parallel"), HANDLERS)
 
     def test_two_modules_claiming_one_key_is_an_import_error(self):
-        from feature_flow.conductor import handlers
+        from skywrights.conductor import handlers
 
         def fake_path(names):
             files = [SimpleNamespace(stem=name) for name in names]
@@ -205,18 +195,6 @@ class WalkTest(unittest.TestCase):
         self.assertIs(result, first)
         self.assertEqual([name for name, _ in calls], ["a"])
 
-    def test_logs_a_ran_step_only_with_a_version_3_flow(self):
-        for approved, expected in ((True, ["BLOCK-STEP a"]), (False, [])):
-            program = program_of(step("a"), approved=approved)
-            c, _, result = self.walk(program, {"command": Result("LINE", ran=True)})
-            self.assertEqual(result.line, "LINE")
-            self.assertEqual(c.events, expected, approved)
-
-    def test_a_step_that_did_not_run_is_not_logged(self):
-        program = program_of(step("a"), approved=True)
-        c, _, _ = self.walk(program, {"command": Result("LINE", ran=False)})
-        self.assertEqual(c.events, [])
-
     def test_a_missing_handler_stops_before_any_handler_runs(self):
         program = program_of(step("a"), step("b", "gate"))
         c = FakeConductor()
@@ -226,7 +204,7 @@ class WalkTest(unittest.TestCase):
                 mock.patch.object(interpreter, "HANDLERS", table):
             with self.assertRaises(Stop) as caught:
                 interpreter.walk(c, "run", None)
-        self.assertEqual(str(caught.exception), "Block Flow step b has no handler for type gate")
+        self.assertEqual(str(caught.exception), "step b has no handler for type gate")
         self.assertEqual(calls, [])
 
     def test_the_ticket_scope_walks_the_ticket_steps(self):
@@ -255,33 +233,13 @@ class ProgramForTest(unittest.TestCase):
         c.settings = SimpleNamespace(mode=mode)
         return c
 
-    def test_no_approved_flow_compiles_the_template_of_the_mode(self):
-        with mock.patch.object(interpreter, "active", return_value=None):
-            program = interpreter.program_for(self.conductor("feature"))
+    def test_the_template_of_the_mode_is_compiled(self):
+        program = interpreter.program_for(self.conductor("feature"))
         self.assertEqual(ids(program.run_steps), FEATURE_RUN)
-        self.assertFalse(program.approved)
 
     def test_a_plan_with_no_mode_is_a_fix(self):
-        with mock.patch.object(interpreter, "active", return_value=None):
-            program = interpreter.program_for(self.conductor(""))
+        program = interpreter.program_for(self.conductor(""))
         self.assertEqual(ids(program.pre_plan), ["diagnose", "diagnosis-approval"])
-
-    def test_a_version_1_or_2_flow_runs_the_template_and_is_not_approved(self):
-        data = {"mode": "small", "path": "p", "plan_revision": "r", "flow_digest": "d"}
-        with mock.patch.object(interpreter, "active", return_value=data), \
-                mock.patch.object(interpreter, "_approved_v3", return_value=None):
-            program = interpreter.program_for(self.conductor("feature"))
-        self.assertFalse(program.approved)
-        self.assertIn("feature-review", ids(program.run_steps))
-        self.assertNotIn("brainstorm", ids(program.pre_plan))
-
-    def test_an_approved_version_3_flow_is_compiled_and_marked(self):
-        flow = mode_flow_v3("fix")
-        with mock.patch.object(interpreter, "active", return_value={"mode": "fix"}), \
-                mock.patch.object(interpreter, "_approved_v3", return_value=flow):
-            program = interpreter.program_for(self.conductor("fix"))
-        self.assertTrue(program.approved)
-        self.assertEqual(ids(program.run_steps), ids(compile_program(flow).run_steps))
 
 
 if __name__ == "__main__":

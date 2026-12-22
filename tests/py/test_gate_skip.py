@@ -12,9 +12,9 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import buildchecks, gatenote, gateskip
-from feature_flow.conductor.errors import Stop
-from feature_flow.infra import proc
+from skywrights.conductor import buildchecks, gatenote, gateskip
+from skywrights.conductor.errors import Stop
+from skywrights.infra import proc
 
 
 class Handle:
@@ -49,8 +49,8 @@ class GateSkip(unittest.TestCase):
         self.repo = helpers.Repo(local=False)
         self.here = os.getcwd()
         os.chdir(str(self.repo.dir))
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        self.env = mock.patch.dict(os.environ, env, clear=True)
+        env = helpers.clean_environ()
+        self.env = mock.patch.dict(os.environ, helpers.pack(env), clear=True)
         self.env.start()
         self.counter = Path(tempfile.mkdtemp()) / "runs.txt"  # outside the tree
         self.addCleanup(shutil.rmtree, str(self.counter.parent), True)

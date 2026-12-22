@@ -84,6 +84,13 @@ class ReleaseGate(unittest.TestCase):
 
 
 class WorkflowChanges(unittest.TestCase):
+    def test_the_push_run_the_release_gate_waits_for_runs_the_slow_group(self):
+        workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+        self.assertIn("SKYWRIGHTS_SLOW_TESTS: ${{ github.event_name != 'pull_request' && '1' || '0' }}", workflow)
+        self.assertIn("schedule:", workflow)
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("push", release_gate.COUNTED)
+
     @unittest.skipUnless(os.name != "nt" and shutil.which("bash"), "requires the workflow's Bash shell")
     def test_git_diff_failure_never_reports_a_docs_only_change(self):
         workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
@@ -106,15 +113,14 @@ class ReadmeLinks(unittest.TestCase):
     """PyPI shows the README with no repository around it: a relative link there leads nowhere."""
 
     LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)\)")
-    OURS = re.compile(r"^https://(?:github\.com/hamilton-sky/feature-flow/blob/main|"
-                      r"raw\.githubusercontent\.com/hamilton-sky/feature-flow/main)/([^#?]+)")
+    OURS = re.compile(r"^https://(?:github\.com/hamilton-sky/skywrights/blob/main|"
+                      r"raw\.githubusercontent\.com/hamilton-sky/skywrights/main)/([^#?]+)")
 
     def test_first_run_precedes_advanced_options_and_keeps_the_evidence_visible(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertLess(text.index("## Quick start"), text.index("## Modes"))
-        self.assertLess(text.index("## Modes"), text.index("## Advanced Block Flow"))
+        self.assertLess(text.index("## Modes"), text.index("## Extra checks and flow plugins"))
         self.assertIn("/docs/paired-benchmark.md", text)
-        self.assertIn("/guides/flow-book.md", text)
 
     def test_every_link_is_absolute_and_each_file_of_ours_exists(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")

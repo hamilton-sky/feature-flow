@@ -1,8 +1,7 @@
-"""Ticket 06 of trusted-checks: both skills pin the sha256 of scripts/flow-trust.py in one loader
+"""Both skills pin the sha256 of scripts/flow-trust.py in one loader
 line and call the conductor only through it."""
 
 import hashlib
-import os
 import re
 import shutil
 import tempfile
@@ -11,7 +10,7 @@ import unittest
 import helpers
 from helpers import Repo
 
-SKILLS = ("skills/feature-flow/SKILL.md", "adapters/codex/feature-flow/SKILL.md")
+SKILLS = ("skills/skywrights/SKILL.md", "adapters/codex/skywrights/SKILL.md")
 # spec.md § Interfaces, up to the pinned sha
 LOADER = (r'''python3 -I -c "import hashlib,sys;b=open(sys.argv[1],'rb').read().replace(b'\r\n',b'\n');'''
           r'''sys.exit(exec(compile(b,'flow-trust','exec')) if hashlib.sha256(b).hexdigest()==sys.argv[2] '''
@@ -54,9 +53,9 @@ class SkillLoaderText(unittest.TestCase):
             self.assertEqual(loader_line(rel)[1], runner_sha(), rel)
 
     def test_add_check_pins_the_same_trusted_runner_as_the_skills(self):
-        from feature_flow.commands.blocks import _RUNNER_PIN
+        from skywrights.infra.runner import PIN
 
-        self.assertEqual(_RUNNER_PIN, runner_sha())
+        self.assertEqual(PIN, runner_sha())
 
     def test_every_pinned_sha_in_a_skill_is_the_same(self):
         for rel in SKILLS:
@@ -81,7 +80,7 @@ class LoaderRun(unittest.TestCase):
         self.runner = self.repo.path("scripts/flow-trust.py")
         shutil.copy(str(helpers.ROOT / "scripts" / "flow-trust.py"), str(self.runner))
         self.homes = {}
-        for name in ("CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"):
+        for name in ("CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"):
             folder = tempfile.TemporaryDirectory()
             self.addCleanup(folder.cleanup)
             self.homes[name] = folder.name
@@ -89,9 +88,9 @@ class LoaderRun(unittest.TestCase):
         self.repo.git("commit", "-q", "-m", "layout")
 
     def run_loader(self, *args):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env = helpers.clean_environ()
         env.update(self.homes)
-        env["FLOW_TRUST"] = "new"
+        env["trust"] = "new"
         return helpers.run_loader(loader_line(SKILLS[0])[0], self.runner, args, self.repo.dir, env)
 
     def assert_started(self, done):

@@ -9,7 +9,7 @@ from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
 
-contract = importlib.import_module("feature_flow.conductor.contract")
+contract = importlib.import_module("skywrights.conductor.contract")
 
 # role key -> (statuses, a done reply's old last line or "")
 TABLE = {
@@ -22,7 +22,6 @@ TABLE = {
     "plan-reviewer": (("done", "fail", "blocked"), "PLAN-REVIEW: PASS"),
     "lens": (("done", "blocked"), "LENS: DONE"),
     "skeptic": (("done", "blocked"), "SKEPTIC: DONE"),
-    "decider": (("done", "blocked"), "DECIDE: rebuild build it again"),
 }
 
 
@@ -137,34 +136,31 @@ class Lines(unittest.TestCase):
         self.assertEqual(contract.parse("RULING: CODE WRONG\nANSWER: GIVEN\n", "consultant").ruling, "code")
         self.assertEqual(contract.parse("ANSWER: GIVEN\n", "consultant").ruling, "")
 
-    def test_a_decide_line_gives_the_option_and_the_reason(self):
-        got = contract.parse("Why.\nSTATUS: done\nEVIDENCE: read it\nDECIDE: rebuild try again\n", "decider")
-        self.assertEqual((got.status, got.problem), ("done", ""))
-        self.assertEqual(got.legacy[1], ("rebuild", "try again"))
-
     def test_a_pair_file_gives_one_reply_per_old_line(self):
         text = reply("done", last="REVIEW: PASS") + "\n[second]\n" + reply("fail", last="REVIEW: FAIL")
         self.assertEqual([r.status for r in contract.parse_each(text, "reviewer")], ["done", "fail"])
         self.assertEqual(contract.parse_each("nothing\n", "reviewer"), [])
 
     def test_section_after_stops_at_a_contract_line(self):
-        from feature_flow.conductor.replies import section_after
+        from skywrights.conductor.replies import section_after
         text = "## Question\n\nWhich one?\n\nSTATUS: ask\nEVIDENCE: e\nASK: po\nREVIEW: ASK po\n"
         self.assertEqual(section_after(text, "## Question"), "Which one?")
         for line in ("EVIDENCE: e", "ASK: po"):
             self.assertEqual(section_after("## Question\n\nQ\n" + line + "\nmore\n", "## Question"), "Q")
 
     def test_the_old_patterns_stay_importable_from_replies(self):
-        from feature_flow.conductor import replies
+        from skywrights.conductor import replies
         self.assertTrue(replies.VERDICT.match("REVIEW: PASS"))
         self.assertTrue(replies.ANSWER.match("ANSWER: USER"))
 
 
 class Verdicts(unittest.TestCase):
-    """`verdict` in a session, as test_review_pass.py drives one."""
+    """`verdict` in a session that reviews each ticket (the review cadence of careful)."""
 
     def setUp(self):
         self.repo = Repo()
+        flow = self.repo.flow
+        self.repo.flow = lambda *args, **env: flow(*args, **dict({"review": "ticket"}, **env))
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(self.repo.path(folder)))
         self.repo.commit("prompts")
@@ -252,11 +248,10 @@ class Verdicts(unittest.TestCase):
 class LongLineTest(unittest.TestCase):
     def test_a_long_line_with_inner_spaces_is_read_fast(self):
         import time
-        for text in ("EVIDENCE: a" + " " * 40000 + "x\nSTATUS: done\n",
-                     "DECIDE: pick " + "a" + " " * 40000 + "x\n"):
-            start = time.monotonic()
-            contract.parse(text, "decider" if text.startswith("DECIDE") else "builder")
-            self.assertLess(time.monotonic() - start, 1.0)
+        text = "EVIDENCE: a" + " " * 40000 + "x\nSTATUS: done\n"
+        start = time.monotonic()
+        contract.parse(text, "builder")
+        self.assertLess(time.monotonic() - start, 1.0)
 
 
 class RoundFour(unittest.TestCase):
@@ -279,9 +274,37 @@ class RoundFour(unittest.TestCase):
         self.assertEqual([r.status for r in contract.parse_each(text, "reviewer")], ["done", "blocked"])
 
     def test_section_after_stops_only_at_a_real_contract_line(self):
-        from feature_flow.conductor.replies import section_after
+        from skywrights.conductor.replies import section_after
         text = "## Question\nQ\nASK: who owns this?\nSTATUS: unsure\nEVIDENCE note\nmore\nASK: po\nlast\n"
         self.assertEqual(section_after(text, "## Question"), "Q\nASK: who owns this?\nSTATUS: unsure\nEVIDENCE note\nmore")
+
+
+class Ambiguity(unittest.TestCase):
+    PAIRS = (("planner", "PLAN: QUESTIONS\nPLAN: READY"), ("planner", "PLAN: READY\nPLAN: QUESTIONS"),
+             ("consultant", "ANSWER: USER\nANSWER: GIVEN"), ("builder", "STATUS: blocked\nEVIDENCE: x\nSTATUS: done"),
+             ("builder", "STATUS: done\nEVIDENCE: x\nSTATUS: ask\nASK: po"),
+             ("builder", "STATUS: ask\nASK: po\nASK: user\nEVIDENCE: x"))
+
+    def test_conflicting_decision_lines_are_ambiguous_when_managed(self):
+        for role, text in self.PAIRS:
+            with self.subTest(text=text):
+                got = contract.parse(text + "\n", role, strict=True)
+                self.assertIsNone(got.status)
+                self.assertIn("ambiguous", got.problem)
+
+    def test_legacy_parsing_still_takes_the_last_line(self):
+        self.assertEqual(contract.parse("PLAN: QUESTIONS\nPLAN: READY\n", "planner").status, "done")
+        self.assertEqual(contract.parse("ANSWER: USER\nANSWER: GIVEN\n", "consultant").status, "done")
+        self.assertEqual(contract.parse("STATUS: blocked\nEVIDENCE: x\nSTATUS: done\n", "builder").status, "done")
+
+    def test_identical_duplicates_and_fenced_examples_are_fine_when_managed(self):
+        self.assertEqual(contract.parse("PLAN: READY\nPLAN: READY\n", "planner", strict=True).status, "done")
+        text = "```\nPLAN: QUESTIONS\n```\nPLAN: READY\n"
+        self.assertEqual(contract.parse(text, "planner", strict=True).status, "done")
+
+    def test_the_shared_scanner_serves_the_checklist_and_the_contract(self):
+        from skywrights.plan import tickets
+        self.assertIs(contract._live, tickets.live_lines)
 
 
 if __name__ == "__main__":

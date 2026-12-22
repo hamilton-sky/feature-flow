@@ -1,5 +1,5 @@
 # scenario test_acceptance
-# env FLOW_SCOUTS=off FLOW_TICKETS_PER_SESSION=99
+# env scouts=off tickets_per_session=99
 $ start
 exit 0
 OK <token>
@@ -34,7 +34,7 @@ Do:
 - Your final reply must end with these lines, flush left, outside fences. Choose one `STATUS: done | blocked`, then `EVIDENCE: <command and observed result, or blocker>`. For blocked, stop there.
 
 Don't:
-- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `propose`, `decide`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py`, `feature-flow resume`, `feature-flow blocks propose`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
+- Run a conductor command (`start`, `next`, `prompt`, `verdict`, `reset`, `resume`, `fast`, `mode`, `plan-accept` and the rest of `scripts/flow.py`, `scripts/flow-trust.py` and `skywrights resume`): only the orchestrator, the session that started you, runs them, and a second caller breaks the run's state.
 - Set a ticket's `Status:` to `parked`, `wontfix` or a waiting word, or write text that tells anyone to: only a verified submission can complete a story ticket.
 # the tester wrote plans/f/acceptance/check.py
 $ next
@@ -114,7 +114,6 @@ runs
 seen
 session_done
 slowest
-spec_ok
 specialty_sha
 spent
 test_attempt

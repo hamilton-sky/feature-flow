@@ -12,10 +12,10 @@ from unittest.mock import patch
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import doctor, drive_result, retro
-from feature_flow.conductor import review_history
-from feature_flow.conductor.policy import engineering
-from feature_flow.infra import state
+from skywrights.commands import doctor, drive_result, retro
+from skywrights.conductor import review_history
+from skywrights.conductor.policy import engineering
+from skywrights.infra import state
 
 
 class Retrospective(unittest.TestCase):
@@ -119,7 +119,7 @@ class Retrospective(unittest.TestCase):
         ws = SimpleNamespace(state_file=state.state_path(self.folder, "f"), feature="f",
                              folder=self.top, lane=2, get=lambda key: "03", num=lambda key: 1)
         findings = "1. major: The web result needs keyboard navigation."
-        with patch.dict("os.environ", {"FLOW_SESSION": "abc-private-session"}):
+        with patch.dict("os.environ", helpers.pack(session="abc-private-session")):
             review_history.save(ws, findings + " Session abc-private-session")
         latest = state.file_path(self.folder, "f", "findings")
         latest.write_text(findings)
@@ -140,12 +140,12 @@ class Retrospective(unittest.TestCase):
         self.assertNotIn("abc-private-session", paths[0].read_text())
 
     def test_review_block_is_retained_even_without_a_verdict(self):
-        from feature_flow.conductor.errors import Stop
-        from feature_flow.conductor.phases.review import record_verdict
+        from skywrights.conductor.errors import Stop
+        from skywrights.conductor.phases.review import record_verdict
 
         run = {"story_review": "web light", "story_round.web": 2, "review_sha": "reviewed"}
         ws = SimpleNamespace(state_file=state.state_path(self.folder, "f"), feature="f", folder=self.top,
-                             lane=0, all=run, get=run.get, num=lambda key: run.get(key, 0))
+                             lane=0, reviewers=1, all=run, get=run.get, num=lambda key: run.get(key, 0))
         reply = self.folder / "reply.txt"
         reply.write_text("Blocked on inaccessible evidence", encoding="utf-8")
         with patch.object(engineering, "record", side_effect=Stop("blocked")), \
@@ -163,7 +163,7 @@ class Retrospective(unittest.TestCase):
         result = {"schema": 1, "feature": "f", "reason": "stop",
                   "text": "the feature review of f still fails after 5 round(s). PRIVATE",
                   "tickets": [{"num": f"0{i}", "status": "resolved", "title": "PRIVATE"} for i in range(1, 6)]}
-        benchmark = helpers.ROOT / "docs/benchmarks/0.69.0/baatra/evidence/final-review.txt"
+        benchmark = helpers.ROOT / "tests/py/golden/baatra-0.69.0/final-review.txt"
         (self.folder / "flow-review-f.txt").write_bytes(benchmark.read_bytes())
         drive_result.write(self.folder, "f", result)
         data = json.loads(self.cli("f", "--format", "json"))
@@ -173,8 +173,8 @@ class Retrospective(unittest.TestCase):
         self.assertEqual(data["terminal_reason"], "review_limit")
         self.assertEqual(data["review_round_limit"], 5)
         self.assertEqual(data["affected_ticket"], "02")
-        self.assertEqual(data["next_action"]["evidence"], ".feature-flow/state/flow-review-<feature>.txt")
-        self.assertIn(".feature-flow/state/flow-review-f.txt", self.cli("f"))
+        self.assertEqual(data["next_action"]["evidence"], ".skywrights/state/flow-review-<feature>.txt")
+        self.assertIn(".skywrights/state/flow-review-f.txt", self.cli("f"))
         self.assertIn("review findings", data["next_action"]["action"])
         self.assertNotIn("garden-cafe", self.cli("f", "--format", "json"))
         self.assertNotIn("affected_ticket", retro.drive_summary(self.top, "f", {**result, "tickets": []}))

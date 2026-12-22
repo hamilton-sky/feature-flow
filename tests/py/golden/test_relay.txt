@@ -1,5 +1,5 @@
 # scenario test_relay
-# env FLOW_RELAY=1 FLOW_TICKETS_PER_SESSION=99
+# env relay=1 tickets_per_session=99
 $ start
 exit 0
 OK <token>
@@ -9,7 +9,7 @@ BUILD plans/f/tasks/01-a.md 01 <sha>
 # built plans/f/tasks/01-a.md
 $ next
 exit 0
-HANDOFF /feature-flow f
+HANDOFF /skywrights f
 $ start
 exit 0
 OK <token>
@@ -22,7 +22,7 @@ exit 0
 OK
 $ next
 exit 0
-HANDOFF /feature-flow f
+HANDOFF /skywrights f
 $ start
 exit 0
 OK <token>
@@ -89,7 +89,6 @@ runs
 seen
 session_done
 slowest
-spec_ok
 specialty_sha
 spent
 ticket

@@ -1,7 +1,6 @@
 # Brainstorm: <feature>
 
 Picked by: <person|agent>
-Style: <route|blueprint|sketch|paper|terminal|bright>
 Mode: <feature|careful: how the plan is built after the brainstorm; leave the line out for feature>
 Type: <standard|learn|map|quick|explore>
 Scouts: <code=off|light|normal|deep web=off|light|normal|deep, or leave the line out for the type's levels>

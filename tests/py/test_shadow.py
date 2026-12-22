@@ -53,7 +53,7 @@ class ShadowTests(unittest.TestCase):
         self.assert_start_ok()
 
     def test_planted_json_in_scripts_is_not_imported(self):
-        # start imports json (feature_flow.codehash), so this plant breaks it unless scripts/ is off sys.path
+        # start imports json (skywrights.codehash), so this plant breaks it unless scripts/ is off sys.path
         self.plant("scripts/json.py", "raise ImportError('planted json')\n")
         self.assert_start_ok()
 

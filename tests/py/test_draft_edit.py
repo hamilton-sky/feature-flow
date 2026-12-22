@@ -1,0 +1,131 @@
+"""One door for draft edits (skywrights/plan/draft_edit.py): the lock, the freeze rule and stale writes,
+reached through the core and mode-fit set."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from unittest import mock
+from pathlib import Path
+
+import helpers
+
+sys.path.insert(0, str(helpers.ROOT))
+from skywrights.conductor import modefit
+from skywrights.infra import plan_approval, plan_lock
+from skywrights.plan import draft_edit
+from helpers import CSV, write_plan
+
+
+class Draft(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name).resolve()
+        subprocess.run(["git", "init", "-q", str(self.dir)], check=True)
+        self.cwd = os.getcwd()
+        self.addCleanup(os.chdir, self.cwd)
+        os.chdir(str(self.dir))
+        state = self.dir / ".skywrights" / "state"
+        write_plan(state / "draft-root", CSV)
+        (state / "draft").mkdir()
+        shutil.move(str(state / "draft-root" / "plans" / "csv"), str(state / "draft" / "csv"))
+        self.draft = state / "draft" / "csv"
+        self.commands = self.draft / "commands.md"
+        self.commands.write_text(self.commands.read_text(encoding="utf-8") + "Mode: `feature`\n", encoding="utf-8")
+        self.accepted = self.dir / "plans" / "csv"
+
+    def digest(self):
+        return plan_approval.digest(self.draft, "csv")
+
+    def accept(self):
+        shutil.copytree(str(self.draft), str(self.accepted))
+
+    def snapshot(self):
+        return {p.relative_to(self.draft).as_posix(): p.read_bytes() for p in self.draft.rglob("*") if p.is_file()}
+
+
+class Core(Draft):
+    def test_a_valid_edit_changes_the_digest(self):
+        before = self.digest()
+        draft_edit.commit(self.draft, {self.commands: b"Test: `true`\n"}, expected=before)
+        self.assertNotEqual(self.digest(), before)
+        self.assertEqual(self.commands.read_bytes(), b"Test: `true`\n")
+
+    def test_a_stale_digest_writes_nothing(self):
+        before = self.digest()
+        self.commands.write_bytes(b"changed elsewhere\n")
+        saved = self.snapshot()
+        with self.assertRaises(draft_edit.Stale):
+            draft_edit.commit(self.draft, {self.commands: b"mine\n"}, expected=before)
+        self.assertEqual(self.snapshot(), saved)
+
+    def test_two_concurrent_writers_one_loses_and_nothing_of_it_is_written(self):
+        expected = self.digest()
+        gate = threading.Barrier(2)
+        results = {}
+
+        def writer(name):
+            gate.wait(5)
+            try:
+                draft_edit.commit(self.draft, {self.commands: ("from %s\n" % name).encode(),
+                                               self.draft / (name + ".txt"): b"x"}, expected=expected)
+                results[name] = "won"
+            except draft_edit.Stale:
+                results[name] = "stale"
+
+        threads = [threading.Thread(target=writer, args=(name,)) for name in ("a", "b")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        self.assertEqual(sorted(results.values()), ["stale", "won"])
+        winner = [name for name, result in results.items() if result == "won"][0]
+        loser = "a" if winner == "b" else "b"
+        self.assertEqual(self.commands.read_text(encoding="utf-8"), "from %s\n" % winner)
+        self.assertTrue((self.draft / (winner + ".txt")).exists())
+        self.assertFalse((self.draft / (loser + ".txt")).exists())
+        self.assertEqual([p.name for p in self.draft.glob("*.tmp")], [])
+        self.assertFalse(list((self.dir / ".skywrights/state").glob("plan-accept-*.lock")))
+
+    def test_an_accepted_plan_freezes_its_draft(self):
+        self.accept()
+        saved = self.snapshot()
+        with self.assertRaises(draft_edit.Frozen):
+            draft_edit.commit(self.draft, {self.commands: b"late\n"})
+        self.assertEqual(self.snapshot(), saved)
+
+    def test_a_busy_lock_refuses(self):
+        real = plan_lock.lock
+        before = self.commands.read_bytes()
+        with plan_lock.lock(self.dir, "csv"):
+            with self.assertRaises(ValueError):
+                with mock.patch.object(draft_edit.plan_lock, "lock", lambda top, feature: real(top, feature, 0)):
+                    draft_edit.commit(self.draft, {self.commands: b"busy\n"})
+        self.assertEqual(self.commands.read_bytes(), before)
+
+    def test_a_missing_draft_is_refused_under_the_lock(self):
+        shutil.rmtree(str(self.draft))
+        with self.assertRaises(draft_edit.NoDraft):
+            draft_edit.commit(self.draft, {self.commands: b"x"})
+
+
+class ModeFit(Draft):
+    def test_set_mode_is_refused_once_the_plan_is_accepted(self):
+        self.accept()
+        with self.assertRaises(draft_edit.Frozen):
+            modefit.set_mode(self.draft, "careful")
+        self.assertNotIn("careful", self.commands.read_text(encoding="utf-8"))
+
+    def test_set_mode_changes_the_digest(self):
+        before = self.digest()
+        modefit.set_mode(self.draft, "careful")
+        self.assertNotEqual(self.digest(), before)
+        self.assertIn("Mode: `careful`", self.commands.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

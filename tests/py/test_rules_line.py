@@ -15,8 +15,8 @@ import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.conductor import prompts  # the package under test, from this checkout
-from feature_flow.plan import status, tickets
+from skywrights.conductor import prompts  # the package under test, from this checkout
+from skywrights.plan import status, tickets
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
@@ -143,10 +143,10 @@ class DriveTests(unittest.TestCase):
             "# A\n\nType: task\nStatus: open\nBlocked by: —\nTest first: no\nLevel: 2\n\nbody\n\n## Done when\n\n"
             "- x\n\n" + CHECK + "## Answer\n", encoding="utf-8")
         repo.commit("plan")
-        env = {"FLOW_TICKETS_PER_SESSION": "99"}
+        env = {"tickets_per_session": "99"}
         rc, out = repo.flow("start", **env)
         self.assertEqual(rc, 0, out)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         rc, out = repo.flow("next", **env)
         self.assertTrue(out.startswith("BUILD"), out)
         build = repo.flow("prompt", **env)[1]

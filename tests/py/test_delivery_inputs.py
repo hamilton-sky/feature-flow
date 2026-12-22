@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 
 import test_gate_skip
-from feature_flow.plan import routing
+from skywrights.infra import envvars
+from skywrights.plan import routing
 
 
 class DeliveryInputs(unittest.TestCase):
@@ -22,7 +23,7 @@ class DeliveryInputs(unittest.TestCase):
         g = self.g
         fixture = g.counter.parent / "fixture"
         fixture.write_text("ok")
-        os.environ["FLOW_GATE_INPUTS"] = json.dumps([str(fixture)])
+        envvars.put("gate_inputs", json.dumps([str(fixture)]))
         g.commands("assert open(%r).read()=='ok'" % str(fixture))
         g.repo.commit("use fixture")
         self.assertIsNone(g.full()[0])
@@ -33,9 +34,9 @@ class DeliveryInputs(unittest.TestCase):
         self.assertIn("GATE-RERUN inputs-changed", g.c.events)
 
     def test_unattended_unknown_inputs_never_reuse(self):
-        os.environ["FLOW_UNATTENDED"] = "1"
+        os.environ["SKYWRIGHTS_UNATTENDED"] = "1"
         for setting in ("", "not-json", '["missing"]'):
-            os.environ["FLOW_GATE_INPUTS"] = setting
+            envvars.put("gate_inputs", setting)
             for _ in range(2):
                 self.assertIsNone(self.g.full()[0])
         self.assertEqual(self.g.runs(), 6)
@@ -68,7 +69,7 @@ class DeliveryInputs(unittest.TestCase):
         self.assertIn("GATE-RERUN inputs-changed", g.c.events)
 
     def test_quick_promotion_explains_acceptance(self):
-        config = Path(".feature-flow/commands.md")
+        config = Path(".skywrights/commands.md")
         config.parent.mkdir(exist_ok=True)
         config.write_text("Acceptance: verify\n")
         route, _, why = routing.choose("quick", {}, ["app.txt"], Path.cwd().resolve())

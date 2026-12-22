@@ -8,8 +8,8 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow import command
-from feature_flow.commands import install, uninstall
+from skywrights import command
+from skywrights.commands import install, uninstall
 
 
 class UninstallTests(unittest.TestCase):
@@ -19,11 +19,11 @@ class UninstallTests(unittest.TestCase):
         self.target.mkdir()
         subprocess.run(["git", "init", "-q", str(self.target)], check=True)
         self.home = Path(self.tmp.name) / "home"
-        self.saved = dict((k, os.environ.get(k)) for k in ("HOME", "CLAUDE_HOME", "AGENTS_HOME", "FEATURE_FLOW_HOME"))
+        self.saved = dict((k, os.environ.get(k)) for k in ("HOME", "CLAUDE_HOME", "AGENTS_HOME", "SKYWRIGHTS_HOME"))
         os.environ["HOME"] = str(self.home)
         os.environ["CLAUDE_HOME"] = str(self.home / ".claude")
         os.environ["AGENTS_HOME"] = str(self.home / ".agents")
-        os.environ["FEATURE_FLOW_HOME"] = str(self.home / ".feature-flow")
+        os.environ["SKYWRIGHTS_HOME"] = str(self.home / ".skywrights")
 
     def tearDown(self):
         for k, v in self.saved.items():
@@ -60,17 +60,17 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(self.files(), ["plans/x/spec.md", "scripts/mine.sh"])
         self.assertFalse((self.target / ".claude").exists())
         self.assertFalse((self.target / ".agents").exists())
-        self.assertFalse((self.target / ".feature-flow").exists())
+        self.assertFalse((self.target / ".skywrights").exists())
 
     def test_an_edited_file_is_kept_and_named_unless_forced(self):
         self.install()
-        skill = self.target / ".claude" / "skills" / "feature-flow" / "SKILL.md"
+        skill = self.target / ".claude" / "skills" / "skywrights" / "SKILL.md"
         skill.write_bytes(skill.read_bytes() + b"my own edit\n")
         code, out, _ = self.uninstall(str(self.target))
         self.assertEqual(code, 0)
         self.assertIn("kept    %s (edited" % skill, out)
-        self.assertEqual(self.files(), [".claude/skills/feature-flow/SKILL.md", ".feature-flow/installed.sha256",
-                                        ".feature-flow/installed.txt"])
+        self.assertEqual(self.files(), [".claude/skills/skywrights/SKILL.md", ".skywrights/install-manifest.json",
+                                        ".skywrights/installed.sha256", ".skywrights/installed.txt"])
         code, out, _ = self.uninstall(str(self.target), "--force")
         self.assertEqual(self.files(), [])
 
@@ -96,7 +96,7 @@ class UninstallTests(unittest.TestCase):
         exclude = self.target / ".git" / "info" / "exclude"
         exclude.parent.mkdir(exist_ok=True)
         self.install("--private")
-        skill = self.target / ".claude" / "skills" / "feature-flow" / "SKILL.md"
+        skill = self.target / ".claude" / "skills" / "skywrights" / "SKILL.md"
         skill.write_bytes(skill.read_bytes() + b"my own edit\n")
         self.uninstall(str(self.target))
         self.assertNotIn(install.EXCLUDE_BEGIN, exclude.read_text())
@@ -112,7 +112,7 @@ class UninstallTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
     def test_a_file_replaced_by_a_link_is_kept_unless_forced_and_its_target_survives(self):
         self.install()
-        guide = self.target / ".feature-flow" / "guides" / "build.md"
+        guide = self.target / ".skywrights" / "guides" / "build.md"
         real = Path(self.tmp.name) / "real.md"
         real.write_text("mine\n")
         guide.unlink()
@@ -127,7 +127,7 @@ class UninstallTests(unittest.TestCase):
     @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
     def test_a_file_replaced_by_a_pipe_does_not_hang_and_force_unlinks_it(self):
         self.install()
-        guide = self.target / ".feature-flow" / "guides" / "build.md"
+        guide = self.target / ".skywrights" / "guides" / "build.md"
         guide.unlink()
         os.mkfifo(str(guide))
         self.uninstall(str(self.target), "--dry-run")
@@ -143,14 +143,14 @@ class UninstallTests(unittest.TestCase):
 
     def test_a_file_edited_to_another_installed_files_bytes_is_kept(self):
         self.install()
-        skill = self.target / ".claude" / "skills" / "feature-flow" / "SKILL.md"
+        skill = self.target / ".claude" / "skills" / "skywrights" / "SKILL.md"
         skill.write_bytes((self.target / "scripts" / "flow.py").read_bytes())
         self.uninstall(str(self.target))
         self.assertTrue(skill.is_file())
 
     def test_run_state_is_left_alone(self):
         self.install()
-        state = self.target / ".feature-flow" / "state"
+        state = self.target / ".skywrights" / "state"
         state.mkdir()
         (state / "log").write_text("run\n")
         _, out, _ = self.uninstall(str(self.target))
@@ -159,46 +159,46 @@ class UninstallTests(unittest.TestCase):
 
     def test_bytecode_does_not_keep_a_folder_alive(self):
         self.install()
-        cache = self.target / ".feature-flow" / "feature_flow" / "__pycache__"
+        cache = self.target / ".skywrights" / "skywrights" / "__pycache__"
         cache.mkdir()
         (cache / "x.pyc").write_bytes(b"\0")
         self.uninstall(str(self.target))
-        self.assertFalse((self.target / ".feature-flow").exists())
+        self.assertFalse((self.target / ".skywrights").exists())
 
     def test_no_install_is_reported(self):
         code, out, _ = self.uninstall(str(self.target))
         self.assertEqual(code, 1)
-        self.assertIn("no feature-flow install found", out)
+        self.assertIn("no skywrights install found", out)
 
     def test_a_listed_path_that_climbs_out_is_skipped(self):
         self.install()
         victim = Path(self.tmp.name) / "victim.txt"
         victim.write_text("keep\n")
-        listed = self.target / ".feature-flow" / "installed.txt"
+        listed = self.target / ".skywrights" / "installed.txt"
         listed.write_text(listed.read_text() + "../victim.txt\n")
         self.uninstall(str(self.target), "--force")
         self.assertTrue(victim.is_file())
 
     def test_user_removes_the_home_install_and_leaves_the_repo(self):
         self.install("--user", "--agent", "all")
-        self.assertTrue((self.home / ".claude" / "skills" / "feature-flow" / "SKILL.md").is_file())
+        self.assertTrue((self.home / ".claude" / "skills" / "skywrights" / "SKILL.md").is_file())
         in_repo = self.files()
         code, out, _ = self.uninstall("--user")
         self.assertEqual(code, 0)
         self.assertEqual(self.files(self.home), [])
-        self.assertFalse((self.home / ".feature-flow").exists())
+        self.assertFalse((self.home / ".skywrights").exists())
         self.assertEqual(self.files(), in_repo)
         self.assertRegex(out.splitlines()[-1], r"^removed \d+, kept 0$")
 
     def test_user_keeps_an_edited_home_file_and_force_removes_it(self):
         self.install("--user", "--agent", "all")
-        flow = self.home / ".feature-flow" / "scripts" / "flow.py"
+        flow = self.home / ".skywrights" / "scripts" / "flow.py"
         flow.write_bytes(flow.read_bytes() + b"# mine\n")
         _, out, _ = self.uninstall("--user")
         self.assertIn("kept    %s (edited" % flow, out)
         self.assertTrue(flow.is_file())
         self.uninstall("--user", "--force")
-        self.assertFalse((self.home / ".feature-flow").exists())
+        self.assertFalse((self.home / ".skywrights").exists())
 
     def test_user_dry_run_changes_nothing(self):
         self.install("--user", "--agent", "all")
@@ -209,16 +209,16 @@ class UninstallTests(unittest.TestCase):
 
     def test_user_bytecode_in_the_home_folder_does_not_stop_the_removal(self):
         self.install("--user", "--agent", "all")
-        cache = self.home / ".feature-flow" / "feature_flow" / "__pycache__"
+        cache = self.home / ".skywrights" / "skywrights" / "__pycache__"
         cache.mkdir()
         (cache / "x.pyc").write_bytes(b"\0")
         self.uninstall("--user")
-        self.assertFalse((self.home / ".feature-flow").exists())
+        self.assertFalse((self.home / ".skywrights").exists())
 
     def test_user_without_a_personal_install_says_so(self):
         code, out, _ = self.uninstall("--user")
         self.assertEqual(code, 1)
-        self.assertIn("no personal feature-flow install found", out)
+        self.assertIn("no personal skywrights install found", out)
 
     def test_the_command_has_an_uninstall_and_help(self):
         self.assertIn("uninstall", command.COMMANDS)

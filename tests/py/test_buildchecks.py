@@ -1,6 +1,7 @@
 """The build check pipeline: stub checks for the order, the first failure and the notes, and each real
 check class once against a throwaway repo."""
 
+import json
 import os
 import sys
 import unittest
@@ -10,9 +11,9 @@ from unittest import mock
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.infra import git  # the package under test, from this checkout
-from feature_flow.conductor import buildchecks, gatenote, guards, ruledchecks
-from feature_flow.conductor.errors import Stop
+from skywrights.infra import git  # the package under test, from this checkout
+from skywrights.conductor import buildchecks, gatenote, guards, ruledchecks, testfirst
+from skywrights.conductor.errors import Stop
 
 T1 = "plans/f/tasks/01-a.md"
 FENCE = "```"
@@ -59,7 +60,7 @@ class Handle:
         self.events.append(event)
 
     def save(self):
-        self.saved.append(self.st.get("restore"))
+        self.saved.append(True)
 
     def ticket_name(self):
         return "01-a"
@@ -114,8 +115,8 @@ class RealChecks(unittest.TestCase):
         self.repo = helpers.Repo(local=False)
         self.here = os.getcwd()
         os.chdir(str(self.repo.dir))
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        self.env = mock.patch.dict(os.environ, env, clear=True)
+        env = helpers.clean_environ()
+        self.env = mock.patch.dict(os.environ, helpers.pack(env), clear=True)
         self.env.start()
 
     def tearDown(self):
@@ -351,14 +352,14 @@ class RealChecks(unittest.TestCase):
         c = self.base()
         branch = self.repo.git("symbolic-ref", "--short", "HEAD")
         self.work("tests/t.txt", "test")
+        self.assertEqual(testfirst.accept_red(c), "")
+        self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
+        self.assertEqual(self.repo.porcelain(), "")
         self.work("code.txt", "code")
         source, report, notes = buildchecks.TestFirst().run(c)
         self.assertIsNone(source)
         self.assertIn("fail the Test command before the code", notes[0])
-        self.assertEqual([e for e in c.events if not e.startswith("TESTFIRST-TIME")], ["TESTFIRST-PASS"])
-        self.assertEqual(c.saved[-1], "")
-        self.assertIn(branch, c.saved)
-        self.assertEqual(self.repo.git("symbolic-ref", "--short", "HEAD"), branch)
+        self.assertEqual([e.split()[0] for e in c.events], ["TESTFIRST-RED", "TESTFIRST-PASS"])
 
     def test_required_red_needs_a_failing_test_instead_of_an_unclassified_exit(self):
         self.test_first_yes()
@@ -366,9 +367,7 @@ class RealChecks(unittest.TestCase):
         c = self.base()
         c.all = {"test_evidence": "required"}
         self.work("tests/t.txt", "test")
-        self.work("code.txt", "code")
-        source, report, _ = buildchecks.TestFirst().run(c)
-        self.assertEqual(source, "test first")
+        report = testfirst.accept_red(c)
         self.assertIn("unclassified failure", report)
         self.assertNotIn("testfirst_red_01", c.all)
 
@@ -378,8 +377,7 @@ class RealChecks(unittest.TestCase):
         c = self.base()
         c.all = {"test_evidence": "required"}
         self.work("tests/t.txt", "test")
-        self.work("code.txt", "code")
-        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
+        self.assertEqual(testfirst.accept_red(c), "")
         self.assertIn("testfirst_red_01", c.all)
 
     def test_required_red_accepts_a_real_assertion(self):
@@ -388,8 +386,7 @@ class RealChecks(unittest.TestCase):
         c = self.base()
         c.all = {"test_evidence": "required"}
         self.work("tests/t.txt", "test")
-        self.work("code.txt", "code")
-        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
+        self.assertEqual(testfirst.accept_red(c), "")
         self.assertIn("testfirst_red_01", c.all)
 
     def test_required_red_accepts_a_bare_assertion_with_windows_line_endings(self):
@@ -398,10 +395,64 @@ class RealChecks(unittest.TestCase):
         c = self.base()
         c.all = {"test_evidence": "required"}
         self.work("tests/t.txt", "test")
-        self.work("code.txt", "code")
-        source, report, _ = buildchecks.TestFirst().run(c)
-        self.assertIsNone(source, report)
+        self.assertEqual(testfirst.accept_red(c), "")
         self.assertIn("testfirst_red_01", c.all)
+
+    def test_a_quick_command_with_a_placeholder_runs_only_the_new_test_file(self):
+        self.test_first_yes()
+        self.commands(test=py("raise SystemExit(0)"),
+                      quick=py("import sys; print('AssertionError: ' + ' '.join(sys.argv[1:])); sys.exit(1)") + " {changed:tests/*}")
+        c = self.base()
+        self.work("tests/t.txt", "test")
+        self.assertEqual(testfirst.accept_red(c), "")
+        self.assertEqual(json.loads(c.st["testfirst_red_01"])["via"], "Quick")
+
+    def test_the_red_record_must_still_stand_after_the_fix(self):
+        self.test_first_yes()
+        self.commands(test=py("import os,sys; sys.exit(0 if os.path.exists('code.txt') else 1)"))
+        c = self.base()
+        original = c.get("base")
+        main = self.repo.git("symbolic-ref", "--short", "HEAD")
+        self.repo.git("checkout", "-b", "ticket")
+        self.work("tests/t.txt", "test")
+        self.assertEqual(testfirst.accept_red(c), "")
+        red = self.repo.head()
+        self.work("code.txt", "code")
+        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
+
+        # a reopened ticket whose branch was merged keeps its red commit in the history
+        self.repo.git("checkout", main)
+        self.work("other.txt")
+        self.repo.git("merge", "--no-ff", "--no-edit", "ticket")
+        c.st["base"] = self.repo.head()
+        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
+        self.assertFalse(testfirst.red_due(c))
+
+        self.repo.path("tests/t.txt").write_text("rewritten\n", encoding="utf-8")
+        self.repo.commit("rewrite the red test")
+        source, report, _ = buildchecks.TestFirst().run(c)
+        self.assertEqual(source, "test first")
+        self.assertIn("test files of the red commit %s changed" % red[:10], report)
+
+        self.repo.git("checkout", "-b", "unrelated", original)
+        c.st["base"] = original
+        source, report, _ = buildchecks.TestFirst().run(c)
+        self.assertEqual(source, "test first")
+        self.assertIn("no longer in the history", report)
+        self.assertTrue(testfirst.red_due(c))
+
+    def test_a_red_that_only_failed_by_exit_is_confirmed_by_a_green_run_after_the_fix(self):
+        self.test_first_yes()
+        self.commands(test=py("import os,sys; sys.exit(0 if os.path.exists('code.txt') else 2)"))
+        c = self.base()
+        self.work("tests/t.txt", "test")
+        self.assertEqual(testfirst.accept_red(c), "")
+        self.assertTrue(json.loads(c.st["testfirst_red_01"])["control"])
+        source, report, _ = buildchecks.TestFirst().run(c)
+        self.assertEqual(source, "test first")
+        self.assertIn("failed green run", report)
+        self.work("code.txt", "code")
+        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
 
     def test_managed_checks_cannot_move_head(self):
         commit = "git commit --allow-empty -qm changed"
@@ -412,50 +463,14 @@ class RealChecks(unittest.TestCase):
         c.folder = None
         c.settings = mock.Mock(base_gate=True)
         with self.assertRaisesRegex(Stop, "base gate changed"):
-            guards.BaseGate().run(c, [])
+            guards.BaseGate().run(c)
         self.assertNotIn("base_gate", c.all)
-        with mock.patch.dict(os.environ, FLOW_SMOKE=commit), self.assertRaisesRegex(Stop, "smoke test changed"):
+        with mock.patch.dict(os.environ, helpers.pack(smoke=commit)), self.assertRaisesRegex(Stop, "smoke test changed"):
             guards.run_smoke(c)
         with self.assertRaisesRegex(Stop, "gate changed"):
             buildchecks.Gate().run(c)
         with self.assertRaisesRegex(Stop, "Done when check changed"):
             buildchecks.DoneWhen().run(c)
-
-    def test_reopened_merge_keeps_exact_red_only_after_fresh_green(self):
-        self.test_first_yes()
-        self.commands(test=py("import os,sys; sys.exit(0 if os.path.exists('code.txt') else 1)"))
-        c = self.base()
-        original = c.get("base")
-        main = self.repo.git("symbolic-ref", "--short", "HEAD")
-        self.repo.git("checkout", "-b", "ticket")
-        self.work("tests/t.txt", "test")
-        red = self.repo.head()
-        self.work("code.txt", "code")
-        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
-
-        self.repo.git("checkout", main)
-        self.work("other.txt")
-        self.repo.git("merge", "--no-ff", "--no-edit", "ticket")
-        c.st["base"] = self.repo.head()
-        self.assertNotIn(red, self.repo.git("rev-list", "--first-parent", "HEAD"))
-        self.assertIsNone(buildchecks.TestFirst().run(c)[0])
-        self.assertIn("TESTFIRST-KEPT 01", c.events)
-        record = c.st["testfirst_red_01"]
-        self.repo.path("code.txt").unlink()
-        self.repo.commit("break integrated tests")
-        source, report, _ = buildchecks.TestFirst().run(c)
-        self.assertEqual(source, "test first")
-        self.assertIn("failed green run", report)
-
-        self.work("code.txt")
-        self.repo.path("tests/t.txt").write_text("rewritten\n", encoding="utf-8")
-        self.repo.commit("rewrite the red test")
-        self.assertEqual(buildchecks.TestFirst().run(c)[0], "test first")
-        self.assertNotIn("testfirst_red_01", c.st)
-
-        self.repo.git("checkout", "-b", "unrelated", original)
-        c.st.update(base=original, testfirst_red_01=record)
-        self.assertEqual(buildchecks.TestFirst().run(c)[0], "test first")
 
     def test_test_first_fails_skips_and_is_off(self):
         c = self.base()
@@ -471,8 +486,18 @@ class RealChecks(unittest.TestCase):
         self.work("code.txt")
         source, report, notes = buildchecks.TestFirst().run(c)
         self.assertEqual((source, notes), ("test first", []))
-        self.assertIn("no commit between base and HEAD changes only test files", report)
-        self.assertEqual([e for e in c.events if not e.startswith("TESTFIRST-TIME")], ["TESTFIRST-FAIL"])
+        self.assertIn("no red commit was recorded", report)
+        self.assertEqual(c.events, ["TESTFIRST-FAIL"])
+
+    def test_the_red_call_is_only_for_a_checked_test_first_ticket(self):
+        self.commands(test=py("pass"))
+        self.assertFalse(testfirst.wants(self.base()))
+        self.test_first_yes()
+        self.assertTrue(testfirst.wants(self.base()))
+        self.assertFalse(testfirst.wants(Handle(self.repo.head(), gate_on=False)))
+        c = self.base()
+        c.st["batch"] = "plans/f/tasks/02-b.md"
+        self.assertFalse(testfirst.wants(c))
 
     def test_the_pipeline_stops_at_the_footprint(self):
         self.ticket("Touches: src/\n", FENCE + "check\n$ " + py("pass") + "\n" + FENCE + "\n")

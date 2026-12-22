@@ -19,7 +19,7 @@ class AskDrive(unittest.TestCase):
     def setup(self, **env):
         repo = Repo(tickets=())
         self.addCleanup(repo.close)
-        env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        env = dict({"tickets_per_session": "99", "scouts": "off", "review": "ticket"}, **env)
         for folder in ("agents", "guides"):
             shutil.copytree(str(ROOT / folder), str(repo.path(folder)))
         repo.path("plans/f/commands.md").write_text(
@@ -28,7 +28,7 @@ class AskDrive(unittest.TestCase):
                                  "## Done when\n\n- x\n\n" + CHECK + "## Answer\n", encoding="utf-8")
         repo.commit("plan")
         rc, out = repo.flow("start", **env)
-        env["FLOW_SESSION"] = out.split()[1]
+        env["session"] = out.split()[1]
         self.reply = repo.dir.parent / (repo.dir.name + "-reply.txt")
         self.addCleanup(self.reply.unlink, missing_ok=True)
         self.repo, self.env = repo, env
@@ -47,7 +47,7 @@ class AskDrive(unittest.TestCase):
         return self.flow("verdict", str(self.reply))
 
     def test_a_builder_question_goes_to_its_consultant_and_the_answer_into_the_ticket(self):
-        repo, env = self.setup(FLOW_MAX_RETRIES="1")
+        repo, env = self.setup(max_retries="1")
         self.assertTrue(self.flow("next")[1].startswith("BUILD"))
         self.ask_in_ticket("architect", "Should the cache live in store.py or a new module?")
         rc, line = self.flow("next")
@@ -68,7 +68,7 @@ class AskDrive(unittest.TestCase):
     def test_tester_and_reviewer_advice_is_handed_back_and_recorded(self):
         self.addCleanup(sys.path.remove, str(ROOT))
         sys.path.insert(0, str(ROOT))
-        from feature_flow.infra import consultations, state
+        from skywrights.infra import consultations, state
         repo, _ = self.setup()
         self.assertTrue(self.flow("next")[1].startswith("BUILD"))
         for number, role in enumerate(("tester", "reviewer"), 1):
@@ -80,9 +80,9 @@ class AskDrive(unittest.TestCase):
             self.reply.write_text("## Answer\n" + answer + "\n## Why\nSee spec.md.\nANSWER: GIVEN\n", encoding="utf-8")
             self.assertEqual(self.flow("verdict", str(self.reply)), (0, "OK"))
             for kind in ("question", "answer", "why"):
-                repo.path(".feature-flow/state/ask-f." + kind).write_text("changed outside the run", encoding="utf-8")
+                repo.path(".skywrights/state/ask-f." + kind).write_text("changed outside the run", encoding="utf-8")
             self.assertTrue(self.flow("next")[1].startswith("BUILD"))
-            saved = state.load(repo.path(".feature-flow/state/flow-f.state"))
+            saved = state.load(repo.path(".skywrights/state/flow-f.state"))
             entry = consultations.entries(saved)[-1]
             self.assertEqual((entry["id"], entry["role"], entry["status"], entry["question"],
                               entry["answer"], entry["why"]), (number, role, "advised", question, answer, "See spec.md."))
@@ -106,7 +106,7 @@ class AskDrive(unittest.TestCase):
         rc, line = self.flow("next")
         self.assertTrue(line.startswith("BUILD"), line)
         import json
-        state_file = repo.path(".feature-flow/state/flow-f.state")
+        state_file = repo.path(".skywrights/state/flow-f.state")
         def history():
             line = next(line for line in state_file.read_text(encoding="utf-8").splitlines()
                         if line.startswith("consultations="))
@@ -115,7 +115,7 @@ class AskDrive(unittest.TestCase):
         self.assertEqual([(r["role"], r["status"]) for r in records],
                          [("po", "user_required"), ("user", "user_answered")])
         self.assertEqual(records[-1]["answer"], "CSV.")
-        rc, out = repo.flow("reset", **dict(env, FLOW_TAKEOVER="1"))
+        rc, out = repo.flow("reset", **dict(env, takeover="1"))
         self.assertEqual(rc, 0, out)
         self.assertEqual(history(), records)
 
@@ -136,6 +136,20 @@ class AskDrive(unittest.TestCase):
         self.assertIn("DECISION", repo.log())
         self.assertIn("ASK-USER-TO-PO", repo.log())
         self.assertEqual(repo.porcelain(), "")
+
+    def test_conflicting_answer_lines_are_retried_not_accepted(self):
+        self.setup(max_retries="3")
+        self.flow("next")
+        self.ask_in_ticket("po", "Should deleted rows be exported?")
+        self.flow("next")
+        self.reply.write_text("## Answer\n\nx\n\nANSWER: USER\nANSWER: GIVEN\n", encoding="utf-8")
+        rc, out = self.flow("verdict", str(self.reply))
+        self.assertEqual((rc, out.startswith("RETRY ambiguous")), (0, True), out)
+        self.assertNotIn("ASK-PO-GIVEN", self.repo.log())
+        self.assertEqual(self.flow("next")[1].split()[:2], ["ASK", "po"])  # one bounded retry, same question
+        self.reply.write_text("```\nANSWER: USER\n```\n## Answer\n\nyes\n\nANSWER: GIVEN\nANSWER: GIVEN\n",
+                              encoding="utf-8")
+        self.assertEqual(self.flow("verdict", str(self.reply)), (0, "OK"))
 
     def test_a_consultant_that_says_user_stops_with_its_options_in_the_ticket(self):
         repo, env = self.setup()
@@ -221,7 +235,7 @@ class AskDrive(unittest.TestCase):
 
     def test_the_consultant_gets_a_scout_with_its_own_lens(self):
         repo, env = self.setup()
-        self.env["FLOW_SCOUTS"] = "on"
+        self.env["scouts"] = "on"
         self.flow("next")
         self.ask_in_ticket("designer", "Which empty state?")
         self.flow("next")
@@ -249,7 +263,7 @@ class Consult(unittest.TestCase):
         self.assertIn("You are the architect", out)
         self.assertIn("comes from the brainstorm before the feature `f` is planned", out)
         self.assertIn("Which storage fits a 10k row export?", out)
-        brief = repo.path(".feature-flow/state/brief-f.md")
+        brief = repo.path(".skywrights/state/brief-f.md")
         brief.parent.mkdir(parents=True, exist_ok=True)
         brief.write_text("Feature: f\nWhat: an export\nThe bar: `true` exits 0\n", encoding="utf-8")
         rc, out = repo.flow("consult-prompt", "architect", str(question))

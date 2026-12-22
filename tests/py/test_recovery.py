@@ -1,14 +1,14 @@
 """0.41.0, recoverable stops: regression tests for the stops of the portable-live-page field run.
 
 - a stale TRUST digest with unchanged files is told apart from files that really changed, and from missing or
-  inconsistent evidence ("cannot determine"), and only the first has a way on (FLOW_TRUST_ACCEPT=saved-state);
+  inconsistent evidence ("cannot determine"), and only the first has a way on (trust_accept=saved-state);
 - `doctor` says where the run stands and changes nothing;
 - `resume` shows what it would do (--dry-run), accepts changed flow code only when told (--accept-code), keeps a live
   owner, and keeps pending work: uncommitted files, findings, the ticket's start;
 - repair mode: a consult on an existing plan during a repair, warnings the plan already had (inherited) shown but not
   blocking, new ones blocking, the baseline tied to the plan's tree at the repair's start, the footprint each ticket
   gains listed;
-- timing: the test-first check's time is logged, and eval reports gate runs and finding-to-fix minutes.
+- timing: eval reports gate runs and finding-to-fix minutes.
 """
 
 import contextlib
@@ -29,13 +29,13 @@ import test_trust_runner
 from test_proof import T1
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow import cli
-from feature_flow.commands import doctor as doctor_command
-from feature_flow.commands import evaluate  # the package under test, from this checkout
-from feature_flow.conductor import repair
+from skywrights import cli
+from skywrights.commands import doctor as doctor_command
+from skywrights.commands import log_summary
+from skywrights.conductor import repair
 
 STATE = test_trust_runner.STATE
-LIST = ".feature-flow/state/flow-f.trust"
+LIST = ".skywrights/state/flow-f.trust"
 
 
 class Trust(test_trust_runner.Base):
@@ -55,18 +55,18 @@ class Trust(test_trust_runner.Base):
 
     def test_a_stale_digest_with_unchanged_files_says_so(self):
         older, latest = self.stale()
-        rc, out, err = self.trust("f", "next", FLOW_TRUST=older, FLOW_SESSION=self.token)
+        rc, out, err = self.trust("f", "next", trust=older, session=self.token)
         self.assertEqual(rc, 1, (out, err))
         first = out.splitlines()[0]
         self.assertTrue(first.startswith("STOP the TRUST digest you passed looks like an older one"), first)
         self.assertIn("checked against the digest itself", first)
-        self.assertIn("FLOW_TRUST_ACCEPT=saved-state", first)
+        self.assertIn("trust_accept saved-state", first)
         self.assertNotIn("flow files changed", first)
 
     def test_a_stale_digest_is_accepted_on_the_users_yes_and_the_call_runs(self):
         older, latest = self.stale()
-        rc, out, err = self.trust("f", "prompt", FLOW_TRUST=older, FLOW_SESSION=self.token,
-                                  FLOW_TRUST_ACCEPT="saved-state")
+        rc, out, err = self.trust("f", "prompt", trust=older, session=self.token,
+                                  trust_accept="saved-state")
         lines = out.splitlines()
         self.assertRegex(lines[0], test_trust_runner.TRUST, (out, err))
         self.assertTrue(lines[1].startswith("TRUST-ACCEPTED saved-state:"), lines)
@@ -78,8 +78,8 @@ class Trust(test_trust_runner.Base):
     def test_block_flow_accepts_the_exact_saved_checkpoint(self):
         older, latest = self.stale()
         self.write(self.repo.path("plans/f/flow.json"), "{}")
-        rc, out, err = self.trust("f", "budget", "17", FLOW_TRUST=older, FLOW_SESSION=self.token,
-                                  FLOW_TRUST_ACCEPT="saved-state")
+        rc, out, err = self.trust("f", "budget", "17", trust=older, session=self.token,
+                                  trust_accept="saved-state")
         self.assertEqual(rc, 0, (out, err))
         lines = out.splitlines()
         self.assertRegex(lines[0], test_trust_runner.TRUST)
@@ -106,8 +106,8 @@ class Trust(test_trust_runner.Base):
             run=lambda *args, **kwargs: subprocess.run(*args, cwd=top, **kwargs), DEVNULL=subprocess.DEVNULL,
         )
         with mock.patch.object(runner, "run_conductor", side_effect=launch), \
-                mock.patch.dict(os.environ, self.env(FLOW_TRUST=older, FLOW_SESSION=self.token,
-                                                      FLOW_TRUST_ACCEPT="saved-state"), clear=True), \
+                mock.patch.dict(os.environ, self.env(trust=older, session=self.token,
+                                                      trust_accept="saved-state"), clear=True), \
                 mock.patch.object(runner, "subprocess", child):
             reply, _ = runner.supervise(top / "scripts", top, "f", "budget", ["29"], None, older)
 
@@ -121,23 +121,23 @@ class Trust(test_trust_runner.Base):
 
     def test_files_that_really_changed_are_named_and_never_accepted(self):
         older, latest = self.stale()
-        self.append(self.repo.path("feature_flow/conductor/facade.py"))
+        self.append(self.repo.path("skywrights/conductor/facade.py"))
         for digest in (latest, older):  # the code half of both is the saved list's: the names are proven
-            rc, out, err = self.trust("f", "next", FLOW_TRUST=digest, FLOW_SESSION=self.token,
-                                      FLOW_TRUST_ACCEPT="saved-state")
+            rc, out, err = self.trust("f", "next", trust=digest, session=self.token,
+                                      trust_accept="saved-state")
             self.assertEqual(rc, 1, (digest, out, err))
             first = out.splitlines()[0]
             self.assertTrue(first.startswith(test_trust_runner.CHANGED), first)
-            self.assertEqual(first, test_trust_runner.CHANGED + " feature_flow/conductor/facade.py")
+            self.assertEqual(first, test_trust_runner.CHANGED + " skywrights/conductor/facade.py")
             self.assertNotIn("TRUST-ACCEPTED", out)
 
     def test_a_digest_from_before_a_code_change_cannot_determine(self):
         older, latest = self.stale()
-        self.append(self.repo.path("feature_flow/conductor/facade.py"))
-        rc, out, err = self.trust("f", "--diagnose", FLOW_TRUST=latest)
+        self.append(self.repo.path("skywrights/conductor/facade.py"))
+        rc, out, err = self.trust("f", "--diagnose", trust=latest)
         self.assertTrue(out.startswith("TRUST-DIAGNOSIS changed"), out)
-        rc, lines, err = self.passed("prompt", FLOW_TRUST="new")  # the user accepted the change: a fresh digest
-        rc, out, err = self.trust("f", "next", FLOW_TRUST=older, FLOW_SESSION=self.token)
+        rc, lines, err = self.passed("prompt", trust="new")  # the user accepted the change: a fresh digest
+        rc, out, err = self.trust("f", "next", trust=older, session=self.token)
         self.assertEqual(rc, 1, (out, err))
         self.assertIn("the evidence cannot say why", out.splitlines()[0])
         self.assertIn("from before an accepted change", out.splitlines()[0])
@@ -145,52 +145,52 @@ class Trust(test_trust_runner.Base):
     def test_missing_evidence_cannot_determine_and_offers_no_way_on(self):
         older, latest = self.stale()
         self.repo.path(LIST).unlink()
-        rc, out, err = self.trust("f", "next", FLOW_TRUST=older, FLOW_SESSION=self.token,
-                                  FLOW_TRUST_ACCEPT="saved-state")
+        rc, out, err = self.trust("f", "next", trust=older, session=self.token,
+                                  trust_accept="saved-state")
         self.assertEqual(rc, 1, (out, err))
         first = out.splitlines()[0]
         self.assertTrue(first.startswith("STOP the TRUST digest does not match, and the evidence cannot say why"), first)
         self.assertIn("no saved list", first)
-        self.assertIn("feature-flow doctor f", first)
-        self.assertNotIn("FLOW_TRUST_ACCEPT", first)
+        self.assertIn("skywrights doctor f", first)
+        self.assertNotIn("trust_accept", first)
 
     def test_an_accepted_state_is_shown(self):
         older, latest = self.stale()
-        rc, out, err = self.trust("f", "prompt", FLOW_TRUST=older, FLOW_SESSION=self.token,
-                                  FLOW_TRUST_ACCEPT="saved-state")
+        rc, out, err = self.trust("f", "prompt", trust=older, session=self.token,
+                                  trust_accept="saved-state")
         self.assertIn("accepted the run state phase=build num=01", out.splitlines()[1])
 
     def test_a_run_state_that_is_not_what_was_saved_cannot_be_accepted(self):
         older, latest = self.stale()
         self.append(self.repo.path(STATE), "phase=\n")
-        rc, out, err = self.trust("f", "next", FLOW_TRUST=older, FLOW_SESSION=self.token,
-                                  FLOW_TRUST_ACCEPT="saved-state")
+        rc, out, err = self.trust("f", "next", trust=older, session=self.token,
+                                  trust_accept="saved-state")
         self.assertEqual(rc, 1, (out, err))
         self.assertIn("the run state is not what the last conductor call saved", out.splitlines()[0])
 
     def test_a_state_edit_after_the_latest_digest_is_named(self):
         older, latest = self.stale()
         self.append(self.repo.path(STATE), "phase=\n")
-        rc, out, err = self.trust("f", "next", FLOW_TRUST=latest, FLOW_SESSION=self.token)
+        rc, out, err = self.trust("f", "next", trust=latest, session=self.token)
         self.assertEqual(out.splitlines()[0], test_trust_runner.CHANGED + " " + STATE)
 
     def test_a_malformed_digest_is_named(self):
         self.begin()
-        rc, out, err = self.trust("f", "next", FLOW_TRUST="TRUST abc", FLOW_SESSION=self.token)
+        rc, out, err = self.trust("f", "next", trust="TRUST abc", session=self.token)
         self.assertEqual(rc, 1, (out, err))
         self.assertIn("is not a TRUST digest", out)
 
     def test_diagnose_runs_nothing_and_writes_nothing(self):
         older, latest = self.stale()
-        before = {p: p.read_bytes() for p in self.repo.path(".feature-flow/state").iterdir() if p.is_file()}
+        before = {p: p.read_bytes() for p in self.repo.path(".skywrights/state").iterdir() if p.is_file()}
         for digest, kind in ((older, "stale"), (latest, "ok")):
-            rc, out, err = self.trust("f", "--diagnose", FLOW_TRUST=digest)
+            rc, out, err = self.trust("f", "--diagnose", trust=digest)
             self.assertEqual(rc, 0, (out, err))
             self.assertTrue(out.startswith("TRUST-DIAGNOSIS %s " % kind), out)
         rc, out, err = self.trust("f", "--diagnose")
         self.assertTrue(out.startswith("TRUST-DIAGNOSIS nodigest nothing changed") or
                         out.startswith("TRUST-DIAGNOSIS nodigest no digest given"), out)
-        after = {p: p.read_bytes() for p in self.repo.path(".feature-flow/state").iterdir() if p.is_file()}
+        after = {p: p.read_bytes() for p in self.repo.path(".skywrights/state").iterdir() if p.is_file()}
         self.assertEqual(before, after)
 
     def test_doctor_skips_run_details_while_trusted_conductor_is_running(self):
@@ -210,7 +210,7 @@ class Trust(test_trust_runner.Base):
 
     def test_doctor_names_a_stale_digest_and_the_way_on(self):
         older, latest = self.stale()
-        rc, out = doctor(self.repo, "--trust", older, env=self.env())
+        rc, out = doctor(self.repo, "--trust", older, env=helpers.pack(self.env()))
         self.assertEqual(rc, 0, out)
         self.assertIn("trust        stale:", out)
         self.assertIn("next         the digest from the last TRUST line", out)
@@ -231,10 +231,10 @@ def doctor(repo, *args, env=None):
     if not (folder / "flow-status.py").is_file():
         shutil.copy(str(helpers.ROOT / "scripts" / "flow-status.py"), str(folder))
     if env is None:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env = helpers.clean_environ()
     result = subprocess.run([sys.executable, "scripts/flow-status.py", "f", "--doctor"] + list(args),
                             cwd=str(repo.dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            universal_newlines=True, env=env)
+                            universal_newlines=True, env=helpers.pack(env))
     return result.returncode, result.stdout + result.stderr
 
 
@@ -281,7 +281,7 @@ class Recovery(unittest.TestCase):
         rc, out = doctor(self.repo)
         self.assertEqual(rc, 0, out)
         self.assertIn("plan         missing", out)
-        self.assertIn("next         /feature-flow f", out)
+        self.assertIn("next         /skywrights f", out)
 
     def test_the_dry_run_changes_nothing_and_says_what_resume_would_do(self):
         self.sent_back()
@@ -292,7 +292,7 @@ class Recovery(unittest.TestCase):
         self.assertTrue(out.startswith("PLAN "), out)
         self.assertIn("ticket 01 would carry on in its build phase from", out)
         self.assertIn("the findings, attempt notes and tickets stay as they are", out)
-        self.assertIn("nothing was changed. to do it: feature-flow resume f", out)
+        self.assertIn("nothing was changed. to do it: skywrights resume f", out)
         self.assertEqual(before, tree_bytes(self.repo.dir))
 
     def test_resume_keeps_the_findings_and_never_discards_uncommitted_work(self):
@@ -310,18 +310,18 @@ class Recovery(unittest.TestCase):
 
     def test_changed_flow_code_is_accepted_only_with_accept_code(self):
         self.prepare()
-        flow = self.repo.path("feature_flow/__init__.py")
+        flow = self.repo.path("skywrights/__init__.py")
         flow.write_text(flow.read_text(encoding="utf-8") + "\n# upgraded\n", encoding="utf-8")
-        self.repo.git("update-index", "--assume-unchanged", "feature_flow/__init__.py")  # an upgrade outside git
+        self.repo.git("update-index", "--assume-unchanged", "skywrights/__init__.py")  # an upgrade outside git
         code_sha = self.repo.state()["code_sha"]
         rc, out = self.repo.flow("resume")
         self.assertEqual(rc, 1, out)
-        self.assertIn("the flow code changed since this ticket was picked: feature_flow/__init__.py", out)
-        self.assertIn("feature-flow resume f --dry-run", out)
-        self.assertIn("feature-flow resume f --accept-code", out)
+        self.assertIn("the flow code changed since this ticket was picked: skywrights/__init__.py", out)
+        self.assertIn("skywrights resume f --dry-run", out)
+        self.assertIn("skywrights resume f --accept-code", out)
         self.assertEqual(self.repo.state()["code_sha"], code_sha)
         rc, out = self.repo.flow("resume", "--dry-run")
-        self.assertIn("would accept the flow code as it is now (changed: feature_flow/__init__.py)", out)
+        self.assertIn("would accept the flow code as it is now (changed: skywrights/__init__.py)", out)
         self.assertEqual(self.repo.state()["code_sha"], code_sha)
         rc, out = self.repo.flow("resume", "--accept-code")
         self.assertEqual(rc, 0, out)
@@ -337,7 +337,7 @@ class Recovery(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("session %s still owns the feature and carries on with it" % owner[:8], out)
         self.assertEqual(self.repo.state()["owner"], owner)
-        rc, out = self.repo.flow("next", FLOW_SESSION=token)
+        rc, out = self.repo.flow("next", session=token)
         self.assertEqual(rc, 0, out)
 
 
@@ -439,7 +439,7 @@ class Repair(unittest.TestCase):
         self.assertIn("cannot read the baseline", result.stderr)
 
     def test_the_baseline_is_tied_to_the_recorded_plan_tree(self):
-        state = self.repo.path(".feature-flow/state/flow-f.state")
+        state = self.repo.path(".skywrights/state/flow-f.state")
         text = state.read_text(encoding="utf-8")
         tree = self.repo.state()["repair_plan"]
         state.write_text(text.replace("repair_plan=" + tree, "repair_plan=" + "0" * 40), encoding="utf-8")
@@ -468,7 +468,7 @@ class Repair(unittest.TestCase):
         self.assertIn("new warning: 02: names `src/missing.py`", out)
 
     def test_a_third_copy_of_an_inherited_problem_is_new(self):
-        from feature_flow.plan import repaircheck
+        from skywrights.plan import repaircheck
         self.assertEqual(repaircheck.split(["a", "a", "b"], ["a", "b"]), (["a", "b"], ["a"]))
 
     def test_a_resolved_ticket_change_ends_the_report_blocked(self):
@@ -478,7 +478,7 @@ class Repair(unittest.TestCase):
         self.assertTrue(out.splitlines()[-1].startswith("BLOCKED: the repair adds 1 problem(s)"), out)
 
     def test_a_consult_on_the_existing_plan_works_during_a_repair(self):
-        question = self.repo.path(".feature-flow/state/ask-f-repair.md")
+        question = self.repo.path(".skywrights/state/ask-f-repair.md")
         question.write_text("architect: may the fix change both server.py and storage.py?\n", encoding="utf-8")
         rc, out = self.repo.flow("consult-prompt", "architect", str(question))
         self.assertEqual(rc, 0, out)
@@ -486,7 +486,7 @@ class Repair(unittest.TestCase):
         self.assertIn("The plan exists and stays", out)
         self.assertNotIn("already exists", out)
         self.assertIn("CONSULT-ARCHITECT-REPAIR", self.repo.log())
-        answers = self.repo.path(".feature-flow/state/ask-f-repair-answers.md")
+        answers = self.repo.path(".skywrights/state/ask-f-repair-answers.md")
         answers.write_text("architect: yes, both, in one ticket.\n", encoding="utf-8")
         rc, out = self.repo.flow("replan-prompt", "repair", str(answers))
         self.assertEqual(rc, 0, out)
@@ -497,7 +497,7 @@ class Repair(unittest.TestCase):
     def test_a_consult_on_an_existing_plan_without_a_repair_says_what_to_do(self):
         self.repo.flow("resume")  # drops the repair, which committed nothing
         self.assertFalse(self.repo.state().get("repair_sha"))
-        question = self.repo.path(".feature-flow/state/ask-f-repair.md")
+        question = self.repo.path(".skywrights/state/ask-f-repair.md")
         question.write_text("architect: anything?\n", encoding="utf-8")
         rc, out = self.repo.flow("consult-prompt", "architect", str(question))
         self.assertEqual(rc, 1, out)
@@ -560,7 +560,7 @@ class RepairPaths(unittest.TestCase):
         saved = {"repair_num": "01", "num": "01", "phase": "build"}
         conductor = mock.Mock(all=saved, plan=PureWindowsPath("plans/f"))
         conductor.get.side_effect = saved.get
-        with mock.patch.dict(os.environ, {"FLOW_TICKETS": "custom-tasks"}), \
+        with mock.patch.dict(os.environ, helpers.pack(tickets="custom-tasks")), \
                 mock.patch.object(os, "listdir", return_value=["01-t.md"]), \
                 mock.patch.object(repair.tickets, "records", return_value=["# Test", "Status: open"]):
             self.assertEqual(repair.pending_ticket(conductor), ("plans/f/custom-tasks/01-t.md", []))
@@ -579,7 +579,7 @@ class RepairPrerequisite(unittest.TestCase):
                                           ("04-docs", "Docs", "—" if batched else "03"),
                                           ("05-acceptance", "Acceptance", "03, 04")))
         self.addCleanup(self.repo.close)
-        self.env = {"FLOW_FAST": "1"} if batched else {}
+        self.env = {"review": "ticket", "fast": "1"} if batched else {"review": "ticket"}
         self.repo.set_status("plans/f/tasks/01-backend.md", "resolved")
         self.repo.set_status("plans/f/tasks/02-ui.md", "resolved")
         for folder in ("agents", "guides"):
@@ -593,12 +593,12 @@ class RepairPrerequisite(unittest.TestCase):
             encoding="utf-8")
         self.repo.path("plans/f/commands.md").write_text(
             '# Commands: f\n\nTest: `"%s" run_tests.py`\n' % sys.executable, encoding="utf-8")
-        self.change(self.ORIGINAL, "Test first: no", "Test first: yes\nLevel: %d\nTouches: %s %s (new)" %
-                    (2 if batched else 3, self.PHASE_CODE, self.TEST))
+        self.change(self.ORIGINAL, "Test first: no", "Test first: %s\nLevel: %d\nTouches: %s %s (new)" %
+                    ("no" if batched else "yes", 2 if batched else 3, self.PHASE_CODE, self.TEST))
         self.change("plans/f/tasks/04-docs.md", "Test first: no", "Test first: no\nLevel: 1\nTouches: src/docs.py")
         self.repo.commit("plan: portable phase integration")
         if batched:
-            self.env["FLOW_SESSION"] = self.flow("start").split()[-1]
+            self.env["session"] = self.flow("start").split()[-1]
 
     def change(self, path, old, new):
         file = self.repo.path(path)
@@ -606,12 +606,12 @@ class RepairPrerequisite(unittest.TestCase):
 
     def flow(self, *args, code=0, **env):
         out, err = io.StringIO(), io.StringIO()
-        settings = {key: value for key, value in os.environ.items() if not key.startswith("FLOW_")}
-        settings.update(FLOW_TRUSTED="1", FLOW_INTERNAL="1", **dict(self.env, **env))
+        settings = helpers.clean_environ()
+        settings.update(trusted="1", internal="1", **dict(self.env, **env))
         previous = Path.cwd()
         try:
             os.chdir(self.repo.dir)
-            with mock.patch.dict(os.environ, settings, clear=True), contextlib.redirect_stdout(out), \
+            with mock.patch.dict(os.environ, helpers.pack(settings), clear=True), contextlib.redirect_stdout(out), \
                     contextlib.redirect_stderr(err):
                 actual = cli.main(["f", *args], scripts=self.repo.path("scripts"))
         finally:
@@ -638,6 +638,8 @@ class RepairPrerequisite(unittest.TestCase):
         self.repo.path(self.TEST).write_text(
             "from pathlib import Path\nassert \"'done'\" in Path('src/phase.py').read_text()\n", encoding="utf-8")
         self.repo.commit("test(f): 03 failing test")
+        if self.repo.state().get("red") == "1":
+            self.flow("next")  # the red call ended: the engine saw the test fail
         self.repo.path(self.PHASE_CODE).write_text("state = 'partial'\n", encoding="utf-8")
         self.repo.commit("feat(f): start phase integration")
         return self.repo.head()
@@ -649,7 +651,7 @@ class RepairPrerequisite(unittest.TestCase):
         self.repo.commit("feat(f): 06 build the transaction seam")
 
     def pass_reviews(self):
-        reply = self.repo.path(".feature-flow/state/pass.txt")
+        reply = self.repo.path(".skywrights/state/pass.txt")
         reply.write_text("REVIEW: PASS\n", encoding="utf-8")
         while self.repo.state()["phase"] == "review":
             self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
@@ -681,7 +683,7 @@ class RepairPrerequisite(unittest.TestCase):
         self.repo.commit("feat(f): 03 finish the phase integration")
         self.assertIn("REVIEW %s 03 %s" % (self.ORIGINAL, post_prerequisite), self.flow("next"))
         self.assertEqual(self.changed(post_prerequisite), {self.ORIGINAL, self.TEST, self.PHASE_CODE})
-        test = self.repo.git("log", "-1", "--format=%H", "--grep=03 failing test")
+        test = self.repo.git("log", "--reverse", "--format=%H", "--grep=03 failing test").splitlines()[0]
         self.assertIn("the conductor saw %s fail" % test[:10], self.flow("prompt"))
         self.assertIn("BUILD plans/f/tasks/04-docs.md 04 ", self.pass_reviews())
 
@@ -730,11 +732,9 @@ class RepairPrerequisite(unittest.TestCase):
         self.resolve_prerequisite()
         target = self.repo.head()
         self.flow("next")
-        reply = self.repo.path(".feature-flow/state/pass.txt")
+        reply = self.repo.path(".skywrights/state/pass.txt")
         reply.write_text("REVIEW: PASS\n", encoding="utf-8")
-        self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
-        self.flow("next")
-        self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")
+        self.assertEqual(self.flow("verdict", reply.as_posix()), "OK")  # one review: the prerequisite is level 3
         out = self.flow("next", code=1)
         self.assertIn("cannot replay ticket 03", out)
         self.assertIn("resume f 03 --from %s" % target[:12], out)
@@ -752,8 +752,8 @@ class RepairPrerequisite(unittest.TestCase):
 
     def test_between_lanes_repair_is_accepted_before_a_ready_ticket_is_leased(self):
         self.prepare()
-        output = self.flow("start", FLOW_LANES="2")
-        self.env["FLOW_SESSION"] = output.split()[-1]
+        output = self.flow("start", lanes="2")
+        self.env["session"] = output.split()[-1]
         self.repair()
         self.assertIn("BUILD %s 06 " % self.PREREQUISITE, self.flow("next"))
         self.assertFalse(self.repo.state().get("repair_sha"))
@@ -762,38 +762,33 @@ class RepairPrerequisite(unittest.TestCase):
 
 class Timing(unittest.TestCase):
     def rows(self, lines):
-        return evaluate.timed("\n".join(lines))
+        return log_summary.timed("\n".join(lines))
 
     def test_finding_to_fix_minutes(self):
         rows = self.rows([
             "2026-11-14T10:00:00Z,02,BUILD", "2026-11-14T10:05:00Z,02,REVIEW", "2026-11-14T10:10:00Z,02,VERDICT-FAIL",
             "2026-11-14T10:11:00Z,02,BUILD", "2026-11-14T10:20:00Z,02,GATE-TIME Test=300 Lint=4",
             "2026-11-14T10:24:00Z,02,REVIEW", "2026-11-14T10:30:00Z,02,VERDICT-PASS",
-            "2026-11-14T10:31:00Z,03,BUILD", "2026-11-14T10:40:00Z,03,TESTFIRST-TIME 420",
-            "2026-11-14T10:41:00Z,03,TESTFIRST-FAIL",
+            "2026-11-14T10:31:00Z,03,BUILD", "2026-11-14T10:41:00Z,03,TESTFIRST-FAIL",
         ])
-        tm = evaluate.timing(rows, {"02": {}, "03": {}})
+        tm = log_summary.timing(rows, {"02": {}, "03": {}})
         fix = tm["finding_to_fix"]
         self.assertEqual((fix["findings"], fix["open"]), (2, 1))
         self.assertEqual(fix["each"][0], {"ticket": "02", "check": "VERDICT-FAIL", "to_review": 14.0, "to_fix": 20.0})
         self.assertEqual(fix["median_to_fix_minutes"], 20.0)
         self.assertEqual(tm["gate_runs"]["median_seconds"], 304)
-        self.assertEqual(tm["testfirst_runs"]["longest_seconds"], 420)
+
+    def test_the_fix_call_after_a_red_call_is_not_a_rebuild(self):
+        rows = [("01", "BUILD", ""), ("01", "TESTFIRST-RED", "abc"), ("01", "BUILD", ""), ("01", "REVIEW", ""),
+                ("02", "BUILD", ""), ("02", "TESTFIRST-FAIL", ""), ("02", "BUILD", "")]
+        tickets, _, _ = log_summary.summarize(rows)
+        self.assertEqual((tickets["01"]["BUILD"], tickets["02"]["BUILD"]), (1, 2))
 
     def test_two_findings_fixed_by_one_pass_are_both_fixed(self):
         rows = self.rows(["2026-11-14T10:00:00Z,02,TESTFIRST-FAIL", "2026-11-14T10:02:00Z,02,GATE-FAIL",
                           "2026-11-14T10:10:00Z,02,REVIEW", "2026-11-14T10:12:00Z,02,VERDICT-PASS"])
-        fix = evaluate.timing(rows, {"02": {}})["finding_to_fix"]
+        fix = log_summary.timing(rows, {"02": {}})["finding_to_fix"]
         self.assertEqual((fix["findings"], fix["open"]), (2, 0))
-
-    def test_the_test_first_check_logs_its_time(self):
-        case = Recovery("test_resume_keeps_a_live_owner")
-        case.setUp()
-        try:
-            case.sent_back()
-            self.assertRegex(case.repo.log(), r",01,TESTFIRST-TIME \d+\n")
-        finally:
-            case.tearDown()
 
 
 if __name__ == "__main__":

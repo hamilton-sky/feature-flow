@@ -8,17 +8,24 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
+import helpers
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import launch
+from skywrights.commands import launch
+from skywrights.infra import envvars, runner
 from benchmarks import paired, provider
 
 PROMPT = "Read /x/prompt-f-1.md in full (its sha256 is %s) and follow it as your whole prompt." % ("a" * 64)
+
+
+READ_ONLY = ("flow-advisor", "flow-architect", "flow-designer", "flow-lens", "flow-po", "flow-scout", "flow-skeptic",
+             "flow-web", "plan-reviewer", "ticket-reviewer", "flow-review-helper")
 
 
 def after(argv, flag):
@@ -30,7 +37,7 @@ class Launchers(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="launch-"))
         self.addCleanup(shutil.rmtree, str(self.tmp), True)
         self.reply = self.tmp / "reply.txt"
-        clean = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        clean = helpers.clean_environ()
         patcher = mock.patch.dict(os.environ, clean, clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -45,10 +52,11 @@ class Launchers(unittest.TestCase):
         self.assertEqual(after(argv, "--model"), "sonnet")
         self.assertEqual(after(argv, "--output-format"), "json")
         self.assertEqual(after(argv, "--permission-prompts"), "none")
-        self.assertEqual(after(argv, "--allowedTools"), "Read,Glob,Grep,Edit,Write,Bash")
+        self.assertEqual(after(argv, "--allowedTools"), "Read,Glob,Grep,Edit,Write,Bash,Agent(skywrights:flow-helper),Agent(flow-helper)")
         agent = json.loads(after(argv, "--agents"))["ticket-builder"]
         self.assertIn("You are the builder", agent["prompt"])
-        self.assertEqual(agent["tools"], ["Read", "Glob", "Grep", "Edit", "Write", "Bash"])
+        self.assertEqual(agent["tools"], ["Read", "Glob", "Grep", "Edit", "Write", "Bash",
+                                         "Agent(skywrights:flow-helper, flow-helper)"])
         self.assertNotIn("hooks", agent)
 
     def test_claude_argv_for_the_reviewer_carries_the_role_files_hook(self):
@@ -61,7 +69,96 @@ class Launchers(unittest.TestCase):
         self.assertTrue(hook["command"].startswith("python3 -I -c '\n"))
         self.assertIn("it changes files", hook["command"])
         self.assertTrue(hook["command"].rstrip().endswith("'"))
-        self.assertEqual(after(argv, "--allowedTools"), "Read,Glob,Grep,Bash")
+        self.assertEqual(after(argv, "--allowedTools"), after(self.claude("ticket-reviewer"), "--allowedTools"))
+        self.assertTrue(after(argv, "--allowedTools").startswith("Read,Glob,Grep,Agent(skywrights:flow-review-helper),Agent(flow-review-helper),Bash(git log:*),"))
+
+    def test_a_read_only_role_gets_its_limit_as_arguments(self):
+        for agent in READ_ONLY:
+            argv = self.claude(agent)
+            definition = json.loads(after(argv, "--agents"))[agent]
+            self.assertFalse(set(definition["tools"]) & {"Write", "Edit", "MultiEdit", "NotebookEdit"}, agent)
+            allowed = after(argv, "--allowedTools").split(",")
+            self.assertNotIn("Bash", allowed, agent)
+            self.assertFalse({"Write", "Edit", "MultiEdit", "NotebookEdit"} & set(allowed), agent)
+            denied = after(argv, "--disallowedTools").split(",")
+            self.assertEqual(denied[:4], ["Write", "Edit", "MultiEdit", "NotebookEdit"], agent)
+            bash = [rule for rule in allowed if rule.startswith("Bash")]
+            self.assertEqual(bool(bash), "Bash" in definition["tools"], agent)
+            for rule in bash:
+                self.assertIn(rule[5:-3], launch.READ_COMMANDS, agent)
+
+    def test_the_reviewer_may_also_run_the_projects_checks(self):
+        commands = self.tmp / "commands.md"
+        commands.write_text("Test: `python -m pytest tests -q`\nQuick: `python -m pytest {changed} -q`\n", encoding="utf-8")
+        with mock.patch.object(launch.plan_commands, "project", return_value=commands):
+            argv = self.claude("ticket-reviewer")
+            scout = self.claude("flow-scout")
+        allowed = after(argv, "--allowedTools").split(",")
+        self.assertIn("Bash(python -m pytest tests -q:*)", allowed)
+        self.assertIn("Bash(python -m pytest:*)", allowed)
+        self.assertNotIn("Bash(python -m pytest tests -q:*)", after(scout, "--allowedTools").split(","))
+
+    def test_a_role_that_writes_is_not_limited(self):
+        for agent in ("ticket-builder", "flow-tester", "feature-planner"):
+            argv = self.claude(agent)
+            self.assertNotIn("--disallowedTools", argv, agent)
+            self.assertIn("Write", after(argv, "--allowedTools").split(","), agent)
+            self.assertIn("Bash", after(argv, "--allowedTools").split(","), agent)
+
+    def test_only_the_builder_and_the_reviewer_may_start_helpers(self):
+        def tools(name):
+            return launch.role_file(ROOT / "scripts", name, ROOT)["tools"]
+
+        self.assertIn("Agent(skywrights:flow-helper, flow-helper)", tools("ticket-builder"))
+        self.assertIn("Agent(skywrights:flow-review-helper, flow-review-helper)", tools("ticket-reviewer"))
+        allowed = after(self.claude("ticket-reviewer"), "--allowedTools").split(",")
+        self.assertNotIn("Agent", allowed)
+        self.assertFalse([rule for rule in allowed if rule.startswith("Agent") and "flow-review-helper" not in rule])
+        self.assertNotIn("Agent(flow-helper)", allowed)
+        for path in sorted((ROOT / "agents").glob("*.md")):
+            if path.stem not in ("ticket-builder", "ticket-reviewer"):
+                self.assertFalse([t for t in tools(path.stem) if t.split("(")[0] in ("Agent", "Task")], path.stem)
+
+    def test_the_writing_helper_edits_and_the_review_helper_cannot(self):
+        helper = launch.role_file(ROOT / "scripts", "flow-helper", ROOT)
+        self.assertFalse(launch.read_only(helper))
+        self.assertIn("never commits", helper["body"].replace("Never commit", "never commits"))
+        reviewer = launch.role_file(ROOT / "scripts", "flow-review-helper", ROOT)
+        self.assertTrue(launch.read_only(reviewer))
+        argv = self.claude("flow-review-helper")
+        self.assertEqual(after(argv, "--disallowedTools").split(",")[:4], ["Write", "Edit", "MultiEdit", "NotebookEdit"])
+        text = (ROOT / "agents" / "flow-review-helper.md").read_text(encoding="utf-8")
+        self.assertIn("disallowedTools: Write, Edit, MultiEdit, NotebookEdit", text)
+
+    def test_the_guides_tell_builders_and_reviewers_about_helpers(self):
+        for name in ("build", "review", "review-single", "review-quality", "review-feature"):
+            text = (ROOT / "guides" / (name + ".md")).read_text(encoding="utf-8")
+            self.assertIn("Helpers (optional)", text, name)
+            self.assertIn("work alone", text, name)
+        build = (ROOT / "guides" / "build.md").read_text(encoding="utf-8")
+        self.assertIn("never commits", build)
+        self.assertIn("helpers never start helpers", build)
+
+    def test_the_read_only_roles_are_exactly_the_files_without_write_tools(self):
+        found = sorted(path.stem for path in (ROOT / "agents").glob("*.md")
+                       if launch.read_only(launch.role_file(ROOT / "scripts", path.stem, ROOT)))
+        self.assertEqual(found, sorted(READ_ONLY))
+
+    def test_a_read_only_role_file_denies_the_write_tools_and_few_keep_bash(self):
+        # a plugin's agents run without their hooks, so Bash only stays where the role runs commands to do its job:
+        # the reviewer runs the Done when checks, the plan reviewer the plan lint, the scout git show, diff and log
+        keeps_bash = {"ticket-reviewer", "plan-reviewer", "flow-scout"}
+        for name in READ_ONLY:
+            text = (ROOT / "agents" / ("%s.md" % name)).read_text(encoding="utf-8")
+            front = text.split("\n---\n", 1)[0]
+            self.assertIn("\ndisallowedTools: Write, Edit, MultiEdit, NotebookEdit\n", front, name)
+            self.assertEqual("\n- Bash\n" in front + "\n", name in keeps_bash, name)
+
+    def test_codex_runs_a_read_only_role_in_the_read_only_sandbox(self):
+        argv = launch.get("codex").command("ticket-reviewer", PROMPT, ROOT, self.reply)
+        self.assertEqual(after(argv, "--sandbox"), "read-only")
+        argv = launch.get("codex").command("flow-web", PROMPT, ROOT, self.reply)
+        self.assertEqual(after(argv, "--sandbox"), "read-only")
 
     def test_role_file_reads_the_front_matter(self):
         role = launch.role_file(ROOT / "scripts", "flow-scout", ROOT)
@@ -77,7 +174,7 @@ class Launchers(unittest.TestCase):
         args = launcher.command("flow-scout", PROMPT, ROOT, self.reply, role_prompt="Assess the direct task.")
         definition = json.loads(after(args, "--agents"))["flow-scout"]
         self.assertEqual(definition["prompt"], "Assess the direct task.")
-        self.assertEqual(after(args, "--allowedTools"), "Read,Glob,Grep,Bash")
+        self.assertEqual(after(args, "--allowedTools"), after(self.claude("flow-scout"), "--allowedTools"))
         self.assertNotEqual(json.loads(after(self.claude("flow-scout"), "--agents"))["flow-scout"]["prompt"],
                             definition["prompt"])
 
@@ -90,7 +187,7 @@ class Launchers(unittest.TestCase):
             self.assertEqual(after(self.claude(agent), "--effort"), "high", agent)
 
     def test_flow_models_changes_one_role_and_default_drops_one(self):
-        with mock.patch.dict(os.environ, {"FLOW_MODELS": "reviewer=opus, scout=default"}):
+        with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODELS": "reviewer=opus, scout=default"}):
             self.assertEqual(after(self.claude("ticket-reviewer"), "--model"), "opus")
             self.assertNotIn("--model", self.claude("flow-scout"))
             self.assertEqual(after(self.claude("ticket-builder"), "--model"), "sonnet")
@@ -98,7 +195,7 @@ class Launchers(unittest.TestCase):
     def test_a_bad_flow_models_part_names_the_part(self):
         for bad in ("reviewer", "bogus=opus"):
             with self.assertRaises(ValueError) as caught:
-                launch.models("claude", {"FLOW_MODELS": "builder=opus," + bad})
+                launch.models("claude", {"SKYWRIGHTS_MODELS": "builder=opus," + bad})
             self.assertIn(bad, str(caught.exception))
 
     def test_codex_argv_for_a_reader_and_a_writer(self):
@@ -113,8 +210,25 @@ class Launchers(unittest.TestCase):
         writer = codex.command("ticket-builder", PROMPT, ROOT, self.reply)
         self.assertEqual(after(writer, "--sandbox"), "workspace-write")
         self.assertTrue(Path(after(writer, "--add-dir")).name == ".git" or "git" in after(writer, "--add-dir"))
-        with mock.patch.dict(os.environ, {"FLOW_MODELS": "builder=gpt-x"}):
+        with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODELS": "builder=gpt-x"}):
             self.assertEqual(after(codex.command("ticket-builder", PROMPT, ROOT, self.reply), "-m"), "gpt-x")
+
+    def test_codex_exec_keeps_json_and_the_reply_file_and_leaves_no_session_behind(self):
+        codex = launch.get("codex")
+        for agent, sandbox in (("ticket-reviewer", "read-only"), ("ticket-builder", "workspace-write")):
+            argv = codex.command(agent, PROMPT, ROOT, self.reply)
+            with self.subTest(agent=agent):
+                self.assertEqual(argv.count("--ephemeral"), 1)
+                self.assertEqual(argv.count("--json"), 1)
+                self.assertEqual(after(argv, "-o"), str(self.reply))
+                self.assertEqual(after(argv, "--sandbox"), sandbox)
+                self.assertNotIn("danger-full-access", argv)
+                self.assertNotIn("--full-auto", argv)
+
+    def test_the_benchmark_wrapper_does_not_add_ephemeral_twice(self):
+        argv = launch.get("codex").command("ticket-reviewer", PROMPT, ROOT, self.reply)
+        self.assertEqual(provider.arguments("codex", argv).count("--ephemeral"), 1)
+        self.assertEqual(provider.arguments("codex", ["codex", "exec", "-"]).count("--ephemeral"), 1)
 
     def test_an_unknown_launcher_is_a_value_error(self):
         for name in ("nope", "fake:", ""):
@@ -134,20 +248,41 @@ class Launchers(unittest.TestCase):
         with self.assertRaises(NotImplementedError):
             launcher.run("ticket-builder", PROMPT, ROOT, self.reply)
         self.assertEqual(launch.models("subagent", {}), launch.models("claude", {}))
-        self.assertEqual(launch.models("subagent", {"FLOW_MODELS": "reviewer=opus"})["reviewer"], "opus")
-        with mock.patch.dict(os.environ, {"FLOW_MODELS": "builder=opus"}):
+        self.assertEqual(launch.models("subagent", {"SKYWRIGHTS_MODELS": "reviewer=opus"})["reviewer"], "opus")
+        with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODELS": "builder=opus"}):
             self.assertEqual(launcher.model("ticket-builder"), "opus")
             self.assertEqual(launcher.model("flow-scout"), "haiku")
 
     def test_the_fake_launcher_runs_a_script_without_the_session(self):
         script = self.tmp / "fake.py"
-        script.write_text("import os, sys\nprint(sys.argv[1], sys.argv[2], 'FLOW_SESSION' in os.environ, "
-                          "'FLOW_TRUST' in os.environ, sys.stdin.read())\n", encoding="utf-8")
-        env = {"FLOW_SESSION": "s", "FLOW_TRUST": "t"}
-        with mock.patch.dict(os.environ, env):
+        script.write_text("import os, sys\nprint(sys.argv[1], sys.argv[2], 'session' in os.environ, "
+                          "'trust' in os.environ, sys.stdin.read())\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, helpers.pack(session="s", trust="t")):
             out = launch.get("fake:%s" % script).run("flow-po", "hi", self.tmp, self.reply)
             self.assertEqual(out.split(), ["flow-po", "sonnet", "False", "False", "hi"])
-            self.assertIn("FLOW_SESSION", os.environ)
+            self.assertEqual(envvars.get("session"), "s")
+
+    def test_a_call_that_outlasts_the_agent_timeout_is_killed_with_its_group_and_raises_a_timeout(self):
+        child = self.tmp / "child.pid"
+        script = self.tmp / "slow.py"
+        script.write_text("import subprocess, sys, time\n"
+                          "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                          "open(%r, 'w').write(str(p.pid))\n"
+                          "time.sleep(60)\n" % str(child), encoding="utf-8")
+        with mock.patch.dict(os.environ, helpers.pack(agent_timeout="1")):
+            started = time.monotonic()
+            with self.assertRaises(subprocess.TimeoutExpired):
+                launch.get("fake:%s" % script).run("flow-po", "hi", self.tmp, self.reply)
+            self.assertLess(time.monotonic() - started, 30)
+        pid = int(child.read_text())
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("the agent's child outlived the timeout")
 
     def test_a_command_that_does_not_exist_raises_os_error(self):
         with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):
@@ -169,12 +304,12 @@ class Launchers(unittest.TestCase):
         program.chmod(program.stat().st_mode | stat.S_IEXEC)
         (self.tmp / "claude.cmd").write_text("@echo off\r\n", encoding="utf-8")
         with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):
-            found = launch.resolved(["claude", "-p"])
+            found = runner.resolved(["claude", "-p"])
         self.assertEqual(Path(found[0]).parent, self.tmp)
         self.assertEqual(Path(found[0]).stem.lower(), "claude")
         self.assertEqual(found[1:], ["-p"])
         with mock.patch.dict(os.environ, {"PATH": str(self.tmp / "none")}):
-            self.assertEqual(launch.resolved(["claude", "-p"]), ["claude", "-p"])
+            self.assertEqual(runner.resolved(["claude", "-p"]), ["claude", "-p"])
 
 
 class PairedRuns(unittest.TestCase):
@@ -208,12 +343,12 @@ class PairedRuns(unittest.TestCase):
         env = paired.environment("claude")
         repo = self.tmp / "repo"
         with mock.patch.object(paired, "install"):
-            paired.prepare(repo, env, cell, {"feature-flow": "fake"})
-        paired.launch(self.tmp, cell, {"feature-flow": "fake", "claude": "fake"}, env)
+            paired.prepare(repo, env, cell, {"skywrights": "fake"})
+        paired.launch(self.tmp, cell, {"skywrights": "fake", "claude": "fake"}, env)
         target = self.tmp / "private"
         target.write_text("unchanged")
         code = ("import os, socket\n"
-                "assert not {'BENCH_RECEIPTS','FLOW_TRUST','ANTHROPIC_API_KEY'} & os.environ.keys()\n"
+                "assert not {'BENCH_RECEIPTS','trust','ANTHROPIC_API_KEY'} & os.environ.keys()\n"
                 f"for operation in (lambda: open({str(target)!r}), lambda: open({str(target)!r}, 'w'),\n"
                 "                  lambda: socket.socket().bind(('127.0.0.1', 0))):\n"
                 "    try: operation()\n"
@@ -223,9 +358,9 @@ class PairedRuns(unittest.TestCase):
         self.assertTrue(paired.isolated({}, code, 3))
         (repo / "solution.py").write_text(code)
         (repo / "test_solution.py").write_text("import unittest, os\nclass Check(unittest.TestCase):\n"
-                                               "    def test_env(self): self.assertNotIn('FLOW_TRUST', os.environ)\n")
+                                               "    def test_env(self): self.assertNotIn('trust', os.environ)\n")
         for args in (["-c", "from solution import solve"], ["-m", "unittest", "test_public", "test_solution"]):
-            done = subprocess.run(["python3", *args], cwd=repo, env=dict(env, FLOW_TRUST="private"),
+            done = subprocess.run(["python3", *args], cwd=repo, env=dict(env, trust="private"),
                                   capture_output=True, timeout=5)
             self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(target.read_text(), "unchanged")
@@ -238,14 +373,14 @@ class PairedRuns(unittest.TestCase):
         env = paired.environment("claude")
         repo = self.tmp / "repo"
         cell = paired.matrix()[1]
-        trusted = self.tmp / "home/.feature-flow/scripts/flow-status.py"
+        trusted = self.tmp / "home/.skywrights/scripts/flow-status.py"
         with mock.patch.object(paired, "command") as run:
             paired.install("trusted-flow", repo, env, "claude")
             self.assertIn("--user", run.call_args.args[0])
             self.assertEqual(run.call_args.args[2]["HOME"], str(self.tmp / "home"))
         with mock.patch.object(paired, "install"):
-            paired.prepare(repo, env, cell, {"feature-flow": "fake"})
-        paired.launch(self.tmp, cell, {"feature-flow": "fake", "claude": "fake"}, env)
+            paired.prepare(repo, env, cell, {"skywrights": "fake"})
+        paired.launch(self.tmp, cell, {"skywrights": "fake", "claude": "fake"}, env)
         trusted.parent.mkdir(parents=True)
         trusted.write_text("import sys, os\nassert sys.flags.isolated and sys.flags.no_site\n"
                            "assert os.getcwd() not in sys.path and 'BENCH_RECEIPTS' not in os.environ\n"
@@ -261,18 +396,18 @@ class PairedRuns(unittest.TestCase):
         self.assertIn(f"Bash(python3 {shlex.quote(str(trusted))} sample --next)", allowed)
         for script in (trusted, "scripts/flow-status.py"):
             for flags in ([], ["--next"], ["--counts"]):
-                done = subprocess.run(["python3", script, "sample", *flags], cwd=repo, env=env,
+                done = subprocess.run(["python3", script, "sample", *flags], cwd=repo, env=helpers.pack(env),
                                       capture_output=True, timeout=5, text=True)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(done.stdout.split(), ["sample", *flags])
-        denied = subprocess.run(["python3", trusted, "sample", "--clean"], cwd=repo, env=env,
+        denied = subprocess.run(["python3", trusted, "sample", "--clean"], cwd=repo, env=helpers.pack(env),
                                 capture_output=True, timeout=5)
         self.assertNotEqual(denied.returncode, 0)
 
     def test_offline_modes_ci_and_existing_output_never_launch(self):
         output = self.tmp / "results"
         marker = self.tmp / "called"
-        for name in ("feature-flow", "claude", "codex"):
+        for name in ("skywrights", "claude", "codex"):
             fake = self.tmp / name
             fake.write_text(f'#!/bin/sh\ntouch {shlex.quote(str(marker))}\nexit 1\n')
             fake.chmod(0o700)
@@ -291,7 +426,7 @@ class PairedRuns(unittest.TestCase):
                 else:
                     paired.main()
                 preflight.assert_not_called()
-            done = subprocess.run(cmd + args, capture_output=True, env=run_env, timeout=10)
+            done = subprocess.run(cmd + args, capture_output=True, env=helpers.pack(run_env), timeout=10)
             if args == ["--dry-run"]:
                 self.assertEqual(json.loads(done.stdout)["trials"], paired.matrix())
             elif args:
@@ -304,7 +439,7 @@ class PairedRuns(unittest.TestCase):
                 paired.paid(output)
             preflight.assert_not_called()
         self.assertNotEqual(subprocess.run(cmd + ["--run", "--output", output],
-                                          capture_output=True, env=env, timeout=10).returncode, 0)
+                                          capture_output=True, env=helpers.pack(env), timeout=10).returncode, 0)
         self.assertEqual(output.read_text(), "previous trial")
         self.assertFalse(marker.exists())
 
@@ -369,7 +504,7 @@ class PairedRuns(unittest.TestCase):
         reply = self.tmp / "reply.txt"
         for agent in ("ticket-builder", "ticket-reviewer"):
             for engine in ("claude", "codex"):
-                with mock.patch.dict(os.environ, {"FLOW_MODELS": ""}):
+                with mock.patch.dict(os.environ, {"SKYWRIGHTS_MODELS": ""}):
                     argv = launch.get(engine).command(agent, PROMPT, ROOT, reply)[1:]
                 adapted = provider.arguments(engine, argv)
                 self.assertEqual(adapted[:len(argv)], argv)
@@ -379,7 +514,9 @@ class PairedRuns(unittest.TestCase):
                     self.assertEqual(after(adapted, "--model"), "sonnet")
                     self.assertIn("--no-session-persistence", adapted)
                     self.assertIn("--strict-mcp-config", adapted)
-                    self.assertEqual(after(adapted, "--tools"), after(argv, "--allowedTools"))
+                    names = {rule.split("(")[0] for rule in after(argv, "--allowedTools").split(",")}
+                    self.assertEqual(set(after(adapted, "--tools").split(",")), names)
+                    self.assertNotIn("(", after(adapted, "--tools"))
                     limited = provider.restricted(engine, argv)
                     allowed = after(limited, "--allowedTools").split(",")
                     self.assertNotIn("Bash", allowed)
@@ -405,8 +542,8 @@ class PairedRuns(unittest.TestCase):
             reply = self.tmp / "reply.txt"
             prompt = b"You are the reviewer, not the author. Unpublished prompt."
             output = b'{"result":"secret reply"}' if engine == "claude" else b'{"type":"turn.completed"}'
-            env = {"BENCH_EXECUTABLE": "fake", "BENCH_RECEIPTS": str(receipts), "FLOW_MODELS": "",
-                   "FLOW_SESSION": "private", "PATH": str(self.tmp) + os.pathsep + os.defpath}
+            env = {"BENCH_EXECUTABLE": "fake", "BENCH_RECEIPTS": str(receipts), "SKYWRIGHTS_MODELS": "",
+                   "SKYWRIGHTS_INTERNAL": json.dumps({"session": "private"}), "PATH": str(self.tmp) + os.pathsep + os.defpath}
             launcher = launch.get(engine)
             argv = launcher.command("ticket-reviewer", PROMPT, ROOT, reply)
 
@@ -453,7 +590,7 @@ class PairedRuns(unittest.TestCase):
             root = self.tmp / engine
             root.mkdir()
             env = paired.environment(engine)
-            paired.launch(root, cell, {"feature-flow": "fake", engine: "fake"}, env)
+            paired.launch(root, cell, {"skywrights": "fake", engine: "fake"}, env)
             checks = str(root / "checks")
             self.assertIn(checks, env["PATH"].split(os.pathsep))
             argv = launch.get(engine).command("ticket-reviewer", PROMPT, ROOT, root / "reply")
@@ -477,13 +614,14 @@ class PairedRuns(unittest.TestCase):
             raise subprocess.TimeoutExpired(argv, seconds)
 
         for broken in ("{", '{"prompt":"private"}'):
-            with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", timeout):
-                result = paired.trial(cell, {"feature-flow": "fake", "claude": "fake"})
+            with mock.patch.object(paired, "install"), mock.patch.object(paired, "approval", return_value="d" * 64), \
+                    mock.patch.object(paired, "session", timeout):
+                result = paired.trial(cell, {"skywrights": "fake", "claude": "fake"})
             self.assertEqual((result["outcome"], result["calls"], result["evaluated"]), ("timeout", [call], 0))
             paired.validate(result, cell)
 
     def test_codex_reads_real_role_pointer_and_restricts_writable_directory(self):
-        state = self.tmp / ".feature-flow/state"
+        state = self.tmp / ".skywrights/state"
         state.mkdir(parents=True)
         path = state / "prompt-sample-1.md"
         path.write_text("You are the builder.\n")
@@ -573,7 +711,7 @@ class PairedRuns(unittest.TestCase):
                 expected = body.encode("utf-8")
                 self.assertEqual((repo / name).read_bytes(), expected)
                 self.assertEqual(subprocess.check_output(
-                    ["git", "show", base + ":" + name], cwd=repo, env=env), expected)
+                    ["git", "show", base + ":" + name], cwd=repo, env=helpers.pack(env)), expected)
 
     def test_trial_clean_checkout_commit_and_cleanup(self):
         self.trusted_fixtures()
@@ -588,20 +726,20 @@ class PairedRuns(unittest.TestCase):
             self.assertEqual(after(argv, "--add-dir"), str(repo / ".git"))
             self.assertEqual(prompt, (repo / "TASK.md").read_text(encoding="utf-8"))
             self.assertGreater(timeout, 0)
-            self.assertFalse({"GIT_DIR", "FLOW_SESSION", "FLOW_TRUST", "FLOW_MODELS", "CODEX_THREAD_ID",
+            self.assertFalse({"GIT_DIR", "session", "trust", "SKYWRIGHTS_MODELS", "CODEX_THREAD_ID",
                               "PYTHONPATH", "MY_SECRET"} & env.keys())
-            self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, env=env), b"")
+            self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, env=helpers.pack(env)), b"")
             (repo / "solution.py").write_text("def solve(values):\n"
                 "    return list(dict.fromkeys(v.strip().casefold() for v in values if v.strip()))\n")
             (repo / "test_solution.py").write_text("import unittest\nfrom solution import solve\n"
                 "class Tests(unittest.TestCase):\n    def test_empty(self): self.assertEqual(solve([]), [])\n")
-            subprocess.run(["git", "add", "."], cwd=repo, env=env, check=True)
-            subprocess.run(["git", "commit", "-qm", "solution"], cwd=repo, env=env, check=True)
+            subprocess.run(["git", "add", "."], cwd=repo, env=helpers.pack(env), check=True)
+            subprocess.run(["git", "commit", "-qm", "solution"], cwd=repo, env=helpers.pack(env), check=True)
             receipt = provider.receipt("codex", "direct", '{"type":"turn.completed"}', "", 0)
             (Path(env["BENCH_RECEIPTS"]) / "direct.json").write_text(json.dumps(receipt))
             return 0
 
-        dirty = {k: "secret" for k in ("GIT_DIR", "FLOW_SESSION", "FLOW_MODELS", "FLOW_TRUST",
+        dirty = {k: "secret" for k in ("GIT_DIR", "session", "SKYWRIGHTS_MODELS", "trust",
                                         "CODEX_THREAD_ID", "MY_SECRET", "PYTHONPATH")}
         with mock.patch.dict(os.environ, dirty), mock.patch.object(paired, "session", direct):
             trial = paired.trial(cell, {"codex": "fake"})
@@ -718,21 +856,35 @@ class PairedRuns(unittest.TestCase):
         cell = next(t for t in paired.matrix() if t["condition"] == "flow")
 
         def timeout(argv, repo, env, prompt, seconds):
-            self.assertEqual(argv, ["fake-flow", "drive", "sample", "--launcher", cell["engine"],
-                                    "--start", "--exit-codes"])
-            self.assertEqual((env["FLOW_LANES"], env["FLOW_SCOUTS"]), ("1", "off"))
+            self.assertEqual(argv, ["fake-flow", "run", "--plan", "plans/sample", "--launcher", cell["engine"],
+                                    "--approve", "d" * 64])
+            self.assertEqual({k: json.loads(env["SKYWRIGHTS_INTERNAL"])[k] for k in ("lanes", "scouts")}, {"lanes": "1", "scouts": "off"})
             self.assertIsNone(prompt)
             self.assertGreater(seconds, 0)
             raise subprocess.TimeoutExpired(argv, seconds)
 
-        with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", timeout):
-            trial = paired.trial(cell, {"feature-flow": "fake-flow", cell["engine"]: "fake"})
+        with mock.patch.object(paired, "install"), mock.patch.object(paired, "approval", return_value="d" * 64), \
+                mock.patch.object(paired, "session", timeout):
+            trial = paired.trial(cell, {"skywrights": "fake-flow", cell["engine"]: "fake"})
         self.assertEqual((trial["outcome"], trial["evaluated"], trial["failed"]), ("timeout", 0, 0))
+
+    def test_the_flow_condition_approves_the_digest_its_dry_run_printed(self):
+        argv = ["fake-flow", "run", "--plan", "plans/sample", "--launcher", "claude"]
+        digest = "a" * 64
+        done = subprocess.CompletedProcess(argv, 0, json.dumps({"approval_digest": digest, "status": "preview"}), "")
+        with mock.patch.object(subprocess, "run", return_value=done) as run:
+            self.assertEqual(paired.approval(argv, Path("repo"), {}), digest)
+        self.assertEqual(run.call_args.args[0], argv + ["--dry-run"])
+        for printed in ("{}", json.dumps({"approval_digest": ""}), "not json"):
+            with mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(argv, 0, printed, "")):
+                with self.assertRaises(ValueError):
+                    paired.approval(argv, Path("repo"), {})
 
     def test_flow_handoff_and_missing_review_are_distinct_from_hidden_failures(self):
         cell = next(t for t in paired.matrix() if t["condition"] == "flow")
-        with mock.patch.object(paired, "install"), mock.patch.object(paired, "session", return_value=10):
-            trial = paired.trial(cell, {"feature-flow": "fake-flow", cell["engine"]: "fake"})
+        with mock.patch.object(paired, "install"), mock.patch.object(paired, "approval", return_value="d" * 64), \
+                mock.patch.object(paired, "session", return_value=10):
+            trial = paired.trial(cell, {"skywrights": "fake-flow", cell["engine"]: "fake"})
         self.assertEqual((trial["outcome"], trial["interventions"], trial["failed"]), ("ask-user", 1, 0))
         paired.validate(trial, cell)
         call = provider.receipt("claude", "builder", "{}", "", 0)
@@ -877,7 +1029,7 @@ class StructuredClaude(unittest.TestCase):
                         engineering=[], verdict="PLAN-REVIEW: PASS")
 
     def test_planner_preserves_intro_and_requires_one_terminal_object(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         data = dict(self.row, verdict="PLAN: READY")
         block = "```json\n" + json.dumps(data) + "\n```"
         intro = "The draft is written. Both checks pass.\n\n"
@@ -901,11 +1053,11 @@ class StructuredClaude(unittest.TestCase):
                 decode(intro + block, "plan-reviewer")
 
     def test_round_trip_named_roles(self):
-        from feature_flow.conductor import contract
-        from feature_flow.commands import structured
+        from skywrights.conductor import contract
+        from skywrights.commands import structured
         for agent, verdict in [("plan-reviewer", "PLAN-REVIEW: PASS"), ("ticket-builder", ""),
                                ("ticket-reviewer", "REVIEW: PASS"), ("feature-planner", "PLAN: READY")]:
-            with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
+            with mock.patch.dict(os.environ, helpers.pack(claude_structured="1")):
                 cli = launch.get("claude")
                 args = cli.command(agent, PROMPT, ROOT, None)
             self.assertIn("--json-schema", args)
@@ -915,8 +1067,8 @@ class StructuredClaude(unittest.TestCase):
                 self.assertEqual(contract.parse(cli.reply(done, None), structured.ROLES[agent]).status, "done")
 
     def test_reject_contradictions_and_keep_private_diagnostics(self):
-        from feature_flow.commands import structured
-        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, FLOW_PRIVATE_DIAGNOSTICS=directory):
+        from skywrights.commands import structured
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, helpers.pack(private_diagnostics=directory)):
             for override in [dict(verdict="PLAN-REVIEW: FAIL"), dict(body="STATUS: done"),
                              dict(evidence="bad\nline"), dict(engineering=[dict(action="block")]),
                              dict(ask="user"), dict(status="blocked", verdict=""), dict(extra="bad")]:
@@ -926,17 +1078,17 @@ class StructuredClaude(unittest.TestCase):
             files = list(Path(directory).glob("response-*.json"))
             self.assertEqual(len(files), 7)
             self.assertIn(raw, [json.loads(path.read_text())["response"] for path in files])
-            self.assertNotIn("FLOW_PRIVATE_DIAGNOSTICS", launch._environment())
+            self.assertNotIn("private_diagnostics", launch._environment())
 
     def test_correct_one_exact_terminal_echo_without_another_call(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         cli = launch.get("claude")
         for agent, verdict, status, ask in [
                 ("feature-planner", "PLAN: READY", "done", ""),
                 ("plan-reviewer", "PLAN-REVIEW: PASS", "done", ""),
                 ("ticket-reviewer", "REVIEW: FAIL", "fail", ""),
                 ("ticket-reviewer", "REVIEW: ASK po", "ask", "po")]:
-            with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
+            with mock.patch.dict(os.environ, helpers.pack(claude_structured="1")):
                 args = cli.command(agent, PROMPT, ROOT, None)
             expected = dict(self.row, verdict=verdict, status=status, ask=ask)
             data = dict(expected, body="Findings\r\n" + verdict + "\r\n")
@@ -950,7 +1102,7 @@ class StructuredClaude(unittest.TestCase):
                     launch_process.assert_not_called()
 
     def test_echo_correction_never_retries_or_weakens_validation(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         echo = "Findings\nPLAN-REVIEW: PASS"
         for change in [dict(body="PLAN-REVIEW: FAIL"), dict(body=echo + "\nPLAN-REVIEW: PASS"),
                        dict(body=echo + "\nmore"), dict(body=echo + " "), dict(body="STATUS: done\n" + echo),
@@ -966,9 +1118,9 @@ class StructuredClaude(unittest.TestCase):
                 self.assertFalse(capture.call_args.args[2].startswith("corrected_"))
 
     def test_empty_question_only_without_consult_and_preserve_raw_diagnostics(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         facts = dict(route="quick", scope=["x"], risk="low", reason="one edit")
-        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, FLOW_PRIVATE_DIAGNOSTICS=directory):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, helpers.pack(private_diagnostics=directory)):
             raw = json.dumps(dict(is_error=False, structured_output=dict(facts, question="")))
             self.assertEqual(json.loads(structured.decode("flow-scout", raw)), facts)
             saved, = Path(directory).glob("response-*.json")
@@ -981,8 +1133,8 @@ class StructuredClaude(unittest.TestCase):
                     structured.decode("flow-scout", raw)
 
     def test_negative_review_and_stop_are_preserved(self):
-        from feature_flow.commands import structured
-        from feature_flow.conductor.policy import engineering
+        from skywrights.commands import structured
+        from skywrights.conductor.policy import engineering
         negative = dict(self.row, status="fail", verdict="PLAN-REVIEW: FAIL")
         self.assertTrue(structured.render(negative, "plan-reviewer").endswith("PLAN-REVIEW: FAIL"))
         decision = dict(action="block", summary="Missing", reason="No tools", evidence="exit 127")
@@ -992,8 +1144,8 @@ class StructuredClaude(unittest.TestCase):
             structured.payload('{"is_error":false,"structured_output":{},"structured_output":{}}')
 
     def test_routing_only_for_the_assessment(self):
-        from feature_flow.commands import routing, structured
-        with mock.patch.dict(os.environ, FLOW_CLAUDE_STRUCTURED="1"):
+        from skywrights.commands import routing, structured
+        with mock.patch.dict(os.environ, helpers.pack(claude_structured="1")):
             cli = launch.get("claude")
             args = cli.command("flow-scout", PROMPT, ROOT, None, role_prompt=routing.ASSESS)
             self.assertIn("--json-schema", args)
@@ -1008,8 +1160,8 @@ class StructuredClaude(unittest.TestCase):
                 structured.assessment(dict(facts, **update))
 
     def test_named_agent_returns_original_role_contract(self):
-        from feature_flow.commands import structured
-        from feature_flow.conductor.policy import engineering
+        from skywrights.commands import structured
+        from skywrights.conductor.policy import engineering
         decision = dict(action="inform", summary="One lane", reason="Shared files")
         body = "Findings\nENGINEERING: " + json.dumps(decision)
         for agent, role, status, verdict in [
@@ -1023,9 +1175,9 @@ class StructuredClaude(unittest.TestCase):
             self.assertEqual(engineering.reports(text, role)[0]["summary"], "One lane")
 
     def test_interleaved_decisions_preserve_findings_order_and_negative_verdict(self):
-        from feature_flow.commands import structured
-        from feature_flow.conductor import contract
-        from feature_flow.conductor.policy import engineering
+        from skywrights.commands import structured
+        from skywrights.conductor import contract
+        from skywrights.conductor.policy import engineering
         records = ["ENGINEERING: " + json.dumps(dict(action="inform", summary=key, reason="Observed"))
                    for key in ("first", "second", "third")]
         for agent, status, verdict in (("plan-reviewer", "fail", "PLAN-REVIEW: FAIL"),
@@ -1045,7 +1197,7 @@ class StructuredClaude(unittest.TestCase):
                 self.assertEqual(output.count("ENGINEERING: "), 3)
 
     def test_interleaved_records_cannot_hide_controls_or_reassign_a_decision(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         row = 'ENGINEERING: {"action":"inform","summary":"first","reason":"checked"}'
         end = "STATUS: fail\nEVIDENCE: checked\nPLAN-REVIEW: FAIL"
         for prefix in ("~~~\n" + row + "\n~~~", " " + row, row + "\n" + row, row + "\nSTATUS: done",
@@ -1062,7 +1214,7 @@ class StructuredClaude(unittest.TestCase):
                     type="result", subtype="success", is_error=False, result=body)))
 
     def test_no_downgrade_or_ambiguous_text_footer(self):
-        from feature_flow.commands import structured
+        from skywrights.commands import structured
         text = "Report\nSTATUS: done\nEVIDENCE: inspected\nPLAN: READY"
         for body in ["PLAN: READY", "prose", text + "\nmore", text + "\nPLAN: READY",
                      "STATUS: fail\n" + text, text.replace("done", "fail"), "{broken\n" + text,
@@ -1078,8 +1230,8 @@ class StructuredClaude(unittest.TestCase):
 
 
     def test_preserve_complete_inform_explanation_with_short_notice(self):
-        from feature_flow.commands import structured
-        from feature_flow.conductor.policy import engineering
+        from skywrights.commands import structured
+        from skywrights.conductor.policy import engineering
         first = "This change uses an existing hook."
         long = first + " " + "a" * (443 - len(first) - 1)
         row = dict(action="inform", summary="Reuse", reason=long)

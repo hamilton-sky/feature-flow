@@ -12,7 +12,7 @@ Follow the repo's documented ticket location if it has one. Otherwise they are i
 
 ## Step 2: Pre-flight
 
-Run `git status --porcelain`. Files listed in `.feature-flow/installed.txt`, and that list itself, are feature-flow's own install and do not count, and neither does untracked Python bytecode (`__pycache__/`, `*.pyc`).
+Run `git status --porcelain`. Files listed in `.skywrights/installed.txt`, and that list itself, are skywrights's own install and do not count, and neither does untracked Python bytecode (`__pycache__/`, `*.pyc`).
 
 - Clean: continue.
 - Dirty, manual: show the files and offer to commit, stash, or continue anyway.
@@ -20,7 +20,7 @@ Run `git status --porcelain`. Files listed in `.feature-flow/installed.txt`, and
 
 ## Step 3: Confirm the assignment
 
-**Assigned ticket or batch** — Use the exact ticket paths, order, branch and worktree from the assignment. Check that blockers are resolved. Expect a claimed ticket for a story and an open ticket otherwise. Other lanes can see a different first ready ticket. Never substitute it. If the assignment is stale, report the conflict and stop.
+**Assigned ticket or batch** — Use the exact ticket paths and order from the assignment. Check that blockers are resolved. Expect a claimed ticket for a story and an open ticket otherwise. Another ticket may look ready. Never substitute it. If the assignment is stale, report the conflict and stop.
 
 **Unassigned manual session only** — Run `python3 scripts/flow-status.py <feature> --next`. Use the printed path on exit 0. Stop on exit 10 (complete) or explain the blockers on exit 11. Without the script, pick the lowest numbered open ticket with all blockers resolved.
 
@@ -35,8 +35,6 @@ Run `git status --porcelain`. Files listed in `.feature-flow/installed.txt`, and
 - Any `## Review findings` in the ticket. They are mandatory fixes from an independent review or the floor guard. Deal with every one first, then prove them again. If you think a finding is wrong, do not skip it silently: say why, with evidence, under **Review fixes** in the Answer.
 
 If the plan has acceptance tests under `plans/<feature>/acceptance/`, a tester wrote them from `spec.md` before the build. You may run them with commands.md's `Acceptance:` command to see where the feature stands, but never change them: the floor guard fails any change there. The conductor runs them once every ticket is resolved.
-
-If the conductor gave you a folder to work in (a lane: a worktree on its own branch while other tickets are built beside yours), change to it first and do everything there: read, edit, run, commit. Never touch a file outside it, never switch its branch, and never merge or rebase.
 
 On a retry, group outstanding findings by cause. Reproduce the reported failures and check for the same mistake in nearby code. Address the whole set in this attempt, within the approved scope. Keep every required check.
 
@@ -62,12 +60,22 @@ Proceed?
 - **Stay inside `Touches:`.** When the ticket has a `Touches:` line, change only the paths it names (the ticket's own Status and Answer and appended lines in `map.md` and `learnings.md` aside). The conductor sends back a build that changes anything else. If the work cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint.
 - Stay inside the ticket. **No silent refactoring** of neighboring code. Within the requested change, use clear names, extract helpers when they clarify responsibilities, and explain consequential assumptions. Follow the project’s rules.
 - **Lazy about the solution, never about reading.** Read every file you will touch first. Then take the smallest solution, in this order: does it need to exist at all? is it already in the codebase? the standard library? a native feature of the platform? a dependency that is already installed? Only then write new code. Never cut: validation at trust boundaries, handling that prevents data loss, security, accessibility, or anything the ticket asks for.
-- **`Test first: yes`**: write the failing test first. Commit the new or changed test files alone first (message `test(<feature>): NN failing test`, no other files), and see the Test command fail for the right reason. Then write the code and commit as Step 10 says. The conductor checks this: it runs the Test command at that commit and sends the ticket back if it passed or if no test-only commit exists. If you wrote production code before the test, delete it and start from the test.
+- **`Test first: yes`**: the conductor calls you twice. In the red call you write the failing test and commit only the new or changed test files, in one commit (message `test(<feature>): NN failing test`, no other files, no code under test, no Status change), then stop. The conductor itself runs that test once at your commit, in this checkout, and records the commit. It sends the red call back if the commit holds anything but test files, is not one new commit on top of where you started, or if the test passes. In the fix call it tells you the red commit: make that test pass and commit as Step 10 says, without changing the red commit's test files. The ticket is refused if they change. If you wrote production code before the test, take it out and start from the test.
 - **Never weaken the bar to pass it.** No skipped or deleted tests, no silenced linters or type checks, no empty catches, no lowered thresholds, no edits to lint, test or CI config, unless the ticket has a `Floor: allow` line for it. If the bar cannot be met, stop and go to Failure handling.
-- **Do not edit the flow's own code or its run state**: `feature_flow/`, feature-flow's own files in `scripts/` (`flow.py`, `flow-status.py`, `gate.py`, `floor-guard.py`, `flow-view.py`, `flow-trust.py`), the guides, the roles, and the run state in `.feature-flow/state/`. Only `Floor: allow flow-edit` on the ticket allows the code edits, never the run state, and never `flow-trust.py`: the skill pins its hash, so a changed runner stops the run. The session stops the run if they change.
+- **Do not edit the flow's own code or its run state**: `skywrights/`, skywrights's own files in `scripts/` (`flow.py`, `flow-status.py`, `gate.py`, `floor-guard.py`, `flow-trust.py`), the guides, the roles, and the run state in `.skywrights/state/`. Only `Floor: allow flow-edit` on the ticket allows the code edits, never the run state, and never `flow-trust.py`: the skill pins its hash, so a changed runner stops the run. The session stops the run if they change.
 - Focused tests (`.only(`, `fit(`, `fdescribe(`) and skipped tests are findings.
 - `settle` ticket: write no code. Weigh the options and write the decision, the reasons and the rejected alternatives in the Answer. If the decision is truly the user's, ask (manual) or stop and go to Failure handling (auto).
 - `convert` ticket: run the converter, read its counts, and compare them with the ticket.
+
+### Helpers (optional)
+
+Split the work only on a larger ticket whose parts touch separate files. Never on a small one. You decide; the conductor still sees one ticket, runs its checks once and reviews it as one unit. If you cannot start helper agents (no subagent tool, as in Codex), work alone.
+
+- Make the shared changes yourself first: types, interfaces, wiring.
+- Give each helper (`flow-helper`) a fixed list of files it alone owns, inside `Touches:`. No two helpers share a file, so no locks are needed. At most 3 or 4 helpers, one level deep: helpers never start helpers.
+- A helper edits only its files and never commits. If it needs another file it stops and reports; you decide.
+- Check that each helper stayed in its files, join the work, run the checks once and commit once. The footprint check sees the whole diff, helpers' changes included.
+- Helpers cost tokens too; the launcher may or may not report them inside the call's usage.
 
 ## Step 8: Prove it
 
@@ -140,7 +148,7 @@ Next ready: MM <title>      (or: feature complete)
 
 Use the response ending supplied with the assignment.
 
-In manual mode add `Continue in a fresh session with the feature-flow skill for <feature>` before the response ending.
+In manual mode add `Continue in a fresh session with the skywrights skill for <feature>` before the response ending.
 
 ## Failure handling
 

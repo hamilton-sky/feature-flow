@@ -17,7 +17,7 @@ class PairedRecovery(unittest.TestCase):
     def setUp(self):
         self.flow = fixtures.GateNote()
         self.addCleanup(self.flow.doCleanups)
-        self.flow.plan((("01-a", "A", "—", ["Level: 3"]), ("02-b", "B", "01", [])), FLOW_REVIEWERS="2")
+        self.flow.plan((("01-a", "A", "—", ["Level: 3"]), ("02-b", "B", "01", [])), reviewers="2")
         self.assertTrue(self.flow.to_review().endswith(" pair"))
         code, prompts = self.flow.repo.flow("prompt", "file", **self.flow.env)
         self.assertEqual(code, 0, prompts)
@@ -37,13 +37,23 @@ class PairedRecovery(unittest.TestCase):
         self.assertEqual(self.submit(PASS, spec + PASS), (0, "OK"))
         self.assertTrue(self.flow.next().startswith("BUILD " + fixtures.T2))
 
+    def test_conflicting_status_lines_in_one_pair_member_are_not_a_pass(self):
+        double = "STATUS: fail\nEVIDENCE: x\n" + PASS + "STATUS: done\n"
+        code, reply = self.submit(PASS, double)
+        self.assertNotEqual((code, reply), (0, "OK"))
+        self.assertNotIn("VERDICT-PASS", self.flow.repo.log())
+
+    def test_identical_status_repeats_and_fenced_examples_in_a_pair_member_still_pass(self):
+        fenced = "```\nSTATUS: fail\n```\n" + PASS
+        self.assertEqual(self.submit(PASS, fenced), (0, "OK"))
+
     def test_unknown_ticket_cannot_excuse_an_unmet_check(self):
         spec = "- Acceptance run: size NOT MET for ticket 99, not for this ticket.\n"
         self.assertEqual(self.submit(PASS, spec + PASS), (0, "OK"))
         self.assertTrue(self.flow.next().startswith("BUILD " + fixtures.T1))
 
     def test_scope_and_acceptance_conflicts(self):
-        from feature_flow.conductor.policy.review import unmet
+        from skywrights.conductor.policy.review import unmet
 
         for line in ("- scope: OK", "- scope: OK.", "- Scope: OK. The range is a..b."):
             self.assertFalse(unmet(line), line)
@@ -86,7 +96,7 @@ class PairedRecovery(unittest.TestCase):
         code, reply = self.submit(NEGATIVE, PASS)
         self.assertEqual(code, 0, reply)
         self.assertTrue(reply.startswith("RETRY paired review reply"))
-        history = self.flow.repo.path(".feature-flow/state/review-history/f")
+        history = self.flow.repo.path(".skywrights/state/review-history/f")
         self.assertTrue(any("major - compatibility regression" in path.read_text(encoding="utf-8")
                             for path in history.glob("*.md")))
         self.assertEqual(self.flow.repo.head(), head)

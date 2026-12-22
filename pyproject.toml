@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "feature-flow-cli"
+name = "skywrights"
 dynamic = ["version"]
-description = "A ticket-graph workflow for coding agents: installs the feature-flow skill into a repo"
+description = "Skywrights by Sky Studio: a lightweight SDLC orchestration engine for AI coding agents"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -22,88 +22,76 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-blocks = ["jsonschema>=4.20,<5"]
-mcp = ["jsonschema>=4.20,<5", "mcp>=1.30,<2; python_version >= '3.10'"]
-# a separate tool the scouts and reviewers ask when it is installed (feature_flow/conductor/codeintel.py); never imported
-codeintel = ["codecortex>=0.29"]
-# pyrepnix, which feature_flow/conductor/health.py runs at a run's start and end when it is on PATH; never imported
+# pyrepnix, which skywrights/conductor/health.py runs at a run's start and end when it is on PATH; never imported
 health = ["pyrepnix>=0.2.1; python_version >= '3.10'"]
 
 [project.urls]
-Homepage = "https://github.com/hamilton-sky/feature-flow"
-Source = "https://github.com/hamilton-sky/feature-flow"
+Homepage = "https://github.com/hamilton-sky/skywrights"
+Source = "https://github.com/hamilton-sky/skywrights"
 
 [project.scripts]
-feature-flow = "feature_flow.command:main"
-feature-flow-cli = "feature_flow.command:main"
+skywrights = "skywrights.command:main"
 
-# the skills, roles, guides and scripts ship inside the package, in feature_flow/_bundle/,
-# so `feature-flow install` works without a checkout
+# the skills, roles, guides and scripts ship inside the package, in skywrights/_bundle/,
+# so `skywrights install` works without a checkout
 [tool.setuptools]
 packages = [
-    "feature_flow",
-    "feature_flow.commands",
-    "feature_flow.conductor",
-    "feature_flow.conductor.policy",
-    "feature_flow.conductor.phases",
-    "feature_flow.conductor.schedulers",
-    "feature_flow.conductor.handlers",
-    "feature_flow.infra",
-    "feature_flow.pages",
-    "feature_flow.plan",
-    "feature_flow.verify",
-    "feature_flow._forkboard",
-    "feature_flow._bundle.skills",
-    "feature_flow._bundle.agents",
-    "feature_flow._bundle.guides",
-    "feature_flow._bundle.adapters",
-    "feature_flow._bundle.scripts",
+    "skywrights",
+    "skywrights.commands",
+    "skywrights.conductor",
+    "skywrights.conductor.policy",
+    "skywrights.conductor.phases",
+    "skywrights.conductor.schedulers",
+    "skywrights.conductor.handlers",
+    "skywrights.infra",
+    "skywrights.plan",
+    "skywrights.verify",
+    "skywrights._bundle.skills",
+    "skywrights._bundle.agents",
+    "skywrights._bundle.guides",
+    "skywrights._bundle.adapters",
+    "skywrights._bundle.scripts",
 ]
 include-package-data = false
 
 [tool.setuptools.package-dir]
-"feature_flow._forkboard" = "packages/forkboard/forkboard"  # the brainstorm's review page, its own package
-"feature_flow._bundle.skills" = "skills"
-"feature_flow._bundle.agents" = "agents"
-"feature_flow._bundle.guides" = "guides"
-"feature_flow._bundle.adapters" = "adapters"
-"feature_flow._bundle.scripts" = "scripts"
+"skywrights._bundle.skills" = "skills"
+"skywrights._bundle.agents" = "agents"
+"skywrights._bundle.guides" = "guides"
+"skywrights._bundle.adapters" = "adapters"
+"skywrights._bundle.scripts" = "scripts"
 
 [tool.setuptools.package-data]
-"feature_flow.plan" = ["block_data/v1/*.json", "block_data/v1/blocks/*.json", "block_data/v1/examples/*.json", "block_data/v2/*.json", "block_data/v2/blocks/*.json", "block_data/v3/*.json", "block_data/v3/blocks/*.json"]
-"feature_flow._forkboard" = ["assets/*", "themes/*"]
-"feature_flow._bundle.skills" = ["**/*"]
-"feature_flow._bundle.agents" = ["*.md"]
-"feature_flow._bundle.guides" = ["**/*"]
-"feature_flow._bundle.adapters" = ["codex/**/*"]
-"feature_flow._bundle.scripts" = ["*.py", "*.html"]
+"skywrights._bundle.skills" = ["**/*"]
+"skywrights._bundle.agents" = ["*.md"]
+"skywrights._bundle.guides" = ["**/*"]
+"skywrights._bundle.adapters" = ["codex/**/*"]
+"skywrights._bundle.scripts" = ["*.py", "*.html"]
 
 [tool.setuptools.dynamic]
-version = { attr = "feature_flow.__version__" }
+version = { attr = "skywrights.__version__" }
 
 [tool.ruff]
 target-version = "py39"
-extend-exclude = ["plans/*/acceptance"]
 
 [tool.ruff.lint]
 select = ["E9", "F"]  # syntax errors and real mistakes: unused or undefined names, not style
 
 [tool.ruff.lint.per-file-ignores]
 # names kept importable from where they used to live (tests and older callers import them from here)
-"feature_flow/conductor/facade.py" = ["F401"]
-"feature_flow/conductor/lanes.py" = ["F401"]
-"feature_flow/conductor/block_add_check.py" = ["F401"]
+"skywrights/conductor/facade.py" = ["F401"]
+"skywrights/conductor/lanes.py" = ["F401"]
 
-# tools for working on feature-flow itself, never installed with the package. The "code health" job in
+# tools for working on skywrights itself, never installed with the package. The "code health" job in
 # .github/workflows/tests.yml runs them as a report that does not fail the build (see CONTRIBUTING.md)
 [dependency-groups]
 dev = ["coverage>=7.10", "pip-audit>=2.7", "ruff==0.16.9", "pyrepnix>=0.4.0; python_version >= '3.10'"]
 
 [tool.coverage.run]
-source = ["feature_flow", "packages/forkboard/forkboard"]
+source = ["skywrights"]
 branch = true
 parallel = true
-# many tests run the feature-flow CLI in a child process; measure those too
+# many tests run the skywrights CLI in a child process; measure those too
 patch = ["subprocess"]
 
 [tool.coverage.report]
@@ -119,10 +107,6 @@ command = "python tests/shard.py all 4"  # four local shards side by side, inste
 [tool.pyrepnix.tests.suites."tests/py"]
 import-cwd = "."
 import-path = ["tests/py"]
-
-[tool.pyrepnix.tests.suites."packages/forkboard/tests"]
-import-cwd = "."
-import-path = ["packages/forkboard/tests", "packages/forkboard"]
 
 [[tool.pyrepnix.probes]]
 id = "verification-evidence"

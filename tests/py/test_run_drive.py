@@ -5,27 +5,71 @@ import subprocess
 import sys
 import unittest
 
+from helpers import slow
 from test_drive import Fixture, T1, T2
-from test_drive_session import doctor
+from test_drive_session import doctor, fresh_machine
 
-from feature_flow.commands import drive_session
+from skywrights.commands import drive_session
+
+
+def raw(fx, *args):
+    return subprocess.run([sys.executable, "-m", "skywrights", "run", "--launcher", fx.fake(), *args],
+                          env=fx.env(), cwd=fx.repo.dir, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          timeout=300)
 
 
 class RunDrive(unittest.TestCase):
     def invoke(self, fx, expected, *args):
-        done = subprocess.run([sys.executable, "-m", "feature_flow", "run", "--non-interactive",
-                               "--launcher", fx.fake(), *args], env=fx.env(), cwd=fx.repo.dir,
-                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
-        folder = fx.repo.path(".feature-flow/state")
+        done = raw(fx, "--non-interactive", *args)
+        folder = fx.repo.path(".skywrights/state")
         if drive_session.path(folder, "f").is_file():
             secrets = drive_session.read(folder, "f")
-            for key in ("FLOW_TRUST", "FLOW_SESSION"):
+            for key in ("trust", "session"):
                 leaked = secrets[key] in done.stderr or secrets[key] in done.stdout
                 self.addCleanup(self.assertFalse, leaked, key + " leaked into CI output")
         self.assertEqual(done.returncode, expected, done.stdout)
         result = json.loads(done.stdout)
         self.assertEqual(result["exit_code"], expected)
         return result
+
+    TIERS = "lightweight=a,standard=b,smart=c"
+
+    def refused_launcher(self, name):
+        fx = Fixture(self, model_tiers=self.TIERS)
+        plan = ("--plan", "plans/f", "--launcher", name)
+        digest = self.invoke(fx, 0, *plan, "--dry-run")["approval_digest"]
+        done = raw(fx, "--non-interactive", *plan, "--approve", digest)
+        self.assertEqual(done.returncode, 12, done.stdout)
+        self.assertEqual(fx.calls(), [])
+        return done
+
+    def test_a_bad_launcher_is_refused_naming_it(self):
+        reason = json.loads(self.refused_launcher("bogus-launcher").stdout)["reason"]
+        self.assertIn("unknown launcher 'bogus-launcher'", reason)
+
+    def test_a_bad_launcher_diagnostic_redacts_credentials(self):
+        secret = "ghp_" + "a1b2c3d4" * 3
+        done = self.refused_launcher(secret)
+        self.assertIn("unknown launcher", json.loads(done.stdout)["reason"])
+        self.assertIn("[redacted]", done.stdout)
+        self.assertNotIn(secret, done.stdout + done.stderr)
+
+    def test_a_bad_models_setting_is_refused_naming_the_part(self):
+        fx = Fixture(self, SKYWRIGHTS_MODELS="bogusrole=opus")
+        result = self.invoke(fx, 12, "--plan", "plans/f", "--approve", "0" * 64)
+        self.assertIn("bogusrole", result["reason"])
+        self.assertEqual(fx.calls(), [])
+
+    def test_a_shallow_clone_and_a_missing_session_are_named_by_doctor_portable(self):
+        fx = Fixture(self, {"builder_asks": {"02-b.md": "user"}, "po_last": "ANSWER: USER"})
+        digest = self.invoke(fx, 0, "--plan", "plans/f", "--dry-run")["approval_digest"]
+        self.invoke(fx, 10, "--plan", "plans/f", "--approve", digest)
+        fresh_machine(fx, depth=1)
+        fx.repo.path(".skywrights/state/session-f").unlink()
+        check = doctor(fx)
+        self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
+        self.assertIn("shallow clone", check.stdout)
+        self.assertIn("no session file", check.stdout)
 
     def test_external_assignment_is_pending_and_not_a_failed_run(self):
         fx = Fixture(self)
@@ -37,7 +81,7 @@ class RunDrive(unittest.TestCase):
         self.assertFalse(result["feature_accepted"])
         self.assertEqual(result["agent_calls"], 0)
         self.assertIn("spawn-f.json", result["next_action"]["evidence"])
-        pending = fx.repo.path(".feature-flow/state/spawn-f.json")
+        pending = fx.repo.path(".skywrights/state/spawn-f.json")
         original = pending.read_bytes()
         saved = pending.with_name("delivery-f.json")
         delivery_bytes = saved.read_bytes()
@@ -56,13 +100,14 @@ class RunDrive(unittest.TestCase):
                 self.assertFalse(blocked["feature_accepted"])
                 self.assertEqual(blocked["terminal_reason"], "stale_evidence")
                 self.assertEqual(blocked["next_action"]["owner"], "maintainer")
-                self.assertEqual(blocked["next_action"]["evidence"], ".feature-flow/state/delivery-f.json")
+                self.assertEqual(blocked["next_action"]["evidence"], ".skywrights/state/delivery-f.json")
                 self.assertEqual(saved.read_bytes(), delivery_bytes)
                 self.assertEqual(blocked["agent_calls"], 0)
         pending.write_bytes(original)
         self.assertEqual(doctor(fx).returncode, 0)
         self.assertEqual(self.invoke(fx, 0, *args, "--dry-run")["status"], "preview")
 
+    @slow
     def test_standalone_status_recovery(self):
         for count in (1, 2):
             with self.subTest(submissions=count):
@@ -84,12 +129,13 @@ class RunDrive(unittest.TestCase):
                     self.assertEqual(final["terminal_reason"], "ticket_status_repeated")
                     self.assertIn("Status: open", fx.read(T2))
 
+    @slow
     def test_preview_approval_handoff_and_resume(self):
-        fx = Fixture(self, FLOW_TICKETS_PER_SESSION="1")
+        fx = Fixture(self, tickets_per_session="1")
         with fx.repo.path("plans/f/commands.md").open("a") as handle:
             handle.write(f'\nLanes: 2\nPreflight: "{sys.executable}" -c "import os; assert not os.getenv(\'BAD_RUNNER\')"\n')
         fx.repo.commit("interactive lanes, serial driver")
-        folder = fx.repo.path(".feature-flow/state")
+        folder = fx.repo.path(".skywrights/state")
         plan = ("--plan", "plans/f")
         preview = self.invoke(fx, 0, *plan, "--dry-run")
         self.assertEqual(preview["status"], "preview")
@@ -105,19 +151,19 @@ class RunDrive(unittest.TestCase):
         self.assertIn("Status: open", fx.read(T2))
         receipt = folder / "result-f.json"
         handoff = receipt.read_bytes()
-        bare = fx.drive("--from-state", "--launcher", fx.fake(), FLOW_UNATTENDED="1",
-                        remove=("FLOW_TRUST", "FLOW_SESSION"))
+        bare = fx.drive("--from-state", "--launcher", fx.fake(), SKYWRIGHTS_UNATTENDED="1",
+                        remove=("trust", "session"))
         self.assertEqual(bare.returncode, 2)
         self.assertIn("run --resume", bare.stderr)
         self.assertEqual(receipt.read_bytes(), handoff)
-        wrong = subprocess.run([sys.executable, "-m", "feature_flow", "run", "--resume", "f", "--dry-run"],
+        wrong = subprocess.run([sys.executable, "-m", "skywrights", "run", "--resume", "f", "--dry-run"],
                                cwd=fx.repo.dir, env=fx.env(), stdin=subprocess.DEVNULL, capture_output=True, text=True)
         self.assertEqual(wrong.returncode, 12, wrong.stdout)
         self.assertIn("original execution mode", json.loads(wrong.stdout)["reason"])
         calls = fx.calls()
-        fx.extra["FLOW_TICKETS"] = "changed"
+        fx.extra["tickets"] = "changed"
         self.assertEqual(self.invoke(fx, 12, "--resume", "f")["status"], "blocked")
-        del fx.extra["FLOW_TICKETS"]
+        del fx.extra["tickets"]
         fx.extra["BAD_RUNNER"] = "yes"
         refused = self.invoke(fx, 12, "--resume", "f")
         self.assertEqual(refused["preflight"], "failed")
@@ -180,7 +226,7 @@ class RunDrive(unittest.TestCase):
         self.assertEqual(result["terminal_reason"], "answer_only_proof")
         self.assertEqual(result["plan_issues"][0]["ticket"], "tasks/01-a.md")
         self.assertIn("independently runnable", result["plan_issues"][0]["correction"])
-        self.assertFalse(fx.repo.path(".feature-flow/state/session-f").exists())
+        self.assertFalse(fx.repo.path(".skywrights/state/session-f").exists())
         self.assertEqual(fx.calls(), [])
         ticket.write_text(hidden.replace("Answer contains the observed gate evidence.",
                                          "The approved Test command exits 0."))
@@ -189,18 +235,18 @@ class RunDrive(unittest.TestCase):
 
     def test_project_command_change_invalidates_plan_approval(self):
         fx = Fixture(self)
-        fx.repo.path("plans/f/commands.md").rename(fx.repo.path(".feature-flow/commands.md"))
+        fx.repo.path("plans/f/commands.md").rename(fx.repo.path(".skywrights/commands.md"))
         fx.repo.commit("project commands")
         plan = ("--plan", "plans/f")
         preview = self.invoke(fx, 0, *plan, "--dry-run")
-        with fx.repo.path(".feature-flow/commands.md").open("a", encoding="utf-8") as out:
+        with fx.repo.path(".skywrights/commands.md").open("a", encoding="utf-8") as out:
             out.write("\n# changed after review\n")
         fx.repo.commit("new configuration")
         stale = self.invoke(fx, 10, *plan, "--approve", preview["approval_digest"])
         self.assertEqual(stale["status"], "approval_required")
         self.assertNotEqual(stale["approval_digest"], preview["approval_digest"])
         self.assertEqual(fx.calls(), [])
-        self.assertFalse(fx.repo.path(".feature-flow/state/session-f").exists())
+        self.assertFalse(fx.repo.path(".skywrights/state/session-f").exists())
 
     def test_plan_authority_includes_ticket_directory_and_gate(self):
         import shutil
@@ -209,10 +255,10 @@ class RunDrive(unittest.TestCase):
         shutil.copytree(fx.repo.path("plans/f/tasks"), fx.repo.path("plans/f/issues"))
         fx.repo.commit("two ticket layouts")
         original = self.invoke(fx, 0, *plan)
-        fx.extra["FLOW_TICKETS"] = "issues"
+        fx.extra["tickets"] = "issues"
         self.assertNotEqual(original["approval_digest"], self.invoke(fx, 0, *plan)["approval_digest"])
         for path in ("../g/tasks", str(fx.repo.path("plans/f/tasks"))):
-            fx.extra["FLOW_TICKETS"] = path
+            fx.extra["tickets"] = path
             self.assertEqual(self.invoke(fx, 12, *plan)["status"], "blocked")
         fx.extra.clear()
         with fx.repo.path("plans/f/commands.md").open("a") as handle:

@@ -11,10 +11,10 @@ from helpers import ROOT, Repo
 
 import sys
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import evaluate, report  # the modules under test, from this checkout
-from feature_flow.verify import floorguard, gate
-from feature_flow.infra import state
-from feature_flow.conductor.policy import limits
+from skywrights.commands import log_summary
+from skywrights.verify import floorguard, gate
+from skywrights.infra import state
+from skywrights.conductor.policy import limits
 
 T1 = "plans/f/tasks/01-a.md"
 FAIL_IF = "`python -c \"import os, sys; sys.exit(os.path.exists('%s'))\"`"
@@ -60,6 +60,7 @@ class CheckRounds(unittest.TestCase):
     def test_gate_send_backs_leave_the_review_rounds_alone(self):
         repo = Repo()
         self.addCleanup(repo.close)
+        repo.review_each_ticket()
         add_commands(repo, "Test: " + FAIL_IF % "FAILING")
         repo.path("FAILING").write_text("x\n", encoding="utf-8")
         repo.commit("failing test")
@@ -131,45 +132,9 @@ class UnsafeGate(unittest.TestCase):
     def test_the_report_and_eval_say_so(self):
         rows = state.parse_log("2026-11-01T10:00:00Z,-,GATE-OFF-UNSAFE\n2026-11-01T10:00:00Z,-,FLOOR-RELAXED-CONFIG\n"
                             "2026-11-01T10:00:01Z,-,START\n")
-        self.assertIn("gate off (unsafe), floor relaxed: config", report.render("f", rows).splitlines()[0])
-        self.assertEqual(evaluate.rebuilds_by_lane([(None, "01", "LEASE-2", ""), (None, "01", "REBUILD", ""),
+        self.assertIn("gate off (unsafe), floor relaxed: config", log_summary.render("f", rows).splitlines()[0])
+        self.assertEqual(log_summary.rebuilds_by_lane([(None, "01", "LEASE-2", ""), (None, "01", "REBUILD", ""),
                                                     (None, "02", "REBUILD", "")]), {"2": 1})
-
-
-class Lanes(unittest.TestCase):
-    def repo(self, lanes_line, tickets=(("01-a", "A", "—"), ("02-b", "B", "—"), ("03-c", "C", "—"))):
-        repo = Repo(tickets=tickets)
-        self.addCleanup(repo.close)
-        for n, (slug, _, _) in enumerate(tickets, 1):
-            path = repo.path("plans/f/tasks/%s.md" % slug)
-            text = path.read_text(encoding="utf-8")
-            path.write_text(text.replace("Status: open\n", "Status: open\nTouches: src/%s/\n" % slug, 1), encoding="utf-8")
-        if lanes_line:
-            add_commands(repo, lanes_line)
-        repo.commit("plan")
-        return repo
-
-    def started(self, repo, **env):
-        rc, out = repo.flow("start", **env)
-        self.assertEqual(rc, 0, out)
-        return repo.state().get("lanes", "")
-
-    def test_auto_takes_the_width_capped_by_the_profile(self):
-        self.assertEqual(self.started(self.repo("Lanes: `auto`")), "3")
-        self.assertEqual(self.started(self.repo("Lanes: auto"), FLOW_PROFILE="careful"), "2")
-        self.assertEqual(self.started(self.repo("Lanes: auto"), FLOW_PROFILE="fast"), "")  # fast batches
-        repo = self.repo("Lanes: auto")
-        self.started(repo)
-        self.assertIn("LANES-AUTO-3", repo.log())
-
-    def test_flow_lanes_wins_a_number_is_kept_and_no_line_is_one(self):
-        self.assertEqual(self.started(self.repo("Lanes: auto"), FLOW_LANES="2"), "2")
-        self.assertEqual(self.started(self.repo("Lanes: 2")), "2")
-        self.assertEqual(self.started(self.repo("")), "")
-        repo = self.repo("Lanes: many")
-        rc, out = repo.flow("start")
-        self.assertEqual(rc, 1)
-        self.assertIn("Lanes: must be auto or 1 to 4, not many", out)
 
 
 if __name__ == "__main__":

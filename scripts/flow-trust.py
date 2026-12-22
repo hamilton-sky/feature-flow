@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """The trusted check in front of every conductor call.
 
-usage: FLOW_TRUST=<last TRUST digest | new> FLOW_SESSION=<token> python3 -I scripts/flow-trust.py [--after-build <ticket> <sha>] <feature> <command> [args...]
-       [FLOW_TRUST=<digest>] python3 -I scripts/flow-trust.py <feature> --diagnose
+usage: SKYWRIGHTS_INTERNAL='{"trust": "<last TRUST digest | new>", "session": "<token>"}' python3 -I scripts/flow-trust.py [--after-build <ticket> <sha>] <feature> <command> [args...]
+       [SKYWRIGHTS_INTERNAL='{"trust": "<digest>"}'] python3 -I scripts/flow-trust.py <feature> --diagnose
+
+SKYWRIGHTS_INTERNAL is the one private channel: a JSON object of text values that this runner passes on to the
+conductor (trust, session, takeover, trust_accept, invoke, auto). The session token stays out of the command line
+this way. Any FLOW_* variable stops the call: no FLOW_* name is read since 0.76.0.
 
 It hashes the flow's own files (the conductor, its package, guides, roles, skills and the run
-state), refuses to call the conductor when they differ from the digest the session passed in
-FLOW_TRUST, runs the conductor, and prints `TRUST <digest>` for the session to pass next time.
+state), refuses to call the conductor when they differ from the digest the session passed as
+"trust", runs the conductor, and prints `TRUST <digest>` for the session to pass next time.
 It stops when the flow's code changed during the call, or when the run state is not what the
 conductor reported saving. When the digest does not match it says why, as far as the evidence
-allows: an older digest whose code half still matches (`FLOW_TRUST_ACCEPT=saved-state`, on the
+allows: an older digest whose code half still matches (`"trust_accept": "saved-state"`, on the
 user's yes, carries on when the run state is as the last call saved it), files that really
 changed, or that it cannot tell. A supervisor completes an accepted call even if the caller is
-interrupted. Its verified reply can be recovered with FLOW_TRUST_ACCEPT=completed-step.
+interrupted. Its verified reply can be recovered with "trust_accept": "completed-step".
 `--diagnose` in place of the command says the same and runs nothing. After a BUILD, `--after-build <ticket> <sha>` accepts a code change
 (never a state change) when the ticket at <sha> has `Floor: allow flow-edit`.
 
@@ -41,25 +45,28 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
-USAGE = ("STOP usage: FLOW_TRUST=<last TRUST digest | new> FLOW_SESSION=<token> python3 -I scripts/flow-trust.py "
+USAGE = ("STOP usage: SKYWRIGHTS_INTERNAL='{\"trust\": \"<last TRUST digest | new>\", \"session\": \"<token>\"}' python3 -I scripts/flow-trust.py "
          "[--after-build <ticket> <sha>] <feature> <command> [args...]")
-NO_TRUST = "STOP pass FLOW_TRUST: the last TRUST digest, or new on this session's first call"
+NO_TRUST = "STOP pass trust in SKYWRIGHTS_INTERNAL: the last TRUST digest, or new on this session's first call"
 CHANGED = "STOP flow files changed since the last step: %s"
 STALE = ("STOP the TRUST digest you passed looks like an older one: %s. pass the digest from the last TRUST line. if "
-         "that is lost, show the user the run state (.feature-flow/state/flow-<feature>.state), and only on their yes "
-         "run the same command again with FLOW_TRUST_ACCEPT=saved-state")
-UNKNOWN = ("STOP the TRUST digest does not match, and the evidence cannot say why: %s. run `feature-flow doctor %s` "
+         "that is lost, show the user the run state (.skywrights/state/flow-<feature>.state), and only on their yes "
+         "run the same command again with trust_accept saved-state in SKYWRIGHTS_INTERNAL")
+UNKNOWN = ("STOP the TRUST digest does not match, and the evidence cannot say why: %s. run `skywrights doctor %s` "
            "and show the user; do not carry on until they have looked")
 ACCEPTED = "TRUST-ACCEPTED saved-state: the flow code is unchanged since the digest; accepted the run state %s"
-NEW_FEATURE = ("STOP no earlier conductor call for %s in this repo, so FLOW_TRUST cannot be its digest: a TRUST digest "
-               "belongs to one feature. on a feature's first call pass FLOW_TRUST=new")
+NEW_FEATURE = ("STOP no earlier conductor call for %s in this repo, so the trust digest cannot be its digest: a TRUST digest "
+               "belongs to one feature. on a feature's first call pass trust new in SKYWRIGHTS_INTERNAL")
 UNREADABLE = ("STOP cannot read the ticket %s at %s, so no flow edit can be accepted. pass the ticket's path in the "
               "repo and a commit: --after-build <ticket path> <sha>")
+CHANNEL = "SKYWRIGHTS_INTERNAL"
+OLD_NAMES = ("STOP %s %s set, and no FLOW_* variable is read since 0.76.0. unset %s. "
+             "docs/commands-and-settings.md#from-075-settings maps each old name to its replacement")
 KILLED = "STOP the conductor was killed by signal %d"
 DURING = "STOP flow code changed during %s: %s"
 STATE_CHANGED = "STOP the run state was changed by something other than the conductor during %s"
 NO_REPORT = "STOP the conductor did not report its state (it crashed?) during %s"
-SCRIPTS = ("flow.py", "flow-status.py", "gate.py", "floor-guard.py", "flow-view.py", "flow-trust.py")
+SCRIPTS = ("flow.py", "flow-status.py", "gate.py", "floor-guard.py", "flow-trust.py")
 GUIDES = ("build.md", "review.md", "review-quality.md", "review-single.md", "review-feature.md", "plan.md", "plan-review.md", "replan.md", "test.md", "debug.md")  # prompts.GUIDES + debug.md
 SKILL_GUIDES = ("brainstorm.md", "brief.md", "fix.md", "show.md")  # read by the skills themselves
 LENSES = ("positive.md", "researcher.md", "open-minded.md", "artistic.md", "ux.md", "security.md")  # guides/lenses/
@@ -68,23 +75,37 @@ TEMPLATES = ("brainstorm.md", "commands.md", "learnings.md", "map.md", "spec.md"
 ROLES = ("ticket-builder.md", "ticket-reviewer.md", "feature-planner.md", "plan-reviewer.md", "flow-scout.md",
          "flow-web.md", "flow-advisor.md", "flow-architect.md", "flow-designer.md", "flow-po.md", "flow-skeptic.md", "flow-tester.md",
          "flow-lens.md")  # prompts.ROLES
-OWNED = (".feature-flow/feature_flow", ".feature-flow/guides", ".feature-flow/agents",
-         ".claude/skills/feature-flow", ".agents/skills/feature-flow", ".agents/flow-roles")
-STATE_DIR = Path(".feature-flow") / "state"
+OWNED = (".skywrights/skywrights", ".skywrights/guides", ".skywrights/agents",
+         ".claude/skills/skywrights", ".agents/skills/skywrights", ".agents/flow-roles")
+STATE_DIR = Path(".skywrights") / "state"
 STATE_KINDS = ("state", "findings")
 RECEIPT_LIMIT = 4 * 1024 * 1024
 STEP_RUNNING = "another trusted conductor step is still running for %s; wait and run --diagnose"
 STEP_COMPLETED = ("the previous trusted step (%s) completed. show the user the run state and, on their approval, "
-                  "repeat the exact command with the same FLOW_TRUST and FLOW_SESSION and "
-                  "FLOW_TRUST_ACCEPT=completed-step to retrieve its verified reply")
+                  "repeat the exact command with the same trust and session and "
+                  "trust_accept completed-step in SKYWRIGHTS_INTERNAL to retrieve its verified reply")
 STEP_UNKNOWN = ("the interrupted step has no verifiable reply for this checkout and checkpoint. run "
-                "`feature-flow doctor %s` and show the user the state, findings and Git changes before continuing")
+                "`skywrights doctor %s` and show the user the state, findings and Git changes before continuing")
 BOOTSTRAP = (
     "import hashlib,sys;"
     "b=open(sys.argv[1],'rb').read().replace(b'\\r\\n',b'\\n');"
     "sys.exit('flow-trust.py changed before the supervisor started') if hashlib.sha256(b).hexdigest()!=sys.argv[2] "
     "else exec(compile(b,'flow-trust','exec'),{'__name__':'__main__','_SUPERVISING':True})"
 )
+
+
+def channel():
+    """The private channel (SKYWRIGHTS_INTERNAL) as a dict of text values; empty when it is unset or not a JSON object."""
+    try:
+        data = json.loads(os.environ.get(CHANNEL) or "{}")
+    except ValueError:
+        return {}
+    return {key: str(value) for key, value in data.items()} if isinstance(data, dict) else {}
+
+
+def legacy():
+    """The FLOW_* variables set: none is read since 0.76.0, so any of them stops the call."""
+    return sorted(key for key in os.environ if key.startswith("FLOW_"))
 
 
 def started():
@@ -156,19 +177,18 @@ def tree(folder, chain=frozenset()):
 def code_files(here, top):
     """The flow's code files, as spec.md § Design "What is hashed" lists them (missing ones are skipped later)."""
     parent = here.parent
-    found = [here / name for name in SCRIPTS] + tree(parent / "feature_flow")
+    found = [here / name for name in SCRIPTS] + tree(parent / "skywrights")
     found += [parent / "guides" / name for name in GUIDES + SKILL_GUIDES] + [parent / "agents" / name for name in ROLES]
     found += [parent / "guides" / "templates" / name for name in TEMPLATES]
     found += [parent / "guides" / "lenses" / name for name in LENSES]
     found += [parent / "guides" / "builders" / name for name in BUILDERS]
-    found += tree(parent / "packages" / "forkboard" / "forkboard")  # the review page in a checkout or the plugin
     for rel in OWNED:
         found += tree(top / rel)
     found += [top / ".claude" / "agents" / name for name in ROLES]
     claude = home("CLAUDE_HOME", ".claude")
-    found += tree(claude / "skills" / "feature-flow") + [claude / "agents" / name for name in ROLES]
-    found += tree(home("AGENTS_HOME", ".agents") / "skills" / "feature-flow")
-    found += tree(home("FEATURE_FLOW_HOME", ".feature-flow"))
+    found += tree(claude / "skills" / "skywrights") + [claude / "agents" / name for name in ROLES]
+    found += tree(home("AGENTS_HOME", ".agents") / "skills" / "skywrights")
+    found += tree(home("SKYWRIGHTS_HOME", ".skywrights"))
     return [path for path in found if not under(path, top / STATE_DIR)]
 
 
@@ -189,7 +209,7 @@ def roots(here):
     the same version installed again at another path (a fresh CI runner, another Python) hashes the same."""
     return [("<install>", here.parent), ("<claude-home>", home("CLAUDE_HOME", ".claude")),
             ("<agents-home>", home("AGENTS_HOME", ".agents")),
-            ("<feature-flow-home>", home("FEATURE_FLOW_HOME", ".feature-flow"))]
+            ("<skywrights-home>", home("SKYWRIGHTS_HOME", ".skywrights"))]
 
 
 def name(path, top, places=()):
@@ -265,7 +285,7 @@ def saved_list(top, feature):
 
 
 def diagnose(top, feature, trust, code, state):
-    """(kind, why) for a FLOW_TRUST that is not the digest of the files now. kind is
+    """(kind, why) for a trust digest that is not the digest of the files now. kind is
     `stale` (an older digest: the code half proves the flow code is unchanged since it, and the
     run state is what the last call saved), `changed` (files really changed since the digest:
     the saved list hashes to the digest's code half, so the names it gives are proven), or
@@ -344,8 +364,9 @@ def run_conductor(here, feature, command, rest, trust, step, expected_state):
     cache = tempfile.mkdtemp(prefix="flow-trust-pycache-")
     try:
         args = [sys.executable, "-I", "-B", "-X", "pycache_prefix=" + cache, str(here / "flow.py"), feature, command] + rest
-        env = dict(os.environ, FLOW_TRUSTED="1", FLOW_TRUST=trust, FLOW_TRUST_STEP=step,
-                   FLOW_TRUST_STEP_STATE=expected_state)
+        env = dict(os.environ)
+        env[CHANNEL] = json.dumps(dict(channel(), trusted="1", trust=trust, trust_step=step,
+                                       trust_step_state=expected_state), sort_keys=True)
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             result = subprocess.run(args, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
             out_size, err_size = out.tell(), err.tell()
@@ -431,7 +452,7 @@ def split_report(err):
 
 def with_digest(out, command, feature, trusted):
     """The conductor's stdout given the digest when it is the one-line `HANDOFF <invoke> <feature>`
-    reply of `next`, so the next session can pass it as FLOW_TRUST on its first call. Any other
+    reply of `next`, so the next session can pass it as trust on its first call. Any other
     output (a prompt that quotes such a line, say) is left alone. The line ending is kept."""
     text = out.rstrip(b"\r\n")
     if (command == "next" and text.startswith(b"HANDOFF ") and b"\n" not in text and b"\r" not in text
@@ -441,7 +462,7 @@ def with_digest(out, command, feature, trusted):
 
 
 def summary(top, feature):
-    """The run state's main keys as one line, so the user sees what FLOW_TRUST_ACCEPT=saved-state accepted."""
+    """The run state's main keys as one line, so the user sees what trust_accept saved-state accepted."""
     try:
         text = state_files(top, feature)[0].read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -481,7 +502,7 @@ def receipt_pin(top, feature, create=False):
         raise OSError("the runner needs a temporary directory outside the worktree")
     user = str(os.getuid()) if hasattr(os, "getuid") else hashlib.sha256(
         os.fsencode(Path.home())).hexdigest()[:16]
-    folder = parent / ("feature-flow-receipts-" + user)
+    folder = parent / ("skywrights-receipts-" + user)
     if create:
         folder.mkdir(mode=0o700, exist_ok=True)
     access = folder.lstat()
@@ -528,9 +549,9 @@ def checkout(top):
 
 def invocation(top, feature, command, rest, after):
     # Keep the token, the arguments and environment settings out of the journal's readable metadata.
-    flow = {key: value for key, value in os.environ.items()
-            if key.startswith(("FLOW_", "GIT_")) and not key.startswith("FLOW_TRUST")}
-    flow["FLOW_TRUST"] = os.environ.get("FLOW_TRUST", "")
+    flow = {key: value for key, value in channel().items() if not key.startswith("trust")}
+    flow.update((key, value) for key, value in os.environ.items() if key.startswith("GIT_"))
+    flow["trust"] = channel().get("trust", "")
     context = [str(top), str(Path.cwd().resolve()), feature, command, rest, after, flow]
     return hashlib.sha256(json.dumps(context, sort_keys=True).encode("ascii")).hexdigest()
 
@@ -654,13 +675,13 @@ def supervise(here, top, feature, command, rest, after, trust):
         step = read_step(top, feature)
         if step is not None:
             kind, why = recovery(top, feature, step, trust, before, state, after)
-            if kind == "completed-step" and os.environ.get("FLOW_TRUST_ACCEPT") == "completed-step":
+            if kind == "completed-step" and channel().get("trust_accept") == "completed-step":
                 if step.get("request") != request:
                     return refusal("recovery requires the original command, arguments, session and flow settings")
                 write_list(top, feature, dict(before, **state))
                 return step["result"], True
             return refusal(why)
-        if os.environ.get("FLOW_TRUST_ACCEPT") == "completed-step":
+        if channel().get("trust_accept") == "completed-step":
             return refusal("there is no outstanding completed step to recover")
         edited = None
         accepted = None
@@ -673,7 +694,7 @@ def supervise(here, top, feature, command, rest, after, trust):
                 if not trust_path(top, feature).is_file() and not any(path.exists() for path in state_files(top, feature)):
                     return refusal((NEW_FEATURE % feature)[5:])
                 kind, why = diagnose(top, feature, trust, before, state)
-                if kind == "stale" and os.environ.get("FLOW_TRUST_ACCEPT") == "saved-state":
+                if kind == "stale" and channel().get("trust_accept") == "saved-state":
                     accepted = summary(top, feature)
                     trust = digest(before, state)
                 else:
@@ -786,12 +807,16 @@ def launch(here, feature, command, rest, after):
 
 def main():
     here, args = started()
+    old = legacy()
+    if old:
+        print(OLD_NAMES % (", ".join(old), "is" if len(old) == 1 else "are", "it" if len(old) == 1 else "them"))
+        return 2
     parsed = parse(args)
     if parsed is None:
         print(USAGE)
         return 1
     feature, command, rest, after = parsed
-    trust = os.environ.get("FLOW_TRUST", "")
+    trust = channel().get("trust", "")
     if command == "--diagnose":
         return diagnosis(here, toplevel(), feature, trust, after)
     if not trust:

@@ -1,18 +1,18 @@
-"""`flow.py <feature> reset [NN]`, `feature-flow reset`, and the did-you-mean hints on a typo."""
+"""`flow.py <feature> reset [NN]`, `skywrights reset`, and the did-you-mean hints on a typo."""
 
 import io
 import json
-import os
 import subprocess
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
+import helpers
 from helpers import ROOT, Repo
 
 sys.path.insert(0, str(ROOT))
-from feature_flow import cli, command  # noqa: E402
-from feature_flow.conductor.policy import engineering  # noqa: E402
+from skywrights import cli, command  # noqa: E402
+from skywrights.conductor.policy import engineering  # noqa: E402
 
 T1 = "plans/f/tasks/01-a.md"
 T2 = "plans/f/tasks/02-b.md"
@@ -29,10 +29,10 @@ class Reset(unittest.TestCase):
         baseline = self.repo.head()
         rc, out = self.repo.flow("start")
         token = out.split()[1]
-        self.repo.flow("next", FLOW_SESSION=token)
+        self.repo.flow("next", session=token)
         self.repo.set_status(T1, "claimed")
         self.repo.commit("claim 01")
-        rc, out = self.repo.flow("reset", FLOW_TAKEOVER="1")
+        rc, out = self.repo.flow("reset", takeover="1")
         self.assertEqual(rc, 0, out)
         self.assertIn("reopened 01-a", out)
         self.assertIn("Status: open", self.repo.path(T1).read_text(encoding="utf-8"))
@@ -43,7 +43,7 @@ class Reset(unittest.TestCase):
         self.assertEqual(self.repo.git("log", "-1", "--format=%s"), "chore(f): reset 01 to open")
         rc, out = self.repo.flow("start")
         self.assertEqual(rc, 0)
-        rc, out = self.repo.flow("next", FLOW_SESSION=out.split()[1])
+        rc, out = self.repo.flow("next", session=out.split()[1])
         self.assertEqual((rc, out), (0, "BUILD %s 01 %s" % (T1, self.repo.head())))
 
     def test_reset_of_a_named_ticket_reopens_it_even_when_resolved(self):
@@ -57,15 +57,15 @@ class Reset(unittest.TestCase):
         self.repo.flow("start")
         rc, out = self.repo.flow("reset")
         self.assertEqual(rc, 1)
-        self.assertIn("FLOW_TAKEOVER=1", out)
-        self.assertTrue(self.repo.path(".feature-flow/state/flow-f.state").exists())
+        self.assertIn("takeover 1 in SKYWRIGHTS_INTERNAL", out)
+        self.assertTrue(self.repo.path(".skywrights/state/flow-f.state").exists())
 
     def test_reset_of_an_unknown_ticket_changes_nothing(self):
         self.repo.flow("start")
-        rc, out = self.repo.flow("reset", "07", FLOW_TAKEOVER="1")
+        rc, out = self.repo.flow("reset", "07", takeover="1")
         self.assertEqual(rc, 1)
         self.assertIn("no ticket 07", out)
-        self.assertTrue(self.repo.path(".feature-flow/state/flow-f.state").exists())
+        self.assertTrue(self.repo.path(".skywrights/state/flow-f.state").exists())
 
     def test_selected_dirty_ticket_refused_before_any_reopen(self):
         repo = self.repo
@@ -132,7 +132,7 @@ class Reset(unittest.TestCase):
             "approved_acceptance": engineering.acceptance_key(plan),
             "approved_gate_every": "1",
         }
-        path = self.repo.path(".feature-flow/state/flow-f.state")
+        path = self.repo.path(".skywrights/state/flow-f.state")
         path.parent.mkdir(parents=True)
         state = dict(bindings, completion_base=approved)
         state.update({"ticket_pass.01": approved, "ticket_pass.02": approved})
@@ -140,14 +140,11 @@ class Reset(unittest.TestCase):
 
         self.assertEqual(self.repo.flow("reset")[0], 0)
         self.assertEqual({k: self.repo.state().get(k) for k in bindings}, bindings)
-        rc, out = self.repo.flow("next", FLOW_GATE="off")
-        self.assertEqual(rc, 1, out)
-        self.assertIn("An approved run requires its gate", out)
 
     def test_reset_preserves_mandatory_engineering_decisions(self):
         pending = [{"action": "block", "summary": "Need runtime access", "reason": "Required for checks",
                     "evidence": "Connection failed", "phase": "implementation"}]
-        path = self.repo.path(".feature-flow/state/flow-f.state")
+        path = self.repo.path(".skywrights/state/flow-f.state")
         path.parent.mkdir(parents=True)
         for key, value, message in ((engineering.KEY, json.dumps(pending), engineering.BLOCKED),
                                     ("engineering_error", "1", engineering.INVALID)):
@@ -159,7 +156,7 @@ class Reset(unittest.TestCase):
                 self.assertIn(message, out)
 
     def test_reset_preserves_other_features_and_recovery_patches(self):
-        folder = self.repo.path(".feature-flow/state")
+        folder = self.repo.path(".skywrights/state")
         folder.mkdir(parents=True, exist_ok=True)
         names = ["edit-f-login-01.patch", "prompt-f-login-1.md", "edit-f-01.patch",
                  "ask-f-L1.answer", "scout-f-plan-1.txt", "prompt-f-L1-1.md"]
@@ -185,7 +182,7 @@ class Reset(unittest.TestCase):
 
     def test_reset_with_nothing_to_do_says_so(self):
         rc, out = self.repo.flow("reset")
-        self.assertEqual((rc, out), (0, "OK nothing to reset for f. run /feature-flow f"))
+        self.assertEqual((rc, out), (0, "OK nothing to reset for f. run /skywrights f"))
 
 
 class Typos(unittest.TestCase):
@@ -205,28 +202,28 @@ class Typos(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("did you mean: flow.py f next?", err)
 
-    def test_feature_flow_suggests_the_closest_command(self):
-        rc, _, err = self.run_cli(command.main, ["stauts", "f"])
+    def test_skywrights_suggests_the_closest_command(self):
+        rc, _, err = self.run_cli(command.main, ["reest", "f"])
         self.assertEqual(rc, 2)
-        self.assertIn("did you mean: status?", err)
+        self.assertIn("did you mean: reset?", err)
 
     def run_module(self, repo, *args):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
+        env = helpers.clean_environ()
         env["PYTHONPATH"] = str(ROOT)
-        return subprocess.run([sys.executable, "-m", "feature_flow"] + list(args), cwd=str(repo.dir),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=env)
+        return subprocess.run([sys.executable, "-m", "skywrights"] + list(args), cwd=str(repo.dir),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=helpers.pack(env))
 
-    def test_status_suggests_the_closest_feature(self):
+    def test_reset_suggests_the_closest_feature(self):
         repo = Repo()
         try:
-            result = self.run_module(repo, "status", "ff")
+            result = self.run_module(repo, "reset", "ff")
         finally:
             repo.close()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("no ticket folder: plans/ff/tasks", result.stderr)
-        self.assertIn("did you mean: f?", result.stderr)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("STOP no plan folder plans/ff", result.stdout)
+        self.assertIn("did you mean: f?", result.stdout)
 
-    def test_feature_flow_reset_runs_in_the_current_repo(self):
+    def test_skywrights_reset_runs_in_the_current_repo(self):
         repo = Repo()
         try:
             repo.set_status(T1, "in-progress")

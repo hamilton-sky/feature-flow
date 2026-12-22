@@ -1,4 +1,4 @@
-"""Token use the run records itself (drive's agents, `feature-flow usage`), and eval reading it when no Claude Code
+"""Token use the run records itself (drive's agents, `retro --usage`), and eval reading it when no Claude Code
 transcript can be found."""
 
 import io
@@ -14,8 +14,9 @@ from pathlib import Path
 import helpers
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow.commands import evaluate, launch
-from feature_flow.infra import state, usage
+from skywrights.commands import evaluate, launch
+from skywrights.commands import log_summary
+from skywrights.infra import state, usage
 
 LOG = """2026-10-23T10:00:00Z,-,START
 2026-10-23T10:00:10Z,01,BUILD
@@ -52,7 +53,7 @@ class Records(unittest.TestCase):
         items = usage.read(self.top, "f")
         self.assertEqual([(i["role"], i["model"], i["total"], i["source"]) for i in items],
                          [("builder", "sonnet", 1, "drive")])
-        self.assertTrue((self.top / ".feature-flow" / "state" / ".gitignore").is_file())
+        self.assertTrue((self.top / ".skywrights" / "state" / ".gitignore").is_file())
         self.assertEqual(usage.read(self.top, "other"), [])
 
     def test_the_usage_command(self):
@@ -80,12 +81,12 @@ class Records(unittest.TestCase):
         self.assertNotIn("ticket", usage.read(self.top, "f")[1])
 
     def test_a_named_ticket_wins_over_the_time_split(self):
-        rows = evaluate.timed(LOG)
+        rows = log_summary.timed(LOG)
         items = [{"time": "2026-10-23T10:06:00Z", "role": "builder", "model": "sonnet", "total": 5, "ticket": "01"}]
         self.assertEqual(usage.summary(items, rows, evaluate.parse_iso)["by_ticket"], {"01": {"total": 5}})
 
     def test_the_summary_splits_by_model_role_and_ticket(self):
-        rows = evaluate.timed(LOG)
+        rows = log_summary.timed(LOG)
         items = [{"time": "2026-10-23T10:01:00Z", "role": "builder", "model": "sonnet", "total": 100, "output": 7},
                  {"time": "2026-10-23T10:06:00Z", "role": "reviewer", "model": "sonnet", "total": 40},
                  {"time": "2026-10-23T10:07:00Z", "role": "builder", "model": "opus", "total": 10}]
@@ -121,7 +122,7 @@ class EvalFallback(unittest.TestCase):
     def test_no_transcript_and_no_record_says_how_to_get_one(self):
         out, record = self.run_eval()
         self.assertIsNone(record["tokens"])
-        self.assertIn("feature-flow usage", out)
+        self.assertIn("skywrights retro <feature> --usage", out)
 
     def test_recorded_usage_fills_the_tokens(self):
         usage.record(self.repo.dir, "f", "builder", "sonnet", {"total": 900}, "usage")

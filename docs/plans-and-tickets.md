@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
-The files a plan is made of, the lines `commands.md` can hold, the ticket format and its rules, and how to start a plan from Spec Kit or OpenSpec.
+The files a plan is made of, the lines `commands.md` can hold, the ticket format and its rules.
 
 ## The plan folder
 
@@ -11,7 +11,6 @@ plans/
 └── csv-export/
     ├── spec.md          what and why
     ├── map.md           destination, the bar, decisions so far     (workers append only)
-    ├── flow.json        optional approved block mode template and named check steps
     ├── specialties.json  optional extra profiles and focus topics for this plan
     ├── commands.md      build, test, lint, smoke commands           (frozen once approved)
     ├── learnings.md     traps workers found                         (workers append only)
@@ -22,7 +21,7 @@ plans/
         └── 03-acceptance.md
 ```
 
-Set a feature-wide role specialty in `commands.md`, for example `Tester default: accessibility`. Set a ticket override in the ticket header, such as `Reviewer: security`. Check the available role and profile combinations with `feature-flow blocks profiles <feature>`. A named check is bound in `commands.md` and scheduled in `flow.json`. The conductor reads approved selections from Git, including when a ticket is retried or reviewed at a checkpoint. [Plan and dispatch example](block-flow-lifecycle.md)
+Set a feature-wide role specialty in `commands.md`, for example `Tester default: accessibility`. Set a ticket override in the ticket header, such as `Reviewer: security`. The conductor reads approved selections from Git, including when a ticket is retried or reviewed at a checkpoint.
 
 
 `commands.md` and `learnings.md` are separate from the map because they follow different rules. Commands are approved by a human and read by the scripts, so they are frozen. Learnings grow with every ticket, so they are append only and a human prunes them (`--check` warns past 40 lines). The map stays short.
@@ -38,11 +37,11 @@ The lines `commands.md` can hold ([template](../guides/templates/commands.md)); 
 | `Run:` | no | how to start what the feature builds |
 | `Acceptance:` | no | turns on the [tester](helpers.md#acceptance-tests-the-tester); runs only `plans/<feature>/acceptance/` |
 | `Sensitive:` | no | paths that make any ticket touching them level 3 |
-| `Shared:`, `Setup:` | no | for [lanes](speed.md#tickets-side-by-side-lanes): paths that keep a ticket alone, and what a fresh worktree needs |
+| `Shared:`, `Setup:` | no | `Shared:` paths keep a ticket out of a fast-mode batch; `Setup:` is what a fresh checkout needs |
 | `Rules:` | no | repo files the builder follows and the reviewers cite ([details](commands-and-settings.md#project-lines-in-commandsmd)) |
 | `Floorguard:` | no | a JSON file of the project's own floor guard patterns, added to the built-in ones ([details](commands-and-settings.md#project-lines-in-commandsmd)) |
 | `Python:` | no | the interpreter the prompts' script commands use, `python3` without it ([details](commands-and-settings.md#project-lines-in-commandsmd)) |
-| `Mode:` | no | `fix`, `small`, `feature`, `careful` or `explore` for this plan ([modes](modes.md)); a new plan's template says `feature`. An old plan's `Profile:` line is still read |
+| `Mode:` | no | `fix`, `small`, `feature`, `careful` or `explore` for this plan ([modes](modes.md)); a new plan's template says `feature`. An old `Profile:` line stops the run and names the mode to use |
 | `Gate:` | no | when the full gate and the review run: `each`, `batch N` or `end` ([checkpoints](speed.md#when-the-gate-runs-checkpoints)); without it the mode picks; `off unsafe` turns the gate off |
 
 One markdown file per ticket in `plans/<feature>/tasks/NN-slug.md`:
@@ -82,22 +81,3 @@ prints OK
 - The guard needs the plan to be tracked by git. If you keep tickets in an ignored folder, it cannot see changes to them.
 - The commands in `commands.md` run with nobody watching and must exit non zero on failure.
 
-## Starting from Spec Kit or OpenSpec
-
-If you already plan with [GitHub Spec Kit](https://github.com/github/spec-kit) or [OpenSpec](https://github.com/Fission-AI/OpenSpec), feature-flow can build what they planned:
-
-```bash
-feature-flow import specs/001-photo-albums albums              # a Spec Kit feature folder (or its tasks.md)
-feature-flow import openspec/changes/add-auth auth             # an OpenSpec change folder
-python3 scripts/flow-status.py albums --import specs/001-photo-albums   # the same, from a repo install
-```
-
-Or ask the session to plan `albums` from `specs/001-photo-albums`. Either way it writes `plans/<feature>/`, never over an existing plan (`--dry-run` shows what it would write):
-
-- **One ticket per phase or section**, its tasks as the Done when items, so thirty small tasks become five tickets with real reviews, not thirty.
-- **Order:** each section waits for the one before. Spec Kit's user story phases (`[US1]`, `[US2]`) wait only for the phases before the first story, so with lanes they are built side by side, and the polish phase waits for every story.
-- **Touches:** the paths the tasks name, when every task in the section names one.
-- **spec.md** carries the source's `spec.md` and `plan.md` (Spec Kit) or `proposal.md` and `design.md` (OpenSpec).
-- **What you add:** the commands (`commands.md` is the template), a `check` block per ticket and the levels. `flow-status.py <feature> --lint` says what is missing. The skill does this with you, then asks for a yes before it commits the plan.
-
-**Ticket text that runs the conductor (0.53.0).** `--lint` rejects a ticket whose text, above `## Answer`, sets a conductor state (`parked`, `wontfix`, `needs-triage`, `needs-info`, `ready-for-human`, `waiting`) or tells a builder to run a conductor command (`feature-flow resume`, `flow.py next` and the like). It reports one error per line. The header's `Status:` line and the Answer are not read. Only the orchestrator does those things: a ticket records its results and resolves. So a ticket that "proves the bar" runs its commands, records the results in its Answer and resolves even when one fails, because the conductor runs the acceptance tests itself once every ticket is resolved.

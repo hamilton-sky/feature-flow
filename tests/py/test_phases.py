@@ -5,7 +5,6 @@ hand-out sets, is one the table allows after the one before."""
 import contextlib
 import io
 import os
-import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -14,15 +13,15 @@ import helpers
 from helpers import Repo
 
 sys.path.insert(0, str(helpers.ROOT))
-from feature_flow import cli  # the package under test, from this checkout
-from feature_flow.conductor import NoPhase
-from feature_flow.conductor.phases import REGISTRY, TRANSITIONS
-from feature_flow.conductor.phases.base import Outcome, Phase
-from feature_flow.conductor.store import RunState
+from skywrights import cli  # the package under test, from this checkout
+from skywrights.conductor import NoPhase
+from skywrights.conductor.phases import REGISTRY, TRANSITIONS
+from skywrights.conductor.phases.base import Outcome, Phase
+from skywrights.conductor.store import RunState
 
 PYTHON = '"%s"' % sys.executable
 CHECK = "```check\n$ %s -c \"print('fine')\"\nprints fine\n```\n\n" % PYTHON
-WORDS = ("build", "review", "ask", "test", "final", "merge")
+WORDS = ("build", "review", "ask", "test", "final")
 SLOTS = ["phase"] + ["L%d.phase" % k for k in range(1, 5)]
 T1, T2 = "plans/f/tasks/01-a.md", "plans/f/tasks/02-b.md"
 ACCEPT = "plans/f/acceptance/check.py"
@@ -62,7 +61,7 @@ class Registry(unittest.TestCase):
                 self.assertTrue(callable(getattr(cls, method, None)), "%s has no %s" % (word, method))
 
     def test_only_the_tester_and_the_feature_review_are_run_wide(self):
-        self.assertEqual(sorted(w for w, cls in REGISTRY.items() if not cls.lane_scoped), ["final", "test"])
+        self.assertEqual(sorted(w for w, cls in REGISTRY.items() if not cls.ticket_scoped), ["final", "test"])
 
     def test_the_table_names_only_its_own_rows(self):
         self.assertIn("", TRANSITIONS)
@@ -89,7 +88,7 @@ class Registry(unittest.TestCase):
 
 class Session:
     """The conductor run in process on a throwaway repo, recording every phase the state file takes (per slot:
-    the run's and each lane's) and every hand-out (the phase before it and after it)."""
+    the run's) and every hand-out (the phase before it and after it)."""
 
     def __init__(self, test, tickets, commands, **env):
         self.test = test
@@ -104,10 +103,10 @@ class Session:
         self.seen = {slot: "" for slot in SLOTS}
         self.moves = []  # (slot, before, after) each time a saved phase changed
         self.handed = []  # (word, phase before, phase after) for each hand-out
-        self.env = dict({"FLOW_TICKETS_PER_SESSION": "99", "FLOW_SCOUTS": "off"}, **env)
+        self.env = dict({"tickets_per_session": "99", "scouts": "off", "review": "ticket"}, **env)
         rc, out = self.call("start")
         test.assertEqual(rc, 0, out)
-        self.env["FLOW_SESSION"] = out.split()[1]
+        self.env["session"] = out.split()[1]
 
     def saved(self, real):
         def save(run):
@@ -128,13 +127,13 @@ class Session:
         return classmethod(hand_out)
 
     def call(self, *args):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("FLOW_")}
-        env.update(self.env, FLOW_TRUSTED="1", FLOW_INTERNAL="1")
+        env = helpers.clean_environ()
+        env.update(self.env, trusted="1", internal="1")
         out = io.StringIO()
         here = os.getcwd()
         os.chdir(str(self.repo.dir))
         try:
-            with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out), \
+            with mock.patch.dict(os.environ, helpers.pack(env), clear=True), contextlib.redirect_stdout(out), \
                     contextlib.redirect_stderr(io.StringIO()), contextlib.ExitStack() as stack:
                 stack.enter_context(mock.patch.object(RunState, "save", self.saved(RunState.save)))
                 for word, cls in REGISTRY.items():
@@ -184,8 +183,6 @@ class Walks(unittest.TestCase):
         repo.path("work-01-a.txt").write_text("fixed\n", encoding="utf-8")
         repo.resolve(T1)
         self.assertTrue(s.next().startswith("REVIEW %s 01 " % T1))
-        s.verdict("fine\n\nREVIEW: PASS\n")
-        self.assertTrue(s.next().startswith("REVIEW %s 01 " % T1))  # the quality pass
         s.verdict("## Question\n\nCSV or JSON?\n\nREVIEW: ASK po\n")
         self.assertTrue(s.next().startswith("ASK po %s 01 " % T1))
         s.verdict("## Answer\n\nCSV.\n\nANSWER: GIVEN\n")
@@ -195,15 +192,13 @@ class Walks(unittest.TestCase):
         repo.resolve(T2)
         self.assertTrue(s.next().startswith("REVIEW %s 02 " % T2))
         s.verdict("fine\n\nREVIEW: PASS\n")
-        self.assertTrue(s.next().startswith("REVIEW %s 02 " % T2))
-        s.verdict("fine\n\nREVIEW: PASS\n")
         self.assertTrue(s.next().startswith("DONE f is complete"))
         s.check(["build", "review", "ask"])
 
     def test_a_fast_run_with_a_tester_and_the_feature_review(self):
         s = Session(self, [(T1, ticket("A", "—", ["Level: 2"]))],
                     "Smoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\nAcceptance: `%s %s`\n"
-                    % (PYTHON, PYTHON, PYTHON, ACCEPT), FLOW_FAST="1")
+                    % (PYTHON, PYTHON, PYTHON, ACCEPT), fast="1")
         repo = s.repo
         self.assertTrue(s.next().startswith("TEST plans/f "))
         repo.path(ACCEPT).parent.mkdir(parents=True)
@@ -217,23 +212,6 @@ class Walks(unittest.TestCase):
         self.assertTrue(s.next().startswith("DONE f is complete"))
         s.check(["test", "build", "final"])
 
-    def test_a_lane_ticket_waits_for_its_merge(self):
-        s = Session(self, [(T1, ticket("A", "—", ["Level: 2", "Touches: a/"]))],
-                    "Smoke: `%s -c \"pass\"`\nTest: `%s -c \"pass\"`\n" % (PYTHON, PYTHON), FLOW_LANES="2")
-        self.assertTrue(s.next().startswith("BUILD %s 01 " % T1))
-        lane = s.repo.path(".feature-flow/lanes/f/lane-1")
-        (lane / "a").mkdir()
-        (lane / "a" / "x.txt").write_text("x\n", encoding="utf-8")
-        text = (lane / T1).read_text(encoding="utf-8").replace("Status: open", "Status: resolved")
-        (lane / T1).write_text(text, encoding="utf-8")
-        for args in (("add", "-A"), ("commit", "-qm", "feat: work")):
-            subprocess.run(["git"] + list(args), cwd=str(lane), check=True, stdout=subprocess.PIPE)
-        self.assertTrue(s.next("1").startswith("REVIEW %s 01 " % T1))
-        s.verdict("fine\n\nREVIEW: PASS\n", "1")  # level 2: one review covers both passes
-        self.assertTrue(s.next("1").startswith("DONE f is complete"))
-        self.assertIn(("L1.phase", "review", "merge"), s.moves)
-        self.assertIn(("L1.phase", "merge", ""), s.moves)
-        s.check(["build", "review"])
 
 
 if __name__ == "__main__":

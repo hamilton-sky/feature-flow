@@ -8,7 +8,8 @@ from unittest.mock import Mock, patch
 from helpers import ROOT
 
 sys.path.insert(0, str(ROOT))
-from feature_flow.commands import decisions, routing, run
+from skywrights.commands import decisions, run
+from skywrights.plan import routing
 
 
 class Modes(unittest.TestCase):
@@ -17,7 +18,7 @@ class Modes(unittest.TestCase):
             self.assertFalse(run.options(["--task", "test"]).ci)
             for flag in ("--ci", "--non-interactive"):
                 self.assertTrue(run.options(["--task", "test", flag]).ci)
-            os.environ["FLOW_UNATTENDED"] = "1"
+            os.environ["SKYWRIGHTS_UNATTENDED"] = "1"
             self.assertTrue(run.options(["--task", "test"]).ci)
 
     def test_ci_never_reads_input_or_approves_mismatched_digest(self):
@@ -70,11 +71,11 @@ class Modes(unittest.TestCase):
 
     def test_user_answers_are_restored_only_for_the_same_context(self):
         from helpers import Repo
-        from feature_flow.commands.run_agents import Agents
+        from skywrights.commands.run_agents import Agents
         repo = Repo()
         self.addCleanup(repo.close)
         result = dict(feature="example", execution_mode="interactive", consultations=[])
-        with patch("feature_flow.commands.run_agents.clarify", return_value="version 2"):
+        with patch("skywrights.commands.run_agents.clarify", return_value="version 2"):
             first = Agents(repo.dir, "codex", result, "export")
             first.consult("user", "Which API?")
             self.assertEqual(Agents(repo.dir, "codex", result, "export").answers, first.answers)

@@ -1,5 +1,5 @@
 """Every REVIEW prompt tells the reviewer whether the conductor's gate passed the whole Test command at the commit
-under review, driven through `next` and `prompt` of scripts/flow.py as tests/py/test_review_pass.py drives it."""
+under review, driven through `next` and `prompt` of scripts/flow.py."""
 
 import re
 import shutil
@@ -43,10 +43,10 @@ class GateNote(unittest.TestCase):
         for slug, title, blocked, header in plan:
             self.write("plans/f/tasks/%s.md" % slug, ticket(title, blocked, header, check))
         self.repo.commit("plan")
-        self.env = dict(env, FLOW_CODEINTEL="off", FLOW_SCOUTS="off", FLOW_TICKETS_PER_SESSION="99")
+        self.env = dict({"review": "ticket"}, **dict(env, scouts="off", tickets_per_session="99"))  # these tests judge ticket reviews
         rc, out = self.repo.flow("start", **self.env)
         self.assertEqual(rc, 0, out)
-        self.env["FLOW_SESSION"] = out.split()[1]
+        self.env["session"] = out.split()[1]
         self.reply = Path(str(self.repo.dir) + "-reply.txt")
         self.addCleanup(lambda: self.reply.unlink() if self.reply.exists() else None)
 
@@ -129,7 +129,7 @@ class GateNote(unittest.TestCase):
         self.assertPassedAt(self.prompt(), self.repo.head())
 
     def test_both_parts_of_a_pair_review_carry_the_note(self):
-        self.plan((("01-a", "A", "—", ["Level: 2"]),), FLOW_REVIEWERS="2")
+        self.plan((("01-a", "A", "—", ["Level: 2"]),), reviewers="2")
         self.assertTrue(self.to_review().endswith(" pair"))
         parts = self.prompt().split(SECOND)
         self.assertEqual(len(parts), 2)
@@ -155,7 +155,7 @@ class GateNote(unittest.TestCase):
         head = self.repo.head()
         self.assertEqual(self.repo.state()["gate_at"], "full " + head)
         self.assertPassedAt(self.prompt(), head)
-        state = self.repo.path(".feature-flow/state/flow-f.state")
+        state = self.repo.path(".skywrights/state/flow-f.state")
         state.write_text(state.read_text(encoding="utf-8").replace("gate_at=full " + head, "gate_at=full " + "0" * 40),
                          encoding="utf-8")  # the gate passed at an earlier commit than the one under review
         self.assertNotPassedAt(self.prompt(), head)
@@ -170,7 +170,7 @@ class GateNote(unittest.TestCase):
 
     def test_the_feature_review_after_a_batch_gate_holds_the_note_for_its_head(self):
         self.plan((("01-a", "A", "—", ["Level: 1", "Touches: a/"]), ("02-b", "B", "—", ["Level: 1", "Touches: b/"])),
-                  FLOW_FAST="1")
+                  fast="1")
         self.assertTrue(self.next().startswith("BUILD"))
         self.build(T1, {"a/x.txt": "x\n"})
         self.build(T2, {"b/y.txt": "y\n"})

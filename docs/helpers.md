@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [Docs index](README.md)
 
-The agents that help the planner, builders and reviewers: scouts that read ahead, the optional codeintel tool, the architect, designer and product owner who answer questions, and the tester who writes acceptance tests.
+The agents that help the planner, builders and reviewers: scouts that read ahead, the architect, designer and product owner who answer questions, and the tester who writes acceptance tests.
 
 ## Scouts
 
@@ -17,18 +17,7 @@ Before a planner, builder or reviewer starts, the session can spawn cheap helper
 | a level 3 ticket's first review | one reviewer scout on the conventions the diff must follow |
 | the feature review (fast path) | one reviewer scout |
 
-`scouts [lane]` lists `SCOUT <k> <agent> <reply file>` lines (or `NONE`) and clears the last ones' replies; `scout-prompt <k> [lane]` prints one scout's prompt. The session saves each reply into its file, and the phase's `prompt` adds them under `## Scout findings (unverified)`, cut to 60 lines each. A reply saved for one phase never reaches another. Retries and later rounds get no scouts. `FLOW_SCOUTS=off` turns them off. After a brainstorm, its `Scouts:` levels apply here too: `off` lists none of that kind, `light` only the first, and `deep` code scouts ask before a build as for a ticket one level higher ([Brainstorm types](brainstorm.md#brainstorm-before-planning)).
-
-## codeintel (optional)
-
-[codeintel](https://github.com/hamilton-sky/codeintel) is a separate code-intelligence tool: one command answers who calls a function, what a change would break, or where the code that does something lives, from a call graph, a language server and semantic search. feature-flow never needs it. When it is installed and has the repository indexed, two roles get a short `## codeintel` section in their prompt:
-
-- **Scouts** (`flow-scout`, not `flow-web`) are told to ask it `callers`, `impact` or `search` where grep would take several tries.
-- **Reviewers** (every ticket review and the feature review) are told to run `codeintel query --op changed --target <base>`, which lists each function the change removed, re-signed or rewrote with the callers it did not update.
-
-Each of them ends its reply with one line per question, `codeintel: <op> <target>: helped | no answer | wrong: <why>`, and is told to check an answer before relying on it and to fall back to grep. `eval` counts the queries and those lines, and the verdict form asks whether codeintel helped, made no difference or misled the run, with a line for an answer it got wrong: material for a codeintel issue.
-
-To set it up: `pip install "feature-flow-cli[codeintel]"` (or `pip install codecortex`), then `codeintel setup --all .` in the repository. feature-flow asks `codeintel doctor --json` which engines are ready and keeps the answer for an hour in `.feature-flow/state/codeintel.json`; with nothing ready, or no `codeintel` on PATH, the prompts are as before. `FLOW_CODEINTEL=off` leaves it out. In a lane, the agents run it in the lane's worktree, where codeintel may not have an index, and then fall back to grep. The two tools are released on their own and neither imports the other.
+`scouts` lists `SCOUT <k> <agent> <reply file>` lines (or `NONE`) and clears the last ones' replies; `scout-prompt <k>` prints one scout's prompt. The session saves each reply into its file, and the phase's `prompt` adds them under `## Scout findings (unverified)`, cut to 60 lines each. A reply saved for one phase never reaches another. Retries and later rounds get no scouts. `Scouts: off` in the mode turns them off. After a brainstorm, its `Scouts:` levels apply here too: `off` lists none of that kind, `light` only the first, and `deep` code scouts ask before a build as for a ticket one level higher ([Brainstorm types](brainstorm.md#brainstorm-before-planning)).
 
 ## Questions for the architect, designer or product owner
 
@@ -40,7 +29,7 @@ A builder, reviewer or planner that hits a question it should not decide alone a
 - **The planner** starts each open question with `architect:`, `designer:`, `po:` or `user:`. The session runs `consult-prompt <role> <question file>` for the first three, adds the answers to the brief under `Consulted:`, kept apart from your `Decided:` lines, and plans again.
 - **A question for you goes to the product owner first.** A builder's or reviewer's question marked `user` is sent to `flow-po` once per ticket. The architect, designer and product owner decide what the spec leaves open; only scope, cost and steps outside the repo come to you.
 - **`plans/<feature>/decisions.md`** keeps every answer: the ticket, who asked, which role answered, the question, the answer and the role's `## Why`, committed with the ticket (`DECISION` in the log).
-- **When the user decides.** A consultant can return `ANSWER: USER`. The conductor records the question in the ticket. Add the answer under `## Consulted (user)`, commit it and run `next`. Legacy runs escalate after two consultant questions on the ticket. An opt-in block run can consult on distinct questions, and repeated questions to the same role can escalate. Read the question, advice and decision with `feature-flow blocks consultations <feature>`. [Consultation history](block-integrations.md)
+- **When the user decides.** A consultant can return `ANSWER: USER`. The conductor records the question in the ticket. Add the answer under `## Consulted (user)`, commit it and run `next`. Legacy runs escalate after two consultant questions on the ticket. An opt-in block run can consult on distinct questions, and repeated questions to the same role can escalate. Read the question, advice and decision with `skywrights blocks consultations <feature>`. [Consultation history](block-integrations.md)
 - **Which specialty answers.** The approved ticket can request a frontend architect or a security reviewer through `Architect: frontend` or `Reviewer: security`. Feature defaults cover roles without a ticket override. [Profile selection and worked example](block-flow-lifecycle.md)
 
 
