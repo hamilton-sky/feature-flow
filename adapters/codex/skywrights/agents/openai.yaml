@@ -1,6 +1,6 @@
 interface:
   display_name: "skywrights"
   short_description: "Plan a feature or build its tickets with a fresh builder and reviewer per ticket"
-  default_prompt: "Use $skywrights [feature] [show] [auto|agent] [fast]"
+  default_prompt: "Use $skywrights [feature] [brainstorm] [fix] [small|feature|careful|explore] [auto|agent]"
 policy:
   allow_implicit_invocation: false

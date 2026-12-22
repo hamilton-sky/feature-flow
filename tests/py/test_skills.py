@@ -1,3 +1,4 @@
+import re
 import unittest
 
 import helpers
@@ -54,6 +55,61 @@ class SkillTextTests(unittest.TestCase):
         text = (helpers.ROOT / "adapters/codex/skywrights/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("${SKYWRIGHTS_HOME:-$HOME/.skywrights}/agents/", text)
         self.assertNotIn("check that `.agents/flow-roles/feature-planner.md`", text)  # the planner roles may be in the home too
+
+
+def frontmatter(path):
+    """The key: value lines of a file's frontmatter, with a list value as a list of its `- item` lines."""
+    lines = path.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")
+    assert lines[0] == "---", path
+    end = lines.index("---", 1)
+    found, key = {}, None
+    for line in lines[1:end]:
+        item = re.match(r"^- (.+)$", line)
+        if item and key:
+            found[key].append(item.group(1))
+            continue
+        pair = re.match(r"^([\w-]+):\s*(.*)$", line)
+        if pair:
+            key = pair.group(1)
+            found[key] = [] if pair.group(2) == "" else pair.group(2)
+    return found
+
+
+class FrontmatterTests(unittest.TestCase):
+    def test_the_claude_skill_has_the_frontmatter_claude_code_reads(self):
+        head = frontmatter(helpers.ROOT / "skills/skywrights/SKILL.md")
+        self.assertEqual(head["name"], "skywrights")
+        self.assertTrue(head["description"].startswith("Use to "))
+        self.assertLess(len(head["description"]), 1536)
+        self.assertEqual(head["disable-model-invocation"], "true")
+        hint = head["argument-hint"]
+        for word in ("[feature]", "brainstorm", "fix", "small|feature|careful|explore", "auto|agent"):
+            self.assertIn(word, hint)
+
+    def test_the_codex_skill_header_holds_only_a_name_and_a_description(self):
+        head = frontmatter(helpers.ROOT / "adapters/codex/skywrights/SKILL.md")
+        self.assertEqual(sorted(head), ["description", "name"])
+
+    def test_codex_never_picks_the_skill_by_itself_and_names_current_modes(self):
+        for rel in ("adapters/codex/skywrights/agents/openai.yaml", ".agents/skills/skywrights/agents/openai.yaml"):
+            text = (helpers.ROOT / rel).read_text(encoding="utf-8")
+            self.assertRegex(text, r"policy:\s+allow_implicit_invocation: false")
+            prompt = re.search(r"default_prompt: \"([^\"]*)\"", text).group(1)
+            self.assertTrue(prompt.startswith("Use $skywrights"))
+            self.assertNotRegex(prompt, r"\bfast\b")
+            self.assertNotIn("[show]", prompt)
+
+    def test_every_role_has_a_name_a_short_description_and_a_tools_allowlist(self):
+        roles = sorted((helpers.ROOT / "agents").glob("*.md"))
+        self.assertTrue(roles)
+        for path in roles:
+            with self.subTest(role=path.name):
+                head = frontmatter(path)
+                self.assertEqual(head["name"], path.stem)
+                self.assertTrue(0 < len(head["description"]) <= 300)
+                self.assertIsInstance(head["tools"], list)
+                self.assertTrue(head["tools"])
+                self.assertEqual(len(set(head["tools"])), len(head["tools"]))
 
 
 if __name__ == "__main__":
