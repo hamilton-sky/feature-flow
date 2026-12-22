@@ -159,7 +159,12 @@ def _main(argv):
         if not rest or len(rest) > 2:
             sys.stderr.write(USAGE)
             return 2
-        return cli.main(rest[:1] + ["reset"] + rest[1:], scripts=Path.cwd() / "scripts")
+        code = cli.main(rest[:1] + ["reset"] + rest[1:], scripts=Path.cwd() / "scripts")
+        if code == 0 and state.plain_feature(rest[0]):  # a reset ends the managed delivery: `run --plan` can start it again
+            from skywrights.commands import delivery
+
+            delivery.retire(Path.cwd(), rest[0])
+        return code
     if command == "resume":
         if not rest or len(rest) > 6:
             sys.stderr.write(USAGE)

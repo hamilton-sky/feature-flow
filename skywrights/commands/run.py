@@ -34,6 +34,8 @@ def options(argv):
     parser.add_argument("--answer", metavar="TEXT", help="with --resume: answer the question the last run stopped on")
     parser.add_argument("--repair", action="store_true",
                         help="with --resume: the person's yes to the one plan repair the last run stopped on")
+    parser.add_argument("--replan-prompt", action="store_true",
+                        help="with --resume: print the planner's re-plan prompt (read-only, exit 0) and stop")
     parser.add_argument("--amend", action="store_true", help="review added open tickets with --resume")
     parser.add_argument("--dry-run", action="store_true", help="preview without writing or launching agents")
     parser.add_argument("--ci", "--non-interactive", action="store_true", default=drive_result.unattended(os.environ),
@@ -327,6 +329,12 @@ def recheck(top, args, marker, result):
     return finish(result, "completed", "verified from the saved baseline")
 
 
+def reset_leftover(folder, feature):
+    """The run state is what `reset` kept: its log ends in RESET, and the delivery records were retired."""
+    rows = state.parse_log(state.read_text(state.file_path(folder, feature, "log")) or "")
+    return bool(rows) and rows[-1][1] == "RESET" and not (delivery.read(folder.parent, feature) or {}).get("approvals")
+
+
 def require_available(folder, feature):
     for path in folder.glob("flow-*.state"):
         other = path.name[len("flow-"):-len(".state")]
@@ -334,7 +342,7 @@ def require_available(folder, feature):
         handoff = session_file.is_file() and drive_session.read(folder, other).get("HANDOFF")
         if path.is_symlink() or handoff or state.load(path).get("owner"):
             raise Stop("blocked", "finish the active session in this worktree before starting a new feature")
-    if state.state_path(folder, feature).exists():
+    if state.state_path(folder, feature).exists() and not reset_leftover(folder, feature):
         raise Stop("blocked", "restore the saved session or inspect partial execution state")
 
 
@@ -568,8 +576,25 @@ def execute(top, args, task, plan, result, start):
     return code
 
 
+def replan_prompt(args):
+    top = Path.cwd().resolve()
+    try:
+        if not args.resume or args.dry_run or args.approve or args.answer is not None or args.repair or args.amend:
+            raise ValueError("--replan-prompt takes --resume <feature> and nothing else")
+        feature, _ = routing.identity(args, top, None)
+        if git.toplevel() != top:
+            raise ValueError("run from the root of a Git worktree")
+        sys.stdout.write(run_planning.replan_prompt(top, feature, os.environ))
+    except (OSError, ValueError, KeyError) as err:
+        print("skywrights run: %s" % redaction.text(str(err)[:500], envvars.get("session")), file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv):
     args = options(argv)
+    if args.replan_prompt:
+        return replan_prompt(args)
     result = dict(execution_mode=decisions.Mode.CI if args.ci else decisions.Mode.INTERACTIVE, schema_version=1,
                   requested_route=args.route, consultations=[], direct_agent_calls=0, driver_agent_calls=0)
     result["operation"] = "resume" if args.resume else "run"

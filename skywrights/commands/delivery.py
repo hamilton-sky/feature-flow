@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from skywrights.commands import drive_result, drive_spawn, retro_events
@@ -22,6 +23,42 @@ class CheckpointError(ValueError):
 
 def path(top, feature):
     return top / state.STATE_DIR / ("delivery-%s.json" % feature)
+
+
+def origin(saved, approval=None):
+    """The revision a delivery started from: the first approval's, or the one a reset carried over."""
+    approvals = saved.get("approvals") or []
+    return saved.get("carried_base") or (approvals[0] if approvals else approval)["reviewed_revision"]
+
+
+def retire(top, feature):
+    """After `reset`: move the managed delivery's records into reset-<feature>-<time>/ in the state folder, so the plan
+    can be approved and run again from its tickets as they stand. Nothing is deleted; publish needs the old records."""
+    folder = top / state.STATE_DIR
+    names = ["delivery-%s.json", "layout-%s.json", "result-%s.json", "session-%s", "handoff-%s.md"]
+    found = [folder / (name % feature) for name in names if (folder / (name % feature)).is_file()]
+    try:
+        old = read(top, feature) or {}
+    except ValueError:
+        old = {}
+    run = state.state_path(folder, feature)
+    kept = state.load(run) if run.is_file() else {}
+    own = ("delivery_id", "delivery_digest", "test_evidence", "approved_inputs", "approved_acceptance", "approved_gate_every",
+           "completion_base", engineering.KEY, "engineering_error")
+    if any(key in kept for key in own):  # what `reset` kept of the old approval would bind the next one
+        state.save(run, {k: v for k, v in kept.items() if k not in own})
+    if not found:
+        return None
+    # The next approval starts from the same revision, so its review still covers the work built before the reset.
+    fresh = initialized(feature)
+    if old.get("approvals") or old.get("carried_base"):
+        fresh["carried_base"] = origin(old)
+    vault = folder / ("reset-%s-%s" % (feature, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")))
+    vault.mkdir(mode=0o700)
+    for item in found:
+        item.replace(vault / item.name)
+    drive_result.write_json(path(top, feature), fresh)
+    return vault
 
 
 def digest(value):
@@ -131,7 +168,7 @@ def approve(top, result, approval, layout):
     saved = read(top, feature) or initialized(feature)
     approvals = saved.setdefault("approvals", [])
     previous = approvals[-1] if approvals else {}
-    baseline = approvals[0]["reviewed_revision"] if approvals else approval["reviewed_revision"]
+    baseline = origin(saved, approval)
     if not git.is_ancestor(baseline, approval["reviewed_revision"], cwd=top):
         raise ValueError("restore the original delivery history")
     if previous != approval:
@@ -183,7 +220,7 @@ def _checkpoint(top, feature, *, starting):
     if not layout or not approvals:
         raise ValueError("restore the original layout and delivery record for this approved session")
     approved = approvals[-1]
-    base = approvals[0]["reviewed_revision"]
+    base = origin(saved)
     policy = approved["execution_policy"]
     if (not isinstance(layout.get("plan"), str) or not isinstance(layout.get("tickets"), str)
             or any(layout.get(k) != v for k, v in approved.items())
@@ -200,7 +237,7 @@ def _checkpoint(top, feature, *, starting):
             raise ValueError("restore the original amendment and ticket inventory")
     for key in run.get("review_repairs", "").split():
         review_history.read(folder, feature, key)
-    if starting and not run:
+    if starting and not run.get("delivery_id"):  # a new run, or one `reset` left with no delivery bound to it
         return layout
     prior = approvals[-2] if len(approvals) > 1 and run.get("delivery_digest") == approved["parent_digest"] else approved
     if (run.get("delivery_id") != saved["delivery_id"] or run.get("completion_base") != base
@@ -351,7 +388,7 @@ def current_success(top, feature, saved):
     folder = top / state.STATE_DIR
     if (attempt.get("approval_digest") != approval["approval_digest"]
             or attempt.get("approved_scope") != approval["approved_scope"]
-            or attempt.get("delivery_base") != saved["approvals"][0]["reviewed_revision"]
+            or attempt.get("delivery_base") != origin(saved)
             or attempt.get("obligations") != approval["obligations"]
             or attempt.get("execution_mode") != approval["execution_policy"]["execution_mode"]
             or outcome.get("acceptance") != ("passed" if approval["obligations"]["acceptance"] else "not_applicable")
