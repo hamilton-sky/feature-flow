@@ -13,7 +13,7 @@ A mode says what kind of work a run is, and sets the reviews, the gate and the s
 | `fix` | one bug with one cause ([how](fix.md)) | reproduce, diagnose, your yes, a plan of one ticket | one reviewer, once, at the end | each ticket | on | 4 |
 | `small` | a clear change, a few tickets, nothing risky | one plan approval, no brainstorm | one reviewer, once, at the end | at the end | off | 6 |
 | `feature` | most work | one plan approval, optional brainstorm for an unclear idea | one reviewer per story, then one of the whole delivery | every 3 tickets | on | 4 |
-| `careful` | auth, tokens, money, data loss, shared core code | brief, a brainstorm offered, acceptance tests with an `Acceptance:` line | two reviewers side by side on every ticket | each ticket | on | 3 |
+| `careful` | auth, tokens, money, data loss, shared core code | brief, a brainstorm offered, acceptance tests with an `Acceptance:` line | two reviewers side by side per story (every 3 tickets without stories), then one of the whole delivery | each ticket in full, and again at each checkpoint | on | 3 |
 | `explore` | you are not sure what to build yet | a brainstorm that ends in Go or No-go | then built as `feature`, or `careful` if you pick it | as `feature` | on | 4 |
 
 Each mode is a fixed program of steps, from the pre-plan steps to the handoff. The brainstorm is a step of that document: `careful` has it, `explore` is a brainstorm that ends in Go or No-go, `feature` has it with `offer: true` (offered when the idea is fuzzy), and `small` and `fix` have none.

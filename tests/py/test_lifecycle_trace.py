@@ -207,7 +207,7 @@ class RouteTable(unittest.TestCase):
         careful = final(rec("planned_preview_and_approval"), "preview_mode_careful")["obligations"]
         self.assertEqual([small["base_gate"], feature["base_gate"], careful["base_gate"]], [False, True, True])
         self.assertEqual([small["acceptance"], feature["acceptance"], careful["acceptance"]], [False, False, True])
-        self.assertEqual([small["review"], feature["review"], careful["review"]], ["end", "story", "ticket"])
+        self.assertEqual([small["review"], feature["review"], careful["review"]], ["end", "story", "story"])
 
     def test_fix_and_careful_reach_the_documented_stop_or_preview(self):
         pre = rec("planned_preview_and_approval")
@@ -637,14 +637,19 @@ class EngineSeam(unittest.TestCase):
         self.assertIn("FEATURE-PASS", events)
         self.assertIn("03-feature-review-fixes-1.md", rec("engine_feature").files["transcript"])
 
-    def test_careful_builds_one_ticket_at_a_time_with_the_full_gate_on_each(self):
+    def test_careful_gates_every_ticket_in_full_and_reviews_each_checkpoint_with_a_pair(self):
         events = self.events("careful")
-        self.assertEqual(events[:3], ["MODE-CAREFUL", "START", "DRIVER-PERSON"])
+        self.assertEqual(events[:3], ["MODE-CAREFUL", "GATE-BATCH-2", "START"])
         self.assertIn("BASE-GATE-PASS", events)
-        self.assertEqual(events.count("GATE-FULL"), 2)  # the full gate on each ticket
-        self.assertEqual(events.count("FOOTPRINT-PASS"), 2)
-        self.assertEqual(events.count("VERDICT-PASS"), 2)  # a review of each ticket, and no round review
-        self.assertNotIn("FEATURE-PASS", events)
+        self.assertEqual(events.count("BUILD"), 3)
+        self.assertEqual(events.count("REVIEW-DEFERRED"), 3)  # no ticket has a review of its own
+        self.assertEqual(events.count("FOOTPRINT-PASS"), 3)
+        self.assertEqual(events.count("GATE-FULL"), 5)  # the full gate on each ticket and at each of the two checkpoints
+        self.assertEqual(events.count("CHECKPOINT-PASS"), 2)
+        self.assertEqual(events.count("VERDICT-PASS"), 2)  # a pair at the first checkpoint, one reviewer at the end
+        self.assertEqual(events.count("REVIEW"), 2)
+        calls = rec("engine_careful").facts["calls"]
+        self.assertEqual(len([c for c in calls if c.startswith("verdict")]), 2)
 
 
 class QuickVersusQuick(unittest.TestCase):

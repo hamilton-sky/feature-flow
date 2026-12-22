@@ -19,7 +19,7 @@ from skywrights.conductor.errors import Stop
 
 MAX_BATCH = 5  # most tickets one builder takes at once in fast mode
 EACH, END = 1, 0  # gate_every: the full gate and a review after each ticket, or one checkpoint at the end
-GATE_DEFAULTS = {"small": "end", "feature": "batch 3", "explore": "batch 3", "careful": "each"}  # a mode's Gate: when the plan names none
+GATE_DEFAULTS = {"small": "end", "feature": "batch 3", "explore": "batch 3", "careful": "batch 3"}  # a mode's Gate: when the plan names none
 MAX_GATE_BATCH = 20
 REVIEWS = ("end", "story", "ticket")  # when reviewers run: once at the end, per story then at the end, per ticket
 

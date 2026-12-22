@@ -75,7 +75,7 @@ class ConfigTests(unittest.TestCase):
         env.update({"review": "end", "tickets_per_session": "5"})
         _, out, _ = run(["p", "--all"], env)
         self.assertEqual(row(out, "reviews"), "one of the whole delivery at the end review=end (private)")
-        self.assertEqual(row(out, "full gate and review"), "each ticket mode careful")
+        self.assertEqual(row(out, "full gate and review"), "every 3 tickets mode careful")
         self.assertEqual(row(out, "tickets per session"), "5 tickets_per_session=5 (private)")
         self.assertEqual(row(out, "full gate after every ticket"), "on mode careful")
 

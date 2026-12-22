@@ -75,6 +75,6 @@ def problems(graph, commands_text, *, shared=False):
         if re.search(r"^Gate:", commands_text, flags=re.M):
             errors.append("commands.md: a plan with stories sets its own gate. remove the Gate: line")
         mode = tickets.commands_text_value(commands_text, "Mode").split(" ")[0].lower()
-        if mode in ("careful", "fix"):
-            errors.append("commands.md: stories need Mode: feature or small, not %s" % mode)
+        if mode == "fix":
+            errors.append("commands.md: stories need Mode: feature, small or careful, not %s" % mode)
     return errors

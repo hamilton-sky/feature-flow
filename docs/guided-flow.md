@@ -60,14 +60,14 @@ What you can change before you say yes:
 | Choice | Options | Written to the draft |
 |---|---|---|
 | Mode | `small`, `feature`, `careful` (and the plan's own, when it is `fix` or `explore`) | `Mode:` in `commands.md` |
-| When the full gate and review run | `each`, `batch 2`, `batch 3`, `batch 5` or `end`; the mode's default is shown (`small` end, `feature` batch 3, `careful` each) | `Gate:` in `commands.md`, left out when it is the mode's default |
+| When the full gate and review run | `each`, `batch 2`, `batch 3`, `batch 5` or `end`; the mode's default is shown (`small` end, `feature` batch 3, `careful` batch 3) | `Gate:` in `commands.md`, left out when it is the mode's default |
 | Full review | any tickets, which are then treated as level 3 (the hostile caller probe) | `Review: full` in the ticket |
 | Role specialties | pick feature defaults and ticket overrides for builders, reviewers, testers, architects, designers and the PO | `<Role> default:` in commands.md and `<Role>:` in the ticket |
 | Add a check | ask in the chat: a type check, a security scan, or a command for one part of the repo | `Typecheck:`, `Security:` or `Check <path>:` in `commands.md` |
 | Relax a check | ask in the chat, and give the reason | `Floor: allow <category>, reason: <why>` in `commands.md`, and the reason in `decisions.md` |
 
 
-**When the gate runs.** With `each`, every ticket gets the full gate, its Done when checks and its own review. With `batch N` or `end`, each ticket gets only the cheap checks (Quick, the floor guard, the footprint, test first), and every N tickets (or once at the end) the conductor runs the full gate and the Done when checks at HEAD, then one reviewer reads those tickets together. A failure is put on the one ticket that caused it, which alone is built again. The Build flow section says which one the plan uses (`When: Gate: batch 3, ...`). See [When the gate runs](speed.md#when-the-gate-runs-checkpoints).
+**When the gate runs.** With `each`, every ticket gets the full gate and its Done when checks, and the review waits for the end (a ticket's own review is a private test switch, `review=ticket`). With `batch N` or `end`, each ticket gets only the cheap checks (Quick, the floor guard, the footprint, test first), and every N tickets (or once at the end) the conductor runs the full gate and the Done when checks at HEAD, then one reviewer reads those tickets together. A failure is put on the one ticket that caused it, which alone is built again. The Build flow section says which one the plan uses (`When: Gate: batch 3, ...`). See [When the gate runs](speed.md#when-the-gate-runs-checkpoints).
 
 Turning the gate off is possible only as `Gate: off unsafe`. The session says plainly that the run is then unsafe, and the report and eval say so in their first line.
 

@@ -59,8 +59,8 @@ The same command plans when `plans/csv-export/` does not exist yet and builds wh
    the script ran and saw fail before the code, unchanged      fail ─┤
                                               │ pass                │
                                               ▼                     │
- review, when the mode says so (careful: every ticket; feature: per  │
- story and once at the end; fix and small: once at the end): fresh   │
+ review, when the mode says so (careful and feature: per story and  │
+ once at the end; fix and small: once at the end): fresh   │
  reviewers see only the tickets + diff: the spec checklist and the   │
  code's quality, the design, missed cases and cross-ticket effects  FAIL ─┤
                                               │ PASS                ▼
@@ -96,7 +96,7 @@ The gate does not depend on the level: it still runs Quick mid-plan and the full
 
 **Paired reviews.** For levels 1 and 2 a pair may defer major and minor findings from the first round. Blockers, unmet requirements, scope violations and missing required test evidence still require rework.
 
-**When reviewers run (the mode's `review` setting).** One value per mode decides it, in `skywrights/plan/modes.py`. `fix` and `small` have one reviewer, once, after the last ticket. `feature` and `explore` have one reviewer per [story](speed.md#stories) (a story's tickets, 3 to 5 as the planner groups them; a plan without stories is reviewed at each `Gate: batch 3` checkpoint), then one reviewer of the whole delivery. `careful` has two reviewers side by side on every ticket. A ticket's level no longer adds reviews: it sets the rework rounds and, for a story, the checklist. With the gate off (`Gate: off unsafe`) nothing else checks a ticket, so each one keeps its own review. Every reviewer, of a ticket, a story or the whole delivery, is also asked for the design, the missed cases and the effects across tickets.
+**When reviewers run (the mode's `review` setting).** One value per mode decides it, in `skywrights/plan/modes.py`. `fix` and `small` have one reviewer, once, after the last ticket. `feature` and `explore` have one reviewer per [story](speed.md#stories) (a story's tickets, 3 to 5 as the planner groups them; a plan without stories is reviewed at each `Gate: batch 3` checkpoint), then one reviewer of the whole delivery. `careful` reviews at the same points as `feature`, but each story or checkpoint gets two reviewers side by side (and the full gate still runs after every ticket). A ticket's level no longer adds reviews: it sets the rework rounds and, for a story, the checklist. With the gate off (`Gate: off unsafe`) nothing else checks a ticket, so each one keeps its own review. Every reviewer, of a ticket, a story or the whole delivery, is also asked for the design, the missed cases and the effects across tickets.
 
 **One review, not two passes.** A ticket review does the spec checklist (marking bullets the conductor's check block covered as `MET (conductor)` instead of running them again) and then the quality review, with the hostile caller probe at level 3. The separate spec pass and quality pass of earlier releases are gone: in the first field run (two features, 19 separate spec reviews), every real catch came from the quality review.
 

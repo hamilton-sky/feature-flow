@@ -3,7 +3,7 @@
 The word comes from SKYWRIGHTS_MODE, else a `Mode:` line in the plan's commands.md (approved with the plan, and
 frozen like the rest of it). MODES holds each mode's settings. Its `review` setting is the one place that decides
 when reviewers run: `end` (one review of the whole delivery, after the last ticket), `story` (one review at the end
-of each story, then one of the whole delivery) or `ticket` (a pair of reviewers on every ticket).
+of each story, then one of the whole delivery) or `ticket` (a pair of reviewers on every ticket; only a private test switch, no mode sets it).
 A mode only fills settings that are not set: a value in the private channel (envvars.CHANNEL, for tests and
 debugging) wins. Only `Gate: off unsafe` in the approved commands.md turns the gate off.
 """
@@ -24,10 +24,10 @@ MODES = {
         "tickets_per_session": "6",
     },
     "feature": _STORY,  # most work, the default for a new plan
-    "careful": {  # auth, tokens, money, data loss, shared core code: the full gate on every ticket, shorter sessions
+    "careful": {  # auth, tokens, money, data loss, shared core code: the full gate on every ticket, a pair of reviewers per story, shorter sessions
         "gate_full": "1",
         "reviewers": "2",
-        "review": "ticket",
+        "review": "story",
         "base_gate": "on",
         "fast": "0",
         "small_lines": "0",

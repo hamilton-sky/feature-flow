@@ -10,7 +10,7 @@ Quote paths containing spaces or commas in Rules, Sensitive, Shared and ticket T
 `Mode:` says what kind of work this is and sets the reviews, the gate and the
 scouts for you (docs/modes.md): `fix` (one bug), `small` (a clear change, one review at the
 end), `feature` (the default: two reviewers side by side, a review of each round), `careful`
-(auth, money, data, shared code: the full gate and two reviewers on every ticket) or `explore`
+(auth, money, data, shared code: the full gate on every ticket and two reviewers per story or checkpoint) or `explore`
 (a brainstorm first, then built as feature).
 
 Mode: `feature`
@@ -36,7 +36,7 @@ Acceptance: `<the command that runs only the tests in plans/<feature>/acceptance
 Acceptance criteria: `<optional new criterion IDs for a mixed or custom suite, comma separated>`
 Acceptance existing: `<optional IDs for existing behavior that passes before and after implementation>`
 Acceptance missing: `<optional exact product module expected to be absent before implementation>`
-Gate: `<each, batch N or end: when the full gate and the review run. the mode picks without it: small end, feature batch 3, careful each. off unsafe only when the plan cannot run its commands at all>`
+Gate: `<each, batch N or end: when the full gate and the review run. the mode picks without it: small end, feature batch 3, careful batch 3. off unsafe only when the plan cannot run its commands at all>`
 Gate timeout: `<whole minutes one full gate may run, default 30, 0 for no limit>`
 Floor: `<allow <category>, reason: <why the bar moves for this plan>. categories: skip, suppress, empty-catch, test-delete, threshold, trivial-assert, config>`
 Floorguard: `<a JSON file of this project's own floor guard patterns, added to the built-in ones, such as .skywrights/floorguard.json (docs/commands-and-settings.md)>`

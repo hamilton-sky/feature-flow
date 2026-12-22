@@ -1,7 +1,7 @@
 """Who reviews and when, by mode: the mode's review cadence is the one thing that decides it.
 
 fix and small: one reviewer, once, after the last ticket. feature: one reviewer per story, then one of the whole
-delivery. careful: a pair of reviewers on every ticket. Every reviewer's prompt carries the same checklist.
+delivery. careful: the same cadence with a pair of reviewers for each story or checkpoint. Every reviewer's prompt carries the same checklist.
 """
 
 import unittest
@@ -30,7 +30,7 @@ class Cadence(unittest.TestCase):
             self.assertEqual(word, "REVIEW", line)
             prompt = drive.flow("prompt")[1]
             if line.split()[-1] == "pair":
-                who = "ticket pair"
+                who = "story pair" if "Review story `" in prompt else "checkpoint pair"
                 path = drive.repo.paired_replies(test_story_drive.PASS, test_story_drive.PASS)
             else:
                 who = ("story" if "Review story `" in prompt else "end" if "whole feature" in prompt else "ticket")
@@ -53,18 +53,23 @@ class Cadence(unittest.TestCase):
                              depths=(("s1", "light"), ("s2", "light")))
         self.assertEqual([(who, built) for who, built, _ in seen], [("story", 2), ("story", 4), ("end", 4)])
 
-    def test_careful_has_a_pair_on_every_ticket(self):
-        seen = self.run_plan([(None, []), (None, [])], "careful")
-        self.assertEqual([(who, built) for who, built, _ in seen], [("ticket pair", 1), ("ticket pair", 2)])
+    def test_careful_has_a_pair_per_story_then_one_reviewer_at_the_end(self):
+        seen = self.run_plan([("s1", []), ("s1", []), ("s2", []), ("s2", [])], "careful",
+                             depths=(("s1", "light"), ("s2", "light")))
+        self.assertEqual([(who, built) for who, built, _ in seen], [("story pair", 2), ("story pair", 4), ("end", 4)])
+
+    def test_careful_without_stories_has_a_pair_at_each_checkpoint_then_one_reviewer_at_the_end(self):
+        seen = self.run_plan([(None, [])] * 4, "careful")
+        self.assertEqual([(who, built) for who, built, _ in seen], [("checkpoint pair", 3), ("end", 4)])
 
     def test_every_kind_of_review_carries_the_checklist(self):
         feature = self.run_plan([("s1", []), ("s1", []), ("s2", []), ("s2", [])], "feature",
                                 depths=(("s1", "light"), ("s2", "light")))
-        careful = self.run_plan([(None, [])], "careful")
+        careful = self.run_plan([(None, [])] * 4, "careful")
         for who, _, prompt in feature + careful:
             with self.subTest(who=who):
                 self.assertIn(prompts.REVIEW_CHECKLIST, prompt)
-        self.assertEqual({who for who, _, _ in feature + careful}, {"story", "end", "ticket pair"})
+        self.assertEqual({who for who, _, _ in feature + careful}, {"story", "end", "checkpoint pair"})
 
 
 if __name__ == "__main__":

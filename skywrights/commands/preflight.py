@@ -21,7 +21,7 @@ def plan_obligations(top, folder, doc, mode, result):
     if mode == "careful":
         if not doc.value("Acceptance").strip() or not doc.value("Acceptance criteria").replace(",", " ").split():
             raise Stop("planning_required", "Careful requires Acceptance and named Acceptance criteria")
-        if settings.gate_every(doc.value("Gate"), "careful")[1] != settings.EACH:
+        if settings.gate_every(doc.value("Gate"), "careful")[1] == settings.END:
             raise Stop("planning_required", "Careful requires the full gate on every ticket")
         return
     paths = tickets.ticket_files(tickets.ticket_folder(folder))

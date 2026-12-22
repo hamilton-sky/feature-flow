@@ -157,8 +157,8 @@ A [mode](modes.md) fills these; there is no variable for them. `skywrights confi
 
 | Setting | Meaning | Careful | Feature, explore | Small | Fix |
 |---|---|---|---|---|---|
-| `review` | when reviewers run: `ticket` (on every ticket), `story` (one per story, then one of the whole delivery) or `end` (one of the whole delivery, after the last ticket) | ticket | story | end | end |
-| `reviewers` | `2` runs a quality and a ticket reviewer side by side on a ticket's review ; only `ticket` reviews are per ticket | 2 | 1 | 1 | 1 |
+| `review` | when reviewers run: `story` (one per story or checkpoint, then one of the whole delivery) or `end` (one of the whole delivery, after the last ticket); `ticket` (on every ticket) is a private test switch no mode sets | story | story | end | end |
+| `reviewers` | `2` runs a quality and a ticket reviewer side by side on each story or checkpoint review (not on the review of the whole delivery) | 2 | 1 | 1 | 1 |
 | `base_gate` | `on` runs the whole gate once at the base, before the first ticket, and stops if it is red | on | on | off | off |
 | `gate_full` | `1` runs the full Build, Test and Lint after every ticket, even with a `Quick:` line | 1 | unset | unset | unset |
 | `fast` | `1` defers the reviews of tickets below level 3 to one feature review at the end | 0 | unset | 1 | unset |

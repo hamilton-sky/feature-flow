@@ -73,7 +73,7 @@ The CLI uses `--route auto` to select a path. `quick` handles a low-risk edit wi
 | `fix` | one bug with one cause: a failing test first, then the fix, one reviewer |
 | `small` | a clear change: tickets in batches, one review of the whole feature at the end |
 | `feature` | most work, and the default: the quick checks after every ticket, the full tests and one review every 3 tickets, two reviewers side by side |
-| `careful` | code where a wrong "done" is expensive: the full test suite and two reviewers for every ticket |
+| `careful` | code where a wrong "done" is expensive: the full test suite after every ticket and two reviewers for each story or checkpoint |
 | `explore` | an idea you are not sure of yet: a brainstorm first, then built as `feature` |
 
 Name one in the command (`/skywrights csv-export careful`), or let Skywrights choose one and explain why in the plan. You can change it before approving. A level 3 ticket keeps its own review in every mode. [docs/modes.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/modes.md) has what each mode sets. When the full checks run can also be set on its own, every ticket or every few tickets, and tickets that touch different files can build side by side. [docs/speed.md](https://github.com/hamilton-sky/skywrights/blob/main/docs/speed.md) covers all of it. `skywrights config <feature>` shows the mode and every setting a run will use, and where each came from.
@@ -90,7 +90,7 @@ Name one in the command (`/skywrights csv-export careful`), or let Skywrights ch
 | Fix a bug: find the cause, then one checked ticket ([how](https://github.com/hamilton-sky/skywrights/blob/main/docs/fix.md)) | `/skywrights empty-export fix` | `$skywrights empty-export fix` |
 | Weigh ways to build it first | `/skywrights csv-export brainstorm` | `$skywrights csv-export brainstorm` |
 | Small, clear change: one review at the end | `/skywrights csv-export small` | `$skywrights csv-export small` |
-| Costly to get wrong: full checks and review per ticket | `/skywrights csv-export careful` | `$skywrights csv-export careful` |
+| Costly to get wrong: full checks per ticket, a pair of reviewers per story | `/skywrights csv-export careful` | `$skywrights csv-export careful` |
 | Not sure what to build yet | `/skywrights csv-export explore` | `$skywrights csv-export explore` |
 | Another agent drives the session | `/skywrights csv-export agent` | `$skywrights csv-export agent` |
 

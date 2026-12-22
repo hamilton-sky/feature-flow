@@ -3,6 +3,8 @@
 test_golden.Session plays them; lifecycle_scenarios.engine_mode records their transcripts as evidence."""
 
 
+from pathlib import Path
+
 from test_golden import ACCEPT, PASS, PASSES_WHEN_BUILT, PYTHON, SPEC
 
 T1, T2 = "plans/f/tasks/01-a.md", "plans/f/tasks/02-b.md"
@@ -56,24 +58,28 @@ def feature(s):
 
 def careful(s):
     s.start()
-    s.call("next")
-    s.scouts()
-    s.call("prompt")
-    s.build(T1, {"a/x.txt": "x\n"})
-    s.call("next")
-    s.call("prompt")
-    s.verdict((PASS, PASS))
-    s.call("next")
-    s.build(T2, {"b/y.txt": "y\n"})
-    s.call("next")
-    s.call("prompt")
-    s.verdict((PASS, PASS))
-    s.call("next")
+    for _ in range(40):
+        _, out = s.call("next")
+        word = out.split()[0]
+        if word == "DONE":
+            return
+        if word == "SCOUT":
+            s.scouts()
+        elif word == "BUILD":
+            s.call("prompt")
+            ticket = out.split()[1]
+            s.build(ticket, {"%s/x.txt" % Path(ticket).stem[:2]: "x\n"})
+        else:
+            assert word == "REVIEW", out
+            s.call("prompt")
+            s.verdict((PASS, PASS) if out.endswith(" pair") else PASS)
+    raise AssertionError("careful did not reach DONE")
 
 
 ONE = (("01-a", "A", "—", ["Level: 2"]),)
 TWO = ONE + (("02-b", "B", "01", ["Level: 2"]),)
-LANES = (("01-a", "A", "—", ["Level: 2", "Touches: a/"]), ("02-b", "B", "—", ["Level: 2", "Touches: b/"]))
+INDEPENDENT = (("01-a", "A", "—", ["Level: 2", "Touches: 01/"]), ("02-b", "B", "—", ["Level: 2", "Touches: 02/"]),
+               ("03-c", "C", "—", ["Level: 2", "Touches: 03/"]))
 ACCEPTANCE = "Acceptance: `%s %s`\n" % (PYTHON, ACCEPT)
 # mode: (scenario, plan, extra commands.md lines, spec, env)
 SCENARIOS = {
@@ -82,7 +88,7 @@ SCENARIOS = {
     "small": (small, (("01-a", "A", "—", ["Level: 1"]), ("02-b", "B", "01", ["Level: 2"])), "", None,
               {"tickets_per_session": "99"}),
     "feature": (feature, TWO, ACCEPTANCE, SPEC, {"tickets_per_session": "99", "scouts": "off"}),
-    "careful": (careful, LANES, "", None, {"tickets_per_session": "99"}),
+    "careful": (careful, INDEPENDENT, "Gate: batch 2\n", None, {"tickets_per_session": "99"}),
 }
 
 

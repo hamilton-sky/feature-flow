@@ -51,7 +51,8 @@ def rows(user, s, commands, everything=False, loaded=None, driver=None):
     if s.review == "ticket":
         reviews = "two side by side on every ticket" if s.reviewers == 2 else "one on every ticket"
     elif s.review == "story":
-        reviews = "one per story, then one of the whole delivery"
+        reviews = ("two side by side per story, then one of the whole delivery" if s.reviewers == 2
+                   else "one per story, then one of the whole delivery")
     else:
         reviews = "one of the whole delivery at the end"
     out.append(("reviews", reviews, _source("review", user, s)))
