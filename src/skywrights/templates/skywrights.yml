@@ -21,10 +21,10 @@ jobs:
     timeout-minutes: 30
     environment: skywrights # keep the reviewer's key here, and allow only the main branch to use it
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+      # All branches as Git data, with no files on disk and no key left behind.
+      - run: gh repo clone "$GITHUB_REPOSITORY" . -- --quiet --no-checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: npm install --global {reviewer}
       - run: pipx run skywrights=={version} check --decide
         env:
