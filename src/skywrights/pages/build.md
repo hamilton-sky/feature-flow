@@ -39,6 +39,7 @@ If a check is really wrong, stop and show why.
 - The goal, the cost or anything outside this repo: the person
 
 ## Prove it, then say what you did {#finish}
-Run `skywrights check` and read all of its output. Fix what it finds.
-In the description of the pull request, write `Plan: skywrights/plans/NAME.md` on its own line. For a small fix, write in one sentence what it should do.
+Run the tests, then `skywrights check`, and read all of the output. Fix what it finds.
+In a commit message, write `Plan: skywrights/plans/NAME.md` on its own line. For a small fix, write in the pull request in one sentence what it should do.
+After the commit, run `skywrights check --tests`. It asks if your tests prove anything.
 Then say what changed, what you ran and what it showed, what you didn't do or aren't sure about, and any special case you wrote for a test. Never say something passes unless you ran it after your last edit.

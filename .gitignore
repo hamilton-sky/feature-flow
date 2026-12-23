@@ -10,3 +10,6 @@ node_modules/
 *.whl
 .coverage
 .coverage.*
+.pytest_cache/
+.ruff_cache/
+.venv/
