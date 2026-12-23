@@ -1,6 +1,9 @@
+import os
 import subprocess
 import sys
+from pathlib import Path
 
+import skywrights
 from skywrights.cli import main
 
 
@@ -27,5 +30,6 @@ def test_the_book_works_outside_a_repo(tmp_path, monkeypatch, capsys):
 
 def test_it_starts_as_a_program(tmp_path):
     command = [sys.executable, "-m", "skywrights", "--version"]
-    done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
+    env = dict(os.environ, PYTHONPATH=str(Path(skywrights.__file__).parents[1]))
+    done = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True)
     assert done.stdout.startswith("skywrights 1.")
