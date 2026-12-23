@@ -52,6 +52,13 @@ def test_without_a_test_command_it_says_so(project):
         flags(project)
 
 
+def test_the_pull_request_that_sets_it_up_is_not_red(project, capsys):
+    project.on_main("before", {"skywrights/commands.md": None})
+    project.commit("Set up", GOOD)
+    report(project.repo)
+    assert "Nothing to compare yet" in capsys.readouterr().out
+
+
 def test_on_github_it_leaves_notes(project, tmp_path_factory, monkeypatch, capsys):
     event = tmp_path_factory.mktemp("event") / "event.json"
     event.write_text('{"repository": {"default_branch": "main"}}')

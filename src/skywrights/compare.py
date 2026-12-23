@@ -62,7 +62,11 @@ def compare(repo, main, say=print):
 
 def report(repo):
     """Says what came up. On GitHub it also leaves a note that the deciding job reads."""
-    flags = compare(repo, repo.main())
+    main = repo.main()
+    if repo.show(main, COMMANDS) is None:
+        print(f"Nothing to compare yet: {COMMANDS} isn't in the main branch.")  # the pull request that sets this up
+        return
+    flags = compare(repo, main)
     for flag in flags:
         print(f"- {flag}. Say why in the pull request, or fix it")
     if not flags:
