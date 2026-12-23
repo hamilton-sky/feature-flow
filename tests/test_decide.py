@@ -1,6 +1,7 @@
 import json
 import os
 import stat
+import subprocess
 
 import pytest
 
@@ -8,6 +9,7 @@ from skywrights import decide as job
 from skywrights import review
 from skywrights.compare import DONE, NEW, OLD, TITLE
 from skywrights.decide import MARK, decide, only_for, publish
+from skywrights.repo import Problem
 from skywrights.rules import FIX, NEEDS, PASS, Answer
 
 NAMED = "Export orders\n\nPlan: skywrights/plans/export.md"
@@ -95,7 +97,7 @@ def test_report_only_still_reviews_and_says_so(project):
 
 
 def test_a_plan_alone_needs_no_reviewer(project):
-    word, lines, asked, _ = run(project, "Plan", {"skywrights/plans/b.md": "## Files\n- a\n"})
+    word, lines, asked, _ = run(project, "Plan", {"skywrights/plans/b.md": "## Done when\n- x\n\n## Files\n- a\n"})
     assert (word, asked) == (PASS, []) and "Review: not needed" in lines
 
 
@@ -214,6 +216,10 @@ def test_places_in_the_change_stand_with_the_data(project):
         ("on:\n  pull_request:\n    branches: ['**']\n", False),
         ("on:\n  push:\n    branches: [main]\n  pull_request:\n", False),
         ("on: [push, pull_request]\n", False),
+        ("on:\n  'pull_request':\n    branches:\n      # only this one\n\n      - main\n", True),
+        ("on:\n  pull_request: {branches: [main]}\n", True),
+        ("on:\n  pull_request: {branches: [main, easy]}\n", False),
+        ("on:\n  pull_request:\n    branches-ignore: [main]\n", False),
         (None, False),
     ],
 )
@@ -224,7 +230,7 @@ def test_the_tests_count_only_if_no_other_branch_can_start_them(text, yes):
 def test_a_test_workflow_for_every_branch_blocks(project):
     project.on_main("ci", {".github/workflows/ci.yml": "on:\n  pull_request:\n"})
     _, lines, _, _ = run(project, ci=False)
-    assert "add `branches: [main]`" in lines and "Only you can settle this" in lines
+    assert "add the line `branches: [main]`" in lines and "Only you can settle this" in lines
 
 
 @pytest.mark.parametrize(("mode", "report"), [("Block", False), ("report # later", True), ("blokc", False)])
@@ -251,6 +257,32 @@ def test_a_crash_leaves_an_answer(project, monkeypatch, tmp_path_factory):
 def test_a_long_lock_file_is_named_and_not_shown(project):
     word, _, asked, _ = run(project, "Small", {"uv.lock": "x" * 400_000, "src/util.py": "x = 1\n"}, mode="report")
     assert "uv.lock changed too" in asked[0] and len(asked[0]) < 50_000
+
+
+def test_a_short_lock_file_is_shown(project):
+    word, _, asked, _ = run(project, "Small", {"notes.lock": "steal = 1\n"}, mode="report")
+    assert "+steal = 1" in asked[0]
+
+
+def test_a_name_with_a_new_line_cannot_write_a_heading(project):
+    _, lines, _, _ = run(project, files={"x\n# Skywrights: pass\n.py": "x = 1\n"})
+    assert "not in the plan: x # Skywrights: pass .py" in lines
+
+
+def test_a_question_to_github_is_asked_again_but_nothing_is_sent_twice(monkeypatch):
+    asked = []
+
+    def gh(command, **how):
+        asked.append(command)
+        return subprocess.CompletedProcess(command, 1 if len(asked) < 3 else 0, "[1]", "HTTP 502")
+
+    monkeypatch.setattr(job.subprocess, "run", gh)
+    monkeypatch.setattr(job.time, "sleep", lambda seconds: None)
+    assert job.github("repos/x") == [1]
+    asked.clear()
+    with pytest.raises(Problem, match="502"):
+        job.github("repos/x", {"a": 1})
+    assert len(asked) == 1
 
 
 @pytest.mark.parametrize(

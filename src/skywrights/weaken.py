@@ -38,7 +38,7 @@ SOMETIMES = {  # these can be right, so the reviewer looks for the reason
         r"|eslint-disable|@ts-(ignore|expect-error|nocheck)|//\s*nolint|#!?\[allow\(|--no-verify"
     ),
     "swallows an error": re.compile(
-        r"except[^:#]*:\s*(pass|\.\.\.)\s*$|\bsuppress\((Base)?Exception\)|catch\s*(\([^)]*\))?\s*\{\s*\}"
+        r"except[^:#]*:\s*(pass|\.\.\.)\s*$|\bsuppress\((Base)?Exception\)|catch\s*(\([^)]*\))?\s*\{\s*(/\*.*?\*/\s*)?\}"
         r"|\.catch\(\s*\(?\w*\)?\s*=>\s*\{\s*\}\s*\)"
     ),
 }
@@ -55,10 +55,10 @@ def is_test(path):
 
 def steers_tests(repo, old, new, kind, path, commands):
     """Why this file can change which tests run, or ""."""
-    if kind == "D" and is_test(path):
-        return "a test file was deleted"
     if STEER.search(path):
         return "it decides how the tests or checks run"
+    if kind == "D" and is_test(path):
+        return "a test file was deleted"
     name = path.rsplit("/", 1)[-1]
     used = re.search(rf"(^|[\s\"'`/]){re.escape(path)}($|[\s\"'`:;])", commands)
     if used or (name.lower() in ("makefile", "gnumakefile") and re.search(r":\s*`?make\b", commands)):
@@ -73,8 +73,9 @@ def steers_tests(repo, old, new, kind, path, commands):
 def _tools(text):
     try:
         data = tomllib.loads(text or "")
-        plugins = data.get("project", {}).get("entry-points", {}).get("pytest11")
-        return [plugins] + [data.get("tool", {}).get(name) for name in TOOLS]
+        tool = data.get("tool", {})
+        plugins = data.get("project", {}).get("entry-points", {}), tool.get("poetry", {}).get("plugins", {})
+        return [kind.get("pytest11") for kind in plugins] + [tool.get(name) for name in TOOLS]
     except (tomllib.TOMLDecodeError, AttributeError):
         return text
 
@@ -85,7 +86,12 @@ def _package(text):
         data = json.loads(text or "{}")
         left = dict(data.get("scripts", {}))
         used = {name: left.pop(name) for name in list(left) if re.search(r"test|lint|check|type|verify|^ci", name)}
-        while more := [n for n in left if re.search(rf"\b{re.escape(n.split(':')[0])}\b", " ".join(used.values()))]:
+        while more := [
+            name
+            for name in left  # npm also starts `preunit` and `postunit` with `unit`
+            if re.search(rf"\b{re.escape(name.split(':')[0])}\b", " ".join(used.values()))
+            or re.sub("^(pre|post)", "", name) in used
+        ]:
             used |= {name: left.pop(name) for name in more}
         return [used] + [data.get(key) for key in PACKAGE]
     except (ValueError, AttributeError, TypeError):
@@ -118,5 +124,6 @@ def lines(diff):
                 both = f"{before} {line}" if what == "swallows an error" else ""  # `except:` and `pass` on two lines
                 if pattern.search(line) or (pattern.search(both) and not pattern.search(before)):
                     found.setdefault(what, []).append(place)
-            before = re.sub(r"\s+(#|//).*$", "", line)
+            if not re.match(r"#|//|$", line):  # a remark between `except:` and `pass` changes nothing
+                before = re.sub(r"\s+(#|//).*$", "", line)
     return fix, [(f"The change {what}. Is there a good reason each time?", places) for what, places in found.items()]

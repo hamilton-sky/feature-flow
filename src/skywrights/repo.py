@@ -24,8 +24,12 @@ class Repo:
         self.root = Path(top.strip())
 
     def run(self, *args, **more):
-        how = {"capture_output": True, "encoding": "utf-8", "errors": "surrogateescape"}
-        return subprocess.run(["git", *args], cwd=self.root, **how, **more)
+        if "input" in more:
+            more["input"] = more["input"].encode("utf-8", "surrogateescape")
+        done = subprocess.run(["git", *args], cwd=self.root, capture_output=True, **more)
+        # Not `encoding=`: that also turns a lone \r into a new line, and then a change could write its own headers.
+        done.stdout, done.stderr = (part.decode("utf-8", "surrogateescape") for part in (done.stdout, done.stderr))
+        return done
 
     def git(self, *args, check=True, **more):
         """What git printed. A failed call is a Problem, or "" with check=False."""
@@ -54,7 +58,7 @@ class Repo:
                 return name
         raise Problem(
             "can't find the main branch. Run `git fetch origin`, then `git remote set-head origin --auto`. "
-            "In a workflow, set `fetch-depth: 0` for the checkout"
+            "In a workflow, set `fetch-depth: 0` for the checkout. A repo without a remote needs a commit on `main`"
         )
 
     def base(self, main, commit):
@@ -120,7 +124,12 @@ def settings(text):
 
 def names(value):
     """A list of files, folders or patterns, split at commas and spaces."""
-    return [name.removeprefix("./") for name in re.split(r"[,\s]+", (value or "").replace("`", "")) if name]
+    return [plain(name) for name in re.split(r"[,\s]+", (value or "").replace("`", "")) if name]
+
+
+def plain(name):
+    """`./src/a.py` and `/src/a.py` are `src/a.py`. Every name starts at the top of the repo."""
+    return name.strip().removeprefix("./").lstrip("/")
 
 
 def workflows(commands):

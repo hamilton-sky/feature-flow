@@ -38,15 +38,20 @@ def with_block(text):
     """The text of AGENTS.md with today's block in it, and everything else as it was."""
     if START in text and END in text:
         before, rest = text.split(START, 1)
-        return before + block() + rest.split(END, 1)[1]
-    return (text.rstrip() + "\n\n" if text.strip() else "") + block() + "\n"
+        return before + like(text, block()) + rest.split(END, 1)[1]
+    return (text.rstrip() + like(text, "\n\n") if text.strip() else "") + like(text, block() + "\n")
+
+
+def like(old, text):
+    """The text with the line ends that the old text has."""
+    return text.replace("\n", "\r\n") if "\r\n" in old else text
 
 
 def test_workflows(repo):
     """{file: name} of the workflows that run on a pull request."""
     found = {}
     for path in sorted((repo.root / ".github/workflows").glob("*.y*ml")):
-        text = path.read_text("utf-8")
+        text = path.read_text("utf-8", errors="replace")
         if path.name != "skywrights.yml" and re.search(r"(?m)^(on:.*|\s+-?\s*)\bpull_request\b", text):
             name = re.search(r"(?m)^name:\s*(.+?)\s*(#.*)?$", text)
             found[path.name] = name[1].strip("'\"") if name else ".github/workflows/" + path.name
@@ -89,7 +94,7 @@ def init(repo, say=print):
 
     def text_of(path):
         try:
-            return (repo.root / path).read_text("utf-8")  # Python turns every kind of line end into \n
+            return (repo.root / path).read_bytes().decode("utf-8")  # read_text would change the line ends
         except FileNotFoundError:
             return ""
         except UnicodeDecodeError:
@@ -98,17 +103,17 @@ def init(repo, say=print):
     def write(path, text, why):
         file = repo.root / path
         if text_of(path) != text:
-            windows = file.exists() and b"\r\n" in file.read_bytes()
             say(f"{'changed' if file.exists() else 'added  '} {path}: {why}")
             file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(text, "utf-8", newline="\r\n" if windows else "\n")
+            file.write_bytes(text.encode("utf-8"))
             written.append(path)
 
     write("AGENTS.md", with_block(text_of("AGENTS.md")), "the contents of the book, between the two skywrights lines")
     claude = text_of("CLAUDE.md")
     same = (repo.root / "CLAUDE.md").exists() and (repo.root / "CLAUDE.md").samefile(repo.root / "AGENTS.md")
     if not same and not re.search(r"(?m)^@(\./)?AGENTS\.md\s*$", claude):
-        write("CLAUDE.md", "@AGENTS.md\n" + ("\n" + claude if claude else ""), "so Claude reads AGENTS.md too")
+        first = like(claude, "@AGENTS.md\n\n" if claude else "@AGENTS.md\n")
+        write("CLAUDE.md", first + claude, "so Claude reads AGENTS.md too")
 
     found = test_workflows(repo)
     if not text_of(COMMANDS):
@@ -118,7 +123,7 @@ def init(repo, say=print):
     tool, keys = REVIEWER.get(commands.get("Reviewer", "claude").split()[0], REVIEWER["claude"])
     chosen = [found.get(name, name) for name in workflows(commands)] or list(found.values())
     if chosen:
-        write(JOB, job(tool, keys, chosen), "the job that decides, on GitHub")
+        write(JOB, like(text_of(JOB), job(tool, keys, chosen)), "the job that decides, on GitHub")
     else:
         say(f"skipped {JOB}: no workflow runs your tests on pull requests yet. Add one, then run this again")
 

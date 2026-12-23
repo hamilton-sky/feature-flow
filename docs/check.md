@@ -9,17 +9,22 @@ with the main branch. The job on GitHub uses the same rules, and always takes th
 |---|---|
 | more than 3 files changed and no commit names a plan | write a plan |
 | a file isn't in the plan | add it to the plan |
+| the plan has no list under `Done when` or `Files` | add it. Without it nobody can tell what is done or approved |
 | a protected file changed, and the plan doesn't name it | name it in the plan |
 | a file that steers the tests changed, such as `conftest.py`, or a test file was deleted | name it in the plan |
 | the plan isn't in the main branch, or was already used by a merged change | merge it, or change it and merge it again |
 
 Change the plan in its own pull request, merge it, then update your branch from the main branch.
 
-A move with few changes counts as one file. In a plan, only the list directly under `Files` counts.
+A move with few changes counts as one file. In a plan, only the list directly under `Files` counts, and only its first level: a
+bullet under another bullet approves nothing. In the pull request of a plan, the check names the files that the plan approves.
 
 Protected files are the ones in `skywrights/commands.md`, and always: `.github/`, `skywrights/`, and in every folder
 `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.claude/`, `.codex/` and `.agents/`. A whole folder in the plan doesn't approve the
 protected files in it, unless the folder itself is protected.
+
+A name is a file or a folder from the top of the repo: `migrations/` and `/migrations` are the same. A `*` stands for any text, so
+`*.sql` means every SQL file, and `**/migrations/` means that folder at every level.
 
 ## Fix it
 
@@ -42,7 +47,8 @@ answer is "fix it".
 - The new tests also pass without the new code.
 
 The last two come from `skywrights check --tests`. It runs your test command up to three times. It swaps files in your folder
-while it runs and puts them back, so it asks you to commit first. If it is killed, the next `skywrights check` puts them back.
+while it runs and puts them back, so it asks you to commit first. If it is killed, the next `skywrights check` puts them back. A
+file that you changed in the meantime is never lost: it stays, or a copy is in `.git/skywrights-kept-1`.
 
 These two help an honest agent. They run next to the change's own code, so a change that attacks them can silence them.
 

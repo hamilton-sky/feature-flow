@@ -51,8 +51,9 @@ def prompt(answer, said, diff, tests):
     ]
     if answer.plan_text:
         parts.append(
-            "The approved plan. Judge every `Done when` line in it, in order, and number them from 1:\n"
-            f"<plan>\n{answer.plan_text}\n</plan>"
+            f"The approved plan. Its list under `Done when` has {len(section(answer.plan_text, 'done when'))} lines, "
+            "where a bullet under another bullet belongs to that one. Judge each line, in order, and number them from "
+            f"1:\n<plan>\n{answer.plan_text}\n</plan>"
         )
     else:
         parts.append(

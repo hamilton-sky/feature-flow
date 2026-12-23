@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from skywrights import weaken
@@ -26,7 +27,12 @@ TITLE = "skywrights tests"  # the name GitHub shows, and the one the deciding jo
 
 def compare(repo, main, say=print):
     """The flags that came up, in the order above."""
-    put_back(repo, say)
+    with _alone(repo):
+        _put_back(repo, say)
+        return _compare(repo, main, say)
+
+
+def _compare(repo, main, say):
     command = settings(repo.show(main, COMMANDS)).get("Test")
     if not command:
         raise Problem(f"{COMMANDS} in the main branch has no `Test:` line")
@@ -44,7 +50,7 @@ def compare(repo, main, say=print):
             _swap(repo, base, swapped)
             done, out = _run(command, repo.root)
         finally:
-            put_back(repo, say)
+            _put_back(repo, say)
         # The bar keeps what the tests print from being read as a message to GitHub.
         say("\n".join("| " + line for line in out.splitlines()[-15:]))
         return done == 0
@@ -85,49 +91,100 @@ def _safe(repo, changes):
     flagged = {
         line[2:] for line in repo.git("ls-files", "-v", "-z").split("\0") if line[:1].islower() or line[:1] == "S"
     }
+    ours = {path for kind, path in changes if kind != "D"}
     for kind, path in changes:
-        if path in flagged or (kind == "D" and (os.path.islink(repo.root / path) or (repo.root / path).is_file())):
-            raise Problem(f"{path} is on your disk, but Git doesn't have this version. Move it out of the repo first")
+        lost = path if path in flagged else _stands_there(repo, path, ours) if kind == "D" else ""
+        if lost and not _thrown_away():
+            raise Problem(f"{lost} is on your disk, but Git doesn't have this version. Move it out of the repo first")
+
+
+def _stands_there(repo, path, ours):
+    """The file or link that is now where this deleted file was, or where one of its folders was. "" if there is none,
+    or if the change itself put it there."""
+    for part in [*reversed(Path(path).parents[:-1]), Path(path)]:
+        disk = repo.root / part
+        if disk.is_symlink() or (disk.exists() and not disk.is_dir()):
+            return "" if part.as_posix() in ours else part.as_posix()
+    return ""
+
+
+def _thrown_away():
+    """GitHub throws this disk away after the job. What the job built there may be lost."""
+    return bool(os.environ.get("GITHUB_ACTIONS"))
+
+
+def _edited(repo):
+    return set(repo.git("diff", "--name-only", "-z", "--no-renames", "HEAD").split("\0"))
 
 
 def _swap(repo, base, changes):
     """Makes these files what they were in the main branch."""
-    state = {"process": os.getpid(), "commit": repo.commit("HEAD"), "changes": changes, "seen": {}}
-    _list(repo).write_text(json.dumps(state), "utf-8")
+    if not _thrown_away() and (edited := sorted(_edited(repo).intersection(path for _, path in changes))):
+        raise Problem(f"{edited[0]} was changed during the run. Commit it or take it back, then run this again")
+    state = {"commit": repo.commit("HEAD"), "changes": changes, "seen": {}}
+    _note(repo, state)
     for kind, path in changes:
         if kind == "A":
             _remove(repo, path)
     _write(repo, base, [path for kind, path in changes if kind != "A"])
     state["seen"] = {path: _stamp(repo, path) for _, path in changes}
-    _list(repo).write_text(json.dumps(state), "utf-8")
+    _note(repo, state)
 
 
 def put_back(repo, say=print):
-    """Undoes a swap, also one that an earlier run left behind. A file that changed since then is kept aside."""
+    """Undoes a swap that an earlier run left behind, because it was killed."""
+    if _list(repo).exists():
+        with _alone(repo):
+            say("An earlier `skywrights check --tests` was stopped halfway. Putting your files back first.")
+            _put_back(repo, say)
+
+
+def _put_back(repo, say):
+    """Undoes a swap. A file that changed since then is kept aside. One that is in Git by now stays as it is."""
     file = _list(repo)
-    try:
-        state = json.loads(file.read_text("utf-8"))
-    except (OSError, ValueError):
+    if not file.exists():
         return
-    if state["process"] != os.getpid():
-        if _runs(state["process"]):
-            raise Problem("`skywrights check --tests` is running in this folder. Wait until it's done")
-        say("An earlier `skywrights check --tests` was stopped halfway. Putting your files back first.")
-    kept = file.with_name("skywrights-kept")
-    for _, path in state["changes"]:
-        if (repo.root / path).is_file() and _stamp(repo, path) != state["seen"].get(path):
+    state = json.loads(file.read_text("utf-8"))
+    settled = set(repo.git("ls-tree", "-r", "-z", "--name-only", "HEAD").split("\0")) - _edited(repo)
+    touched = [path for _, path in state["changes"] if _stamp(repo, path) != state["seen"].get(path)]
+    left = [(kind, path) for kind, path in state["changes"] if not (path in touched and path in settled)]
+    number = 1
+    while (kept := file.with_name(f"skywrights-kept-{number}")).exists():
+        number += 1
+    for _, path in left:
+        if path in touched and (repo.root / path).is_file():
             (kept / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(repo.root / path, kept / path, follow_symlinks=False)
             say(f"{path} was changed during the run. That version is now in {kept / path}")
-    for kind, path in state["changes"]:
+    for kind, path in left:
         if kind == "D":
             _remove(repo, path)
-    _write(repo, state["commit"], [path for kind, path in state["changes"] if kind != "D"])
+    _write(repo, state["commit"], [path for kind, path in left if kind != "D"])
     file.unlink()
+
+
+@contextmanager
+def _alone(repo):
+    """Keeps a second run out of this folder. The system takes the lock away when this program ends, however it ends."""
+    import fcntl  # not at the top: Windows doesn't have it, and the book has to work there
+
+    with open(_list(repo).with_name("skywrights-lock"), "w", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Problem("`skywrights check --tests` is running in this folder. Wait until it's done") from None
+        yield
 
 
 def _list(repo):
     return repo.root / repo.git("rev-parse", "--git-path", "skywrights-swapped").strip()
+
+
+def _note(repo, state):
+    """Writes the list in one step, so a kill can't leave half of it."""
+    new = _list(repo).with_suffix(".new")
+    new.write_text(json.dumps(state), "utf-8")
+    new.replace(_list(repo))
 
 
 def _write(repo, commit, paths):
@@ -158,16 +215,6 @@ def _stamp(repo, path):
         return [found.st_mtime_ns, found.st_size]
     except OSError:
         return None
-
-
-def _runs(process):
-    try:
-        os.kill(process, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        pass
-    return True
 
 
 def _run(command, folder):

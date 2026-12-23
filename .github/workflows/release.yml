@@ -1,5 +1,6 @@
 # Merging a new version number publishes it to PyPI and tags it. PyPI trusts this file, in the environment `pypi`, so no
-# key is stored anywhere. If it stopped halfway, start it again by hand: it does only what is still missing.
+# key is stored anywhere. If it stopped halfway, start it again by hand: it does only what is still missing. The tag goes
+# on the commit that was published: this one, or the one that set the version if PyPI already has it.
 name: release
 on:
   push:
@@ -21,8 +22,11 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       new: ${{ steps.version.outputs.new }}
+      commit: ${{ steps.version.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Is this version new?
         id: version
         run: |
@@ -30,10 +34,11 @@ jobs:
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           answer="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/skywrights/$version/json")"
           case "$answer" in
-            404) echo "new=yes" >> "$GITHUB_OUTPUT" ;;
-            200) echo "PyPI already has $version" ;;
+            404) new=yes; commit="$GITHUB_SHA" ;;
+            200) new=no; commit="$(git log -1 --first-parent -m --format=%H -- src/skywrights/__init__.py)" ;;
             *) echo "PyPI answered $answer"; exit 1 ;;
           esac
+          printf '%s\n' "new=$new" "commit=$commit" | tee -a "$GITHUB_OUTPUT"
       - run: pipx run build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -59,7 +64,7 @@ jobs:
           skip-existing: true
   tag:
     needs: [build, publish]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.publish.result != 'failure' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.publish.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -67,7 +72,8 @@ jobs:
     steps:
       - run: |
           gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" && exit 0
-          gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${GITHUB_SHA}"
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${COMMIT}"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
+          COMMIT: ${{ needs.build.outputs.commit }}

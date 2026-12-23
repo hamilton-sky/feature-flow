@@ -127,7 +127,7 @@ def test_a_stopped_run_puts_the_files_back(project, how):
     if swapped:
         project.write({"src/util.py": "my edit\n"})
         put_back(project.repo, say=lambda text: None)
-        assert (project.folder / ".git/skywrights-kept/src/util.py").read_text() == "my edit\n"
+        assert (project.folder / ".git/skywrights-kept-1/src/util.py").read_text() == "my edit\n"
     assert project.git("status", "--porcelain") == ""
     assert "two" in (project.folder / "src/util.py").read_text()
 
@@ -148,3 +148,70 @@ def test_other_files_may_change_while_it_runs_and_a_busy_index_is_no_problem(pro
     (project.folder / ".git/index.lock").unlink()
     assert (project.folder / "src/export/csv.py").read_text() == "mine"
     assert project.git("status", "--porcelain") == "M src/export/csv.py"
+
+
+QUIET = {"say": lambda text: None}
+
+
+@pytest.mark.parametrize("link", [False, True])
+def test_what_stands_where_a_folder_was_is_not_lost(project, link):
+    project.on_main("data", {"data/x.csv": "1\n"})
+    project.git("merge", "-q", "main")
+    project.write({"data/x.csv": None})
+    data = project.folder / "data"
+    data.rmdir()
+    project.commit("Stop tracking", {".gitignore": "/data\n", **GOOD, **TWO})
+    data.symlink_to("/tmp") if link else data.write_text("mine")
+    with pytest.raises(Problem, match="data is on your disk"):
+        flags(project)
+    assert data.is_symlink() if link else data.read_text() == "mine"
+
+
+def test_a_folder_that_becomes_a_link_to_the_same_files_is_fine(project):
+    project.on_main("skills", {"old/skill.md": "a\n", "new/skill.md": "a\n"})
+    project.git("merge", "-q", "main")
+    project.write({"old/skill.md": None})
+    (project.folder / "old").rmdir()
+    (project.folder / "old").symlink_to("new")
+    project.commit("One place", {**GOOD, **TWO})
+    assert flags(project) == []
+    assert (project.folder / "old").is_symlink() and project.git("status", "--porcelain") == ""
+
+
+def test_a_built_file_does_not_stop_the_job_on_github(project, monkeypatch):
+    project.on_main("built", {"dist/app.js": "old\n"})
+    project.git("merge", "-q", "main")
+    project.git("rm", "-q", "--cached", "dist/app.js")
+    project.commit("Stop tracking", {".gitignore": "dist/\n", **GOOD, **TWO})
+    with pytest.raises(Problem, match="dist/app.js is on your disk"):
+        flags(project)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert flags(project) == []
+
+
+def test_an_edit_between_two_runs_stops_it(project):
+    write = "import pathlib\n\n\ndef test_util():\n    pathlib.Path('src/util.py').write_text('mine')\n"
+    project.on_main("a test that writes", {"tests/test_util.py": write})
+    project.git("merge", "-q", "main")
+    project.commit("Two", {**GOOD, **TWO, "tests/test_util.py": "def test_a():\n    assert 2\n"})
+    with pytest.raises(Problem, match="src/util.py was changed during the run"):
+        flags(project)
+    assert (project.folder / "src/util.py").read_text() == "mine"
+
+
+def test_after_a_kill_newer_work_that_is_in_git_stays(project):
+    project.commit("Slow", {**GOOD, "tests/test_slow.py": SLOW})
+    killed(project)
+    project.git("reset", "-q", "--hard")
+    project.commit("Better", {"src/util.py": "better = 1\n"})
+    put_back(project.repo, **QUIET)
+    assert (project.folder / "src/util.py").read_text() == "better = 1\n"
+    assert project.git("status", "--porcelain") == ""
+
+
+def killed(project):
+    command = [sys.executable, "-c", "from skywrights.cli import main; main(['check', '--tests'])"]
+    running = subprocess.Popen(command, cwd=project.folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    wait((project.folder / ".git/started").exists)
+    running.kill()
+    running.wait(10)

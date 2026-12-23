@@ -77,6 +77,20 @@ def test_line_ends_and_links_stay_as_they_are(project):
     assert "AGENTS.md" not in run(project)[0]
 
 
+def test_mixed_line_ends_stay_mixed(project):
+    (project.folder / "AGENTS.md").write_bytes(b"one\r\ntwo\nthree\r\n")
+    run(project)
+    assert (project.folder / "AGENTS.md").read_bytes().startswith(b"one\r\ntwo\nthree\r\n\r\n<!--")
+    assert run(project)[0] == []
+
+
+def test_a_workflow_in_another_encoding_is_still_found(project):
+    project.write({".github/workflows/ci.yml": CI})
+    file = project.folder / ".github/workflows/ci.yml"
+    file.write_bytes(file.read_bytes() + "# café\n".encode("latin-1"))
+    assert ".github/workflows/skywrights.yml" in run(project)[0]
+
+
 def test_a_file_in_another_encoding_is_left_alone(project):
     (project.folder / "AGENTS.md").write_bytes("café".encode("latin-1"))
     with pytest.raises(Problem, match="isn't saved as UTF-8"):

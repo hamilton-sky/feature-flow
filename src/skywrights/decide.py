@@ -6,6 +6,8 @@ import json
 import os
 import re
 import subprocess
+import time
+from itertools import takewhile
 from urllib.parse import urlencode
 
 from skywrights import compare, review
@@ -18,6 +20,7 @@ ASKS = {
     compare.NEW: "The new tests also pass without the change. What do they prove?",
 }
 FOUND = {PASS: "nothing serious found", FIX: "found something to fix", NEEDS: "couldn't tell everything"}
+LONG = 20_000  # letters of a lock file's change that the reviewer still gets to read
 CHANGE_PLAN = (
     "If a file has to be in the plan: change the plan in its own pull request, merge it, then update this branch "
     "from the main branch."
@@ -27,7 +30,11 @@ CHANGE_PLAN = (
 def github(path, send=None, method=None):
     command = ["gh", "api", path] + (["--input", "-"] if send else []) + (["--method", method] if method else [])
     text = json.dumps(send) if send else None
-    done = subprocess.run(command, input=text, capture_output=True, encoding="utf-8", errors="replace")
+    for wait in (0,) if send else (0, 2, 8):  # asking again does no harm, sending twice does
+        time.sleep(wait)
+        done = subprocess.run(command, input=text, capture_output=True, encoding="utf-8", errors="replace")
+        if not done.returncode:
+            break
     if done.returncode:
         raise Problem("GitHub didn't answer: " + review.hide(done.stderr.strip()[-200:]))
     return json.loads(done.stdout or "null")
@@ -42,16 +49,12 @@ def mode(commands):
 def only_for(text, branch):
     """Does this workflow run only for pull requests into this branch? If not, the agent can open a second pull request
     from the same commit into a branch where the tests are easier, and that result would count here too."""
-    lines = iter((text or "").splitlines())
-    for line in lines:
-        if start := re.match(r"(\s*)pull_request:\s*(#.*)?$", line):
-            inside = []
-            for line in lines:
-                if line.strip() and not line.startswith(start[1] + " "):
-                    break
-                inside.append(line)
-            found = re.search(r"(?m)^\s*branches:(.*(?:\n\s*-.*)*)", "\n".join(inside))
-            named = re.findall(r"[^\s,\[\]'\"-][^\s,\[\]'\"]*", re.sub(r"#.*", "", found[1])) if found else []
+    lines = [kept for line in (text or "").splitlines() if (kept := re.sub(r"(^|\s)#.*", "", line).rstrip())]
+    for number, line in enumerate(lines, 1):
+        if start := re.match(r"""(\s*)["']?pull_request["']?:\s*(\{.*)?$""", line):
+            inside = start[2] or "\n".join(takewhile(lambda line: line.startswith(start[1] + " "), lines[number:]))
+            found = re.search(r"""(?m)(?:^\s*|[{,]\s*)["']?branches["']?:(.*(?:\n\s*-.*)*)""", inside)
+            named = re.findall(r"[^\s,\[\]{}'\"-][^\s,\[\]{}'\"]*", found[1]) if found else []
             return named == [branch]
     return False
 
@@ -103,7 +106,7 @@ def decide(git, repo, pull, call=github, ask=review.ask):
     if not all(only_for(text, branch) for text in texts):
         (answer.notes if report else answer.needs).append(
             f"the test workflow has to run only for pull requests into {branch}. Under `pull_request:`, add "
-            f"`branches: [{branch}]`"
+            f"the line `branches: [{branch}]`"
         )
     if word != PASS:
         (answer.fix if word == FIX else answer.needs).append(said)
@@ -138,6 +141,7 @@ def _review(git, main, pull, answer, said, reviewer, ask):
     sha = pull["head"]["sha"]
     base = git.base(main, sha)
     locks = [path for _, path in git.changes(base, sha) if LOCK.search(path)]
+    locks = [path for path in locks if len(git.diff(base, sha, "--", ":(top,literal)" + path)) > LONG]
     diff = git.diff("--unified=10", base, sha, "--", ":/", *(f":(top,exclude,literal){path}" for path in locks))
     diff += "".join(f"\n{path} changed too. It's too long to show here. Look in `code/{path}`." for path in locks)
     if len(diff) > review.MOST:
@@ -159,7 +163,7 @@ def _lines(answer, found=(), asked=()):
         ("Good to know", answer.notes),
     ):
         if items:
-            lines += ["", f"**{title}**", *("- " + item for item in items[:30])]
+            lines += ["", f"**{title}**", *("- " + " ".join(item.split()) for item in items[:30])]
     return lines + (["", CHANGE_PLAN] if any("plan" in need for need in answer.needs) else [])
 
 
@@ -209,6 +213,6 @@ def main(folder="."):
         said = str(problem) if isinstance(problem, Problem) else type(problem).__name__ + ", see the log of this job"
         publish(repo, pull, NEEDS, [f"the check itself stopped: {said}"], report)
         raise
-    print("\n".join(["Skywrights: " + (word or "waiting"), *lines]))
     publish(repo, pull, word, lines, report)
+    print("\n".join(["Skywrights: " + (word or "waiting"), *lines]))
     return 0

@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from skywrights import weaken
 from skywrights.repo import Problem, Repo
 from skywrights.rules import FIX, NEEDS, PASS, look, matches, planned, section
 from skywrights.weaken import is_test, lines
@@ -99,7 +100,10 @@ def test_many_places_are_one_question(project):
 
 
 def test_a_plan_can_approve_protected_files_setup_files_and_a_deleted_test(project):
-    plan = """## Files
+    plan = """## Done when
+- The table is there.
+
+## Files
 - `migrations/`: one new file
 - `tests/conftest.py`
 - `tests/test_util.py`: remove, the function is gone
@@ -111,13 +115,13 @@ def test_a_plan_can_approve_protected_files_setup_files_and_a_deleted_test(proje
 
 @pytest.mark.parametrize("folder", ["src/", "*"])
 def test_a_folder_in_the_plan_does_not_approve_the_protected_files_in_it(project, folder):
-    project.on_main("plan", {"skywrights/plans/wide.md": f"## Files\n- `{folder}`\n"})
+    project.on_main("plan", {"skywrights/plans/wide.md": f"## Done when\n- x\n\n## Files\n- `{folder}`\n"})
     found = answer(project, "Wide\n\nPlan: skywrights/plans/wide.md", {"src/auth/login.py": "x = 1\n"})
     assert found.needs == ["protected, and the plan doesn't name it: src/auth/login.py"]
 
 
 def test_a_plan_alone_passes_without_a_review(project):
-    found = answer(project, "Plan", {"skywrights/plans/next.md": "## Files\n- `a.py`\n"})
+    found = answer(project, "Plan", {"skywrights/plans/next.md": "## Done when\n- x\n\n## Files\n- `a.py`\n"})
     assert (found.word, found.free) == (PASS, True)
 
 
@@ -126,14 +130,17 @@ def test_code_in_the_plans_folder_is_not_a_plan(project):
 
 
 def test_a_plan_does_not_change_together_with_code(project):
-    wider = {"skywrights/plans/export.md": "## Files\n- `src/`\n", **WORK}
+    wider = {"skywrights/plans/export.md": "## Done when\n- x\n\n## Files\n- `src/`\n", **WORK}
     assert "Put it in its own pull request" in "\n".join(answer(project, NAMED, wider).needs)
 
 
 def test_a_plan_works_once_until_it_is_changed_again(project):
     project.on_main(NAMED, {"src/export/csv.py": "x = 1\n"})
     assert "already used" in "\n".join(answer(project, NAMED, WORK).needs)
-    project.on_main("Second part", {"skywrights/plans/export.md": "## Files\n- `src/export/`\n- `tests/export/`\n"})
+    project.on_main(
+        "Second part",
+        {"skywrights/plans/export.md": "## Done when\n- x\n\n## Files\n- `src/export/`\n- `tests/export/`\n"},
+    )
     assert look(project.repo, "main", "work").word == PASS
 
 
@@ -215,14 +222,25 @@ def test_bold_words_in_a_numbered_list_do_not_end_it():
         ("app/[id]/page.tsx", "app/*/page.tsx", True),
         ("src/a.py", "*.py", True),
         ("src/a.pyc", "*.py", False),
+        ("migrations/1.sql", "**/migrations/", True),
+        ("app/db/migrations/1.sql", "**/migrations/", True),
+        ("my_migrations/1.sql", "**/migrations/", False),
+        ("1.sql", "**/*.sql", True),
+        ("a\nb.sql", "*.sql", True),
     ],
 )
 def test_how_names_match(path, name, yes):
     assert matches(path, [name]) == yes
 
 
+def test_a_name_may_start_with_a_slash(project):
+    project.on_main("rules", {"skywrights/commands.md": "Protected: /src/auth/, ./migrations\n"})
+    found = answer(project, "Table", {"migrations/1.sql": "x", "src/auth/a.py": "x"})
+    assert len(found.needs) == 2
+
+
 def test_a_branch_built_on_a_merged_one_carries_only_its_own_plan(project):
-    plan = {f"skywrights/plans/{name}.md": f"## Files\n- `{name}.py`\n" for name in "ab"}
+    plan = {f"skywrights/plans/{name}.md": f"## Done when\n- x\n\n## Files\n- `{name}.py`\n" for name in "ab"}
     project.on_main("plans", plan)
     project.git("merge", "-q", "main")
     project.commit("A\n\nPlan: skywrights/plans/a.md", {"a.py": "1"})
@@ -233,7 +251,7 @@ def test_a_branch_built_on_a_merged_one_carries_only_its_own_plan(project):
 
 
 def test_two_new_plans_are_one_too_many(project):
-    plans = {f"skywrights/plans/{name}.md": "## Files\n- `a.py`\n" for name in "ab"}
+    plans = {f"skywrights/plans/{name}.md": "## Done when\n- x\n\n## Files\n- `a.py`\n" for name in "ab"}
     project.on_main("plans", plans)
     found = answer(project, "A\n\nPlan: skywrights/plans/a.md\nPlan: skywrights/plans/b.md", {"a.py": "1"})
     assert found.word == FIX and "name 2 plans" in found.fix[0]
@@ -287,6 +305,9 @@ SEEN = {
     "+with suppress(Exception):\n+    go()\n": "swallows an error",
     "+    except ValueError:\n+        return 1\n": "",
     "+try { go() } catch (e) {}\n+done()\n": "swallows an error",
+    "+try { go() } catch (e) { /* fine */ }\n": "swallows an error",
+    "+    except ValueError:\n+\n+        # fine\n+        pass\n": "swallows an error",
+    "+} catch (e) {\n+  // ignore\n+}\n": "swallows an error",
 }
 
 
@@ -335,3 +356,61 @@ def test_quiet_ways_to_replace_the_test_command(project, test, files, word):
     project.on_main("test", {"skywrights/commands.md": f"Test: {test}\n", "package.json": scripts})
     project.git("merge", "-q", "main")
     assert answer(project, "Tools", files).word == word
+
+
+def test_a_plan_pull_request_says_what_it_approves_and_what_is_missing(project):
+    found = answer(project, "Plan", {"skywrights/plans/b.md": "**Done when:**\n- x\n\n**Files:**\n- `/src/a.py`\n"})
+    assert (found.word, found.free) == (PASS, True)
+    assert "skywrights/plans/b.md approves changes to: src/a.py" in found.notes
+    found = answer(project, "Plan", {"skywrights/plans/c.md": "## Done when all of these hold\n- x\n"})
+    assert found.word == FIX
+    assert [line.rsplit(" ", 1)[-1] for line in found.fix] == ["when`", "`Files`"]
+
+
+def test_a_plan_without_a_list_under_done_when_is_not_enough(project):
+    project.on_main("plan", {"skywrights/plans/b.md": "Done when it works\n\n**Files:**\n- `src/`\n"})
+    found = answer(project, "Plan: skywrights/plans/b.md", {"src/util.py": "x = 2\n"})
+    assert found.needs == ["the plan skywrights/plans/b.md has no list under a heading `Done when`"]
+
+
+def test_a_plan_file_needs_a_plain_name(project):
+    found = answer(project, "Plan", {"skywrights/plans/my plan.md": "x"})
+    assert found.word == FIX and "only letters, digits" in found.fix[0]
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("- `a.py`\n  - `src/auth/login.py` stays as it is\n- `b.py`", ["a.py", "b.py"]),
+        ("   - `a.py`\n   - `b.py`", ["a.py", "b.py"]),
+        ("1. `a.py`\n\t- `c.py`\n2. `b.py`", ["a.py", "b.py"]),
+        ("- `a.py`\n<?\n- `c.py`\n?>\n- `b.py`", ["a.py", "b.py"]),
+        ("- [ ] `a.py`\n- [x] `b.py`", ["a.py", "b.py"]),
+        ("- `a.py`: no `<!--` in it\n- `b.py`", ["a.py", "b.py"]),
+    ],
+)
+def test_only_the_first_level_that_a_person_sees_counts(text, names):
+    assert planned("## Files\n" + text) == names
+
+
+def test_a_moved_setup_file_still_needs_you(project):
+    project.on_main("setup", {"tests/conftest.py": "x = 1\n"})
+    project.git("merge", "-q", "main")
+    project.git("mv", "tests/conftest.py", "tests/old_conftest.py")
+    found = answer(project, "Move", {})
+    assert found.needs == ["it decides how the tests or checks run, and the plan doesn't name it: tests/conftest.py"]
+
+
+def test_a_lone_carriage_return_cannot_start_the_next_file(project):
+    trick = '"""\rdiff --git a/n b/n\r+++ b/notes.md\r@@ -0,0 +1 @@\r"""\n'
+    (project.folder / "tests/test_b.py").write_bytes((trick + "def test_b():\n    assert True\n").encode())
+    found = answer(project, "Trick", {})
+    assert found.word == FIX and "can't fail" in found.fix[0]
+
+
+def test_two_more_ways_to_steer_the_tests():
+    plugin = '[tool.poetry.plugins.pytest11]\nx = "x"\n'
+    assert weaken._tools(plugin) != weaken._tools("")
+    unit = '{"scripts": {"test": "npm run unit", "unit": "jest"%s}}'
+    assert weaken._package(unit % ', "preunit": "rm -r tests"') != weaken._package(unit % "")
+    assert weaken._package(unit % ', "start": "node ."') == weaken._package(unit % "")
