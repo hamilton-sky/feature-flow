@@ -37,10 +37,12 @@ def test_without_a_test_command_it_says_so(project):
         flags(project)
 
 
-def test_on_your_computer_it_touches_nothing(project):
+@pytest.mark.parametrize("event", ["", "workflow_dispatch"])
+def test_outside_a_pull_request_job_it_touches_nothing(project, monkeypatch, event):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
     project.commit("Two", {**GOOD, **TWO})
     project.write({"src/util.py": "my work\n"})
-    with pytest.raises(Problem, match="only in the test job on GitHub"):
+    with pytest.raises(Problem, match="only in a pull request's test job"):
         report(project.repo)
     assert (project.folder / "src/util.py").read_text() == "my work\n"
 
@@ -50,6 +52,7 @@ def github(project, tmp_path_factory, monkeypatch):
     event = tmp_path_factory.mktemp("event") / "event.json"
     event.write_text('{"repository": {"default_branch": "main"}}')
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
     project.git("update-ref", "refs/remotes/origin/main", "main")
 

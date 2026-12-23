@@ -368,6 +368,16 @@ def test_a_plan_pull_request_says_what_it_approves_and_what_is_missing(project):
     assert [line.rsplit(" ", 1)[-1] for line in found.fix] == ["when`", "`Files`"]
 
 
+def test_a_plan_pull_request_that_is_too_long_to_read_is_no_yes(project):
+    plan = "**Done when:**\n- x\n\n**Files:**\n- `src/a.py`\n"
+    found = answer(
+        project, "Long", {"skywrights/plans/b.md": plan + "- `" + "\u200b" * 3000 + "`\n- `src/auth/a.py`\n"}
+    )
+    assert found.word == FIX and "too long for one yes" in found.fix[0]
+    found = answer(project, "Many", {f"skywrights/plans/p{n}.md": plan for n in range(12)})
+    assert "13 plans are too many" in found.fix[0]
+
+
 def test_a_plan_without_a_list_under_done_when_is_not_enough(project):
     project.on_main("plan", {"skywrights/plans/b.md": "Done when it works\n\n**Files:**\n- `src/`\n"})
     found = answer(project, "Plan: skywrights/plans/b.md", {"src/util.py": "x = 2\n"})

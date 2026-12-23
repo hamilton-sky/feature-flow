@@ -11,6 +11,7 @@ PLAN = re.compile(r"(?m)^Plan:[ \t]*`?(skywrights/plans/[\w./-]+\.md)`?[ \t]*\r?
 ONLY_PLANS = re.compile(r"skywrights/plans/[\w./-]+\.md$")
 PARTS = ("goal", "done when", "files", "not included", "the way you chose", "the way i chose")
 SMALL = 3  # a change of up to this many files needs no plan
+PLANS, READABLE = 10, 2_000  # plans in one pull request, and letters in the list of files of one plan
 # What an agent reads as orders, in every folder, and what runs or steers this check, at the top.
 ORDERS = set("agents.md agents.override.md claude.md claude.local.md .mcp.json .claude .codex .agents".split())
 OURS = (".github/", "skywrights/")
@@ -101,10 +102,19 @@ def look(repo, main, commit, tree=None):
         return Answer(fix=["nothing changed compared with the main branch"])
     if all(ONLY_PLANS.match(path) for path in paths):
         answer = Answer(free=True, notes=["this is only a plan. Merging it is the yes, and only the person merges it"])
-        for plan, text in ((path, repo.show(tree, path)) for kind, path in changes if kind != "D"):
+        plans = [path for kind, path in changes if kind != "D"]
+        if len(plans) > PLANS:
+            answer.fix.append(f"{len(plans)} plans are too many for one yes. Up to {PLANS} can go together")
+        for plan in plans[:PLANS]:
+            text = repo.show(tree, plan)
             answer.fix += _missing(plan, text)
             files = ", ".join(f"`{name}`" for name in planned(text))
-            answer.notes.append(f"{plan} approves changes to: {files or 'nothing'}")
+            if len(files) > READABLE:  # GitHub cuts a long comment, and then a name could be missing unseen
+                answer.fix.append(
+                    f"the list of files in {plan} is too long for one yes. Name a folder, or split the plan"
+                )
+            else:
+                answer.notes.append(f"{plan} approves changes to: {files or 'nothing'}")
         return answer
     text = repo.show(main, COMMANDS)
     if text is None:

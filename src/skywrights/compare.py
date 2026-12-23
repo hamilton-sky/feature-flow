@@ -56,8 +56,8 @@ def compare(repo, main, say=print):
 
 def report(repo):
     """Says what came up, and leaves a note that the deciding job reads."""
-    if not os.environ.get("GITHUB_ACTIONS"):
-        raise Problem("this swaps files, so it runs only in the test job on GitHub. Here, run your tests yourself")
+    if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":  # an agent can also work in a job, on another event
+        raise Problem("this swaps files, so it runs only in a pull request's test job. Here, run your tests yourself")
     main = repo.main()
     if repo.show(main, COMMANDS) is None:
         print(f"Nothing to compare yet: {COMMANDS} isn't in the main branch.")  # the pull request that sets this up
