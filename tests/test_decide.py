@@ -74,7 +74,13 @@ def test_the_reviewer_finds_a_problem(project):
 
 def test_no_answer_from_the_reviewer_is_never_a_pass(project):
     word, lines, _, _ = run(project, says="there's no key for the reviewer")
-    assert word == NEEDS and "no key for the reviewer" in lines
+    assert word == NEEDS and lines.count("no key for the reviewer") == 1
+
+
+def test_questions_that_nobody_answered_are_shown_to_the_person(project):
+    files = {"tests/test_util.py": "def test_one():\n    assert 2\n"}
+    word, lines, _, _ = run(project, "Small", files, says="there's no key for the reviewer")
+    assert word == NEEDS and "still as strict" in lines and "tests/test_util.py" in lines
 
 
 def test_a_change_outside_the_plan_gets_no_paid_review(project):

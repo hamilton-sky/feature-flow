@@ -17,7 +17,7 @@ ASKS = {
     compare.OLD: "The main branch's tests fail on the new code. Does the plan ask for that change in behavior?",
     compare.NEW: "The new tests also pass without the change. What do they prove?",
 }
-FOUND = {PASS: "nothing serious found", FIX: "found something to fix", NEEDS: "couldn't tell for at least one line"}
+FOUND = {PASS: "nothing serious found", FIX: "found something to fix", NEEDS: "couldn't tell everything"}
 CHANGE_PLAN = (
     "If a file has to be in the plan: change the plan in its own pull request, merge it, then update this branch "
     "from the main branch."
@@ -113,21 +113,28 @@ def decide(git, repo, pull, call=github, ask=review.ask):
     else:
         answer.ask += [(ASKS[flag], []) for flag in flags]
 
-    reviewed, found = "not started, because of the points below", []
+    reviewed, found, asked = "not started, because of the points below", [], answer.ask
     if answer.free:
         reviewed = "not needed"
     elif word == PASS and (report or answer.word == PASS):
-        verdict, found, reviewed = _review(git, main, pull, answer, said, commands.get("Reviewer", "claude"), ask)
-        if verdict == FIX:
+        verdict, found, problem = _review(git, main, pull, answer, said, commands.get("Reviewer", "claude"), ask)
+        reviewed, asked = ("not finished, see below", answer.ask) if problem else (FOUND[verdict], [])
+        if problem:
+            answer.needs.append("the review: " + problem)
+        elif verdict == FIX:
             answer.fix.append("the reviewer found a problem. See below")
         elif verdict == NEEDS:
-            answer.needs.append("the review: " + reviewed)
-    head = ["- Plan: " + (answer.plan or "none"), "- Tests: " + said, "- Review: " + reviewed]
-    return answer.word, head + _lines(answer, found), report
+            answer.needs.append("the reviewer couldn't tell. See below")
+    head = [
+        "- Plan: " + (answer.plan or "none"),
+        "- Tests: " + (said if word == PASS else "see below"),
+        "- Review: " + reviewed,
+    ]
+    return answer.word, head + _lines(answer, found, asked), report
 
 
 def _review(git, main, pull, answer, said, reviewer, ask):
-    """(word, what the reviewer said, how the review ended)"""
+    """(word, what the reviewer said, why there is no whole answer)"""
     sha = pull["head"]["sha"]
     base = git.base(main, sha)
     locks = [path for _, path in git.changes(base, sha) if LOCK.search(path)]
@@ -139,16 +146,16 @@ def _review(git, main, pull, answer, said, reviewer, ask):
     raw, problem = ask(reviewer, review.prompt(answer, author, diff, said), git, sha)
     if problem:
         return NEEDS, [], problem
-    word, found, problem = review.read(raw, answer)
-    return word, found, problem or FOUND[word]
+    return review.read(raw, answer)
 
 
-def _lines(answer, found=()):
+def _lines(answer, found=(), asked=()):
     lines = []
     for title, items in (
         ("Only you can settle this", answer.needs),
         ("To fix", answer.fix),
         ("What the reviewer said", found),
+        ("Nobody answered these yet", [f"{question} {review.some(places)}" for question, places in asked]),
         ("Good to know", answer.notes),
     ):
         if items:
