@@ -32,13 +32,13 @@ class Answer:
 
 
 def planned(text):
-    """{file or folder: what the plan says about it} from the bullets under `Files`."""
-    found, inside = {}, False
+    """The files and folders in the list under `Files`."""
+    found, inside = [], False
     for line in re.sub(r"(?ms)^```.*?^```", "", text or "").splitlines():
         if re.match(r"#+[ \t]|(\d+\.[ \t]*)?\*\*", line):
             inside = bool(re.match(r"(?i)[#\d.*\s]*files\b", line))
-        elif inside and (bullet := re.match(r"[ \t]*[-*][ \t]+(?:`([^`]+)`|([^\s:,]+))(.*)", line)):
-            found[(bullet[1] or bullet[2]).strip().removeprefix("./")] = bullet[3]
+        elif inside and (bullet := re.match(r"[ \t]*[-*][ \t]+(?:`([^`]+)`|([^\s:,]+))", line)):
+            found.append((bullet[1] or bullet[2]).strip().removeprefix("./"))
     return found
 
 
@@ -85,7 +85,7 @@ def look(repo, main, commit, tree=None):
 
     answer, commands = Answer(), settings(text)
     plans = sorted(set(PLAN.findall(repo.git("log", "--format=%B", base + ".." + commit))))
-    files = {}
+    files = []
     if len(plans) > 1:
         answer.fix.append(f"the commits name {len(plans)} plans. One plan for each pull request")
     elif plans:
@@ -114,13 +114,10 @@ def look(repo, main, commit, tree=None):
             answer.needs.append("protected, and the plan doesn't name it: " + path)
         elif path not in named and (why := weaken.steers_tests(repo, base, tree, kind, path, text)):
             answer.needs.append(f"{why}, and the plan doesn't name it: {path}")
-        if kind == "M" and weaken.is_test(path):
-            answer.ask.append(f"An old test was changed: {path}. Is it still as strict, or does the plan ask for this?")
-    # A plan can permit one of these for one file: "- `tests/test_mac.py`: allow skip, it needs a Mac"
-    allowed = {
-        (path, word) for path, says in files.items() for word in weaken.WORDS if re.search(rf"allow\b.*\b{word}", says)
-    }
-    fix, ask = weaken.lines(repo.diff(base, tree, "--unified=0", "--text"), allowed)
+    old = [path for kind, path in changes if kind == "M" and weaken.is_test(path)]
+    if old:
+        answer.ask.append(f"Is each old test still as strict, or does the plan ask for this? {weaken.some(old)}")
+    fix, ask = weaken.lines(repo.diff(base, tree, "--unified=0", "--text"))
     answer.fix += fix
     answer.ask += ask
     return answer

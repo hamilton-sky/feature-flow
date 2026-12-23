@@ -1,5 +1,5 @@
 """Ways to make a check pass without meeting it: skipped tests, silenced warnings, swallowed errors, and files
-that decide which tests run. Known patterns only, so the reviewer still has to look."""
+that decide which tests run. A pattern can't see a good reason, so most of these become a question for the reviewer."""
 
 import json
 import re
@@ -17,37 +17,28 @@ STEER = re.compile(
 )
 TOOLS = ("pytest", "coverage", "ruff", "mypy", "pylint", "pyright", "tox", "nox")
 PACKAGE = ("jest", "vitest", "eslintConfig", "nyc", "c8", "mocha", "ava")
-TEXT = re.compile(r"\.(md|txt|rst)$")
+TEXT = re.compile(r"\.(md|txt|rst|csv|json|svg|html|lock|orig)$")
 
-WORDS = {
-    "skip": (
-        "skips a test, or runs only one",
-        re.compile(
-            r"@pytest\.mark\.(skip|xfail)|pytest\.(skip|importorskip|xfail)\(|unittest\.(skip|expectedFailure)|self\.skipTest\("
-            r"|(^|[^\w.])((it|test|describe)\.(skip|todo|fixme|only|failing)|xit|xdescribe|xtest|fdescribe|fit)\b\s*[(.]"
-            r"|@Disabled|@Ignore\b|\bt\.Skip(f|Now)?\(|#\[ignore\b"
-        ),
+NEVER = {  # nobody needs these in finished work
+    "runs only this test": re.compile(r"(^|[^\w.])((it|test|describe)\.only|fdescribe|fit)\b\s*[(.]"),
+    "is a test that can't fail": re.compile(
+        r"(^|[^\w.])assert\s+(True|1\s*==\s*1|not\s+False)\s*(#.*)?$|assertTrue\(\s*True\s*[,)]"
+        r"|(^|[^\w.])assert\s+([A-Za-z_][\w.]*)\s*==\s*\5\s*(#.*)?$|assertEqual\(\s*([\w.]+)\s*,\s*\7\s*[,)]"
+        r"|expect\(\s*true\s*\)\.(toBe\(\s*true\s*\)|toBeTruthy\(\))|expect\(\s*([A-Za-z_][\w.]*)\s*\)\.toBe\(\s*\9\s*\)"
     ),
-    "silence": (
-        "silences a warning",
-        re.compile(
-            r"#\s*(noqa|type:\s*ignore|pylint:\s*disable|pragma:\s*no cover|ruff:\s*noqa|pyright:\s*ignore)"
-            r"|eslint-disable|@ts-(ignore|expect-error|nocheck)|//\s*nolint|#!?\[allow\(|--no-verify"
-        ),
+}
+SOMETIMES = {  # these can be right, so the reviewer looks for the reason
+    "skips a test": re.compile(
+        r"@pytest\.mark\.(skip|xfail)|pytest\.(skip|importorskip|xfail)\(|unittest\.(skip|expectedFailure)|self\.skipTest\("
+        r"|(^|[^\w.])((it|test|describe)\.(skip|todo|fixme|failing)|xit|xdescribe|xtest)\b\s*[(.]"
+        r"|@Disabled|@Ignore\b|\bt\.Skip(f|Now)?\(|#\[ignore\b"
     ),
-    "swallow": (
-        "swallows an error",
-        re.compile(
-            r"except[^:#]*:\s*(pass|\.\.\.)\s*$|catch\s*(\([^)]*\))?\s*\{\s*\}|\.catch\(\s*\(?\w*\)?\s*=>\s*\{\s*\}\s*\)"
-        ),
+    "silences a warning": re.compile(
+        r"#\s*(noqa|type:\s*ignore|pylint:\s*disable|pragma:\s*no cover|ruff:\s*noqa|pyright:\s*ignore)"
+        r"|eslint-disable|@ts-(ignore|expect-error|nocheck)|//\s*nolint|#!?\[allow\(|--no-verify"
     ),
-    "empty": (
-        "is a test that can't fail",
-        re.compile(
-            r"(^|[^\w.])assert\s+(True|1\s*==\s*1|not\s+False)\s*(#.*)?$|assertTrue\(\s*True\s*[,)]"
-            r"|(^|[^\w.])assert\s+([A-Za-z_][\w.]*)\s*==\s*\5\s*(#.*)?$|assertEqual\(\s*([\w.]+)\s*,\s*\7\s*[,)]"
-            r"|expect\(\s*true\s*\)\.(toBe\(\s*true\s*\)|toBeTruthy\(\))|expect\(\s*([A-Za-z_][\w.]*)\s*\)\.toBe\(\s*\9\s*\)"
-        ),
+    "swallows an error": re.compile(
+        r"except[^:#]*:\s*(pass|\.\.\.)\s*$|catch\s*(\([^)]*\))?\s*\{\s*\}|\.catch\(\s*\(?\w*\)?\s*=>\s*\{\s*\}\s*\)"
     ),
 }
 # Product code has no reason to know that a test is running.
@@ -94,24 +85,27 @@ def _package(text):
         return text
 
 
-def lines(diff, allowed=()):
-    """([to fix], [to ask the reviewer]) from the lines a change adds. allowed holds (file, word) the plan permits."""
-    fix, ask, path = [], [], ""
+def lines(diff):
+    """([what has to go], [questions for the reviewer]) from the lines a change adds."""
+    fix, found, path = [], {}, ""
     for line in diff.split("\n"):
         if line.startswith("+++ "):
             path = line[4:].rstrip("\t").strip('"').removeprefix("b/")
         elif line.startswith("+") and not TEXT.search(path):
-            for word, (what, pattern) in WORDS.items():
-                if (
-                    pattern.search(line[1:])
-                    and (path, word) not in allowed
-                    and (is_test(path) or word in ("silence", "swallow"))
-                ):
-                    fix.append("{} {}: `{}`".format(path, what, line[1:].strip()[:100].replace("`", "'")))
-            if KNOWS.search(line[1:]) and not is_test(path) and not STEER.search(path):
-                ask.append(
-                    "{} acts on whether a test is running: `{}`. Why?".format(
-                        path, line[1:].strip()[:100].replace("`", "'")
-                    )
-                )
-    return fix, ask
+            line = line[1:].strip()
+            short = f"{path}: `{line[:100].replace('`', chr(39))}`"
+            if is_test(path):
+                fix += [f"{short} {what}" for what, pattern in NEVER.items() if pattern.search(line)]
+            elif KNOWS.search(line) and not STEER.search(path):
+                found.setdefault("acts on whether a test is running", []).append(short)
+            for what, pattern in SOMETIMES.items():
+                if pattern.search(line):
+                    found.setdefault(what, []).append(short)
+    return fix, [
+        f"The change {what}. Is there a good reason each time? {some(places)}" for what, places in found.items()
+    ]
+
+
+def some(places, most=10):
+    """The first ones, and how many more there are."""
+    return "; ".join(places[:most]) + (f"; and {len(places) - most} more" if len(places) > most else "")

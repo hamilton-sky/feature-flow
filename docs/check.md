@@ -21,19 +21,18 @@ protected files in it, unless the folder itself is protected.
 
 ## Fix it
 
-The change adds a line that skips a test, silences a warning, swallows an error, or a test that can't fail. If one of these
-is right, the plan can allow it for one file. Use the word `skip`, `silence`, `swallow` or `empty`:
-
-```markdown
-**Files:**
-- `tests/test_mac.py`: allow skip, it needs a Mac
-```
+- A test runs only itself (`it.only`), or can't fail (`assert True`).
+- More than one plan is named, or the change is empty.
+- Your tests failed.
+- The reviewer found a blocker or a major problem, or a line of the plan that isn't met.
 
 ## Questions for the reviewer
 
-These don't stop a change. The reviewer has to answer each one, and a bad answer means fix it.
+A script can't see a good reason, so these don't stop a change. The reviewer has to answer each one. Without a good reason, the
+answer is "fix it".
 
 - An old test was changed.
+- The change skips a test, silences a warning or swallows an error.
 - The code acts on whether a test is running.
 - The main branch's tests fail on the new code.
 - The new tests also pass without the new code.

@@ -29,7 +29,7 @@ If nobody can answer now, write your assumption in the plan and mark it as an as
 Save it as `skywrights/plans/NAME.md`:
 1. **Goal:** what someone can do afterwards, in one or two sentences.
 2. **Done when:** a numbered list. See the next section.
-3. **Files:** every file you expect to change, tests included. Name protected files, test setup files such as `conftest.py`, and tests you'll remove one by one, not only their folder. If a test must be skipped or a warning silenced, write `allow skip` or `allow silence` after the file, and why.
+3. **Files:** every file you expect to change, tests included. Name protected files, test setup files such as `conftest.py`, and tests you'll remove one by one, not only their folder. If a test has to be skipped or a warning silenced, say why here.
 4. **Not included:** what you're leaving out.
 5. **The way you chose,** one you rejected, and why.
 

@@ -9,7 +9,7 @@ def test_the_words_and_the_exit_codes(project, monkeypatch, capsys):
     project.write({"src/util.py": "def one():\n    return 0 + 1\n"})
     assert main(["check"]) == 0
     assert "Files and plan: pass." in capsys.readouterr().out
-    project.write({"src/util.py": "x = 1  # noqa\n"})
+    project.write({"tests/test_b.py": "def test_b():\n    assert True\n"})
     assert main(["check"]) == 1
     project.write({"migrations/1.sql": "x"})
     assert main(["check"]) == 2

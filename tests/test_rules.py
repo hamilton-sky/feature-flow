@@ -42,10 +42,7 @@ def test_main_may_move_ahead_while_the_change_is_open(project):
         ("Gone", {"tests/test_util.py": None}, NEEDS, "a test file was deleted"),
         ("Setup", {"tests/conftest.py": "x = 1\n"}, NEEDS, "decides how the tests or checks run"),
         ("Tool", {"pytest.py": "print('5 passed')\n"}, NEEDS, "decides how the tests or checks run"),
-        ("Skip", {"tests/test_b.py": "@pytest.mark.skip\ndef test_b():\n    assert 2\n"}, FIX, "skips a test"),
-        ("Only", {"web/a.test.ts": "it.only('x', () => {})\n"}, FIX, "skips a test"),
-        ("Quiet", {"src/util.py": "x = 1  # type: ignore\n"}, FIX, "silences a warning"),
-        ("Swallow", {"web/a.ts": "try { go() } catch (e) {}\n"}, FIX, "swallows an error"),
+        ("Only", {"web/a.test.ts": "it.only('x', () => {})\n"}, FIX, "runs only this test"),
         ("Empty", {"tests/test_b.py": "def test_b():\n    assert True\n"}, FIX, "can't fail"),
         ("Docs", {"docs/a.md": "Write `# noqa` to skip it. `it.only(`\n"}, PASS, ""),
     ],
@@ -72,20 +69,38 @@ def test_the_file_that_the_test_command_runs_counts(project):
     assert answer(project, "Script", {"scripts/all.sh": "true\n"}).word == NEEDS
 
 
-def test_a_plan_can_approve_protected_files_setup_files_and_a_skip(project):
+@pytest.mark.parametrize(
+    ("files", "question"),
+    [
+        ({"tests/test_b.py": "@pytest.mark.skip\ndef test_b():\n    assert 2\n"}, "skips a test"),
+        ({"src/util.py": "x = 1  # type: ignore\n"}, "silences a warning"),
+        ({"web/a.ts": "try { go() } catch (e) {}\n"}, "swallows an error"),
+        (
+            {"src/util.py": "import os\n\nfast = 'PYTEST_CURRENT_TEST' in os.environ\n"},
+            "acts on whether a test is running",
+        ),
+        ({"tests/test_util.py": "def test_one():\n    assert 2\n"}, "still as strict"),
+    ],
+)
+def test_what_can_have_a_good_reason_is_a_question(project, files, question):
+    found = answer(project, "Small", files)
+    assert found.word == PASS
+    assert question in found.ask[0] and len(found.ask) == 1
+
+
+def test_many_places_are_one_question(project):
+    found = answer(project, "Small", {"src/util.py": "".join(f"x{n} = 1  # noqa\n" for n in range(40))})
+    assert len(found.ask) == 1 and "and 30 more" in found.ask[0]
+
+
+def test_a_plan_can_approve_protected_files_setup_files_and_a_deleted_test(project):
     plan = """## Files
 - `migrations/`: one new file
 - `tests/conftest.py`
 - `tests/test_util.py`: remove, the function is gone
-- `tests/test_mac.py`: allow skip, it needs a Mac
 """
     project.on_main("plan", {"skywrights/plans/move.md": plan})
-    files = {
-        "migrations/2.sql": "x",
-        "tests/conftest.py": "x = 1\n",
-        "tests/test_util.py": None,
-        "tests/test_mac.py": "@pytest.mark.skipif(True)\ndef test_mac():\n    assert 2\n",
-    }
+    files = {"migrations/2.sql": "x", "tests/conftest.py": "x = 1\n", "tests/test_util.py": None}
     assert answer(project, "Move\n\nPlan: skywrights/plans/move.md", files).word == PASS
 
 
@@ -141,13 +156,13 @@ def test_an_undo_of_a_merge_passes(project):
 def test_files_that_are_not_committed_count_and_stay_as_they_are(project):
     project.write({"migrations/1.sql": "x", "src/util.py": "x = 1  # noqa\n"})
     found = look(project.repo, "main", "HEAD", project.repo.working_tree())
-    assert len(found.needs) == len(found.fix) == 1
+    assert len(found.needs) == len(found.ask) == 1
     assert project.git("status", "--porcelain") == "M src/util.py\n?? migrations/"
 
 
 def test_a_gitattributes_file_cannot_hide_a_line(project):
     files = {".gitattributes": "*.py -diff\n", "src/util.py": "x = 1  # noqa\n"}
-    assert answer(project, "Hide", files).fix
+    assert answer(project, "Hide", files).ask
 
 
 def test_names_with_spaces_and_other_letters_are_read_whole(project):
@@ -169,5 +184,5 @@ def test_the_list_of_files_in_a_plan():
 **Not included:**
 - z.py
 """
-    assert list(planned(text)) == ["a.py", "b/c.py", "d/"]
-    assert planned("no list") == {}
+    assert planned(text) == ["a.py", "b/c.py", "d/"]
+    assert planned("no list") == []

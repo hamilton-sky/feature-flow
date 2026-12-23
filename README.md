@@ -66,7 +66,7 @@ What is true for every repo is in this package. What is only true for one repo s
 
 ## Limits
 
-- The check is a filter, not a proof. Of the [17 tricks in our tests](tests/test_tricks.py) it stops 7, hands 9 to the
+- The check is a filter, not a proof. Of the [17 tricks in our tests](tests/test_tricks.py) it stops 6, hands 10 to the
   reviewer as a question, and misses one.
 - It can't run an agent by itself or resume a stopped one. Claude Code and Codex do that.
 - It isn't tested on Windows.
