@@ -20,7 +20,7 @@ ASKS = {
     compare.NEW: "The new tests also pass without the change. What do they prove?",
 }
 FOUND = {PASS: "nothing serious found", FIX: "found something to fix", NEEDS: "couldn't tell everything"}
-LONG = 20_000  # letters of a lock file's change that the reviewer still gets to read
+LONG = 20_000  # letters of the changes in lock files that the reviewer still gets to read
 CHANGE_PLAN = (
     "If a file has to be in the plan: change the plan in its own pull request, merge it, then update this branch "
     "from the main branch."
@@ -140,8 +140,13 @@ def _review(git, main, pull, answer, said, reviewer, ask):
     """(word, what the reviewer said, why there is no whole answer)"""
     sha = pull["head"]["sha"]
     base = git.base(main, sha)
-    locks = [path for _, path in git.changes(base, sha) if LOCK.search(path)]
-    locks = [path for path in locks if len(git.diff(base, sha, "--", ":(top,literal)" + path)) > LONG]
+    locks, room = [], LONG
+    for path in [path for _, path in git.changes(base, sha) if LOCK.search(path)]:
+        size = len(git.diff(base, sha, "--", ":(top,literal)" + path))
+        if size > room:
+            locks.append(path)
+        else:
+            room -= size
     diff = git.diff("--unified=10", base, sha, "--", ":/", *(f":(top,exclude,literal){path}" for path in locks))
     diff += "".join(f"\n{path} changed too. It's too long to show here. Look in `code/{path}`." for path in locks)
     if len(diff) > review.MOST:
@@ -179,8 +184,8 @@ def publish(repo, pull, word, lines, report, call=github):
     call(f"repos/{repo}/statuses/{pull['head']['sha']}", status)
     if not word:
         return
-    # An @name written by the change or the reviewer must not call anyone.
-    text = review.hide("\n".join(lines)).replace("@", "@\u200b")
+    # An @name written by the change or the reviewer must not call anyone, and a `<!--` must not hide a line.
+    text = re.sub("[@<]", "\\g<0>\u200b", review.hide("\n".join(lines)))
     mode = " (report only, nothing is blocked)" if report else ""
     body = {"body": f"{MARK}\n**Skywrights: {word}**{mode}\n\n{text}"[:60000]}
     where = f"repos/{repo}/issues/{pull['number']}/comments"

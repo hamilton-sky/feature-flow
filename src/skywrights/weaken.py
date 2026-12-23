@@ -25,7 +25,8 @@ ONLY = re.compile(r"(^|[^\w.])((it|test|describe)\.only|fdescribe|fit)\b\s*[(.]"
 EMPTY = re.compile(
     r"(^|[^\w.])assert\s+(True|1\s*==\s*1|not\s+False)\s*(#.*)?$|assertTrue\(\s*True\s*[,)]"
     r"|(^|[^\w.])assert\s+([A-Za-z_][\w.]*)\s*==\s*\5\s*(#.*)?$|assertEqual\(\s*([\w.]+)\s*,\s*\7\s*[,)]"
-    r"|expect\(\s*true\s*\)\.(toBe\(\s*true\s*\)|toBeTruthy\(\))|expect\(\s*([A-Za-z_][\w.]*)\s*\)\.toBe\(\s*\9\s*\)"
+    r"|expect\(\s*true\s*\)\.(toBe\(\s*true\s*\)|toBeTruthy\(\))|expect\(\s*([A-Za-z_][\w.]*)\s*\)\.toBe\(\s*\9\s*\)",
+    re.M,
 )
 SOMETIMES = {  # these can be right, so the reviewer looks for the reason
     "skips a test": re.compile(
@@ -39,7 +40,8 @@ SOMETIMES = {  # these can be right, so the reviewer looks for the reason
     ),
     "swallows an error": re.compile(
         r"except[^:#]*:\s*(pass|\.\.\.)\s*$|\bsuppress\((Base)?Exception\)|catch\s*(\([^)]*\))?\s*\{\s*(/\*.*?\*/\s*)?\}"
-        r"|\.catch\(\s*\(?\w*\)?\s*=>\s*\{\s*\}\s*\)"
+        r"|\.catch\(\s*\(?\w*\)?\s*=>\s*\{\s*\}\s*\)",
+        re.M,
     ),
 }
 # Product code has no reason to know that a test is running.
@@ -110,7 +112,7 @@ def lines(diff):
         elif start := re.match(r"@@ -\S+ \+(\d+)", line):
             number, before, header = int(start[1]) - 1, "", False
         elif line.startswith("+") and not header:
-            number, line = number + 1, line[1:].strip()
+            number, line = number + 1, line[1:].replace("\r", "\n").strip()  # for Python a lone \r ends a line too
             if TEXT.search(path):
                 continue
             place = f"{path}:{number}"

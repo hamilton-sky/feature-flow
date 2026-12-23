@@ -42,7 +42,7 @@ def section(text, title):
         name = re.sub(r"[^a-z]+", " ", line.split(":")[0].lower()).strip()
         if re.match(r"#+[ \t]|\*\*", line) or (name in PARTS and re.match(r"\d+\.[ \t]*\*\*", line)):
             inside, first = name == title, 99
-        elif inside and (bullet := re.match(r"([ \t]*)(?:[-*]|\d+[.)])[ \t]+(?:\[[ x]\][ \t]+)?(.+)", line)):
+        elif inside and (bullet := re.match(r"([ \t]*)(?:[-*+]|\d+[.)])[ \t]+(?:\[[ x]\][ \t]+)?(.+)", line)):
             deep = len(bullet[1].expandtabs(4))
             first = min(first, deep)
             if deep < first + 2:
@@ -103,7 +103,8 @@ def look(repo, main, commit, tree=None):
         answer = Answer(free=True, notes=["this is only a plan. Merging it is the yes, and only the person merges it"])
         for plan, text in ((path, repo.show(tree, path)) for kind, path in changes if kind != "D"):
             answer.fix += _missing(plan, text)
-            answer.notes.append(f"{plan} approves changes to: {', '.join(planned(text)) or 'nothing'}")
+            files = ", ".join(f"`{name}`" for name in planned(text))
+            answer.notes.append(f"{plan} approves changes to: {files or 'nothing'}")
         return answer
     text = repo.show(main, COMMANDS)
     if text is None:

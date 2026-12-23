@@ -42,6 +42,5 @@ If a check is really wrong, stop and show why.
 1. Run the tests, and read all of the output.
 2. Commit. In the message, write `Plan: skywrights/plans/NAME.md` on its own line. For a small fix, write in one sentence what it should do.
 3. Run `skywrights check` and fix what it finds.
-4. Run `skywrights check --tests`. It asks if your tests prove anything. Don't edit files while it runs.
 
 Then say what changed, what you ran and what it showed, what you didn't do or aren't sure about, and any special case you wrote for a test. Never say something passes unless you ran it after your last edit.

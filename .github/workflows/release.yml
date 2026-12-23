@@ -1,6 +1,6 @@
 # Merging a new version number publishes it to PyPI and tags it. PyPI trusts this file, in the environment `pypi`, so no
 # key is stored anywhere. If it stopped halfway, start it again by hand: it does only what is still missing. The tag goes
-# on the commit that was published: this one, or the one that set the version if PyPI already has it.
+# on the commit it publishes from. If PyPI already has the version, it goes on the commit that set the number.
 name: release
 on:
   push:

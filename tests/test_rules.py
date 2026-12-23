@@ -361,7 +361,8 @@ def test_quiet_ways_to_replace_the_test_command(project, test, files, word):
 def test_a_plan_pull_request_says_what_it_approves_and_what_is_missing(project):
     found = answer(project, "Plan", {"skywrights/plans/b.md": "**Done when:**\n- x\n\n**Files:**\n- `/src/a.py`\n"})
     assert (found.word, found.free) == (PASS, True)
-    assert "skywrights/plans/b.md approves changes to: src/a.py" in found.notes
+    assert "skywrights/plans/b.md approves changes to: `src/a.py`" in found.notes
+    assert planned("## Files\n- x`y\n") == ["xy"]  # a lone backtick could hide the next name in the comment
     found = answer(project, "Plan", {"skywrights/plans/c.md": "## Done when all of these hold\n- x\n"})
     assert found.word == FIX
     assert [line.rsplit(" ", 1)[-1] for line in found.fix] == ["when`", "`Files`"]
@@ -406,6 +407,11 @@ def test_a_lone_carriage_return_cannot_start_the_next_file(project):
     (project.folder / "tests/test_b.py").write_bytes((trick + "def test_b():\n    assert True\n").encode())
     found = answer(project, "Trick", {})
     assert found.word == FIX and "can't fail" in found.fix[0]
+
+
+def test_code_after_a_lone_carriage_return_does_not_hide_a_line():
+    text = "diff --git a/tests/test_a.py b/tests/test_a.py\n--- a/x\n+++ b/tests/test_a.py\n@@ -0,0 +1 @@\n"
+    assert lines(text + "+    assert True\r    go()\n")[0] == ["tests/test_a.py:1 is a test that can't fail"]
 
 
 def test_two_more_ways_to_steer_the_tests():

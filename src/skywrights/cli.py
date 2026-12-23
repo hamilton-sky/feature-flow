@@ -16,7 +16,6 @@ CHECK = "compare your change with the plan and the rules"
 
 def check():
     repo = Repo()
-    compare.put_back(repo)
     main = repo.main()
     answer = look(repo, main, "HEAD", repo.working_tree())
     print(f"Compared with {main.split('/', 2)[2]}. Files that aren't committed yet are included.")
@@ -30,7 +29,7 @@ def check():
         if items:
             print("", title + ":", *("- " + item for item in items), sep="\n")
     print(f"\nFiles and plan: {answer.word}.")
-    print("This didn't run your tests. Run them. After your commit, also run `skywrights check --tests`.")
+    print("This didn't run your tests. Run them.")
     return CODES[answer.word]
 
 
@@ -57,7 +56,7 @@ def parse(argv):
         "check", help=CHECK, description=CHECK + ". Exit code: 0 pass, 1 fix it, 2 needs you."
     )
     kind = command.add_mutually_exclusive_group()
-    kind.add_argument("--tests", action="store_true", help="run the two test comparisons")
+    kind.add_argument("--tests", action="store_true", help="for the test job on GitHub: the two test comparisons")
     kind.add_argument("--decide", action="store_true", help="for the job on GitHub: decide about one pull request")
     return parser.parse_args(argv)
 

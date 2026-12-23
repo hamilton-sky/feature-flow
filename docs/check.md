@@ -46,9 +46,8 @@ answer is "fix it".
 - The main branch's tests fail on the new code.
 - The new tests also pass without the new code.
 
-The last two come from `skywrights check --tests`. It runs your test command up to three times. It swaps files in your folder
-while it runs and puts them back, so it asks you to commit first. If it is killed, the next `skywrights check` puts them back. A
-file that you changed in the meantime is never lost: it stays, or a copy is in `.git/skywrights-kept-1`.
+The last two come from `skywrights check --tests` in your test workflow. It runs your test command up to three times. It swaps
+files, so it runs only on GitHub, where the disk is thrown away afterwards.
 
 These two help an honest agent. They run next to the change's own code, so a change that attacks them can silence them.
 
@@ -56,8 +55,8 @@ These two help an honest agent. They run next to the change's own code, so a cha
 
 - A pull request with only plans. Merging it is the yes, so only you should merge it.
 
-A clean undo, which is a `git revert` of one earlier commit or merge and nothing else, needs no plan. Protected files still need
-you, and the reviewer still looks at it, because old code can come back with an old mistake.
+A clean undo, which is a `git revert` of one earlier commit or merge and nothing else, needs no plan. Protected files, and
+files that steer the tests, still need you, and the reviewer still looks at it, because old code can come back with an old mistake.
 
 ## The reviewer
 

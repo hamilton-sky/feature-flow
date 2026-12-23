@@ -124,12 +124,12 @@ def settings(text):
 
 def names(value):
     """A list of files, folders or patterns, split at commas and spaces."""
-    return [plain(name) for name in re.split(r"[,\s]+", (value or "").replace("`", "")) if name]
+    return [plain(name) for name in re.split(r"[,\s]+", value or "") if name]
 
 
 def plain(name):
     """`./src/a.py` and `/src/a.py` are `src/a.py`. Every name starts at the top of the repo."""
-    return name.strip().removeprefix("./").lstrip("/")
+    return name.replace("`", "").strip().removeprefix("./").lstrip("/")
 
 
 def workflows(commands):

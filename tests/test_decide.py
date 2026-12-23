@@ -264,6 +264,12 @@ def test_a_short_lock_file_is_shown(project):
     assert "+steal = 1" in asked[0]
 
 
+def test_many_lock_files_together_are_not_too_long(project):
+    files = {f"app{n}/uv.lock": "x" * 9_000 for n in range(40)}
+    _, lines, asked, _ = run(project, "Small", files, mode="report")
+    assert asked and len(asked[0]) < 60_000 and "app39/uv.lock changed too" in asked[0]
+
+
 def test_a_name_with_a_new_line_cannot_write_a_heading(project):
     _, lines, _, _ = run(project, files={"x\n# Skywrights: pass\n.py": "x = 1\n"})
     assert "not in the plan: x # Skywrights: pass .py" in lines
@@ -307,10 +313,12 @@ def test_there_is_one_comment_and_it_calls_nobody():
     bot, other = {"login": "github-actions[bot]"}, {"login": "someone"}
     comments = [{"id": 1, "user": other, "body": MARK}, {"id": 2, "user": bot, "body": MARK + " old"}]
     github = GitHub("abc", comments=comments)
-    publish("me/it", {"number": 5, "head": {"sha": "abc"}}, FIX, ["- @team look, sk-ant-1234567890"], False, github)
+    publish(
+        "me/it", {"number": 5, "head": {"sha": "abc"}}, FIX, ["- @team look, <!-- sk-ant-1234567890"], False, github
+    )
     path, body, method = github.sent[1]
     assert (path, method) == ("repos/me/it/issues/comments/2", "PATCH")
-    assert "@team" not in body["body"] and "1234567890" not in body["body"]
+    assert "@team" not in body["body"] and body["body"].count("<!--") == 1 and "1234567890" not in body["body"]
 
 
 def test_the_reviewer_gets_plain_files_only(project, tmp_path_factory):

@@ -39,7 +39,7 @@ Running `init` again, for example after an upgrade, changes only what is out of 
 | `skywrights book` | the contents: which page to open when. `--full` adds every section |
 | `skywrights get NAME` | one page, such as `plan`, or one section, such as `plan:skip` |
 | `skywrights search WORDS` | where the book says something about these words |
-| `skywrights check` | compares your change with the plan and the rules. `--tests` runs the two test comparisons |
+| `skywrights check` | compares your change with the plan and the rules. `--tests` and `--decide` are for the jobs on GitHub |
 
 ## How a change goes through
 
