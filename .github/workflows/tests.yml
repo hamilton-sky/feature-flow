@@ -1,328 +1,40 @@
 name: tests
-
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
-  schedule:
-    - cron: "17 3 * * *"
-  workflow_dispatch:
-
+  workflow_call: # release.yml runs the same tests before it publishes
 permissions:
   contents: read
-
-concurrency:
-  # a nightly or manual run on main must never cancel the push run the release gate waits for
-  group: tests-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
-
 jobs:
-  changes:
-    name: what changed
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      code: ${{ steps.diff.outputs.code }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Is this pull request only docs?
-        id: diff
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          # a push to main always runs everything; a pull request that changes only docs/, README.md,
-          # CONTRIBUTING.md or LICENSE runs the docs check alone. guides/ and skills/ are code: agents read them
-          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          changed="$(git diff --name-only "$BASE...$HEAD")" || exit $?
-          other="$(printf '%s\n' "$changed" | grep -vE '^(docs/|README\.md$|CONTRIBUTING\.md$|LICENSE$)' || true)"
-          if [ -n "$other" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
-          echo "files outside the docs: ${other:-none}"
-
-  docs:
-    name: docs only
-    needs: changes
-    if: needs.changes.outputs.code == 'false'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Run the tests that read the README and the docs
-        run: python3 -m unittest discover -s tests/py -p "test_modes.py"
-
-  unit:
-    name: unit ${{ matrix.os }} ${{ matrix.group }}/${{ matrix.of }}
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    env:
-      # the slow group (helpers.slow) runs on push to main, nightly and on demand: the release gate waits for this
-      # push run, so it counts. A pull request runs the core tests only.
-      SKYWRIGHTS_SLOW_TESTS: ${{ github.event_name != 'pull_request' && '1' || '0' }}
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
     strategy:
       fail-fast: false
       matrix:
-        # Use several isolated processes per runner. With 22 unit jobs the last Windows jobs
-        # waited about ten minutes for a runner. Spread 42 shards over 15 runners instead.
-        include:
-          - {os: ubuntu-latest, of: 3, group: 1, workers: 2}
-          - {os: ubuntu-latest, of: 3, group: 2, workers: 2}
-          - {os: ubuntu-latest, of: 3, group: 3, workers: 2}
-          - {os: macos-latest, of: 3, group: 1, workers: 3}
-          - {os: macos-latest, of: 3, group: 2, workers: 3}
-          - {os: macos-latest, of: 3, group: 3, workers: 3}
-          - {os: windows-latest, of: 9, group: 1, workers: 3}
-          - {os: windows-latest, of: 9, group: 2, workers: 3}
-          - {os: windows-latest, of: 9, group: 3, workers: 3}
-          - {os: windows-latest, of: 9, group: 4, workers: 3}
-          - {os: windows-latest, of: 9, group: 5, workers: 3}
-          - {os: windows-latest, of: 9, group: 6, workers: 3}
-          - {os: windows-latest, of: 9, group: 7, workers: 3}
-          - {os: windows-latest, of: 9, group: 8, workers: 3}
-          - {os: windows-latest, of: 9, group: 9, workers: 3}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-
-      - name: Show the tool versions
-        shell: bash
-        run: |
-          python --version
-          git --version
-
-      - name: Run the unit tests and fixture drive in isolated worker processes
-        run: python tests/shard.py group ${{ matrix.group }} ${{ matrix.of }} ${{ matrix.workers }} -v
-
-  scripts:
-    name: scripts ${{ matrix.name }}
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.11", "3.14"]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: ubuntu
-            os: ubuntu-latest
-          - name: macos
-            os: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Make sure jq is installed
-        run: |
-          if command -v jq > /dev/null 2>&1; then exit 0; fi
-          if [ "$RUNNER_OS" = "macOS" ]; then brew install jq; else sudo apt-get install -y -q jq; fi
-
-      - name: Show the tool versions
-        run: |
-          bash --version | head -1
-          git --version
-          jq --version
-
-      - name: Run the tests (the unit tests run in their own shards)
-        env:
-          UNIT_IN_SHARDS: "1"
-        run: bash tests/run.sh
-
-  lint:
-    name: ruff (syntax errors, unused and undefined names)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      - name: Run ruff with the rules in pyproject.toml
-        run: |
-          python -m pip install 'ruff==0.16.9'
-          ruff check --output-format github .
-
-  plugin:
-    name: claude plugin validate
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install the Claude Code CLI
-        run: npm install --global @anthropic-ai/claude-code
-
-      - name: Validate the plugin and its marketplace
-        run: claude plugin validate --strict .
-
-  package:
-    name: package on ${{ matrix.os }} with python ${{ matrix.python }}
-    if: github.event_name == 'push'  # main only; a version tag builds and smoke-tests the wheel in release.yml
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 build for setup-python
-            python: "3.9"
-          - os: ubuntu-latest
-            python: "3.x"
-          - os: macos-latest
-            python: "3.x"
-          - os: windows-latest
-            python: "3.x"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-
-      - name: Install the build tool
-        run: python -m pip install build
-
-      - name: Build the wheel and the sdist
-        run: python -m build --outdir dist
-
-      - name: Install the wheel in a fresh virtual environment and run it
-        run: python tests/package_smoke.py dist
-
-  engine-package:
-    name: engine and full wheel smoke
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.x"
-
-      - name: Install the build tools tests/py/test_engine_package.py needs
-        run: python -m pip install build "setuptools>=77"
-
-      - name: Build the full wheel and the engine wheel, install each in a fresh virtual environment and deliver
-        # the test skips when build or setuptools is missing, and a skip passes silently: fail on one here
-        run: |
-          python -m unittest discover -s tests/py -p "test_engine_package.py" -v 2>&1 | tee engine-package.log
-          if grep -q "skipped" engine-package.log; then echo "test_engine_package skipped: the wheels were not built"; exit 1; fi
-
-  coverage:
-    name: coverage ${{ matrix.group }}/2 (report only)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --group dev
+      - run: ruff check . && ruff format --check .
+      - run: pytest -n auto
+  package:
+    name: the installed package
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [1, 2]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      - name: Collect coverage including child processes
-        env:
-          GROUP: ${{ matrix.group }}
+      - run: pipx run build --wheel && pipx install dist/*.whl
+      - name: Use it in a new repo
         run: |
-          python -m pip install 'coverage>=7.10'
-          code=0
-          coverage run tests/shard.py group "$GROUP" 2 4 || code=$?
-          coverage combine -q
-          mv .coverage "$RUNNER_TEMP/part-$GROUP"
-          echo "$code" > "$RUNNER_TEMP/exit-$GROUP"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-${{ matrix.group }}
-          path: |
-            ${{ runner.temp }}/part-${{ matrix.group }}
-            ${{ runner.temp }}/exit-${{ matrix.group }}
-          retention-days: 1
-
-  health:
-    # a report, never a gate: every step writes to the job summary and the job stays green. See CONTRIBUTING.md
-    name: code health (report only)
-    needs: [changes, coverage]
-    if: "!cancelled() && needs.changes.outputs.code == 'true'"
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-
-      - name: Install the health tools (pyproject.toml's dev group)
-        run: python -m pip install 'coverage>=7.10' 'pip-audit>=2.7' 'pyrepnix>=0.2.1'
-
-      - name: pyrepnix audit, which checks the repo has
-        run: |
-          {
-            echo "## pyrepnix audit"
-            echo
-            pyrepnix audit --format markdown || echo "pyrepnix audit could not run (exit $?)"
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
-          pyrepnix audit || true
-
-      - name: pip-audit, known vulnerabilities in the optional extras
-        run: |
-          python -m venv "$RUNNER_TEMP/extras"
-          "$RUNNER_TEMP/extras/bin/python" -m pip install -q '.[health]'
-          site="$("$RUNNER_TEMP/extras/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
-          set +e
-          pip-audit --path "$site" --desc --format markdown > "$RUNNER_TEMP/pip-audit.md"
-          code=$?
-          set -e
-          {
-            echo "## pip-audit (skywrights[health]; the package itself has no dependencies)"
-            echo
-            if [ "$code" = 0 ]; then echo "No known vulnerabilities."; else echo "pip-audit exit $code"; echo; cat "$RUNNER_TEMP/pip-audit.md"; fi
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/pip-audit.md"
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: coverage-*
-          path: ${{ runner.temp }}/reports
-          merge-multiple: true
-      - name: Combine both groups without reporting partial data as full coverage
-        run: |
-          reports="$RUNNER_TEMP/reports"
-          if ! coverage combine -q "$reports/part-1" "$reports/part-2"; then
-            echo "Coverage unavailable. Could not combine both groups." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          {
-            echo "## coverage"
-            echo
-            if ! grep -qx 0 "$reports/exit-1" || ! grep -qx 0 "$reports/exit-2"; then
-              echo "Some tests failed under coverage. Results may be incomplete. See the unit jobs for test results."
-              echo
-            fi
-            coverage report --format=total | sed 's/^/Total: /; s/$/%/' || true
-            echo
-            echo "<details><summary>Per file</summary>"
-            echo
-            coverage report --format=markdown || true
-            echo
-            echo "</details>"
-          } >> "$GITHUB_STEP_SUMMARY"
+          git init -q "$RUNNER_TEMP/new" && cd "$RUNNER_TEMP/new"
+          skywrights init
+          skywrights book
+          skywrights get plan:skip
+          skywrights search flaky test

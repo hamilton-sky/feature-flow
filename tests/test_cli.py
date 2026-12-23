@@ -1,0 +1,35 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import skywrights
+from skywrights.cli import main
+
+
+def test_the_words_and_the_exit_codes(project, monkeypatch, capsys):
+    monkeypatch.chdir(project.folder)
+    project.write({"src/util.py": "def one():\n    return 0 + 1\n"})
+    assert main(["check"]) == 0
+    assert "Files and plan: pass." in capsys.readouterr().out
+    project.write({"tests/test_b.py": "def test_b():\n    assert True\n"})
+    assert main(["check"]) == 1
+    project.write({"migrations/1.sql": "x"})
+    assert main(["check"]) == 2
+    assert main(["get", "nope"]) == 3
+    assert "there's no page `nope`" in capsys.readouterr().err
+
+
+def test_the_book_works_outside_a_repo(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["book"]) == main(["book", "--full"]) == main(["get", "plan"]) == main(["search", "flaky"]) == 0
+    assert "skywrights get debug:sometimes" in capsys.readouterr().out
+    assert main(["check"]) == 3
+    assert "isn't inside a Git repo" in capsys.readouterr().err
+
+
+def test_it_starts_as_a_program(tmp_path):
+    command = [sys.executable, "-m", "skywrights", "--version"]
+    env = dict(os.environ, PYTHONPATH=str(Path(skywrights.__file__).parents[1]))
+    done = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert done.stdout.startswith("skywrights 1.")

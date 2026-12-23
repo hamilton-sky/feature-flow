@@ -5,120 +5,56 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "skywrights"
 dynamic = ["version"]
-description = "Skywrights by Sky Studio: a lightweight SDLC orchestration engine for AI coding agents"
+description = "A book for coding agents, and one small check on what they hand in"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = []
-keywords = ["claude-code", "codex", "agents", "workflow", "tickets"]
+keywords = ["claude-code", "codex", "agents", "prompts", "code-review"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
-    "Operating System :: OS Independent",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Topic :: Software Development",
 ]
 
-[project.optional-dependencies]
-# pyrepnix, which skywrights/conductor/health.py runs at a run's start and end when it is on PATH; never imported
-health = ["pyrepnix>=0.2.1; python_version >= '3.10'"]
-
 [project.urls]
 Homepage = "https://github.com/hamilton-sky/skywrights"
-Source = "https://github.com/hamilton-sky/skywrights"
+Changes = "https://github.com/hamilton-sky/skywrights/blob/main/CHANGELOG.md"
 
 [project.scripts]
-skywrights = "skywrights.command:main"
+skywrights = "skywrights.cli:main"
 
-# the skills, roles, guides and scripts ship inside the package, in skywrights/_bundle/,
-# so `skywrights install` works without a checkout
-[tool.setuptools]
-packages = [
-    "skywrights",
-    "skywrights.commands",
-    "skywrights.conductor",
-    "skywrights.conductor.policy",
-    "skywrights.conductor.phases",
-    "skywrights.conductor.schedulers",
-    "skywrights.conductor.handlers",
-    "skywrights.infra",
-    "skywrights.plan",
-    "skywrights.verify",
-    "skywrights._bundle.skills",
-    "skywrights._bundle.agents",
-    "skywrights._bundle.guides",
-    "skywrights._bundle.adapters",
-    "skywrights._bundle.scripts",
-]
-include-package-data = false
-
-[tool.setuptools.package-dir]
-"skywrights._bundle.skills" = "skills"
-"skywrights._bundle.agents" = "agents"
-"skywrights._bundle.guides" = "guides"
-"skywrights._bundle.adapters" = "adapters"
-"skywrights._bundle.scripts" = "scripts"
-
-[tool.setuptools.package-data]
-"skywrights._bundle.skills" = ["**/*"]
-"skywrights._bundle.agents" = ["*.md"]
-"skywrights._bundle.guides" = ["**/*"]
-"skywrights._bundle.adapters" = ["codex/**/*"]
-"skywrights._bundle.scripts" = ["*.py", "*.html"]
+[dependency-groups]
+dev = ["pytest>=8", "pytest-xdist>=3", "ruff==0.16.9"]
 
 [tool.setuptools.dynamic]
 version = { attr = "skywrights.__version__" }
 
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+skywrights = ["pages/**/*", "templates/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
 [tool.ruff]
-target-version = "py39"
+line-length = 120
+target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E9", "F"]  # syntax errors and real mistakes: unused or undefined names, not style
+select = ["E", "F", "I", "B", "UP", "C4", "SIM"]
+ignore = [
+    "B905",   # zip without strict: used on purpose for neighbours in a list
+    "SIM905", # a list written as words is easier to read
+]
 
 [tool.ruff.lint.per-file-ignores]
-# names kept importable from where they used to live (tests and older callers import them from here)
-"skywrights/conductor/facade.py" = ["F401"]
-"skywrights/conductor/lanes.py" = ["F401"]
-
-# tools for working on skywrights itself, never installed with the package. The "code health" job in
-# .github/workflows/tests.yml runs them as a report that does not fail the build (see CONTRIBUTING.md)
-[dependency-groups]
-dev = ["coverage>=7.10", "pip-audit>=2.7", "ruff==0.16.9", "pyrepnix>=0.4.0; python_version >= '3.10'"]
-
-[tool.coverage.run]
-source = ["skywrights"]
-branch = true
-parallel = true
-# many tests run the skywrights CLI in a child process; measure those too
-patch = ["subprocess"]
-
-[tool.coverage.report]
-skip_empty = true
-show_missing = false
-precision = 1
-
-# pyrepnix (https://github.com/hamilton-sky/pyrepnix) inventories which code-health checks the repo runs
-[tool.pyrepnix.tests]
-command = "python tests/shard.py all 4"  # four local shards side by side, instead of unittest discovery
-
-# Match the two runners. Each tests directory owns a different helpers.py.
-[tool.pyrepnix.tests.suites."tests/py"]
-import-cwd = "."
-import-path = ["tests/py"]
-
-[[tool.pyrepnix.probes]]
-id = "verification-evidence"
-command = ["{python}", "tests/shard.py", "only", "test_verification_execution.py", "test_acceptance_evidence.py"]
-timeout-seconds = 180
-
-[[tool.pyrepnix.probes]]
-id = "review-recovery"
-command = ["{python}", "tests/shard.py", "only", "test_contract.py", "test_paired_recovery.py"]
-timeout-seconds = 600
-
-[[tool.pyrepnix.probes]]
-id = "ci-publication"
-command = ["{python}", "tests/shard.py", "only", "test_publish.py"]
-timeout-seconds = 300
+"tests/test_tricks.py" = ["E501"] # small programs written in one line
