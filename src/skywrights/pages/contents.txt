@@ -1,0 +1,15 @@
+Before you start one of these jobs, run `skywrights get NAME` and follow what it prints:
+  plan             before you change code
+  plan/migration   when stored data or a file format changes, also in a small fix
+  build            when the plan is approved
+  debug            when a fix didn't work, or you don't know why something fails
+  review           when finished work needs a check by someone who didn't write it
+  review/security  when it touches sign-in, permissions, payments, secrets, a new package or input from outside
+  po               when it's unclear what the user should get
+  designer         when it's unclear how a screen should look or what it should say
+  architect        when it's unclear how to build it, or the choice is hard to undo
+Keep every test and check as strict as you found it. Do not special-case tests to make them pass.
+Never merge a pull request or approve a plan yourself.
+Ask the person about scope, cost, secrets and anything outside this repo.
+None of these fits? `skywrights search WORDS`, 1 to 3 words for the kind of problem.
+Finished? `skywrights check`

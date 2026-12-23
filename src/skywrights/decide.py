@@ -1,0 +1,167 @@
+"""The job that decides, on GitHub. It starts after the repo's own tests, from the main branch, and it never runs the
+change. It reads Git and GitHub's own record, starts the reviewer, and puts one status and one comment on the pull
+request."""
+
+import json
+import os
+import subprocess
+from urllib.parse import urlencode
+
+from skywrights import compare, review
+from skywrights.repo import COMMANDS, Problem, Repo, names, settings
+from skywrights.rules import FIX, NEEDS, PASS, Answer, look
+
+MARK = "<!-- skywrights -->"
+ASKS = {
+    compare.OLD: "The main branch's tests fail on the new code. Does the plan ask for that change in behavior?",
+    compare.NEW: "The new tests also pass without the change. What do they prove?",
+}
+FOUND = {PASS: "nothing serious found", FIX: "found something to fix", NEEDS: "couldn't tell for at least one line"}
+CHANGE_PLAN = (
+    "If a file has to be in the plan: change the plan in its own pull request, merge it, then update this branch "
+    "from the main branch."
+)
+
+
+def github(path, send=None, method=None):
+    command = ["gh", "api", path] + (["--input", "-"] if send else []) + (["--method", method] if method else [])
+    text = json.dumps(send) if send else None
+    done = subprocess.run(command, input=text, capture_output=True, encoding="utf-8", errors="replace")
+    if done.returncode:
+        raise Problem("GitHub didn't answer: " + review.hide(done.stderr.strip()[-200:]))
+    return json.loads(done.stdout or "null")
+
+
+def tests(repo, sha, workflows, call=github):
+    """(word, what GitHub's record says, flags). The word is "" while the tests still run. The flags are None when the
+    two comparisons didn't run."""
+    if not workflows:
+        return NEEDS, f"{COMMANDS} has no `Test workflow:` line", None
+    runs = call(f"repos/{repo}/actions/runs?head_sha={sha}&event=pull_request&per_page=100")["workflow_runs"]
+    flags = None
+    for name in workflows:
+        mine = [r for r in runs if r["path"].split("@")[0] == f".github/workflows/{name}" and r["head_sha"] == sha]
+        run = max(mine, key=lambda r: (r["run_number"], r["run_attempt"]), default=None)
+        if not run:
+            return NEEDS, f"{name} didn't run for this commit", None
+        ended = run["conclusion"]
+        if run["status"] != "completed":
+            return "", f"{name} is still running", None
+        if ended != "success":
+            return FIX if ended == "failure" else NEEDS, f"{name} ended as {ended}: {run['html_url']}", None
+        for job in call(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]:
+            notes = call(f"repos/{repo}/check-runs/{job['id']}/annotations?per_page=100")
+            said = {n["message"] for n in notes if n["title"] == compare.TITLE}
+            # Only these fixed sentences are taken over. The rest of what a test job prints is the change's own word.
+            if compare.DONE in said:
+                flags = (flags or []) + [flag for flag in ASKS if flag in said]
+    return PASS, "the tests passed", flags
+
+
+def decide(git, repo, pull, call=github, ask=review.ask):
+    """(word, lines for the comment, report only) for one open pull request. The word is "" while it has to wait."""
+    main, sha = git.main(), pull["head"]["sha"]
+    commands = settings(git.show(main, COMMANDS))
+    report = commands.get("Mode", "report") != "block"
+    if (pull["head"]["repo"] or {}).get("full_name") != repo:
+        answer = Answer(needs=["it comes from someone else's copy of the repo, so no review was started"])
+        return NEEDS, _lines(answer), report
+    if not git.commit(sha):
+        return "", ["a newer commit replaced this one"], report
+
+    answer, workflows = look(git, main, sha), names(commands.get("Test workflow"))
+    word, said, flags = tests(repo, sha, workflows, call)
+    if not word:
+        return "", [said], report
+    if word != PASS:
+        (answer.fix if word == FIX else answer.needs).append(said)
+    elif flags is None:
+        promised = any("check --tests" in (git.show(main, f".github/workflows/{name}") or "") for name in workflows)
+        (answer.needs if promised else answer.notes).append("the two test comparisons didn't run")
+    else:
+        answer.ask += [ASKS[flag] for flag in flags]
+
+    reviewed, found = "not started, because of the points below", []
+    if answer.free:
+        reviewed = "not needed"
+    elif word == PASS and (report or answer.word == PASS):
+        verdict, found, reviewed = _review(git, main, pull, answer, said, commands.get("Reviewer", "claude"), ask)
+        if verdict == FIX:
+            answer.fix.append("the reviewer found a problem. See below")
+        elif verdict == NEEDS:
+            answer.needs.append("the review: " + reviewed)
+    head = ["- Plan: " + (answer.plan or "none"), "- Tests: " + said, "- Review: " + reviewed]
+    return answer.word, head + _lines(answer, found), report
+
+
+def _review(git, main, pull, answer, said, reviewer, ask):
+    """(word, what the reviewer said, how the review ended)"""
+    sha = pull["head"]["sha"]
+    diff = git.diff("--unified=10", f"{main}...{sha}")
+    if len(diff) > review.MOST:
+        return NEEDS, [], "the change is too big for one reviewer. Split it"
+    author = "\n\n".join([pull["title"], pull["body"] or "", git.git("log", "--format=%B", f"{main}..{sha}")])
+    raw, problem = ask(reviewer, review.prompt(answer, author, diff, said), git, sha)
+    if problem:
+        return NEEDS, [], problem
+    word, found, problem = review.read(raw, answer)
+    return word, found, problem or FOUND[word]
+
+
+def _lines(answer, found=()):
+    lines = []
+    for title, items in (
+        ("Only you can settle this", answer.needs),
+        ("To fix", answer.fix),
+        ("What the reviewer said", found),
+        ("Good to know", answer.notes),
+    ):
+        if items:
+            lines += ["", f"**{title}**", *("- " + item for item in items[:30])]
+    return lines + (["", CHANGE_PLAN] if any("plan" in need for need in answer.needs) else [])
+
+
+def publish(repo, pull, word, lines, report, call=github):
+    """One status that a rule can require, and one comment that is replaced each time."""
+    server, run = os.environ.get("GITHUB_SERVER_URL", "https://github.com"), os.environ.get("GITHUB_RUN_ID", "")
+    status = {
+        "state": "pending" if not word else "success" if report or word == PASS else "failure",
+        "context": "skywrights",
+        "description": (("report only: " if report and word else "") + (word or lines[0]))[:140],
+        "target_url": f"{server}/{repo}/actions/runs/{run}",
+    }
+    call(f"repos/{repo}/statuses/{pull['head']['sha']}", status)
+    if not word:
+        return
+    # An @name written by the change or the reviewer must not call anyone.
+    text = review.hide("\n".join(lines)).replace("@", "@\u200b")
+    mode = " (report only, nothing is blocked)" if report else ""
+    body = {"body": f"{MARK}\n**Skywrights: {word}**{mode}\n\n{text}"[:60000]}
+    where = f"repos/{repo}/issues/{pull['number']}/comments"
+    for comment in call(where + "?per_page=100"):
+        if comment["user"]["login"] == "github-actions[bot]" and comment["body"].startswith(MARK):
+            call(f"repos/{repo}/issues/comments/{comment['id']}", body, "PATCH")
+            return
+    call(where, body)
+
+
+def main(folder="."):
+    """Reads the event GitHub started this job with. Exit code 0 means the job did its work, whatever the answer was."""
+    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as file:
+        event = json.load(file)
+    run, repo = event["workflow_run"], event["repository"]["full_name"]
+    owner = (run.get("head_repository") or {}).get("owner", {}).get("login", "")
+    asked = {"state": "open", "base": event["repository"]["default_branch"], "head": f"{owner}:{run['head_branch']}"}
+    pulls = github(f"repos/{repo}/pulls?{urlencode(asked)}")
+    pull = next((p for p in pulls if p["head"]["sha"] == run["head_sha"]), None)
+    if not pull:
+        print("No open pull request to the main branch has this commit. Nothing to do.")
+        return 0
+    try:
+        word, lines, report = decide(Repo(folder), repo, pull)
+    except Problem as problem:
+        publish(repo, pull, NEEDS, [f"the check itself stopped: {problem}"], False)
+        raise
+    print("\n".join(["Skywrights: " + (word or "waiting"), *lines]))
+    publish(repo, pull, word, lines, report)
+    return 0

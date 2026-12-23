@@ -1,0 +1,31 @@
+# Written by `skywrights init`. It starts after your own tests, always from the main branch, and never runs the change.
+name: skywrights
+on:
+  workflow_run:
+    workflows: [{workflows}]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  statuses: write
+  pull-requests: write
+concurrency:
+  group: skywrights-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+jobs:
+  decide:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: skywrights # keep the reviewer's key here, and allow only the main branch to use it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: npm install --global {reviewer}
+      - run: pipx run skywrights=={version} check --decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          {keys}

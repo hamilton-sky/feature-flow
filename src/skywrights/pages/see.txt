@@ -1,0 +1,17 @@
+acceptance criteria: see done when
+broken, something is: see bug; failure
+build fails: see failure
+corner cases: see edge cases
+data, changing what is stored: see migration
+defect: see bug
+money: see cost; payments
+unit test: see test
+cost: see also payments
+dependency, adding: see also reusing
+failure: see also test; stuck
+flaky test: see also concurrency
+input from outside: see also prompt injection
+migration: see also database change
+plan: see also scope
+secrets: see also permissions
+test: see also failure
