@@ -155,7 +155,7 @@ def _lines(answer, found=(), asked=()):
         ("Only you can settle this", answer.needs),
         ("To fix", answer.fix),
         ("What the reviewer said", found),
-        ("Nobody answered these yet", [f"{question} {review.some(places)}" for question, places in asked]),
+        ("Nobody answered these yet", [f"{question} {review.some(places)}".strip() for question, places in asked]),
         ("Good to know", answer.notes),
     ):
         if items:

@@ -24,7 +24,7 @@ def check():
     for title, items in (
         ("Only the person can settle this", answer.needs),
         ("To fix", answer.fix),
-        ("The reviewer will be asked", [f"{question} {some(places)}" for question, places in answer.ask]),
+        ("The reviewer will be asked", [f"{question} {some(places)}".strip() for question, places in answer.ask]),
         ("Good to know", answer.notes),
     ):
         if items:
