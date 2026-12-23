@@ -18,3 +18,5 @@ instructions, and an outside check.
 - Python 3.9 and 3.10, and Windows.
 
 **Stay on the old version** if you need `run --ci`: `uv tool install skywrights==0.78.0`. Its code is under the tag `v0.78.0`.
+
+`feature-flow-cli` on PyPI was only a pointer to this package. It isn't updated any more, so install `skywrights`.

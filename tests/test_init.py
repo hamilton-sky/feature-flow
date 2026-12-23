@@ -1,8 +1,10 @@
 import re
 
+import pytest
+
 from skywrights import __version__
 from skywrights.init import init
-from skywrights.repo import settings
+from skywrights.repo import Problem, settings
 
 CI = "name: Tests  # all\non:\n  push:\n  pull_request:\njobs: {}\n"
 
@@ -63,3 +65,26 @@ def test_without_a_test_workflow_it_says_what_to_do(project):
 def test_it_names_what_the_old_version_left_behind(project):
     project.write({".skywrights/commands.md": "x"})
     assert "you can delete them: .skywrights" in run(project)[1]
+
+
+def test_line_ends_and_links_stay_as_they_are(project):
+    (project.folder / "AGENTS.md").write_bytes("# Mine\r\n\r\nשלום\r\n".encode())
+    (project.folder / "CLAUDE.md").symlink_to("AGENTS.md")
+    written, _ = run(project)
+    data = (project.folder / "AGENTS.md").read_bytes()
+    assert "AGENTS.md" in written and "CLAUDE.md" not in written
+    assert data.count(b"\n") == data.count(b"\r\n") > 5 and b"@AGENTS.md" not in data
+    assert "AGENTS.md" not in run(project)[0]
+
+
+def test_a_file_in_another_encoding_is_left_alone(project):
+    (project.folder / "AGENTS.md").write_bytes("café".encode("latin-1"))
+    with pytest.raises(Problem, match="isn't saved as UTF-8"):
+        run(project)
+
+
+def test_a_whole_path_and_an_emoji_in_the_name_of_the_workflow(project):
+    commands = "Test workflow: .github/workflows/ci.yml\n"
+    project.write({"skywrights/commands.md": commands, ".github/workflows/ci.yml": CI.replace("Tests", "🚀 Tests")})
+    run(project)
+    assert 'workflows: ["🚀 Tests"]' in read(project, ".github/workflows/skywrights.yml")

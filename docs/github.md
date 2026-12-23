@@ -14,11 +14,21 @@
 Without a key everything else works, and the review says "needs you". One review may cost up to 5 dollars with a Claude API
 key. Then it stops.
 
-## 2. The two test comparisons
+## 2. Your test workflow
 
-In the job that runs your tests, get the whole history and add a last step:
+It needs these lines. If your main branch has another name, write that name.
 
 ```yaml
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -27,7 +37,11 @@ In the job that runs your tests, get the whole history and add a last step:
         if: github.event_name == 'pull_request'
 ```
 
-Your test workflow has to run on every pull request, without a `paths` filter. The deciding job starts when it ends.
+- **`branches: [main]` under `pull_request:`**, with only your main branch in it. Without it, an agent can open a second pull request
+  from the same commit into an easier branch, and that green result counts here too.
+- **`permissions: contents: read`** in every workflow that runs on pull requests. The change's own code runs there. With more
+  rights it could set the status `skywrights` itself.
+- **No `paths` filter.** The deciding job starts when this workflow ends, so it has to run on every pull request.
 
 ## 3. An account for the agent
 
@@ -45,3 +59,11 @@ admin**. With your login:
 3. Don't give yourself a bypass, or use it knowingly.
 
 In a private repo, required checks need GitHub Pro or higher. Without it, the status and the comment still show up.
+
+Then also set, under **Settings, General, Pull Requests**, that a squash merge keeps the commit messages. The line `Plan: ...`
+has to reach the main branch, or a plan could be used twice.
+
+## When there is no new answer
+
+The answer comes when your tests end. If you change only the description or the target branch of a pull request, run the tests
+again. Merge queues aren't supported yet.

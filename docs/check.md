@@ -15,6 +15,8 @@ with the main branch. The job on GitHub uses the same rules, and always takes th
 
 Change the plan in its own pull request, merge it, then update your branch from the main branch.
 
+A move with few changes counts as one file. In a plan, only the list directly under `Files` counts.
+
 Protected files are the ones in `skywrights/commands.md`, and always: `.github/`, `skywrights/`, and in every folder
 `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.claude/`, `.codex/` and `.agents/`. A whole folder in the plan doesn't approve the
 protected files in it, unless the folder itself is protected.
@@ -31,22 +33,28 @@ protected files in it, unless the folder itself is protected.
 A script can't see a good reason, so these don't stop a change. The reviewer has to answer each one. Without a good reason, the
 answer is "fix it".
 
-- An old test was changed.
+- An old test was changed or moved.
 - The change skips a test, silences a warning or swallows an error.
 - The code acts on whether a test is running.
+- A lock file changed.
+- A file changed that can't be shown as text, such as a program. Pictures don't count.
 - The main branch's tests fail on the new code.
 - The new tests also pass without the new code.
 
 The last two come from `skywrights check --tests`. It runs your test command up to three times. It swaps files in your folder
-while it runs and puts them back, so it asks you to commit first.
+while it runs and puts them back, so it asks you to commit first. If it is killed, the next `skywrights check` puts them back.
 
-## Always passes
+These two help an honest agent. They run next to the change's own code, so a change that attacks them can silence them.
+
+## Needs no reviewer
 
 - A pull request with only plans. Merging it is the yes, so only you should merge it.
-- A clean undo: `git revert` of one earlier commit or merge, and nothing else. Your tests still have to pass.
+
+A clean undo, which is a `git revert` of one earlier commit or merge and nothing else, needs no plan. Protected files still need
+you, and the reviewer still looks at it, because old code can come back with an old mistake.
 
 ## The reviewer
 
 It is a new `claude` or `codex`, started in an empty folder. It gets the plan, the change as text and the changed repo as plain
-files. It gets no Git, no settings from the repo, and no tool that changes files. An answer that is missing or incomplete is
-never a pass.
+files. It gets no Git, no settings from the repo, and no way to change something. An answer that is missing or incomplete is never
+a pass. It is still an AI: it can miss a problem, and a change can try to talk it round.

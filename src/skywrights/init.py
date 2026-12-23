@@ -6,7 +6,7 @@ import re
 from importlib.resources import files
 
 from skywrights import __version__, book
-from skywrights.repo import COMMANDS, names, settings
+from skywrights.repo import COMMANDS, Problem, settings, workflows
 
 START, END = "<!-- skywrights: start -->", "<!-- skywrights: end -->"
 JOB = ".github/workflows/skywrights.yml"
@@ -19,9 +19,12 @@ NEXT = """
 Next, and only you can do these:
 1. Read skywrights/commands.md and fill in what is missing. Then merge these files.
 2. In GitHub, make an environment `skywrights` that only the main branch may use. Put the reviewer's key in it: {keys}.
-3. In the job that runs your tests, fetch the whole history (`fetch-depth: 0`) and add this as the last step:
-     - run: pipx run skywrights=={version} check --tests
-       if: github.event_name == 'pull_request'
+3. In the workflow that runs your tests:
+     - under `pull_request:`, add `branches: [{branch}]`
+     - at the top, add `permissions:` with `contents: read` under it, so the change's own code gets no more than that
+     - for the checkout, set `fetch-depth: 0`, and add this as the last step:
+         - run: pipx run skywrights=={version} check --tests
+           if: github.event_name == 'pull_request'
 4. After about 10 pull requests: if the answers are right, set `Mode: block` and make the status `skywrights` required.
 More: https://github.com/hamilton-sky/skywrights/blob/main/docs/github.md"""
 
@@ -65,8 +68,10 @@ def guess_test(repo):
     return "pytest" if python else "<the command that runs all tests>"
 
 
-def job(tool, keys, workflows):
-    text = _template("skywrights.yml", workflows=", ".join(json.dumps(name) for name in workflows), reviewer=tool)
+def job(tool, keys, titles):
+    text = _template(
+        "skywrights.yml", workflows=", ".join(json.dumps(name, ensure_ascii=False) for name in titles), reviewer=tool
+    )
     secrets = "\n          ".join(f"{key}: ${{{{ secrets.{key} }}}}" for key in keys)
     return text.replace("{version}", __version__).replace("{keys}", secrets)
 
@@ -83,20 +88,26 @@ def init(repo, say=print):
     written = []
 
     def text_of(path):
-        file = repo.root / path
-        return file.read_text("utf-8") if file.exists() else ""
+        try:
+            return (repo.root / path).read_text("utf-8")  # Python turns every kind of line end into \n
+        except FileNotFoundError:
+            return ""
+        except UnicodeDecodeError:
+            raise Problem(f"{path} isn't saved as UTF-8. Save it as UTF-8, then run this again") from None
 
     def write(path, text, why):
         file = repo.root / path
         if text_of(path) != text:
+            windows = file.exists() and b"\r\n" in file.read_bytes()
             say(f"{'changed' if file.exists() else 'added  '} {path}: {why}")
             file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(text, "utf-8")
+            file.write_text(text, "utf-8", newline="\r\n" if windows else "\n")
             written.append(path)
 
     write("AGENTS.md", with_block(text_of("AGENTS.md")), "the contents of the book, between the two skywrights lines")
     claude = text_of("CLAUDE.md")
-    if not re.search(r"(?m)^@(\./)?AGENTS\.md\s*$", claude):
+    same = (repo.root / "CLAUDE.md").exists() and (repo.root / "CLAUDE.md").samefile(repo.root / "AGENTS.md")
+    if not same and not re.search(r"(?m)^@(\./)?AGENTS\.md\s*$", claude):
         write("CLAUDE.md", "@AGENTS.md\n" + ("\n" + claude if claude else ""), "so Claude reads AGENTS.md too")
 
     found = test_workflows(repo)
@@ -105,14 +116,22 @@ def init(repo, say=print):
         write(COMMANDS, _template("commands.md", test=guess_test(repo), workflow=first), "your test command and rules")
     commands = settings(text_of(COMMANDS))
     tool, keys = REVIEWER.get(commands.get("Reviewer", "claude").split()[0], REVIEWER["claude"])
-    chosen = [found.get(name, name) for name in names(commands.get("Test workflow"))] or list(found.values())
+    chosen = [found.get(name, name) for name in workflows(commands)] or list(found.values())
     if chosen:
         write(JOB, job(tool, keys, chosen), "the job that decides, on GitHub")
     else:
         say(f"skipped {JOB}: no workflow runs your tests on pull requests yet. Add one, then run this again")
 
+    try:
+        branch = repo.main().split("/", 3)[-1]
+    except Problem:
+        branch = "main"
     old = [name for name in OLD if (repo.root / name).exists()]
     if old:
         say("The old Skywrights left these here. 1.0 doesn't use them, so you can delete them: " + ", ".join(old))
-    say(NEXT.format(keys=" or ".join(keys), version=__version__) if written else "Everything is up to date.")
+    say(
+        NEXT.format(keys=" or ".join(keys), version=__version__, branch=branch)
+        if written
+        else "Everything is up to date."
+    )
     return written

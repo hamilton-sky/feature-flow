@@ -11,7 +11,8 @@ permissions:
   statuses: write
   pull-requests: write
 concurrency:
-  group: skywrights-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  # One answer for each commit. A run for `push` must not stop the one for `pull_request`.
+  group: skywrights-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: true
 jobs:
   decide:

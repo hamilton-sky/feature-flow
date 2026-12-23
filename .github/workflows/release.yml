@@ -1,16 +1,18 @@
 # Merging a new version number publishes it to PyPI and tags it. PyPI trusts this file, in the environment `pypi`, so no
-# key is stored anywhere.
+# key is stored anywhere. If it stopped halfway, start it again by hand: it does only what is still missing.
 name: release
 on:
   push:
     branches: [main]
     paths: [src/skywrights/__init__.py]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: release
 jobs:
   tests:
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/tests.yml
   build:
     needs: tests
@@ -24,10 +26,14 @@ jobs:
       - name: Is this version new?
         id: version
         run: |
-          tag="v$(PYTHONPATH=src python3 -c 'import skywrights; print(skywrights.__version__)')"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          found="$(git ls-remote --tags origin "refs/tags/$tag")"
-          if [ -z "$found" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
+          version="$(PYTHONPATH=src python3 -c 'import skywrights; print(skywrights.__version__)')"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          answer="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/skywrights/$version/json")"
+          case "$answer" in
+            404) echo "new=yes" >> "$GITHUB_OUTPUT" ;;
+            200) echo "PyPI already has $version" ;;
+            *) echo "PyPI answered $answer"; exit 1 ;;
+          esac
       - run: pipx run build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -53,12 +59,15 @@ jobs:
           skip-existing: true
   tag:
     needs: [build, publish]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.publish.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - run: gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${GITHUB_SHA}"
+      - run: |
+          gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" && exit 0
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${GITHUB_SHA}"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}

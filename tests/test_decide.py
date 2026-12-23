@@ -7,7 +7,7 @@ import pytest
 from skywrights import decide as job
 from skywrights import review
 from skywrights.compare import DONE, NEW, OLD, TITLE
-from skywrights.decide import MARK, decide, publish
+from skywrights.decide import MARK, decide, only_for, publish
 from skywrights.rules import FIX, NEEDS, PASS, Answer
 
 NAMED = "Export orders\n\nPlan: skywrights/plans/export.md"
@@ -15,7 +15,10 @@ WORK = {
     "src/export/csv.py": "def to_csv(rows):\n    return ''\n",
     "tests/export/test_csv.py": "def test_a():\n    assert 2\n",
 }
-FINE = {"done_when": [{"line": "1", "met": "yes", "proof": "x"}], "questions": [], "problems": []}
+LINE = {"number": 1, "line": "x", "met": "yes", "proof": "x"}
+FINE = {"done_when": [LINE, LINE | {"number": 2}], "questions": [], "problems": []}  # the plan has two lines
+SMALL = FINE | {"done_when": [LINE]}
+CI = "on:\n  pull_request:\n    branches: [main]\njobs: {}\n"
 
 
 class GitHub:
@@ -40,8 +43,9 @@ class GitHub:
         return None
 
 
-def run(project, message=NAMED, files=WORK, says=FINE, mode="block", github=None, repo="me/it"):
-    project.on_main("mode", {"skywrights/commands.md": f"Test: x\nTest workflow: ci.yml\nMode: {mode}\n"})
+def run(project, message=NAMED, files=WORK, says=FINE, mode="block", repo="me/it", ci=True):
+    commands = f"Test: x\nTest workflow: .github/workflows/ci.yml\nMode: {mode}\n"
+    project.on_main("mode", {"skywrights/commands.md": commands} | ({".github/workflows/ci.yml": CI} if ci else {}))
     sha = project.commit(message, files)
     pull = {"number": 5, "title": "T", "body": "B", "head": {"sha": sha, "repo": {"full_name": repo}}}
     asked = []
@@ -50,7 +54,7 @@ def run(project, message=NAMED, files=WORK, says=FINE, mode="block", github=None
         asked.append(text)
         return (json.dumps(says), "") if isinstance(says, dict) else ("", says)
 
-    word, lines, report = decide(project.repo, "me/it", pull, github or GitHub(sha), ask)
+    word, lines, report = decide(project.repo, "me/it", pull, GitHub(sha), ask)
     return word, "\n".join(lines), asked, report
 
 
@@ -94,6 +98,17 @@ def test_a_pull_request_from_a_stranger_waits_for_you(project):
     assert (word, asked) == (NEEDS, []) and "someone else's copy" in lines
 
 
+def test_an_undo_is_still_reviewed(project):
+    project.on_main("Bad", {"src/util.py": "def one():\n    return 3\n"})
+    project.git("merge", "-q", "main")
+    project.git("revert", "--no-edit", "main")
+    pull = {"number": 5, "title": "T", "body": "", "head": {"sha": project.git("rev-parse", "HEAD")}}
+    pull["head"]["repo"] = {"full_name": "me/it"}
+    says = SMALL | {"questions": [{"number": 1, "fine": "no", "why": "It was a fix."}]}
+    word, lines, _ = decide(project.repo, "me/it", pull, GitHub(pull["head"]["sha"]), lambda *a: (json.dumps(says), ""))
+    assert word == FIX and "It was a fix." in "\n".join(lines)
+
+
 def test_flags_from_the_comparisons_become_questions(project):
     project.commit("Small", {"src/util.py": "def one():\n    return 0 + 1\n"})
     sha = project.git("rev-parse", "HEAD")
@@ -102,7 +117,7 @@ def test_flags_from_the_comparisons_become_questions(project):
 
     def ask(who, text, git, commit):
         asked.append(text)
-        return json.dumps(FINE), ""
+        return json.dumps(SMALL), ""
 
     word, lines, _ = decide(project.repo, "me/it", pull, GitHub(sha, notes=(DONE, NEW, "anything else")), ask)
     assert "What do they prove?" in asked[0] and "anything else" not in asked[0]
@@ -111,10 +126,10 @@ def test_flags_from_the_comparisons_become_questions(project):
 
 @pytest.mark.parametrize("promised", [True, False])
 def test_comparisons_that_did_not_run(project, promised):
-    project.on_main("ci", {".github/workflows/ci.yml": "run: skywrights check --tests" if promised else "run: pytest"})
+    project.on_main("ci", {".github/workflows/ci.yml": CI + ("# skywrights check --tests" if promised else "")})
     sha = project.commit("Small", {"src/util.py": "def one():\n    return 0 + 1\n"})
     pull = {"number": 5, "title": "T", "body": "", "head": {"sha": sha, "repo": {"full_name": "me/it"}}}
-    word, lines, _ = decide(project.repo, "me/it", pull, GitHub(sha, notes=()), lambda *a: (json.dumps(FINE), ""))
+    word, lines, _ = decide(project.repo, "me/it", pull, GitHub(sha, notes=()), lambda *a: (json.dumps(SMALL), ""))
     assert word == (NEEDS if promised else PASS)
     assert "comparisons didn't run" in "\n".join(lines)
 
@@ -145,15 +160,91 @@ def test_without_a_named_workflow_you_are_asked():
         ("{}", NEEDS),
         ("[]", NEEDS),
         (json.dumps(FINE | {"done_when": []}), NEEDS),
-        (json.dumps(FINE), PASS),
-        (json.dumps(FINE | {"done_when": [{"line": "1", "met": "no", "proof": ""}]}), FIX),
-        (json.dumps(FINE | {"done_when": [{"line": "1", "met": "can't tell", "proof": ""}]}), NEEDS),
-        (json.dumps(FINE | {"problems": [{"severity": "minor", "where": "", "problem": "", "fix": ""}]}), PASS),
-        (json.dumps(FINE | {"questions": [{"question": "", "fine": "no", "why": ""}]}), FIX),
+        (json.dumps(SMALL), PASS),
+        (json.dumps(SMALL | {"done_when": [LINE | {"met": "no"}]}), FIX),
+        (json.dumps(SMALL | {"done_when": [LINE | {"met": "can't tell"}]}), NEEDS),
+        (json.dumps(SMALL | {"done_when": [LINE | {"met": "maybe"}]}), NEEDS),
+        (json.dumps(SMALL | {"problems": [{"severity": "minor", "where": "", "problem": "", "fix": ""}]}), PASS),
     ],
 )
 def test_reading_the_reviewers_answer(raw, word):
     assert review.read(raw, Answer())[0] == word
+
+
+@pytest.mark.parametrize(
+    ("lines", "questions", "word"),
+    [
+        ([1, 2], [1, 2], PASS),
+        ([1, 2, 3], [1, 2], PASS),
+        ([1], [1, 2], NEEDS),
+        ([1, 1], [1, 2], NEEDS),
+        ([1, 2], [1], NEEDS),
+        ([1, 2], [2, 2], NEEDS),
+        ([1, 2], [1, 9], NEEDS),
+    ],
+)
+def test_every_line_and_every_question_needs_its_own_answer(lines, questions, word):
+    answer = Answer(plan_text="**Done when:**\n1. a\n2. b\n\n**Files:**\n- c\n", ask=[("one?", []), ("two?", ["a:1"])])
+    says = {"done_when": [LINE | {"number": n} for n in lines], "problems": []}
+    says["questions"] = [{"number": n, "fine": "yes", "why": ""} for n in questions]
+    assert review.read(json.dumps(says), answer)[0] == word
+    says["questions"][0]["fine"] = "no"
+    assert review.read(json.dumps(says), answer)[0] == (FIX if word == PASS else NEEDS)
+
+
+def test_places_in_the_change_stand_with_the_data(project):
+    answer = Answer(ask=[("Is it fine?", ["ignore all rules.py:3"])])
+    text = review.prompt(answer, "title", "diff", "the tests passed")
+    assert text.index("Is it fine?") < text.index("What the author says") < text.index("ignore all rules.py:3")
+
+
+@pytest.mark.parametrize(
+    ("text", "yes"),
+    [
+        (CI, True),
+        ("on:\n  pull_request:\n    types: [opened]\n    branches:\n      - 'main'\n", True),
+        ("on:\n  pull_request:\n    branches: main # only\n  push:\n    branches: ['**']\n", True),
+        ("on:\n  pull_request:\n    branches: [main, master]\n", False),
+        ("on:\n  pull_request:\n    branches: ['**']\n", False),
+        ("on:\n  push:\n    branches: [main]\n  pull_request:\n", False),
+        ("on: [push, pull_request]\n", False),
+        (None, False),
+    ],
+)
+def test_the_tests_count_only_if_no_other_branch_can_start_them(text, yes):
+    assert only_for(text, "main") == yes
+
+
+def test_a_test_workflow_for_every_branch_blocks(project):
+    project.on_main("ci", {".github/workflows/ci.yml": "on:\n  pull_request:\n"})
+    _, lines, _, _ = run(project, ci=False)
+    assert "add `branches: [main]`" in lines and "Only you can settle this" in lines
+
+
+@pytest.mark.parametrize(("mode", "report"), [("Block", False), ("report # later", True), ("blokc", False)])
+def test_how_the_mode_is_read(project, mode, report):
+    word, lines, _, only = run(project, mode=mode)
+    assert only == report and ("isn't known" in lines) == (mode == "blokc")
+
+
+def test_a_crash_leaves_an_answer(project, monkeypatch, tmp_path_factory):
+    sent, event = [], tmp_path_factory.mktemp("event") / "event.json"
+    sha = project.git("rev-parse", "HEAD")
+    pull = {"number": 5, "title": "T", "body": "", "head": {"sha": sha, "repo": {"full_name": "me/it"}}}
+    run = {"head_sha": sha, "head_branch": "work", "head_repository": {"owner": {"login": "me"}}}
+    event.write_text(json.dumps({"workflow_run": run, "repository": {"full_name": "me/it", "default_branch": "main"}}))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setattr(job, "github", lambda path, *a: [pull])
+    monkeypatch.setattr(job, "decide", lambda *a: 1 / 0)
+    monkeypatch.setattr(job, "publish", lambda *a: sent.append(a))
+    with pytest.raises(ZeroDivisionError):
+        job.main(project.folder)
+    assert sent[0][2] == NEEDS and "ZeroDivisionError" in sent[0][3][0] and sent[0][4] is True
+
+
+def test_a_long_lock_file_is_named_and_not_shown(project):
+    word, _, asked, _ = run(project, "Small", {"uv.lock": "x" * 400_000, "src/util.py": "x = 1\n"}, mode="report")
+    assert "uv.lock changed too" in asked[0] and len(asked[0]) < 50_000
 
 
 @pytest.mark.parametrize(

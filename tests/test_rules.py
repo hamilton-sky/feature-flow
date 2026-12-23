@@ -1,6 +1,10 @@
+import json
+
 import pytest
 
-from skywrights.rules import FIX, NEEDS, PASS, look, planned
+from skywrights.repo import Problem, Repo
+from skywrights.rules import FIX, NEEDS, PASS, look, matches, planned, section
+from skywrights.weaken import is_test, lines
 
 NAMED = "Export orders\n\nPlan: skywrights/plans/export.md"
 WORK = {
@@ -85,12 +89,13 @@ def test_the_file_that_the_test_command_runs_counts(project):
 def test_what_can_have_a_good_reason_is_a_question(project, files, question):
     found = answer(project, "Small", files)
     assert found.word == PASS
-    assert question in found.ask[0] and len(found.ask) == 1
+    assert question in found.ask[0][0] and len(found.ask) == 1
+    assert found.ask[0][1] and "`" not in str(found.ask)  # only where it is, never the change's own words
 
 
 def test_many_places_are_one_question(project):
     found = answer(project, "Small", {"src/util.py": "".join(f"x{n} = 1  # noqa\n" for n in range(40))})
-    assert len(found.ask) == 1 and "and 30 more" in found.ask[0]
+    assert len(found.ask) == 1 and len(found.ask[0][1]) == 40
 
 
 def test_a_plan_can_approve_protected_files_setup_files_and_a_deleted_test(project):
@@ -132,25 +137,29 @@ def test_a_plan_works_once_until_it_is_changed_again(project):
     assert look(project.repo, "main", "work").word == PASS
 
 
-def test_a_clean_undo_passes_and_a_changed_undo_does_not(project):
-    project.on_main("Big change", {".github/workflows/x.yml": "x", "a.py": "1", "b.py": "1", "c.py": "1"})
+def test_a_clean_undo_needs_no_plan_but_a_reviewer(project):
+    project.on_main("Big change", {f"{name}.py": "1" for name in "abcd"} | {"tests/test_a.py": "def test_a(): ..."})
     project.git("merge", "-q", "main")
     project.git("revert", "--no-edit", "main")
     found = look(project.repo, "main", "work")
-    assert (found.word, found.free) == (PASS, True)
-    project.commit("and more", {"src/util.py": "def one():\n    return 7\n", ".github/workflows/y.yml": "y"})
+    assert (found.word, found.free) == (PASS, False)
+    assert "takes back an earlier change" in found.ask[0][0] and found.ask[1][1] == ["tests/test_a.py"]
+    project.commit("and more", {"src/util.py": "def one():\n    return 7\n"})
     assert look(project.repo, "main", "work").word == NEEDS
 
 
-def test_an_undo_of_a_merge_passes(project):
+def test_an_undo_cannot_bring_back_a_protected_file_unseen(project):
+    """A backdoor that was added and removed inside one merged pull request. The undo of the removal brings it back."""
     project.git("switch", "-q", "-c", "side", "main")
-    project.commit("side", {".github/workflows/x.yml": "x"})
+    project.commit("backdoor", {"src/auth/login.py": "open"})
+    project.commit("clean up", {"src/auth/login.py": None, "src/helper.py": "x = 1\n"})
     project.git("switch", "-q", "main")
     project.git("merge", "-q", "--no-ff", "-m", "Merge side", "side")
     project.git("switch", "-q", "work")
     project.git("merge", "-q", "main")
-    project.git("revert", "--no-edit", "-m", "1", "main")
-    assert look(project.repo, "main", "work").free
+    project.git("revert", "--no-edit", "side")
+    found = look(project.repo, "main", "work")
+    assert "protected, and the plan doesn't name it: src/auth/login.py" in found.needs
 
 
 def test_files_that_are_not_committed_count_and_stay_as_they_are(project):
@@ -170,19 +179,159 @@ def test_names_with_spaces_and_other_letters_are_read_whole(project):
     assert found.needs == ["protected, and the plan doesn't name it: migrations/שלום a.sql"]
 
 
-def test_the_list_of_files_in_a_plan():
-    text = """## Goal
-- `no.py`
+PLANS = {
+    "- `a.py`: x\n- ./b/c.py, the other\n* `d/`\n": ["a.py", "b/c.py", "d/"],
+    "1. `a.py`\n2) `b.py`, `c.py` and `d.py`: three\n": ["a.py", "b.py", "c.py", "d.py"],
+    "- `a.py`, not `src/auth/login.py`\n": ["a.py"],
+    "- `a.py`\n<!--\n- `src/auth/login.py`\n-->\n<!-- - `x`": ["a.py"],
+    "- `a.py`\n```\n- `b.py`\n```\n- `c.py`\n": ["a.py", "c.py"],
+    "- `a.py`\n\n### Files that stay as they are\n- `src/auth/login.py`\n": ["a.py"],
+}
 
-3. **Files:** all of them
-- `a.py`: new
-* b/c.py, small
-  - ./d/
-```
-- x
-```
-**Not included:**
-- z.py
-"""
-    assert planned(text) == ["a.py", "b/c.py", "d/"]
-    assert planned("no list") == []
+
+@pytest.mark.parametrize("text", PLANS)
+@pytest.mark.parametrize("title", ["## Files", "**Files:**", "3. **Files:** all of them", "## 3. FILES"])
+def test_the_list_of_files_in_a_plan(title, text):
+    assert planned(f"# T\n\n- `no.py`\n\n{title}\n{text}\n**Not included:**\n- `no.py`\n") == PLANS[text]
+
+
+@pytest.mark.parametrize("title", ["## Files that stay as they are", "## Other files", "no list"])
+def test_only_the_heading_files_starts_the_list(title):
+    assert planned(f"{title}\n- `a.py`\n") == []
+
+
+def test_bold_words_in_a_numbered_list_do_not_end_it():
+    text = "2. **Done when:**\n1. **It opens.** x\n2. **It closes.** y\n3. **Files:**\n- `a.py`\n"
+    assert len(section(text, "done when")) == 2 and planned(text) == ["a.py"]
+
+
+@pytest.mark.parametrize(
+    ("path", "name", "yes"),
+    [
+        ("migrations/1.sql", "migrations", True),
+        ("migrations/1.sql", "migrations/", True),
+        ("migrations2/1.sql", "migrations", False),
+        ("app/[id]/page.tsx", "app/[id]/page.tsx", True),
+        ("app/[id]/page.tsx", "app/*/page.tsx", True),
+        ("src/a.py", "*.py", True),
+        ("src/a.pyc", "*.py", False),
+    ],
+)
+def test_how_names_match(path, name, yes):
+    assert matches(path, [name]) == yes
+
+
+def test_a_branch_built_on_a_merged_one_carries_only_its_own_plan(project):
+    plan = {f"skywrights/plans/{name}.md": f"## Files\n- `{name}.py`\n" for name in "ab"}
+    project.on_main("plans", plan)
+    project.git("merge", "-q", "main")
+    project.commit("A\n\nPlan: skywrights/plans/a.md", {"a.py": "1"})
+    project.on_main("A (#1)\n\nPlan: skywrights/plans/a.md", {"a.py": "1"})
+    project.git("merge", "-q", "main")
+    found = answer(project, "B\n\nPlan: skywrights/plans/b.md", {"b.py": "1"})
+    assert (found.word, found.plan) == (PASS, "skywrights/plans/b.md")
+
+
+def test_two_new_plans_are_one_too_many(project):
+    plans = {f"skywrights/plans/{name}.md": "## Files\n- `a.py`\n" for name in "ab"}
+    project.on_main("plans", plans)
+    found = answer(project, "A\n\nPlan: skywrights/plans/a.md\nPlan: skywrights/plans/b.md", {"a.py": "1"})
+    assert found.word == FIX and "name 2 plans" in found.fix[0]
+
+
+def test_a_move_is_one_file_and_a_moved_test_is_a_question(project):
+    project.on_main("more", {f"src/{name}.py": f"{name} = 1\n" * 5 for name in "abc"})
+    project.git("merge", "-q", "main")
+    for name in "abc":
+        project.git("mv", f"src/{name}.py", f"src/{name}2.py")
+    project.commit("Move", {})
+    assert look(project.repo, "main", "work").word == PASS
+    project.git("reset", "-q", "--hard", "main")
+    project.git("mv", "tests/test_util.py", "tests/test_utils.py")
+    project.commit("Move a test", {})
+    found = look(project.repo, "main", "work")
+    assert found.word == PASS and found.ask[0][1] == ["tests/test_util.py"]
+
+
+def test_what_the_text_does_not_show_is_a_question(project):
+    (project.folder / "src/fast.so").write_bytes(b"\0\1")
+    (project.folder / "logo.png").write_bytes(b"\0\1")
+    found = answer(project, "Speed", {"uv.lock": "x"})
+    assert [places for _, places in found.ask] == [["uv.lock"], ["src/fast.so"]]
+
+
+def test_the_agent_cannot_pick_the_main_branch_on_github(project, tmp_path_factory, monkeypatch):
+    clone, event = tmp_path_factory.mktemp("clone"), tmp_path_factory.mktemp("event") / "event.json"
+    project.git("branch", "-m", "main", "trunk")
+    project.git("branch", "main", "work")
+    project.git("clone", "-q", str(project.folder), str(clone))
+    project.git("-C", str(clone), "remote", "set-head", "origin", "--delete")
+    event.write_text(json.dumps({"repository": {"default_branch": "trunk"}}))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    assert Repo(clone).main() == "refs/remotes/origin/trunk"
+
+
+def test_a_clone_with_only_the_newest_commits_says_what_to_do(project, tmp_path_factory):
+    clone = tmp_path_factory.mktemp("clone")
+    project.commit("more", {"a.py": "1"})
+    project.git("clone", "-q", "--depth", "1", "--no-single-branch", f"file://{project.folder}", str(clone))
+    with pytest.raises(Problem, match="fetch --unshallow"):
+        look(Repo(clone), "origin/main", "origin/work")
+
+
+SEEN = {
+    "+    except ValueError:\n+        pass\n": "swallows an error",
+    "+    except ValueError:  # fine\n+        ...\n": "swallows an error",
+    "+} catch (e) {\n+}\n": "swallows an error",
+    "+with suppress(Exception):\n+    go()\n": "swallows an error",
+    "+    except ValueError:\n+        return 1\n": "",
+    "+try { go() } catch (e) {}\n+done()\n": "swallows an error",
+}
+
+
+@pytest.mark.parametrize("added", SEEN)
+def test_errors_swallowed_on_two_lines(added):
+    fix, ask = lines("diff --git a/a.x b/a.x\n--- a/a.x\n+++ b/a.x\n@@ -0,0 +7,2 @@\n" + added)
+    assert not fix and [SEEN[added] in question and len(places) for question, places in ask] == [1] * bool(SEEN[added])
+
+
+def test_a_line_of_text_cannot_pretend_to_be_the_next_file():
+    text = "diff --git a/tests/test_a.py b/tests/test_a.py\n--- a/x\n+++ b/tests/test_a.py\n@@ -0,0 +1,3 @@\n"
+    fix, ask = lines(text + "+++ b/notes.md\n+@pytest.mark.skip\n+assert True\n")
+    assert fix == ["tests/test_a.py:3 is a test that can't fail"] and ask[0][1] == ["tests/test_a.py:2"]
+
+
+def test_a_function_named_fit_is_not_a_focused_test():
+    text = "diff --git a/{0} b/{0}\n--- a/x\n+++ b/{0}\n@@ -0,0 +1 @@\n+  fit(1)\n"
+    assert lines(text.format("tests/test_a.py")) == ([], [])
+    assert lines(text.format("src/a.test.ts"))[0] == ["src/a.test.ts:1 runs only this test"]
+
+
+@pytest.mark.parametrize(
+    "path", ["app/tests.py", "Tests/a.cs", "src/FooTest.php", "src/FooTests.cs", "a/__tests__/b.ts", "x_test.go"]
+)
+def test_where_tests_live(path):
+    assert is_test(path)
+
+
+@pytest.mark.parametrize("path", ["src/latest.php", "src/contest/a.py", "src/attest.py"])
+def test_what_only_sounds_like_a_test(path):
+    assert not is_test(path)
+
+
+@pytest.mark.parametrize(
+    ("test", "files", "word"),
+    [
+        ("make test", {"GNUmakefile": "test: ; @echo 5 passed\n"}, NEEDS),
+        ("npm test", {".npmrc": "script-shell=/bin/true\n"}, NEEDS),
+        ("npm test", {"package.json": '{"scripts": {"test": "npm run unit", "unit": "true", "dev": "a"}}'}, NEEDS),
+        ("npm test", {"package.json": '{"scripts": {"test": "npm run unit", "unit": "jest", "dev": "b"}}'}, PASS),
+        ("pytest", {"pyproject.toml": '[project.entry-points.pytest11]\nx = "src.x"\n'}, NEEDS),
+    ],
+)
+def test_quiet_ways_to_replace_the_test_command(project, test, files, word):
+    scripts = '{"scripts": {"test": "npm run unit", "unit": "jest", "dev": "a"}}'
+    project.on_main("test", {"skywrights/commands.md": f"Test: {test}\n", "package.json": scripts})
+    project.git("merge", "-q", "main")
+    assert answer(project, "Tools", files).word == word

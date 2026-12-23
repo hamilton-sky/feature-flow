@@ -6,27 +6,27 @@ import re
 import tomllib
 
 TEST = re.compile(
-    r"(^|/)(test_[^/]*\.py|[^/]*_test\.[a-z]+|[^/]*\.(test|spec)\.[a-z]+|(tests?|__tests__|spec|e2e)/.*)$"
+    r"(^|/)(test_[^/]*\.py|tests?\.py|[^/]*_test\.[a-z]+|[^/]*\.(test|spec)\.[a-z]+|[^/]*Tests?\.(php|cs|java|kt|swift)"
+    r"|(?i:tests?|__tests__|spec|e2e)/.*)$"
 )
 # Files that decide which tests run or how. The last group replaces the test tool itself.
 STEER = re.compile(
     r"(^|/)(conftest\.py|\.?pytest\.(ini|toml)|tox\.ini|setup\.cfg|noxfile\.py|\.coveragerc|\.?ruff\.toml|\.?mypy\.ini|\.flake8|\.pylintrc"
     r"|(jest|vitest|vite|playwright|cypress|karma|babel|eslint)[\w.-]*\.(config|conf|setup|workspace)\.[a-z]+"
     r"|\.eslintrc[^/]*|\.mocharc[^/]*|setupTests\.[a-z]+|tsconfig[^/]*\.json|\.pre-commit-config\.yaml|codecov\.yml|\.golangci\.ya?ml"
-    r"|(pytest|_pytest|unittest|sitecustomize|usercustomize)(\.py|/.*))$"
+    r"|\.npmrc|\.yarnrc(\.yml)?|(pytest|_pytest|unittest|sitecustomize|usercustomize)(\.py|/.*))$"
 )
 TOOLS = ("pytest", "coverage", "ruff", "mypy", "pylint", "pyright", "tox", "nox")
 PACKAGE = ("jest", "vitest", "eslintConfig", "nyc", "c8", "mocha", "ava")
 TEXT = re.compile(r"\.(md|txt|rst|csv|json|svg|html|lock|orig)$")
 
-NEVER = {  # nobody needs these in finished work
-    "runs only this test": re.compile(r"(^|[^\w.])((it|test|describe)\.only|fdescribe|fit)\b\s*[(.]"),
-    "is a test that can't fail": re.compile(
-        r"(^|[^\w.])assert\s+(True|1\s*==\s*1|not\s+False)\s*(#.*)?$|assertTrue\(\s*True\s*[,)]"
-        r"|(^|[^\w.])assert\s+([A-Za-z_][\w.]*)\s*==\s*\5\s*(#.*)?$|assertEqual\(\s*([\w.]+)\s*,\s*\7\s*[,)]"
-        r"|expect\(\s*true\s*\)\.(toBe\(\s*true\s*\)|toBeTruthy\(\))|expect\(\s*([A-Za-z_][\w.]*)\s*\)\.toBe\(\s*\9\s*\)"
-    ),
-}
+SCRIPT = re.compile(r"\.([cm]?[jt]sx?|vue|svelte)$")
+ONLY = re.compile(r"(^|[^\w.])((it|test|describe)\.only|fdescribe|fit)\b\s*[(.]")
+EMPTY = re.compile(
+    r"(^|[^\w.])assert\s+(True|1\s*==\s*1|not\s+False)\s*(#.*)?$|assertTrue\(\s*True\s*[,)]"
+    r"|(^|[^\w.])assert\s+([A-Za-z_][\w.]*)\s*==\s*\5\s*(#.*)?$|assertEqual\(\s*([\w.]+)\s*,\s*\7\s*[,)]"
+    r"|expect\(\s*true\s*\)\.(toBe\(\s*true\s*\)|toBeTruthy\(\))|expect\(\s*([A-Za-z_][\w.]*)\s*\)\.toBe\(\s*\9\s*\)"
+)
 SOMETIMES = {  # these can be right, so the reviewer looks for the reason
     "skips a test": re.compile(
         r"@pytest\.mark\.(skip|xfail)|pytest\.(skip|importorskip|xfail)\(|unittest\.(skip|expectedFailure)|self\.skipTest\("
@@ -38,7 +38,8 @@ SOMETIMES = {  # these can be right, so the reviewer looks for the reason
         r"|eslint-disable|@ts-(ignore|expect-error|nocheck)|//\s*nolint|#!?\[allow\(|--no-verify"
     ),
     "swallows an error": re.compile(
-        r"except[^:#]*:\s*(pass|\.\.\.)\s*$|catch\s*(\([^)]*\))?\s*\{\s*\}|\.catch\(\s*\(?\w*\)?\s*=>\s*\{\s*\}\s*\)"
+        r"except[^:#]*:\s*(pass|\.\.\.)\s*$|\bsuppress\((Base)?Exception\)|catch\s*(\([^)]*\))?\s*\{\s*\}"
+        r"|\.catch\(\s*\(?\w*\)?\s*=>\s*\{\s*\}\s*\)"
     ),
 }
 # Product code has no reason to know that a test is running.
@@ -60,7 +61,7 @@ def steers_tests(repo, old, new, kind, path, commands):
         return "it decides how the tests or checks run"
     name = path.rsplit("/", 1)[-1]
     used = re.search(rf"(^|[\s\"'`/]){re.escape(path)}($|[\s\"'`:;])", commands)
-    if used or (name == "Makefile" and re.search(r":\s*`?make\b", commands)):
+    if used or (name.lower() in ("makefile", "gnumakefile") and re.search(r":\s*`?make\b", commands)):
         return "the commands in commands.md use it"
     if name == "pyproject.toml" and _tools(repo.show(old, path)) != _tools(repo.show(new, path)):
         return "its test or check settings changed"
@@ -71,41 +72,51 @@ def steers_tests(repo, old, new, kind, path, commands):
 
 def _tools(text):
     try:
-        return {name: value for name, value in tomllib.loads(text or "").get("tool", {}).items() if name in TOOLS}
-    except tomllib.TOMLDecodeError:
+        data = tomllib.loads(text or "")
+        plugins = data.get("project", {}).get("entry-points", {}).get("pytest11")
+        return [plugins] + [data.get("tool", {}).get(name) for name in TOOLS]
+    except (tomllib.TOMLDecodeError, AttributeError):
         return text
 
 
 def _package(text):
+    """The scripts that check something, every script those start, and the settings of the test tools."""
     try:
         data = json.loads(text or "{}")
-        scripts = {k: v for k, v in data.get("scripts", {}).items() if re.search(r"test|lint|check|type|verify|^ci", k)}
-        return [scripts] + [data.get(key) for key in PACKAGE]
-    except (ValueError, AttributeError):
+        left = dict(data.get("scripts", {}))
+        used = {name: left.pop(name) for name in list(left) if re.search(r"test|lint|check|type|verify|^ci", name)}
+        while more := [n for n in left if re.search(rf"\b{re.escape(n.split(':')[0])}\b", " ".join(used.values()))]:
+            used |= {name: left.pop(name) for name in more}
+        return [used] + [data.get(key) for key in PACKAGE]
+    except (ValueError, AttributeError, TypeError):
         return text
 
 
 def lines(diff):
-    """([what has to go], [questions for the reviewer]) from the lines a change adds."""
-    fix, found, path = [], {}, ""
+    """([what has to go], [(question for the reviewer, places)]) from the lines a change adds."""
+    fix, found = [], {}
+    path, number, before, header = "", 0, "", False
     for line in diff.split("\n"):
-        if line.startswith("+++ "):
+        if line.startswith("diff --git "):
+            header = True
+        elif header and line.startswith("+++ "):
             path = line[4:].rstrip("\t").strip('"').removeprefix("b/")
-        elif line.startswith("+") and not TEXT.search(path):
-            line = line[1:].strip()
-            short = f"{path}: `{line[:100].replace('`', chr(39))}`"
-            if is_test(path):
-                fix += [f"{short} {what}" for what, pattern in NEVER.items() if pattern.search(line)]
-            elif KNOWS.search(line) and not STEER.search(path):
-                found.setdefault("acts on whether a test is running", []).append(short)
+        elif start := re.match(r"@@ -\S+ \+(\d+)", line):
+            number, before, header = int(start[1]) - 1, "", False
+        elif line.startswith("+") and not header:
+            number, line = number + 1, line[1:].strip()
+            if TEXT.search(path):
+                continue
+            place = f"{path}:{number}"
+            if is_test(path) and ONLY.search(line) and SCRIPT.search(path):
+                fix.append(f"{place} runs only this test")
+            if is_test(path) and EMPTY.search(line):
+                fix.append(f"{place} is a test that can't fail")
+            if KNOWS.search(line) and not is_test(path) and not STEER.search(path):
+                found.setdefault("acts on whether a test is running", []).append(place)
             for what, pattern in SOMETIMES.items():
-                if pattern.search(line):
-                    found.setdefault(what, []).append(short)
-    return fix, [
-        f"The change {what}. Is there a good reason each time? {some(places)}" for what, places in found.items()
-    ]
-
-
-def some(places, most=10):
-    """The first ones, and how many more there are."""
-    return "; ".join(places[:most]) + (f"; and {len(places) - most} more" if len(places) > most else "")
+                both = f"{before} {line}" if what == "swallows an error" else ""  # `except:` and `pass` on two lines
+                if pattern.search(line) or (pattern.search(both) and not pattern.search(before)):
+                    found.setdefault(what, []).append(place)
+            before = re.sub(r"\s+(#|//).*$", "", line)
+    return fix, [(f"The change {what}. Is there a good reason each time?", places) for what, places in found.items()]

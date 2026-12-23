@@ -7,6 +7,7 @@ from skywrights import __version__, book, compare
 from skywrights.decide import main as decide
 from skywrights.init import init
 from skywrights.repo import Problem, Repo
+from skywrights.review import some
 from skywrights.rules import FIX, NEEDS, PASS, look
 
 CODES = {PASS: 0, FIX: 1, NEEDS: 2}
@@ -15,6 +16,7 @@ CHECK = "compare your change with the plan and the rules"
 
 def check():
     repo = Repo()
+    compare.put_back(repo)
     main = repo.main()
     answer = look(repo, main, "HEAD", repo.working_tree())
     print(f"Compared with {main.split('/', 2)[2]}. Files that aren't committed yet are included.")
@@ -22,7 +24,7 @@ def check():
     for title, items in (
         ("Only the person can settle this", answer.needs),
         ("To fix", answer.fix),
-        ("The reviewer will be asked", answer.ask),
+        ("The reviewer will be asked", [f"{question} {some(places)}" for question, places in answer.ask]),
         ("Good to know", answer.notes),
     ):
         if items:
