@@ -1,5 +1,15 @@
 # Changes
 
+## Not released yet
+
+- Two new pages. `agents`: when to start a second agent (one writer; helpers only read; search helpers, cause helpers,
+  a second reviewer from another model). `agents/flows`: five flows of agents, each with when, the order of agents with
+  links to the pages, and when to leave it: quick fix, unclear change, large feature (planner with po, designer and
+  architect consultants), stuck bug, risky change.
+- `plan` asks five questions every plan answers as "Done when" lines: an old page still open, two at the same time, what
+  counts as one event, editing what was created, and a test for every grouping or sort key. A large feature points to
+  the consultants' flow.
+
 ## 1.0.1
 
 What two real tasks showed. After `uv tool upgrade skywrights`, run `skywrights init` in each repo to bring it up to date.

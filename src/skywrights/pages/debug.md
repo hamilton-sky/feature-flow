@@ -37,6 +37,6 @@ Add a test that fails because of the cause. Fix the cause, not the place where i
 
 ## After two failed fixes, stop {#stop}
 Count from the moment you opened this page. After two fixes that don't work, stop. Write down each idea, what you changed and what you saw. Undo what didn't help.
-If the failure moves somewhere else each time, the design is the problem: `skywrights get architect`. Otherwise ask the person.
+If the failure moves somewhere else each time, the design is the problem: `skywrights get architect`. Otherwise start cause helpers (`agents:causes`), or ask the person.
 
 **Hand back:** the cause in one sentence, the test that proves it, and what you ran.

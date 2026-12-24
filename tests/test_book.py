@@ -65,6 +65,11 @@ def test_get_helps_when_the_name_is_wrong():
         ("scope", "plan:parts"),
         ("typo", "plan:skip"),
         ("prompt injection", "review:fresh"),
+        ("subagent", "agents:ask"),
+        ("second reviewer", "agents:reviewer"),
+        ("large feature", "agents/flows:feature"),
+        ("stuck bug", "agents/flows:stuck"),
+        ("old page still open", "plan:risks"),
     ],
 )
 def test_search_finds_the_page_first(words, place):
