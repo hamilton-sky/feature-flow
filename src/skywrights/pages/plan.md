@@ -30,7 +30,7 @@ If nobody can answer now, write your assumption in the plan and mark it as an as
 Save it as `skywrights/plans/NAME.md`:
 1. **Goal:** what someone can do afterwards, in one or two sentences.
 2. **Done when:** a numbered list. See the next section.
-3. **Files:** every file you expect to change, tests included, and nothing else. Give each its own line: the name in backticks, a colon, and what changes. Name protected files, test setup files such as `conftest.py`, and tests you'll remove one by one, not only their folder. If an old test forbids what is asked for now, name it and say what it will expect instead. If a test has to be skipped or a warning silenced, say why here.
+3. **Files:** every file you expect to change, tests included, and nothing else. Give each its own bullet: the name in backticks, a colon, and what changes. Name protected files, test setup files such as `conftest.py`, and tests you'll remove one by one, not only their folder. If an old test forbids what's asked for, say what it will expect instead. If a test has to be skipped or a warning silenced, say why here.
 4. **Not included:** what you're leaving out.
 5. **The way you chose,** one you rejected, and why.
 
@@ -48,5 +48,5 @@ A yes in the chat lets you start, but `skywrights check` can't pass until the pl
 Silence isn't a yes. If the approved plan has to change, ask again.
 
 **Stored data changes too?** `skywrights get plan/migration`
-**Sign-in, permissions, private links, payments or input from outside?** Read `skywrights get review/security` now. A hole is cheapest to close in the plan.
+**Sign-in, permissions, private links, payments or input from outside?** Read `skywrights get review/security` now, not only at the end.
 **Hand back:** where the plan is, the goal in one sentence, and any assumption you made.

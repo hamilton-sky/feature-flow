@@ -37,7 +37,7 @@ For every new page, route or action:
 - If the check itself fails or times out, is the answer no?
 - Can another website make a signed-in user's browser do this? Changes need the framework's CSRF protection, and never happen on a GET.
 
-A private link is a password. Is its code long and random, does it stop working after use, and does it stay out of logs and of the address the server sees?
+A private link is a password. Is its code long and random, can it expire or be switched off, and does it stay out of the logs?
 
 Does a new setting open something to everyone: a public folder, a debug mode, a default password?
 

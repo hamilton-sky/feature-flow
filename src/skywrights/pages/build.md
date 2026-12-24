@@ -25,10 +25,10 @@ A new package needs the person's yes.
 ## One test for each "Done when" line {#test-first}
 Each new test must fail without your change, for the right reason. If they all fail at the same first step, break one behavior at a time and see which test notices.
 Run a new test that starts a browser or a server ten times. If it fails or hangs once, it isn't finished.
-A line that only a person can check: do the steps by hand, and write down what you saw.
+A line that no test can check: do the steps by hand, and write down what you saw. If you can't do them, say that it's unchecked.
 
 ## You need another file, or the plan is wrong {#stay-in-plan}
-Change only the files in the plan. If you need another one, or a protected one the plan doesn't name, stop and say which and why. If nobody can answer now, leave that part out, finish the rest, and say so.
+Change only the files in the plan. If you need another one, or a protected one the plan doesn't name, stop and say which and why. If nobody can answer now, finish only what works without it, and name each "Done when" line that isn't met.
 If an old test checks behavior the plan changes, say so before you edit that test. Don't tidy code nearby.
 
 ## Never pass a check by weakening it {#never-weaken}

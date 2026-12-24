@@ -17,7 +17,9 @@ ORDERS = set("agents.md agents.override.md claude.md claude.local.md .mcp.json .
 OURS = (".github/", "skywrights/")
 # What GitHub doesn't show to the person who approves a plan, or shows as an example. `<!--` in backticks is shown.
 HIDDEN = re.compile(r"(?ms)^```.*?(?:^```|\Z)|(`[^`\n]+`)|<!--.*?(?:-->|\Z)|<\?.*?(?:\?>|\Z)")
-SEVERAL = re.compile(r"`[^`]+`( \([^()`]*\))?((,| and|, and) `[^`]+`( \([^()`]*\))?)*")
+# More than one name in a bullet. Only these words may stand between them, because any other could mean "not this one".
+NAME = r"`[^`]+`( \((new|protected|moved|renamed|deleted|removed)\))?"
+SEVERAL = re.compile(f"{NAME}((,| and|, and) {NAME})*")
 LOCK = re.compile(r"(^|/)([\w.-]+\.lockb?|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$")
 
 
@@ -62,12 +64,12 @@ def planned(text):
 
 
 def passed_over(text):
-    """The other names in that list that stand before the colon of a bullet. They look approved, and they aren't."""
+    """The other names in backticks before the colon of a bullet. A person could read them as approved."""
     found, files = [], planned(text)
     for bullet in section(text, "files"):
-        if several := SEVERAL.match(bullet):
-            before = re.match(r"(`[^`]*`|[^`:])*", bullet[several.end() :])[0]
-            found += [plain(name) for name in re.findall(r"`([^`]+)`", before)]
+        several = SEVERAL.match(bullet)
+        before = re.match(r"(`[^`]*`|[^`:])*", bullet[several.end() if several else 0 :])[0]
+        found += [plain(name) for name in re.findall(r"`([^`]+)`", before)]
     return [name for name in found if name not in files]
 
 
@@ -119,16 +121,21 @@ def look(repo, main, commit, tree=None):
         for plan in plans[:PLANS]:
             text = repo.show(tree, plan)
             answer.fix += _missing(plan, text)
-            files = ", ".join(f"`{name}`" for name in planned(text))
-            if len(files) > READABLE:  # GitHub cuts a long comment, and then a name could be missing unseen
+            listed, others = planned(text), passed_over(text)
+            covered = [name for name in others if matches(name, listed)]
+            others = [name for name in others if name not in covered]
+            files, covered, others = (", ".join(f"`{name}`" for name in part) for part in (listed, covered, others))
+            # GitHub cuts a long comment, and then a name could be missing unseen.
+            if len(files + covered + others) > READABLE:
                 answer.fix.append(
                     f"the list of files in {plan} is too long for one yes. Name a folder, or split the plan"
                 )
             else:
                 answer.notes.append(f"{plan} approves changes to: {files or 'nothing'}")
-                if others := passed_over(text):
-                    others = ", ".join(f"`{name}`" for name in others[:20])
-                    answer.notes.append(f"{plan} doesn't approve {others}. To approve it, give it its own line")
+                if covered:
+                    answer.notes.append(f"{plan} covers {covered} too, with a folder or a * in the list")
+                if others:
+                    answer.notes.append(f"{plan} doesn't approve {others}. To approve it, give it its own bullet")
         return answer
     text = repo.show(main, COMMANDS)
     if text is None:

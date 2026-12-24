@@ -18,7 +18,7 @@ Change the plan in its own pull request, merge it, then update your branch from 
 
 A move with few changes counts as one file. In a plan, only the list directly under `Files` counts, and only its first level: a
 bullet under another bullet approves nothing. A bullet starts with one name in backticks, or with
-more: `a.py` (new), `b.py` and `c.py`. In the pull request of a plan, the check names the files that the plan approves, and other names that
+more: `a.py` (new), `b.py` (protected) and `c.py`. In the pull request of a plan, the check names the files that the plan approves, and other names that
 stand before the colon but aren't approved.
 
 Protected files are the ones in `skywrights/commands.md`, and always: `.github/`, `skywrights/`, and in every folder
@@ -48,8 +48,8 @@ answer is "fix it".
 - The main branch's tests fail on the new code.
 - The new tests also pass without the new code.
 
-The last two come from `skywrights check --tests` in your test workflow. It runs your test command up to three times, so leave it
-out if your tests take more than about ten minutes. It swaps
+The last two come from `skywrights check --tests` in your test workflow. It runs your test command up to three times. If
+that takes too long, leave the line out: then nobody asks these two questions, and everything else still works. It swaps
 files, so it runs only on GitHub, where the disk is thrown away afterwards.
 
 These two help an honest agent. They run next to the change's own code, so a change that attacks them can silence them.

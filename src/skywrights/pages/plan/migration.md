@@ -14,8 +14,7 @@ index proof: migration > proving it worked
 
 **Never run it on real data yourself, and never remove old data in the same release that stops using it.** The person starts both.
 
-These parts go into your plan, next to the usual five.
-Do you only add something empty, such as a new table or an optional column? Then three things are enough: what starts it, that the old code still runs on the same data, and the way back.
+These parts go into your plan. A new, empty table needs only what starts it, that the old code still runs, and the way back.
 
 ## What is stored today, and the rows that won't fit {#old-data}
 Look at the real data before you design, with a query that only reads. If you can't reach it, ask the person to run the query.
@@ -25,7 +24,7 @@ Real rows can hold personal data. The person makes the copy. Ask for counts and 
 Look for other copies: caches, exports, search indexes, and older versions of the app on people's phones.
 
 ## A script that can run twice, with a dry run first {#safe-steps}
-Keep the script in the repo. Don't type changes by hand.
+Keep the script in the repo.
 - By default it's a dry run: it prints what it would change and changes nothing.
 - A second run changes nothing. If it stops halfway, running it again finishes the job.
 - It works in small batches, so a big table doesn't block the app. Changing the table itself can block it too: set a short lock timeout, and build indexes without blocking writes.
@@ -47,7 +46,7 @@ Each release has its own plan and pull request.
 If the app can stop for a few minutes, or nobody uses it yet, one step may be enough. Say so in the plan, and still do the dry run and the backup.
 
 ## Files on someone's own computer or phone {#files}
-Nobody can start a script there, so the app converts the file when it opens it.
+There the app converts the file when it opens it.
 - Write a version number in the file. Read every older version that people may still have.
 - Keep a copy of the old file. Write the new one under another name, then rename it.
 - A file from a newer version: say so, and don't change it.
