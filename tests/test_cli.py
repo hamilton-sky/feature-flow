@@ -41,3 +41,21 @@ def test_it_starts_as_a_program(tmp_path):
     env = dict(os.environ, PYTHONPATH=str(Path(skywrights.__file__).parents[1]))
     done = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True)
     assert done.stdout.startswith("skywrights 1.")
+
+
+def test_a_review_on_this_computer(project, monkeypatch, capsys):
+    import json
+
+    from skywrights.cli import check
+
+    monkeypatch.chdir(project.folder)
+    project.commit("Small", {"src/util.py": "def one():\n    return 0 + 1\n"})
+    assert check(True, ask=lambda *a: ("", "there's no key for the reviewer. Add the secret X")) == 2
+    assert "claude setup-token" in capsys.readouterr().out
+    bad = {"severity": "major", "where": "src/util.py:2", "problem": "wrong", "fix": "fix it"}
+    said = {"done_when": [{"number": 1, "line": "x", "met": "yes", "proof": "p"}], "questions": [], "problems": [bad]}
+    assert check(True, ask=lambda *a: (json.dumps(said), "")) == 1
+    assert "major: src/util.py:2: wrong" in capsys.readouterr().out
+    project.write({"src/util.py": "def one():\n    return 1 + 0\n"})
+    assert check(True, ask=lambda *a: (json.dumps(said), "")) == 2
+    assert "only what is committed" in capsys.readouterr().out

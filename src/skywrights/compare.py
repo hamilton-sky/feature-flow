@@ -5,6 +5,8 @@ decides. They swap files of the repo, so they run only on GitHub, where the disk
 2. The new tests on the main branch's code. If they pass, they don't prove the change."""
 
 import os
+import shlex
+import signal
 import subprocess
 import tempfile
 from pathlib import Path
@@ -14,15 +16,20 @@ from skywrights.repo import COMMANDS, Problem, settings
 
 OLD = "the main branch's tests fail on the new code"
 NEW = "the new tests also pass without the new code"
+HUNG = "a test run didn't finish in time"
+MINUTES = 30  # for one run of the tests, unless `Test minutes:` says otherwise
+MOST_FILES = 10  # new test files that are each run alone
 DONE = "both comparisons ran"
 TITLE = "skywrights tests"  # the name GitHub shows, and the one the deciding job looks for
 
 
 def compare(repo, main, say=print):
     """The flags that came up, in the order above."""
-    command = settings(repo.show(main, COMMANDS)).get("Test")
+    commands = settings(repo.show(main, COMMANDS))
+    command, one = commands.get("Test"), commands.get("Test file", "")
     if not command:
         raise Problem(f"{COMMANDS} in the main branch has no `Test:` line")
+    minutes = _minutes(commands.get("Test minutes"))
     base = repo.base(main, "HEAD")
     linked = repo.submodules(base, "HEAD")
     changes = [change for change in repo.changes(base, "HEAD") if change[1] not in linked]
@@ -30,28 +37,67 @@ def compare(repo, main, say=print):
     tests = [path for path in everything if weaken.is_test(path) or weaken.STEER.search(path)]
     code = [path for path in everything if path not in tests]
     new = [path for kind, path in changes if kind != "D" and path in tests]
-    flags = []
+    flags, hung = [], []
 
-    def passes(swapped, what):
-        """Do the tests pass when these files are what they were in the main branch?"""
-        say(f"Running {what}: {command}")
+    def passes(swapped, what, run=command):
+        """Do the tests pass when these files are what they were in the main branch? None: they didn't finish."""
+        say(f"Running {what}: {run}")
         _make(repo, base, swapped)
-        how = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "encoding": "utf-8", "errors": "replace"}
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")  # else Python can run the file from before the swap
-        done = subprocess.run(command, shell=True, cwd=repo.root, env=env, **how)
-        _make(repo, "HEAD", everything)
+        try:
+            code, out = _run(run, repo.root, minutes)
+        finally:
+            _make(repo, "HEAD", everything)
         # The bar keeps what the tests print from being read as a message to GitHub.
-        say("\n".join("| " + line for line in done.stdout.splitlines()[-15:]))
-        return done.returncode == 0
+        say("\n".join("| " + line for line in out.splitlines()[-15:]))
+        if code is None:
+            say(f"It didn't finish in {minutes} minutes, so it was stopped.")
+            hung.append(what)
+            return None
+        return code == 0
 
-    if tests and not passes(tests, "the main branch's tests on the new code"):
+    if tests and passes(tests, "the main branch's tests on the new code") is False:
         if passes(everything, "the main branch's tests on its own code, to be sure"):
             flags.append(OLD)
         else:
             say("The main branch's own tests already fail, so this says nothing about the change.")
-    if code and new and passes(code, "the new tests on the main branch's code"):
+    if code and new and "{file}" in one:
+        # One file at a time: a new file that can't even load without the new code doesn't hide a weak one.
+        weak = [path for path in new[:MOST_FILES] if passes(code, f"{path} on the main branch's code", _one(one, path))]
+        if weak:
+            say("These new test files also pass without the new code: " + ", ".join(weak))
+            flags.append(NEW)
+        if len(new) > MOST_FILES:
+            say(f"Only the first {MOST_FILES} new test files were run alone.")
+    elif code and new and passes(code, "the new tests on the main branch's code"):
         flags.append(NEW)
+    if hung:
+        flags.append(HUNG)
     return flags
+
+
+def _one(template, path):
+    return template.replace("{file}", shlex.quote(path))
+
+
+def _minutes(text):
+    try:
+        return max(1, int((text or "").split()[0]))
+    except (ValueError, IndexError):
+        return MINUTES
+
+
+def _run(command, folder, minutes):
+    """(exit code, what it printed). The exit code is None when it ran out of time. Everything it started is stopped."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")  # else Python can run the file from before the swap
+    how = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "encoding": "utf-8", "errors": "replace"}
+    started = subprocess.Popen(command, shell=True, cwd=folder, env=env, start_new_session=True, **how)
+    try:
+        out, _ = started.communicate(timeout=minutes * 60)
+        return started.returncode, out
+    except subprocess.TimeoutExpired:
+        os.killpg(started.pid, signal.SIGKILL)
+        out, _ = started.communicate()
+        return None, out
 
 
 def report(repo):

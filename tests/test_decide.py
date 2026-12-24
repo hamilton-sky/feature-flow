@@ -7,7 +7,7 @@ import pytest
 
 from skywrights import decide as job
 from skywrights import review
-from skywrights.compare import DONE, NEW, OLD, TITLE
+from skywrights.compare import DONE, HUNG, NEW, OLD, TITLE
 from skywrights.decide import MARK, decide, only_for, publish
 from skywrights.repo import Problem
 from skywrights.rules import FIX, NEEDS, PASS, Answer
@@ -361,3 +361,25 @@ echo '{json.dumps({"structured_output": FINE})}'
     seen = show.read_text()
     assert "\ncode\n" in seen and f"{key}=the-key" in seen and "--model some-model" in seen and seen.endswith("hello")
     assert "secret-token" not in seen
+
+
+def test_a_review_that_did_not_run_is_said_loudly(project):
+    word, lines, _, _ = run(project, says="there's no key for the reviewer", mode="report")
+    assert "- Review: **not done**, see below" in lines
+    sent = GitHub("x")
+    publish("me/it", {"number": 5, "head": {"sha": "x"}}, word, lines.split("\n"), True, sent)
+    assert sent.sent[0][1]["description"].endswith(", NOT REVIEWED")
+
+
+def test_a_hung_test_run_becomes_a_question(project):
+    project.commit("Small", {"src/util.py": "def one():\n    return 0 + 1\n"})
+    sha = project.git("rev-parse", "HEAD")
+    pull = {"number": 5, "title": "T", "body": None, "head": {"sha": sha, "repo": {"full_name": "me/it"}}}
+    asked = []
+
+    def ask(who, text, git, commit):
+        asked.append(text)
+        return json.dumps(SMALL), ""
+
+    decide(project.repo, "me/it", pull, GitHub(sha, notes=(DONE, HUNG)), ask)
+    assert "Can a test wait forever?" in asked[0]

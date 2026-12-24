@@ -3,10 +3,11 @@
 import argparse
 import sys
 
-from skywrights import __version__, book, compare
+from skywrights import __version__, book, compare, review
+from skywrights.decide import _review
 from skywrights.decide import main as decide
 from skywrights.init import init
-from skywrights.repo import Problem, Repo
+from skywrights.repo import COMMANDS, Problem, Repo, settings
 from skywrights.review import some
 from skywrights.rules import FIX, NEEDS, PASS, look
 
@@ -14,7 +15,7 @@ CODES = {PASS: 0, FIX: 1, NEEDS: 2}
 CHECK = "compare your change with the plan and the rules"
 
 
-def check():
+def check(reviewing=False, ask=review.ask):
     repo = Repo()
     main = repo.main()
     answer = look(repo, main, "HEAD", repo.working_tree())
@@ -31,7 +32,30 @@ def check():
     print(f"\nFiles and plan: {answer.word}.")
     if not answer.free:
         print("This didn't run your tests. Run them.")
-    return CODES[answer.word]
+    if not reviewing:
+        if not answer.free:
+            print("Nobody reviewed it yet. `skywrights check --review` starts a reviewer here.")
+        return CODES[answer.word]
+    return max(CODES[answer.word], _local_review(repo, main, answer, ask))
+
+
+def _local_review(repo, main, answer, ask):
+    """A fresh reviewer on this computer, for repos where the job on GitHub has no key. Only commits count."""
+    if repo.working_tree() != repo.git("rev-parse", "HEAD^{tree}").strip():
+        print("\nThe reviewer sees only what is committed. Commit first, then ask again.")
+        return CODES[NEEDS]
+    who = settings(repo.show(main, COMMANDS)).get("Reviewer", "claude")
+    print(f"\nStarting a fresh reviewer ({who}). It can take a few minutes.")
+    pull = {"head": {"sha": repo.git("rev-parse", "HEAD").strip()}, "title": "", "body": ""}
+    tests = "nothing: this review ran on a computer, so nobody knows if the tests passed. Judge the code"
+    word, found, problem = _review(repo, main, pull, answer, tests, who, ask)
+    if problem:
+        print(f"Review: not done: {problem}")
+        if "no key" in problem:
+            print("On your own computer: run `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN to what it prints.")
+        return CODES[NEEDS]
+    print(f"Review: {word}.", *("- " + " ".join(item.split()) for item in found), sep="\n")
+    return CODES[word]
 
 
 def search(words):
@@ -59,6 +83,7 @@ def parse(argv):
     kind = command.add_mutually_exclusive_group()
     kind.add_argument("--tests", action="store_true", help="for the test job on GitHub: the two test comparisons")
     kind.add_argument("--decide", action="store_true", help="for the job on GitHub: decide about one pull request")
+    kind.add_argument("--review", action="store_true", help="also start a fresh reviewer here, on what is committed")
     return parser.parse_args(argv)
 
 
@@ -78,7 +103,7 @@ def main(argv=None):
         elif asked.tests:
             compare.report(Repo())
         else:
-            return check()
+            return check(asked.review)
     except Problem as problem:
         print(f"skywrights: {problem}", file=sys.stderr)
         return 3

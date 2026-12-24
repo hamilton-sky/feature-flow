@@ -18,6 +18,7 @@ MARK = "<!-- skywrights -->"
 ASKS = {
     compare.OLD: "The main branch's tests fail on the new code. Does the plan ask for that change in behavior?",
     compare.NEW: "The new tests also pass without the change. What do they prove?",
+    compare.HUNG: "A test run didn't finish in time. Can a test wait forever? Does each have a time limit?",
 }
 FOUND = {PASS: "nothing serious found", FIX: "found something to fix", NEEDS: "couldn't tell everything"}
 LONG = 20_000  # letters of the changes in lock files that the reviewer still gets to read
@@ -116,13 +117,14 @@ def decide(git, repo, pull, call=github, ask=review.ask):
     else:
         answer.ask += [(ASKS[flag], []) for flag in flags]
 
-    reviewed, found, asked = "not started, because of the points below", [], answer.ask
+    reviewed, found, asked = "**not done**, because of the points below", [], answer.ask
     if answer.free:
         reviewed = "not needed"
     elif word == PASS and (report or answer.word == PASS):
         verdict, found, problem = _review(git, main, pull, answer, said, commands.get("Reviewer", "claude"), ask)
         reviewed, asked = ("not finished, see below", answer.ask) if problem else (FOUND[verdict], [])
         if problem:
+            reviewed = "**not done**, see below"
             answer.needs.append("the review: " + problem)
         elif verdict == FIX:
             answer.fix.append("the reviewer found a problem. See below")
@@ -172,13 +174,18 @@ def _lines(answer, found=(), asked=()):
     return lines + (["", CHANGE_PLAN] if any("plan" in need for need in answer.needs) else [])
 
 
+def _unreviewed(lines):
+    """Said on the status too, because nobody reads a comment when the status is green."""
+    return ", NOT REVIEWED" if any(line.startswith("- Review: **not done**") for line in lines) else ""
+
+
 def publish(repo, pull, word, lines, report, call=github):
     """One status that a rule can require, and one comment that is replaced each time."""
     server, run = os.environ.get("GITHUB_SERVER_URL", "https://github.com"), os.environ.get("GITHUB_RUN_ID", "")
     status = {
         "state": "pending" if not word else "success" if report or word == PASS else "failure",
         "context": "skywrights",
-        "description": (("report only: " if report and word else "") + (word or lines[0]))[:140],
+        "description": (("report only: " if report and word else "") + (word or lines[0]) + _unreviewed(lines))[:140],
         "target_url": f"{server}/{repo}/actions/runs/{run}",
     }
     call(f"repos/{repo}/statuses/{pull['head']['sha']}", status)
