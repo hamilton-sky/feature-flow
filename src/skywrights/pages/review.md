@@ -47,3 +47,4 @@ For each one: the file and line, how to see it fail, and what to change.
 Finding nothing is a good answer. Say what you checked.
 
 **Touches sign-in, permissions, payments, secrets or input from outside?** `skywrights get review/security`
+**Stored data, permissions, money or many files?** A second reviewer from another model: `agents:reviewer`

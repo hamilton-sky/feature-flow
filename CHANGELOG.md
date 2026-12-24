@@ -1,8 +1,10 @@
 # Changes
 
-## 1.1.0: the repo's brain
+## 1.1.0
 
 After `uv tool upgrade skywrights`, run `skywrights init` in each repo: it adds the brain's empty start.
+
+**The repo's brain**
 
 - `skywrights init` adds `skywrights/brain/`: an empty `index.md` and `raw/README.md`. It never writes over a page.
 - A new book page, `brain`, says how the brain is built and when to read, write and update a page. `plan`, `debug` and
@@ -15,6 +17,26 @@ After `uv tool upgrade skywrights`, run `skywrights init` in each repo: it adds 
   issue that proposes a change to the book), and one eval file per change in `skywrights/evals/`. `check` asks that an
   eval file is JSON with `task` and `date`; eval files need no plan.
 - A new page, `tools`: codeintel, pyrepnix and repnix, with pinned versions, links, and when to use each.
+
+**The book**
+
+- Two new pages. `agents`: when to start a second agent (one writer; helpers only read; search helpers, cause helpers,
+  a second reviewer from another model). `agents/flows`: five flows of agents, each with when, the order of agents with
+  links to the pages, and when to leave it: quick fix, unclear change, large feature (planner with po, designer and
+  architect consultants), stuck bug, risky change.
+- `plan` asks five questions every plan answers as "Done when" lines: an old page still open, two at the same time, what
+  counts as one event, editing what was created, and a test for every grouping or sort key. A large feature points to
+  the consultants' flow.
+
+**The check**
+
+- When the reviewer didn't run, the comment says **Review: not done** and the status ends in `NOT REVIEWED`.
+- `skywrights check --review` starts a fresh reviewer on your own computer, on what is committed. For repos where the job on
+  GitHub has no key.
+- `Test file:` in `commands.md` runs each new test file alone on the main branch's code, so one weak file can't hide behind
+  one that can't load.
+- A test run that takes longer than `Test minutes:` (default 30) is stopped with everything it started, and the reviewer
+  is asked whether a test can wait forever.
 
 ## 1.0.1
 

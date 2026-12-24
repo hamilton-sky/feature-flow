@@ -9,7 +9,10 @@ from pathlib import Path
 from skywrights.repo import Problem
 
 BRAIN = "skywrights/brain"
-ORDER = "plan plan/migration build debug review review/security po designer architect brain brain/retro tools".split()
+ORDER = (
+    "plan plan/migration build debug review review/security po designer architect agents agents/flows "
+    "brain brain/retro tools"
+).split()
 STOP = set(
     """a an the this that these those i my me we our you your it its is are was were be been to of in on at for
     from with by and or but not no do does did so if then than as just can could should would will what
