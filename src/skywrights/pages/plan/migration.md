@@ -15,6 +15,7 @@ index proof: migration > proving it worked
 **Never run it on real data yourself, and never remove old data in the same release that stops using it.** The person starts both.
 
 These parts go into your plan, next to the usual five.
+Do you only add something empty, such as a new table or an optional column? Then three things are enough: what starts it, that the old code still runs on the same data, and the way back.
 
 ## What is stored today, and the rows that won't fit {#old-data}
 Look at the real data before you design, with a query that only reads. If you can't reach it, ask the person to run the query.

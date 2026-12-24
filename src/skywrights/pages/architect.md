@@ -16,6 +16,7 @@ index person: cost > of running or buying something; new package or dependency; 
 Are you the helper? Then skip this section and answer the question you were given.
 Start a fresh helper. Give it this page, one question, the plan, and the files it's about. Don't say which design you prefer.
 It answers with one recommendation, the main reason, what could break, and what would change its mind. It changes nothing.
+If you can't start one, answer the question yourself with this page, and mark the answer as an assumption.
 
 ## How this repo already solves it {#look}
 Find the closest thing the repo already does, and name the file. Following it is the default. Leaving it needs a reason.

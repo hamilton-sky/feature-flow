@@ -16,7 +16,7 @@ from skywrights.rules import FIX, LOCK, NEEDS, PASS, Answer, look
 
 MARK = "<!-- skywrights -->"
 ASKS = {
-    compare.OLD: "The main branch's tests fail on the new code. Does the plan ask for that change in behavior?",
+    compare.OLD: "The main branch's tests fail on the new code (see the test job's log). Does the plan ask for that?",
     compare.NEW: "The new tests also pass without the change. What do they prove?",
 }
 FOUND = {PASS: "nothing serious found", FIX: "found something to fix", NEEDS: "couldn't tell everything"}

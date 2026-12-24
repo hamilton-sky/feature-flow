@@ -15,6 +15,7 @@ index person: asking > the person; cost > of running or buying something; date o
 Are you the helper? Then skip this section and answer the question you were given.
 Start a fresh helper. Give it this page, one question, the plan, and the options you see. Don't say which one you prefer.
 It answers with a decision, the reason, and what to build. If it can't tell, it answers "not decided", and you ask the person.
+If you can't start one, answer the question yourself with this page, and mark the answer as an assumption.
 
 ## Where the answer may already be {#look}
 The helper reads, and changes nothing: the plan's goal, the README, the project's docs, the tests, and what the product does today in a similar place.

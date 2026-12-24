@@ -190,6 +190,7 @@ PLANS = {
     "- `a.py`: x\n- ./b/c.py, the other\n* `d/`\n": ["a.py", "b/c.py", "d/"],
     "1. `a.py`\n2) `b.py`, `c.py` and `d.py`: three\n": ["a.py", "b.py", "c.py", "d.py"],
     "- `a.py`, not `src/auth/login.py`\n": ["a.py"],
+    "- `a.py` (protected) and `b.py`: x\n- `c.py` (new), `d.py` (was `e.py`)\n": ["a.py", "b.py", "c.py", "d.py"],
     "- `a.py`\n<!--\n- `src/auth/login.py`\n-->\n<!-- - `x`": ["a.py"],
     "- `a.py`\n```\n- `b.py`\n```\n- `c.py`\n": ["a.py", "c.py"],
     "- `a.py`\n\n### Files that stay as they are\n- `src/auth/login.py`\n": ["a.py"],
@@ -366,6 +367,13 @@ def test_a_plan_pull_request_says_what_it_approves_and_what_is_missing(project):
     found = answer(project, "Plan", {"skywrights/plans/c.md": "## Done when all of these hold\n- x\n"})
     assert found.word == FIX
     assert [line.rsplit(" ", 1)[-1] for line in found.fix] == ["when`", "`Files`"]
+
+
+def test_a_plan_pull_request_names_what_only_looks_approved(project):
+    files = "- `a.py`, but not `src/auth/login.py`: it calls `b.py`\n- `c.py` (new, was `d.py`) and `e.py`\n"
+    found = answer(project, "Plan", {"skywrights/plans/b.md": f"**Done when:**\n- x\n\n**Files:**\n{files}"})
+    assert "skywrights/plans/b.md approves changes to: `a.py`, `c.py`" in found.notes
+    assert "b.md doesn't approve `src/auth/login.py`, `d.py`, `e.py`." in found.notes[-1]
 
 
 def test_a_plan_pull_request_that_is_too_long_to_read_is_no_yes(project):

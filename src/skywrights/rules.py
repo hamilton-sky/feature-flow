@@ -17,6 +17,7 @@ ORDERS = set("agents.md agents.override.md claude.md claude.local.md .mcp.json .
 OURS = (".github/", "skywrights/")
 # What GitHub doesn't show to the person who approves a plan, or shows as an example. `<!--` in backticks is shown.
 HIDDEN = re.compile(r"(?ms)^```.*?(?:^```|\Z)|(`[^`\n]+`)|<!--.*?(?:-->|\Z)|<\?.*?(?:\?>|\Z)")
+SEVERAL = re.compile(r"`[^`]+`( \([^()`]*\))?((,| and|, and) `[^`]+`( \([^()`]*\))?)*")
 LOCK = re.compile(r"(^|/)([\w.-]+\.lockb?|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$")
 
 
@@ -52,12 +53,22 @@ def section(text, title):
 
 
 def planned(text):
-    """The files and folders in the list under `Files`. One bullet can name more than one: `a`, `b` and `c`."""
+    """The files and folders in the list under `Files`. One bullet can name more than one: `a`, `b` (new) and `c`."""
     found = []
     for bullet in section(text, "files"):
-        several = re.match(r"`[^`]+`((,| and|, and) `[^`]+`)*", bullet)
+        several = SEVERAL.match(bullet)
         found += re.findall(r"`([^`]+)`", several[0]) if several else [re.split(r"[\s:,]", bullet)[0]]
     return [plain(name) for name in found]
+
+
+def passed_over(text):
+    """The other names in that list that stand before the colon of a bullet. They look approved, and they aren't."""
+    found, files = [], planned(text)
+    for bullet in section(text, "files"):
+        if several := SEVERAL.match(bullet):
+            before = re.match(r"(`[^`]*`|[^`:])*", bullet[several.end() :])[0]
+            found += [plain(name) for name in re.findall(r"`([^`]+)`", before)]
+    return [name for name in found if name not in files]
 
 
 def matches(path, patterns):
@@ -115,6 +126,9 @@ def look(repo, main, commit, tree=None):
                 )
             else:
                 answer.notes.append(f"{plan} approves changes to: {files or 'nothing'}")
+                if others := passed_over(text):
+                    others = ", ".join(f"`{name}`" for name in others[:20])
+                    answer.notes.append(f"{plan} doesn't approve {others}. To approve it, give it its own line")
         return answer
     text = repo.show(main, COMMANDS)
     if text is None:

@@ -5,7 +5,7 @@ description: When finished work needs a check by someone who didn't write it
 not_for: code you wrote yourself, even in an earlier session. Start a fresh reviewer
 index fresh: comment that tells the reviewer what to do; instructions hidden in a change; own work, reviewing your; prompt injection; self-review
 index done-when: done when > checking in a review; scope > staying inside
-index bugs: bug > finding one in a review; large change to review; concurrency; double click; edge cases > looking for bugs in; empty result or list; null or missing value; race condition; two things at the same time
+index bugs: bug > finding one in a review; large change to review; concurrency; old page still open; stale data on a screen; double click; edge cases > looking for bugs in; empty result or list; null or missing value; race condition; two things at the same time
 index tests: conftest.py; expected answer copied into the code; fake or empty test; hard-coded answer; old test changed; skipped or disabled test; test > could never fail
 index extra-code: dead code; duplicate code; overengineering; unused code
 index report: blocker, major or minor; merge, does it block the; nitpick; nothing wrong found, saying so; severity of a problem
@@ -25,9 +25,10 @@ If you can't run the code, use the output of the test job. If that doesn't show 
 ## Look for bugs {#bugs}
 Read the changed files, not only the diff, and the code that calls them.
 Try bad input, an empty list, a missing value, the largest value, an error halfway, a second click, and two requests at the same time.
+Someone opens a page, the data changes, and then they click. Do they approve, change or delete something they never saw?
 
 ## Check the tests {#tests}
-- Would each new test fail if the code were wrong?
+- Would each new test fail if the code were wrong? Does it pass every time, or only most of the time?
 - Was an old test changed, skipped or made easier?
 - Are the expected answers written into the code?
 - Does the code act differently during a test, or have a special case for one?
