@@ -6,6 +6,7 @@ import re
 from importlib.resources import files
 
 from skywrights import __version__, book
+from skywrights.book import BRAIN
 from skywrights.repo import COMMANDS, Problem, settings, workflows
 
 START, END = "<!-- skywrights: start -->", "<!-- skywrights: end -->"
@@ -114,6 +115,13 @@ def init(repo, say=print):
     if not same and not re.search(r"(?m)^@(\./)?AGENTS\.md\s*$", claude):
         first = like(claude, "@AGENTS.md\n\n" if claude else "@AGENTS.md\n")
         write("CLAUDE.md", first + claude, "so Claude reads AGENTS.md too")
+
+    for path, name, why in (
+        (BRAIN + "/index.md", "brain/index.md", "the start of the repo's brain, empty"),
+        (BRAIN + "/raw/README.md", "brain/raw.md", "where people keep the brain's sources"),
+    ):
+        if not (repo.root / path).exists():
+            write(path, _template(name), why)
 
     found = test_workflows(repo)
     if not text_of(COMMANDS):

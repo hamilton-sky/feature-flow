@@ -18,10 +18,17 @@ def read(project, name):
     return (project.folder / name).read_text()
 
 
-def test_a_fresh_repo_gets_four_files_and_the_second_run_changes_nothing(project):
+def test_a_fresh_repo_gets_six_files_and_the_second_run_changes_nothing(project):
     project.write({"skywrights/commands.md": None, ".github/workflows/ci.yml": CI, "requirements.txt": "pytest\n"})
     written, said = run(project)
-    assert written == ["AGENTS.md", "CLAUDE.md", "skywrights/commands.md", ".github/workflows/skywrights.yml"]
+    assert written == [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "skywrights/brain/index.md",
+        "skywrights/brain/raw/README.md",
+        "skywrights/commands.md",
+        ".github/workflows/skywrights.yml",
+    ]
     assert "only you can do these" in said
     assert read(project, "CLAUDE.md") == "@AGENTS.md\n"
     commands = settings(read(project, "skywrights/commands.md"))
@@ -102,3 +109,13 @@ def test_a_whole_path_and_an_emoji_in_the_name_of_the_workflow(project):
     project.write({"skywrights/commands.md": commands, ".github/workflows/ci.yml": CI.replace("Tests", "🚀 Tests")})
     run(project)
     assert 'workflows: ["🚀 Tests"]' in read(project, ".github/workflows/skywrights.yml")
+
+
+def test_init_never_writes_over_the_brain(project):
+    project.write({"skywrights/brain/index.md": "# Ours\n"})
+    written, _ = run(project)
+    assert "skywrights/brain/index.md" not in written
+    assert read(project, "skywrights/brain/index.md") == "# Ours\n"
+    project.write({"skywrights/brain/index.md": None})
+    run(project)
+    assert "skywrights get brain" in read(project, "skywrights/brain/index.md")

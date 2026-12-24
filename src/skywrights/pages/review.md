@@ -23,7 +23,7 @@ No plan, because it's a small fix? Then the description of the pull request is t
 If you can't run the code, use the output of the test job. If that doesn't show it, the line is "can't tell".
 
 ## Look for bugs {#bugs}
-Read the changed files, not only the diff, and the code that calls them.
+Read the changed files, not only the diff, and the code that calls them. Does the change undo a decision in the brain (`skywrights get brain:read`)?
 Try bad input, an empty list, a missing value, the largest value, an error halfway, a second click, and two requests at the same time.
 Someone opens a page, the data changes, and then they click. Do they approve, change or delete something they never saw?
 

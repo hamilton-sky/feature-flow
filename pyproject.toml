@@ -39,7 +39,7 @@ version = { attr = "skywrights.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-skywrights = ["pages/**/*", "templates/*"]
+skywrights = ["pages/**/*", "templates/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

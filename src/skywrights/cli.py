@@ -35,9 +35,9 @@ def check():
 
 
 def search(words):
-    found = book.search(" ".join(words))
+    found = book.search(" ".join(words), root=book.top())
     for place, why in found:
-        print(f"skywrights get {place:<26} {why}")
+        print(f"open {place:<35} {why}" if place.endswith(".md") else f"skywrights get {place:<26} {why}")
     if not found:
         print("Nothing found. Try one or two other words, or `skywrights book --full`.")
 

@@ -1,5 +1,15 @@
 # Changes
 
+## Not released yet: the repo's brain
+
+- `skywrights init` adds `skywrights/brain/`: an empty `index.md` and `raw/README.md`. It never writes over a page.
+- A new book page, `brain`, says how the brain is built and when to read, write and update a page. `plan`, `debug` and
+  `review` point to it.
+- `skywrights search` also searches the pages of the repo's brain.
+- `check` reads changed brain pages: a header with `type`, `description` and `sources`, at most 80 lines, a line in
+  `index.md`, and links and `files` that exist. Brain pages need no plan; the reviewer is asked about each one, and about
+  pages whose code changed while they didn't.
+
 ## 1.0.1
 
 What two real tasks showed. After `uv tool upgrade skywrights`, run `skywrights init` in each repo to bring it up to date.
