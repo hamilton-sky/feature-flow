@@ -1,9 +1,12 @@
+import sys
+
 import pytest
 
-from skywrights.compare import DONE, NEW, OLD, compare, report
+from skywrights.compare import DONE, HUNG, NEW, OLD, compare, report
 from skywrights.repo import Problem
 
 GOOD = {"src/util.py": "def one():\n    return 1\n\n\ndef two():\n    return 2\n"}
+PYTEST = f"{sys.executable} -m pytest -q -p no:cacheprovider"
 TWO = {"tests/test_two.py": "from src.util import two\n\n\ndef test_two():\n    assert two() == 2\n"}
 
 
@@ -107,3 +110,29 @@ def test_what_the_job_built_where_a_removed_file_was_is_no_problem(project, befo
     project.write({"built/a.js": "new", "built/b.js": "new"})
     assert flags(project) == []
     assert (project.folder / "built/b.js").read_text() == "new"
+
+
+WEAK = {"tests/test_weak.py": "def test_weak():\n    assert 1\n"}
+
+
+def test_one_weak_new_file_hides_behind_one_that_cannot_load(project):
+    project.commit("Two", {**GOOD, **TWO, **WEAK})
+    assert flags(project) == []  # all at once: test_two can't load on main's code, so everything fails
+
+
+def test_with_a_test_file_line_each_new_file_runs_alone(project):
+    commands = (project.folder / "skywrights/commands.md").read_text()
+    project.on_main("one file", {"skywrights/commands.md": commands + "Test file: " + PYTEST + " {file}\n"})
+    project.git("merge", "-q", "main")
+    project.commit("Two", {**GOOD, **TWO, **WEAK})
+    said = []
+    assert compare(project.repo, "main", say=said.append) == [NEW]
+    assert any("tests/test_weak.py" in line and "test_two" not in line for line in said if "also pass" in line)
+
+
+def test_a_run_that_never_ends_is_stopped_and_named(project, monkeypatch):
+    monkeypatch.setattr("skywrights.compare._minutes", lambda text: 0.03)
+    slow = {"tests/test_slow.py": "import time\n\n\ndef test_slow():\n    time.sleep(60)\n"}
+    project.commit("Slow", {**GOOD, **slow})
+    assert flags(project) == [HUNG]
+    assert project.git("status", "--porcelain") == ""

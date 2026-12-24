@@ -52,6 +52,13 @@ The last two come from `skywrights check --tests` in your test workflow. It runs
 that takes too long, leave the line out: then nobody asks these two questions, and everything else still works. It swaps
 files, so it runs only on GitHub, where the disk is thrown away afterwards.
 
+Two lines in `skywrights/commands.md` make the comparisons better:
+
+- `Test file: npx vitest run {file}` runs each new test file alone on the main branch's code, up to 10 files. Without it all
+  new tests run together, and one file that can't even load without the new code hides a weak one next to it.
+- `Test minutes: 30` stops a run that takes longer (30 is the default). A run that is stopped becomes one more question for
+  the reviewer: can a test wait forever?
+
 These two help an honest agent. They run next to the change's own code, so a change that attacks them can silence them.
 
 ## Needs no reviewer
@@ -62,6 +69,11 @@ A clean undo, which is a `git revert` of one earlier commit or merge and nothing
 files that steer the tests, still need you, and the reviewer still looks at it, because old code can come back with an old mistake.
 
 ## The reviewer
+
+When the reviewer couldn't run, for example because the repo has no key, the comment says **Review: not done** and the
+status ends in `NOT REVIEWED`. On your own computer, `skywrights check --review` starts the same reviewer on what is
+committed. It needs `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), `ANTHROPIC_API_KEY` or, for Codex,
+`CODEX_API_KEY`. It can't know whether your tests passed, so run them first.
 
 It is a new `claude` or `codex`, started in an empty folder. It gets the plan, the change as text and the changed repo as plain
 files. It gets no Git, no settings from the repo, and no way to change something. An answer that is missing or incomplete is never
