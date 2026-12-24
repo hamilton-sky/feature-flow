@@ -17,14 +17,14 @@ index proof: migration > proving it worked
 These parts go into your plan. A new, empty table needs only what starts it, that the old code still runs, and the way back.
 
 ## What is stored today, and the rows that won't fit {#old-data}
-Look at the real data before you design, with a query that only reads. If you can't reach it, ask the person to run the query.
+Look at the real data before you design, with a query that only reads. If you can't, the person runs the query.
 Count all the rows, then count the odd ones: empty, duplicate, wrong type, too long, unknown value.
-Say what happens to each odd kind. Don't guess a value and don't drop a row. Leave it as it is, list it, and let the person decide.
+Say what happens to each odd kind. Don't guess a value or drop a row. List it, and let the person decide.
 Real rows can hold personal data. The person makes the copy. Ask for counts and kinds, not values, and list odd rows by ID only. Never put real rows in the repo, the plan, a test or the chat.
 Look for other copies: caches, exports, search indexes, and older versions of the app on people's phones.
 
 ## A script that can run twice, with a dry run first {#safe-steps}
-Keep the script in the repo.
+Keep the script in the repo. Don't type changes by hand.
 - By default it's a dry run: it prints what it would change and changes nothing.
 - A second run changes nothing. If it stops halfway, running it again finishes the job.
 - It works in small batches, so a big table doesn't block the app. Changing the table itself can block it too: set a short lock timeout, and build indexes without blocking writes.
@@ -46,7 +46,7 @@ Each release has its own plan and pull request.
 If the app can stop for a few minutes, or nobody uses it yet, one step may be enough. Say so in the plan, and still do the dry run and the backup.
 
 ## Files on someone's own computer or phone {#files}
-There the app converts the file when it opens it.
+The app converts the file when it opens it.
 - Write a version number in the file. Read every older version that people may still have.
 - Keep a copy of the old file. Write the new one under another name, then rename it.
 - A file from a newer version: say so, and don't change it.

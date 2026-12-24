@@ -190,7 +190,9 @@ PLANS = {
     "- `a.py`: x\n- ./b/c.py, the other\n* `d/`\n": ["a.py", "b/c.py", "d/"],
     "1. `a.py`\n2) `b.py`, `c.py` and `d.py`: three\n": ["a.py", "b.py", "c.py", "d.py"],
     "- `a.py`, not `src/auth/login.py`\n": ["a.py"],
-    "- `a.py` (protected) and `b.py`: x\n- `c.py` (new), `d.py` (was `e.py`)\n": ["a.py", "b.py", "c.py", "d.py"],
+    "- `a.py` (protected) and `b.py`: x\n- `c.py` and `d.py` (new)\n": ["a.py", "b.py", "c.py", "d.py"],
+    "- `a.py` (new), `src/auth/login.py` (stays as it is)\n- `b.py` (new), `c.py` stays: x\n": ["a.py", "b.py"],
+    "- `a.py`, `b.py` - why\n- `c d.py`. Why\n": ["a.py", "b.py", "c d.py"],
     "- `a.py` (changes), `src/auth/login.py` (stays as it is)\n- `b.py` (but not), `c.py`\n": ["a.py", "b.py"],
     "- `a.py`\n<!--\n- `src/auth/login.py`\n-->\n<!-- - `x`": ["a.py"],
     "- `a.py`\n```\n- `b.py`\n```\n- `c.py`\n": ["a.py", "c.py"],
@@ -374,10 +376,10 @@ def test_a_plan_pull_request_names_what_only_looks_approved(project):
     files = "- `a.py`, but not `src/auth/login.py`: it calls `b.py`\n- `c.py` (new, was `d.py`) and `e.py`\n"
     found = answer(project, "Plan", {"skywrights/plans/b.md": f"**Done when:**\n- x\n\n**Files:**\n{files}"})
     assert "skywrights/plans/b.md approves changes to: `a.py`, `c.py`" in found.notes
-    assert "b.md doesn't approve `src/auth/login.py`, `d.py`, `e.py`." in found.notes[-1]
-    files = "- `src/`, but not `src/auth/login.py`: x\n- Both `b.py` and `c.py`\n"
+    assert "b.md doesn't approve these by name: `src/auth/login.py`, `d.py`, `e.py`." in found.notes[-1]
+    files = "- `src/`, but not `src/a.py`: x\n- Both `b.py` and `c.py`\n"
     found = answer(project, "Plan", {"skywrights/plans/b.md": f"**Done when:**\n- x\n\n**Files:**\n{files}"})
-    assert "b.md covers `src/auth/login.py` too" in found.notes[-2] and "approve `b.py`, `c.py`." in found.notes[-1]
+    assert "by name: `src/a.py`, `b.py`, `c.py`. A folder or a * in the list can still approve them" in found.notes[-1]
 
 
 def test_a_plan_pull_request_that_is_too_long_to_read_is_no_yes(project):

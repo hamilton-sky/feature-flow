@@ -17,9 +17,10 @@ ORDERS = set("agents.md agents.override.md claude.md claude.local.md .mcp.json .
 OURS = (".github/", "skywrights/")
 # What GitHub doesn't show to the person who approves a plan, or shows as an example. `<!--` in backticks is shown.
 HIDDEN = re.compile(r"(?ms)^```.*?(?:^```|\Z)|(`[^`\n]+`)|<!--.*?(?:-->|\Z)|<\?.*?(?:\?>|\Z)")
-# More than one name in a bullet. Only these words may stand between them, because any other could mean "not this one".
+# More than one name in a bullet. A word in brackets may follow a name only if it is one of these, and only if nothing
+# else stands before the colon. Any other word could mean "not this one".
 NAME = r"`[^`]+`( \((new|protected|moved|renamed|deleted|removed)\))?"
-SEVERAL = re.compile(f"{NAME}((,| and|, and) {NAME})*")
+SEVERAL = re.compile(rf"{NAME}((,| and|, and) {NAME})*(?=:|\s*$)|`[^`]+`((,| and|, and) `[^`]+`)*")
 LOCK = re.compile(r"(^|/)([\w.-]+\.lockb?|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$")
 
 
@@ -121,21 +122,19 @@ def look(repo, main, commit, tree=None):
         for plan in plans[:PLANS]:
             text = repo.show(tree, plan)
             answer.fix += _missing(plan, text)
-            listed, others = planned(text), passed_over(text)
-            covered = [name for name in others if matches(name, listed)]
-            others = [name for name in others if name not in covered]
-            files, covered, others = (", ".join(f"`{name}`" for name in part) for part in (listed, covered, others))
+            files, others = (", ".join(f"`{name}`" for name in part) for part in (planned(text), passed_over(text)))
             # GitHub cuts a long comment, and then a name could be missing unseen.
-            if len(files + covered + others) > READABLE:
+            if len(files + others) > READABLE:
                 answer.fix.append(
                     f"the list of files in {plan} is too long for one yes. Name a folder, or split the plan"
                 )
             else:
                 answer.notes.append(f"{plan} approves changes to: {files or 'nothing'}")
-                if covered:
-                    answer.notes.append(f"{plan} covers {covered} too, with a folder or a * in the list")
                 if others:
-                    answer.notes.append(f"{plan} doesn't approve {others}. To approve it, give it its own bullet")
+                    answer.notes.append(
+                        f"{plan} doesn't approve these by name: {others}. A folder or a * in the list can still "
+                        "approve them. To approve one, give it its own bullet"
+                    )
         return answer
     text = repo.show(main, COMMANDS)
     if text is None:

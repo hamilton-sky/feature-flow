@@ -19,7 +19,7 @@ A fix of up to 3 files needs no plan, if none is protected and it doesn't touch 
 If it grows past that, stop and write a plan.
 
 ## Read first: the code and commands.md {#read-first}
-Read the code this touches, `skywrights/commands.md` and the project's docs. Never guess a file name or a command.
+Read the code, `skywrights/commands.md` and the project's docs. Never guess a file name or a command.
 You may try an idea in a throwaway copy. Nothing of it goes into the repo before the yes.
 
 ## Ask the person, once and all together {#ask}
@@ -40,7 +40,7 @@ Include one line for something that must still work, and one for an empty or wro
 "Works well" and "is fast" aren't lines. "Loads 1,000 orders in under 2 seconds" is.
 
 ## The smallest change that reaches the goal {#smallest}
-Two goals need two plans. Don't tidy code nearby. If you have more than about ten "Done when" lines, split the plan.
+Two goals need two plans. Don't tidy code nearby. More than about ten "Done when" lines? Split the plan.
 
 ## Get the yes, and wait for it {#approval}
 Open a pull request with only the plan. Its text starts with the one choice that matters most to the person. They merge it, and that is the yes. Never merge or approve a pull request yourself.
