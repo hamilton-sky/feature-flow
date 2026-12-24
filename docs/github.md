@@ -33,7 +33,7 @@ jobs:
         with:
           fetch-depth: 0
       # your own steps: install, test
-      - run: pipx run skywrights==1.0.1 check --tests
+      - run: pipx run skywrights==1.1.0 check --tests
         if: github.event_name == 'pull_request'
 ```
 

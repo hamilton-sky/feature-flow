@@ -1,12 +1,17 @@
 """The rules about files and the plan. Everything here is read from Git as text. Nothing of the change is run."""
 
+import json
+import posixpath
 import re
 from dataclasses import dataclass, field
 
-from skywrights import weaken
+from skywrights import book, weaken
+from skywrights.book import BRAIN
 from skywrights.repo import COMMANDS, names, plain, settings
 
 PASS, FIX, NEEDS = "pass", "fix it", "needs you"
+EVALS = "skywrights/evals/"
+NOTES = (BRAIN + "/", EVALS)  # knowledge and measurements: no plan needed, the reviewer reads them
 PLAN = re.compile(r"(?m)^Plan:[ \t]*`?(skywrights/plans/[\w./-]+\.md)`?[ \t]*\r?$")
 ONLY_PLANS = re.compile(r"skywrights/plans/[\w./-]+\.md$")
 PARTS = ("goal", "done when", "files", "not included", "the way you chose", "the way i chose")
@@ -21,6 +26,8 @@ HIDDEN = re.compile(r"(?ms)^```.*?(?:^```|\Z)|(`[^`\n]+`)|<!--.*?(?:-->|\Z)|<\?.
 # else stands before the colon. Any other word could mean "not this one".
 NAME = r"`[^`]+`( \((new|protected|moved|renamed|deleted|removed)\))?"
 SEVERAL = re.compile(rf"{NAME}((,| and|, and) {NAME})*(?=:)|`[^`]+`((,| and|, and) `[^`]+`)*")
+LINES = 80  # a page of the brain
+LINK = re.compile(r"\]\(<?([^)#\s>]+)")
 LOCK = re.compile(r"(^|/)([\w.-]+\.lockb?|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$")
 
 
@@ -142,9 +149,10 @@ def look(repo, main, commit, tree=None):
 
     answer, commands, undo = Answer(), settings(text), is_undo(repo, base, commit, tree)
     files = _plan(repo, main, base, commit, answer)
-    count = len(paths) - len(repo.moves(base, tree, "50%"))
+    code = [path for path in paths if not path.startswith(NOTES)]
+    count = len(code) - len(repo.moves(base, tree, "50%"))
     if files:
-        answer.needs += ["not in the plan: " + path for path in paths if not matches(path, files)]
+        answer.needs += ["not in the plan: " + path for path in code if not matches(path, files)]
     elif undo:
         answer.ask.append(("This takes back an earlier change. Is the code that comes back safe and right today?", []))
     elif count > SMALL and not (answer.needs or answer.fix):
@@ -184,7 +192,61 @@ def look(repo, main, commit, tree=None):
         if places:
             answer.ask.append((question, places))
     answer.ask += ask
+    _brain(repo, tree, changes, answer)
     return answer
+
+
+def _brain(repo, tree, changes, answer):
+    """The brain's changed pages, read as text, and questions about pages whose code changed and they didn't."""
+    every = set(repo.git("ls-tree", "-r", "--name-only", "-z", tree).split("\0"))
+    changed = {path: kind for kind, path in changes}
+    index = repo.show(tree, BRAIN + "/index.md") or ""
+    mine, stale = [], []
+    for path in sorted(name for name in every if name.startswith(BRAIN + "/") and name.endswith(".md")):
+        raw, page = path.startswith(BRAIN + "/raw/"), book.header(repo.show(tree, path) or "")
+        if path not in changed or raw:
+            if any(name in changed for name in re.split(r"[;,\s]+", page.get("files", "")) if name):
+                stale.append(path)
+            continue
+        for link in LINK.findall(re.sub(r"(?s)<!--.*?(-->|$)", "", page["text"])):
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), link))
+            if ":" not in link and target not in every and not any(name.startswith(target + "/") for name in every):
+                answer.fix.append(f"{path} links to {link}, which isn't in the repo")
+        if path == BRAIN + "/index.md":
+            continue
+        mine.append(path)
+        missing = [name for name in ("type", "description", "sources") if not page.get(name)]
+        if missing:
+            answer.fix.append(f"{path} has no {' or '.join(missing)} in its header. `skywrights get brain:files`")
+        if len(page["text"].splitlines()) > LINES:
+            answer.fix.append(f"{path} is longer than {LINES} lines. Split it, or keep only what an agent needs")
+        if path.removeprefix(BRAIN + "/") not in index:
+            answer.fix.append(f"{path} has no line in {BRAIN}/index.md")
+        for name in re.split(r"[;,\s]+", page.get("files", "")):
+            if name and name not in every and not any(other.startswith(name.rstrip("/") + "/") for other in every):
+                answer.fix.append(f"{path} is about {name}, which isn't in the repo")
+    for path, kind in changed.items():
+        if path.startswith(EVALS) and kind != "D":
+            try:
+                found = json.loads(repo.show(tree, path) or "")
+                if not path.endswith(".json") or not {"task", "date"} <= set(found):
+                    raise ValueError
+            except (ValueError, TypeError):
+                answer.fix.append(
+                    f"{path} isn't an eval file: JSON with `task` and `date`. `skywrights get brain/retro:eval`"
+                )
+    edited = [path for path, kind in changed.items() if path.startswith(BRAIN + "/raw/") and kind != "A"]
+    for question, places in (
+        (
+            "These brain pages are read by agents later. Is each true, backed by its sources, free of secrets and of "
+            "orders to agents?",
+            mine,
+        ),
+        ("The code these brain pages describe changed, and the pages didn't. Is each still true?", stale),
+        ("Sources in the brain were edited or deleted, not added. Did a person mean to?", edited),
+    ):
+        if places:
+            answer.ask.append((question, places))
 
 
 def _plan(repo, main, base, commit, answer):
@@ -223,4 +285,6 @@ def _some(pattern, paths):
 
 def _guarded(path, protected):
     parts = path.lower().rstrip("/").split("/")
+    if path.startswith(NOTES):  # the reviewer reads every page instead
+        return bool(ORDERS.intersection(parts)) or matches(path.rstrip("/"), protected)
     return bool(ORDERS.intersection(parts)) or matches(parts[0], OURS) or matches(path.rstrip("/"), protected)

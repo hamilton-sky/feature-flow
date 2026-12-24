@@ -29,11 +29,12 @@ Prove it: run the same test on the commit you started from, in a separate folder
 If it fails there too, it isn't yours. Don't fix it, skip it or delete it in this change. Finish your own work, then report the test and the commit. The check will still be red, so the person decides what comes first.
 
 ## Find the cause, one idea at a time {#cause}
-Look at your own change first: `git diff` from where you started. Then find similar code that works and list the differences.
+Look at your own change first: `git diff` from where you started. Search the brain's pitfalls: `skywrights search` with 1 to 3 words. Then find similar code that works and list the differences.
 Say what you think the cause is, and what you'd see if you're right. Test that one idea. Undo it if it didn't help.
 
 ## Fix the cause, and keep it fixed {#fix}
 Add a test that fails because of the cause. Fix the cause, not the place where it shows. Run the first command again, then `skywrights check`. If it failed one time in N, run it 5 × N times.
+Did the cause take more than one try to find? Write it down: `skywrights get brain:write`.
 
 ## After two failed fixes, stop {#stop}
 Count from the moment you opened this page. After two fixes that don't work, stop. Write down each idea, what you changed and what you saw. Undo what didn't help.

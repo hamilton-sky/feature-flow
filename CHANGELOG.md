@@ -1,6 +1,22 @@
 # Changes
 
-## Not released yet
+## 1.1.0
+
+After `uv tool upgrade skywrights`, run `skywrights init` in each repo: it adds the brain's empty start.
+
+**The repo's brain**
+
+- `skywrights init` adds `skywrights/brain/`: an empty `index.md` and `raw/README.md`. It never writes over a page.
+- A new book page, `brain`, says how the brain is built and when to read, write and update a page. `plan`, `debug` and
+  `review` point to it.
+- `skywrights search` also searches the pages of the repo's brain.
+- `check` reads changed brain pages: a header with `type`, `description` and `sources`, at most 80 lines, a line in
+  `index.md`, and links and `files` that exist. Brain pages need no plan; the reviewer is asked about each one, and about
+  pages whose code changed while they didn't.
+- A deeper page, `brain/retro`, for when a change is finished: three questions, where each lesson goes (a brain page, or an
+  issue that proposes a change to the book), and one eval file per change in `skywrights/evals/`. `check` asks that an
+  eval file is JSON with `task` and `date`; eval files need no plan.
+- A new page, `tools`: codeintel, pyrepnix and repnix, with pinned versions, links, and when to use each.
 
 **The book**
 

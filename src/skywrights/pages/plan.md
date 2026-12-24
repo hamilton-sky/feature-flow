@@ -16,14 +16,14 @@ index approval: approval of a plan; plan > waiting for a yes
 **Don't build anything until the plan is approved.**
 
 ## Plan only where it pays {#skip}
-A clear fix of up to 3 files needs no plan, unless a file is protected or it touches stored data, sign-in, permissions, money or secrets. Say in one line what you'll change, and do it. If it grows, stop and plan.
+A clear fix of up to 3 files needs no plan, unless a file is protected or it touches stored data, sign-in, permissions, money or secrets. Say what you'll change, and do it. If it grows, plan.
 More than one story, a new screen or an unclear goal? Plan with consultants: `skywrights get agents/flows:feature`.
 
 ## Read first: the code and commands.md {#read-first}
-Read the code, `skywrights/commands.md` and the docs. Never guess a file name or command.
+Read the code, `skywrights/commands.md`, the docs and the brain (`skywrights get brain:read`). Never guess a file name or command.
 
 ## Ask the person, once and all together {#ask}
-Ask only what the code and docs can't tell you, in one message, each question with the answer you'd choose.
+Ask only what the code and docs can't tell you, in one message, each with your answer.
 No answer yet? Write your assumption in the plan, marked.
 
 ## The five parts of a plan {#parts}
@@ -46,10 +46,10 @@ Each one that applies becomes a "Done when" line. The others go under **Not incl
 - **Every key:** each grouping, sort or filter has its own test.
 
 ## The smallest change that reaches the goal {#smallest}
-Two goals need two plans. Don't tidy code nearby. More than ten "Done when" lines? Split it.
+Two goals, two plans. Don't tidy code nearby. More than ten "Done when" lines? Split it.
 
 ## Get the yes, and wait for it {#approval}
-Open a pull request with only the plan, starting with the choice that matters most to the person. Their merge is the yes. Never merge or approve it yourself.
+Open a pull request with only the plan, the choice that matters most first. Their merge is the yes. Never merge or approve it yourself.
 Silence isn't a yes. If the plan has to change, ask again.
 
 **Stored data changes too?** `skywrights get plan/migration`

@@ -46,3 +46,5 @@ If a check is really wrong, stop and show why.
 3. Run `skywrights check` and fix what it finds.
 
 Then say what changed, what you ran and what it showed, what you didn't do or aren't sure about, and any special case you wrote for a test. Never say something passes unless you ran it after your last edit.
+
+**Review passed?** `skywrights get brain/retro`

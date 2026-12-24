@@ -10,6 +10,9 @@ Before you start one of these jobs, run `skywrights get NAME` and follow what it
   architect        when it's unclear how to build it, or the choice is hard to undo
   agents           when one agent alone may miss something, or is stuck
   agents/flows     to pick a flow: quick fix, unclear change, large feature, stuck bug, risky change
+  brain            what this repo knows: read before you plan or debug, write when you learn
+  brain/retro      when a change is finished: lessons and one eval file
+  tools            when a tool would answer faster than reading the code
 Keep every test and check as strict as you found it. Do not special-case tests to make them pass.
 Never merge a pull request or approve a plan yourself.
 Ask the person about scope, cost, secrets and anything outside this repo.

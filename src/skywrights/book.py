@@ -4,10 +4,15 @@ short header. Each `index` line in it lists the words that lead to one section."
 import re
 from functools import cache
 from importlib.resources import files
+from pathlib import Path
 
 from skywrights.repo import Problem
 
-ORDER = "plan plan/migration build debug review review/security po designer architect agents agents/flows".split()
+BRAIN = "skywrights/brain"
+ORDER = (
+    "plan plan/migration build debug review review/security po designer architect agents agents/flows "
+    "brain brain/retro tools"
+).split()
 STOP = set(
     """a an the this that these those i my me we our you your it its is are was were be been to of in on at for
     from with by and or but not no do does did so if then than as just can could should would will what
@@ -94,8 +99,35 @@ def _words(text):
     return [_stem(word) for word in re.findall(r"[a-z0-9]+", plain) if word not in STOP]
 
 
-def search(query, most=5):
-    """[(place, the words that led there)], best first."""
+def header(text):
+    """{name: value} of the lines between the first two `---` lines, and the rest as `text`."""
+    head = re.match(r"---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)(.*)", text, re.S)
+    if not head:
+        return {"text": text}
+    found = dict(line.split(":", 1) for line in head[1].splitlines() if ":" in line)
+    found = {name.strip(): value.strip() for name, value in found.items()}
+    return found | {"text": head[2]}
+
+
+def brain(root):
+    """{path: header} of the pages in the repo's brain, without its index and its raw sources."""
+    folder, found = Path(root) / BRAIN, {}
+    for file in sorted(folder.rglob("*.md")) if folder.is_dir() else []:
+        path = file.relative_to(root).as_posix()
+        if path != BRAIN + "/index.md" and not path.startswith(BRAIN + "/raw/"):
+            found[path] = header(file.read_text("utf-8", errors="replace"))
+    return found
+
+
+def top(start="."):
+    """The nearest folder, from here up, that has a brain, or None."""
+    here = Path(start).resolve()
+    return next((folder for folder in (here, *here.parents) if (folder / BRAIN).is_dir()), None)
+
+
+def search(query, most=5, root=None):
+    """[(place, the words that led there)], best first. A place is a page of the book, or a file of the repo's brain
+    under root."""
     asked = _words(query)
     words = set(asked)
     joined = words | {a + b for a, b in zip(asked, asked[1:])}  # "work around" finds "workaround"
@@ -119,7 +151,11 @@ def search(query, most=5):
         try_(page["description"], 1, [name])
         for section, title in page["sections"].items():
             try_(title, 1, [name + ":" + section])
-    for name, page in pages().items():
+    known = brain(root) if root else {}
+    for path, page in known.items():
+        try_(page.get("title", ""), 1, [path])
+        try_(page.get("description", ""), 1, [path])
+    for name, page in [*pages().items(), *known.items()]:
         if words and words <= set(_words(page["text"])):
             hits.append(((2, 0, 0, 0, len(hits)), [name], "in the text"))
     found = {}
