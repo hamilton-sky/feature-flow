@@ -8,6 +8,8 @@ Before you start one of these jobs, run `skywrights get NAME` and follow what it
   po               when it's unclear what the user should get
   designer         when it's unclear how a screen should look or what it should say
   architect        when it's unclear how to build it, or the choice is hard to undo
+  agents           when one agent alone may miss something, or is stuck
+  agents/flows     to pick a flow: quick fix, unclear change, large feature, stuck bug, risky change
 Keep every test and check as strict as you found it. Do not special-case tests to make them pass.
 Never merge a pull request or approve a plan yourself.
 Ask the person about scope, cost, secrets and anything outside this repo.
