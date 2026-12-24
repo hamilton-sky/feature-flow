@@ -1,5 +1,16 @@
 # Changes
 
+## 1.0.1
+
+What two real tasks showed. After `uv tool upgrade skywrights`, run `skywrights init` in each repo to bring it up to date.
+
+- In a plan's list of files, `` `a.py` (protected) and `b.py`: why `` approves both files. Before, the second one was dropped
+  without a word. In a plan's pull request, the check also names files that look approved but aren't.
+- The message about a missing reviewer's key names both keys that work for Claude.
+- `check` doesn't ask you to run the tests when only a plan changed.
+- The book says more about old pages that are still open, tests that hang now and then, private links, and what to do when
+  nobody can answer.
+
 ## 1.0.0
 
 Skywrights starts again, much smaller. The engine that ran agents step by step is gone. What stays is what helped: good
