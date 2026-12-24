@@ -205,7 +205,7 @@ def _brain(repo, tree, changes, answer):
             if any(name in changed for name in re.split(r"[;,\s]+", page.get("files", "")) if name):
                 stale.append(path)
             continue
-        for link in LINK.findall(page["text"]):
+        for link in LINK.findall(re.sub(r"(?s)<!--.*?(-->|$)", "", page["text"])):
             target = posixpath.normpath(posixpath.join(posixpath.dirname(path), link))
             if ":" not in link and target not in every and not any(name.startswith(target + "/") for name in every):
                 answer.fix.append(f"{path} links to {link}, which isn't in the repo")

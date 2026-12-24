@@ -33,6 +33,20 @@ def test_a_page_without_a_source_an_index_line_or_a_real_file_is_to_fix(project)
     assert "links to ../areas/x.md" in text
 
 
+def test_the_example_link_in_a_fresh_index_is_no_problem(project):
+    project.write({"skywrights/commands.md": "Test: pytest\n"})
+    project.git("add", "-A")
+    project.git("commit", "-q", "-m", "commands")
+    project.git("switch", "-q", "main")
+    project.git("merge", "-q", "work")
+    project.git("switch", "-q", "work")
+    from skywrights.init import init
+
+    init(project.repo, lambda said: None)
+    found = answer(project, {})
+    assert not [item for item in found.fix if "links to" in item]
+
+
 def test_a_long_page_is_to_fix(project):
     long = TRAP + "line\n" * 90
     found = answer(project, {"skywrights/brain/index.md": INDEX, "skywrights/brain/gotchas/hang.md": long})
