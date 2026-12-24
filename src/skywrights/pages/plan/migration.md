@@ -19,7 +19,7 @@ These parts go into your plan. A new, empty table needs only what starts it, tha
 ## What is stored today, and the rows that won't fit {#old-data}
 Look at the real data before you design, with a query that only reads. If you can't, the person runs the query.
 Count all the rows, then count the odd ones: empty, duplicate, wrong type, too long, unknown value.
-Say what happens to each odd kind. Don't guess a value or drop a row. List it, and let the person decide.
+Say what happens to each odd kind. Don't guess a value or drop a row. Leave it, list it, and let the person decide.
 Real rows can hold personal data. The person makes the copy. Ask for counts and kinds, not values, and list odd rows by ID only. Never put real rows in the repo, the plan, a test or the chat.
 Look for other copies: caches, exports, search indexes, and older versions of the app on people's phones.
 

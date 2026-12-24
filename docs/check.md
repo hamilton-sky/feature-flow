@@ -17,9 +17,9 @@ with the main branch. The job on GitHub uses the same rules, and always takes th
 Change the plan in its own pull request, merge it, then update your branch from the main branch.
 
 A move with few changes counts as one file. In a plan, only the list directly under `Files` counts, and only its first level: a
-bullet under another bullet approves nothing. A bullet starts with one name in backticks, or with
-more: `a.py` (new), `b.py` (protected) and `c.py`. In the pull request of a plan, the check names the files that the plan approves, and other names that
-stand before the colon but aren't approved.
+bullet under another bullet approves nothing. A bullet starts with one name in backticks, or with more: `a.py` (new), `b.py`
+(protected) and `c.py`, then a colon. In the pull request of a plan, the check names the files that the plan approves, and other
+names that stand before the colon but aren't approved.
 
 Protected files are the ones in `skywrights/commands.md`, and always: `.github/`, `skywrights/`, and in every folder
 `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.claude/`, `.codex/` and `.agents/`. A whole folder in the plan doesn't approve the

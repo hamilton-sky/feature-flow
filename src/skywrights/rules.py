@@ -20,7 +20,7 @@ HIDDEN = re.compile(r"(?ms)^```.*?(?:^```|\Z)|(`[^`\n]+`)|<!--.*?(?:-->|\Z)|<\?.
 # More than one name in a bullet. A word in brackets may follow a name only if it is one of these, and only if nothing
 # else stands before the colon. Any other word could mean "not this one".
 NAME = r"`[^`]+`( \((new|protected|moved|renamed|deleted|removed)\))?"
-SEVERAL = re.compile(rf"{NAME}((,| and|, and) {NAME})*(?=:|\s*$)|`[^`]+`((,| and|, and) `[^`]+`)*")
+SEVERAL = re.compile(rf"{NAME}((,| and|, and) {NAME})*(?=:)|`[^`]+`((,| and|, and) `[^`]+`)*")
 LOCK = re.compile(r"(^|/)([\w.-]+\.lockb?|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$")
 
 
@@ -66,7 +66,7 @@ def planned(text):
 
 def passed_over(text):
     """The other names in backticks before the colon of a bullet. A person could read them as approved."""
-    found, files = [], planned(text)
+    found, files = [], set(planned(text))
     for bullet in section(text, "files"):
         several = SEVERAL.match(bullet)
         before = re.match(r"(`[^`]*`|[^`:])*", bullet[several.end() if several else 0 :])[0]
@@ -124,7 +124,7 @@ def look(repo, main, commit, tree=None):
             answer.fix += _missing(plan, text)
             files, others = (", ".join(f"`{name}`" for name in part) for part in (planned(text), passed_over(text)))
             # GitHub cuts a long comment, and then a name could be missing unseen.
-            if len(files + others) > READABLE:
+            if len(plan + files + others) > READABLE:
                 answer.fix.append(
                     f"the list of files in {plan} is too long for one yes. Name a folder, or split the plan"
                 )
