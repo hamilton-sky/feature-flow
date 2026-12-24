@@ -1,6 +1,8 @@
 # Changes
 
-## Not released yet: the repo's brain
+## 1.1.0: the repo's brain
+
+After `uv tool upgrade skywrights`, run `skywrights init` in each repo: it adds the brain's empty start.
 
 - `skywrights init` adds `skywrights/brain/`: an empty `index.md` and `raw/README.md`. It never writes over a page.
 - A new book page, `brain`, says how the brain is built and when to read, write and update a page. `plan`, `debug` and
