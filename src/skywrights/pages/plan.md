@@ -19,7 +19,7 @@ A fix of up to 3 files needs no plan, if none is protected and it doesn't touch 
 If it grows past that, stop and write a plan.
 
 ## Read first: the code and commands.md {#read-first}
-Read the code, `skywrights/commands.md`, the project's docs and the brain's pages for those files (`skywrights get brain:read`). Never guess a file name or a command.
+Read the code, `skywrights/commands.md`, the project's docs and the brain (`skywrights get brain:read`). Never guess a file name or a command.
 You may try an idea in a throwaway copy. Nothing of it goes into the repo before the yes.
 
 ## Ask the person, once and all together {#ask}
