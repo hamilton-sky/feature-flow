@@ -190,6 +190,11 @@ PLANS = {
     "- `a.py`: x\n- ./b/c.py, the other\n* `d/`\n": ["a.py", "b/c.py", "d/"],
     "1. `a.py`\n2) `b.py`, `c.py` and `d.py`: three\n": ["a.py", "b.py", "c.py", "d.py"],
     "- `a.py`, not `src/auth/login.py`\n": ["a.py"],
+    "- `a.py` (protected) and `b.py`: x\n- `c.py` and `d.py` (new): y\n": ["a.py", "b.py", "c.py", "d.py"],
+    "- `a.py` (new), `src/auth/login.py` (stays as it is)\n- `b.py` (new), `c.py` stays: x\n": ["a.py", "b.py"],
+    "- `a.py` (new), `src/auth/login.py`\n  stays as it is\n": ["a.py"],
+    "- `a.py`, `b.py` - why\n- `c d.py`. Why\n": ["a.py", "b.py", "c d.py"],
+    "- `a.py` (changes), `src/auth/login.py` (stays as it is)\n- `b.py` (but not), `c.py`\n": ["a.py", "b.py"],
     "- `a.py`\n<!--\n- `src/auth/login.py`\n-->\n<!-- - `x`": ["a.py"],
     "- `a.py`\n```\n- `b.py`\n```\n- `c.py`\n": ["a.py", "c.py"],
     "- `a.py`\n\n### Files that stay as they are\n- `src/auth/login.py`\n": ["a.py"],
@@ -368,12 +373,24 @@ def test_a_plan_pull_request_says_what_it_approves_and_what_is_missing(project):
     assert [line.rsplit(" ", 1)[-1] for line in found.fix] == ["when`", "`Files`"]
 
 
+def test_a_plan_pull_request_names_what_only_looks_approved(project):
+    files = "- `a.py`, but not `src/auth/login.py`: it calls `b.py`\n- `c.py` (new, was `d.py`) and `e.py`\n"
+    found = answer(project, "Plan", {"skywrights/plans/b.md": f"**Done when:**\n- x\n\n**Files:**\n{files}"})
+    assert "skywrights/plans/b.md approves changes to: `a.py`, `c.py`" in found.notes
+    assert "b.md doesn't approve these by name: `src/auth/login.py`, `d.py`, `e.py`." in found.notes[-1]
+    files = "- `src/`, but not `src/a.py`: x\n- Both `b.py` and `c.py`\n"
+    found = answer(project, "Plan", {"skywrights/plans/b.md": f"**Done when:**\n- x\n\n**Files:**\n{files}"})
+    assert "by name: `src/a.py`, `b.py`, `c.py`. A folder or a * in the list can still approve them" in found.notes[-1]
+
+
 def test_a_plan_pull_request_that_is_too_long_to_read_is_no_yes(project):
     plan = "**Done when:**\n- x\n\n**Files:**\n- `src/a.py`\n"
     found = answer(
         project, "Long", {"skywrights/plans/b.md": plan + "- `" + "\u200b" * 3000 + "`\n- `src/auth/a.py`\n"}
     )
     assert found.word == FIX and "too long for one yes" in found.fix[0]
+    long = {"skywrights/plans/b.md": plan + "- `a.py`, not `" + "x" * 3000 + "`\n"}
+    assert "too long for one yes" in answer(project, "Long", long).fix[0]
     found = answer(project, "Many", {f"skywrights/plans/p{n}.md": plan for n in range(12)})
     assert "13 plans are too many" in found.fix[0]
 

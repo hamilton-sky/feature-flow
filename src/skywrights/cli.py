@@ -29,7 +29,8 @@ def check():
         if items:
             print("", title + ":", *("- " + item for item in items), sep="\n")
     print(f"\nFiles and plan: {answer.word}.")
-    print("This didn't run your tests. Run them.")
+    if not answer.free:
+        print("This didn't run your tests. Run them.")
     return CODES[answer.word]
 
 

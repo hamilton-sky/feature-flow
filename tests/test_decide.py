@@ -353,7 +353,8 @@ echo '{json.dumps({"structured_output": FINE})}'
     key = {"claude": "ANTHROPIC_API_KEY", "codex": "CODEX_API_KEY"}[vendor]
     monkeypatch.delenv(key, raising=False)
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
-    assert "no key for the reviewer" in review.ask(vendor, "hello", project.repo, "work")[1]
+    problem = review.ask(vendor, "hello", project.repo, "work")[1]
+    assert "no key for the reviewer" in problem and all(name in problem for name in review.KEYS[vendor])
     monkeypatch.setenv(key, "the-key")
     raw, problem = review.ask(f"{vendor} some-model", "hello", project.repo, "work")
     assert (json.loads(raw), problem) == (FINE, "")

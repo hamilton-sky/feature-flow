@@ -17,6 +17,10 @@ ORDERS = set("agents.md agents.override.md claude.md claude.local.md .mcp.json .
 OURS = (".github/", "skywrights/")
 # What GitHub doesn't show to the person who approves a plan, or shows as an example. `<!--` in backticks is shown.
 HIDDEN = re.compile(r"(?ms)^```.*?(?:^```|\Z)|(`[^`\n]+`)|<!--.*?(?:-->|\Z)|<\?.*?(?:\?>|\Z)")
+# More than one name in a bullet. A word in brackets may follow a name only if it is one of these, and only if nothing
+# else stands before the colon. Any other word could mean "not this one".
+NAME = r"`[^`]+`( \((new|protected|moved|renamed|deleted|removed)\))?"
+SEVERAL = re.compile(rf"{NAME}((,| and|, and) {NAME})*(?=:)|`[^`]+`((,| and|, and) `[^`]+`)*")
 LOCK = re.compile(r"(^|/)([\w.-]+\.lockb?|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$")
 
 
@@ -52,12 +56,22 @@ def section(text, title):
 
 
 def planned(text):
-    """The files and folders in the list under `Files`. One bullet can name more than one: `a`, `b` and `c`."""
+    """The files and folders in the list under `Files`. One bullet can name more than one: `a`, `b` (new) and `c`."""
     found = []
     for bullet in section(text, "files"):
-        several = re.match(r"`[^`]+`((,| and|, and) `[^`]+`)*", bullet)
+        several = SEVERAL.match(bullet)
         found += re.findall(r"`([^`]+)`", several[0]) if several else [re.split(r"[\s:,]", bullet)[0]]
     return [plain(name) for name in found]
+
+
+def passed_over(text):
+    """The other names in backticks before the colon of a bullet. A person could read them as approved."""
+    found, files = [], set(planned(text))
+    for bullet in section(text, "files"):
+        several = SEVERAL.match(bullet)
+        before = re.match(r"(`[^`]*`|[^`:])*", bullet[several.end() if several else 0 :])[0]
+        found += [plain(name) for name in re.findall(r"`([^`]+)`", before)]
+    return [name for name in found if name not in files]
 
 
 def matches(path, patterns):
@@ -108,13 +122,19 @@ def look(repo, main, commit, tree=None):
         for plan in plans[:PLANS]:
             text = repo.show(tree, plan)
             answer.fix += _missing(plan, text)
-            files = ", ".join(f"`{name}`" for name in planned(text))
-            if len(files) > READABLE:  # GitHub cuts a long comment, and then a name could be missing unseen
+            files, others = (", ".join(f"`{name}`" for name in part) for part in (planned(text), passed_over(text)))
+            # GitHub cuts a long comment, and then a name could be missing unseen.
+            if len(plan + files + others) > READABLE:
                 answer.fix.append(
                     f"the list of files in {plan} is too long for one yes. Name a folder, or split the plan"
                 )
             else:
                 answer.notes.append(f"{plan} approves changes to: {files or 'nothing'}")
+                if others:
+                    answer.notes.append(
+                        f"{plan} doesn't approve these by name: {others}. A folder or a * in the list can still "
+                        "approve them. To approve one, give it its own bullet"
+                    )
         return answer
     text = repo.show(main, COMMANDS)
     if text is None:

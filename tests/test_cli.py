@@ -11,13 +11,21 @@ def test_the_words_and_the_exit_codes(project, monkeypatch, capsys):
     monkeypatch.chdir(project.folder)
     project.write({"src/util.py": "def one():\n    return 0 + 1\n"})
     assert main(["check"]) == 0
-    assert "Files and plan: pass." in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "Files and plan: pass." in said and "This didn't run your tests." in said
     project.write({"tests/test_b.py": "def test_b():\n    assert True\n"})
     assert main(["check"]) == 1
     project.write({"migrations/1.sql": "x"})
     assert main(["check"]) == 2
     assert main(["get", "nope"]) == 3
     assert "there's no page `nope`" in capsys.readouterr().err
+
+
+def test_only_a_plan_has_no_tests_to_run(project, monkeypatch, capsys):
+    monkeypatch.chdir(project.folder)
+    project.write({"skywrights/plans/b.md": "## Done when\n- x\n\n## Files\n- `a.py`\n"})
+    assert main(["check"]) == 0
+    assert "tests" not in capsys.readouterr().out
 
 
 def test_the_book_works_outside_a_repo(tmp_path, monkeypatch, capsys):

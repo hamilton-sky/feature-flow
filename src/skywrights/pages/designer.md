@@ -15,6 +15,7 @@ index words: button or label text; error > message, wording of; wording on a scr
 ## How to ask, and what comes back {#ask}
 Are you the helper? Then skip this section and answer the question you were given.
 Start a fresh helper. Give it this page, one question, and the screen or its code. It answers with a decision, the reason, and exactly what to build. It changes nothing.
+If you can't start one, answer the question yourself with this page, and mark the answer as an assumption.
 
 ## Screens and parts that already exist {#look}
 Find the closest screen in the product. Reuse its parts, spacing, colors and words. A new style needs a reason.

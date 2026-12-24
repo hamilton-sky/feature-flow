@@ -128,7 +128,7 @@ def ask(who, text, repo, commit):
         return "", f"`Reviewer: {who}` isn't known. Use claude or codex"
     keys = {key: os.environ[key] for key in KEYS[vendor] if os.environ.get(key)}
     if not keys:
-        return "", f"there's no key for the reviewer. Add the secret {KEYS[vendor][0]}"
+        return "", f"there's no key for the reviewer. Add the secret {' or '.join(KEYS[vendor])}"
     with tempfile.TemporaryDirectory() as folder:
         room, out, shape = Path(folder) / "room", Path(folder) / "answer.json", Path(folder) / "shape.json"
         unpack(repo, commit, room / "code")

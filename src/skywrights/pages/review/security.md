@@ -4,7 +4,7 @@ title: Security review
 description: When the change touches sign-in, permissions, payments, secrets or input from outside
 not_for: a change that takes nothing from outside and reaches no private data. Use review
 index inputs: AI output, trusting; path traversal; SSRF; file > uploaded by a user; injection; input from outside; package > safe or not; shell command built from text; SQL injection; XSS
-index access: access control; acting as someone else; CSRF; owner of a record, checking the; admin-only action; debug mode left on; ID of another user; login; password > reset link; permissions; privacy; session; sign-in; someone else's data
+index access: access control; link, private; acting as someone else; CSRF; owner of a record, checking the; admin-only action; debug mode left on; ID of another user; login; password > reset link; permissions; privacy; session; sign-in; someone else's data
 index secrets: credentials; encryption; leaked key; log, secret in a; password; password > storing; privacy; secrets; secrets > already committed; settings file, secret in a; token or API key
 index limits: abuse of an endpoint; amount sent by the browser; concurrency; cost > that a user can run up; payment counted twice; payments; race condition; rate limit; two things at the same time; webhook
 index data-loss: audit trail; bulk delete; deleting > data; half-saved data; losing data
@@ -37,6 +37,8 @@ For every new page, route or action:
 - If the check itself fails or times out, is the answer no?
 - Can another website make a signed-in user's browser do this? Changes need the framework's CSRF protection, and never happen on a GET.
 
+A private link is a password. Is its code long and random, can it expire or be switched off, and does it stay out of the logs?
+
 Does a new setting open something to everyone: a public folder, a debug mode, a default password?
 
 Sign-in changes: does signing out really end the session, do reset links expire and work only once, and is the number of tries limited?
@@ -44,7 +46,7 @@ Sign-in changes: does signing out really end the session, do reset links expire 
 ## Reading or printing a secret {#secrets}
 Look for keys, passwords and tokens in the code, the tests, the settings files and the Git history of this change.
 Then look at what gets out: logs, error messages, links, and answers that return more fields than the screen needs.
-Passwords are stored only with a slow password hash: Argon2id or scrypt, or bcrypt if it's already there. SHA-256 and MD5 are too fast, also from a known library. Don't accept home-made encryption.
+Passwords are stored only with a slow password hash: Argon2id or scrypt, or bcrypt if it's already there. SHA-256 and MD5 are too fast, also from a known library. For a long random code SHA-256 is fine. Don't accept home-made encryption.
 If a secret was already committed, deleting the line isn't enough. The old key has to be switched off first, then replaced. Then check whether anyone used it. Tell the person at once, and don't copy the secret into your report.
 
 ## Spending money, passing a limit, winning a race {#limits}
