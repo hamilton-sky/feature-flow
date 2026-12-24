@@ -55,3 +55,5 @@ Add the page's line to `index.md`. Never write secrets, guesses, a diary of the 
 - Your change touches a file that a page lists under `files`: read the page and fix it, or say in the pull request why it's still true.
 - The page and the code disagree: the code wins. Fix the page, or delete it.
 - A decision is reversed: write a new page that names the old one, and mark the old one replaced.
+
+**Change finished?** `skywrights get brain/retro`

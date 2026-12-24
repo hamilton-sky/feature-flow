@@ -76,3 +76,11 @@ def test_search_finds_a_page_of_the_brain(project):
     assert found[0] == "skywrights/brain/gotchas/hang.md"
     assert book.top(project.folder / "src") == project.folder
     assert "skywrights/brain/index.md" not in found
+
+
+def test_an_eval_file_needs_no_plan_but_must_be_json_with_a_task_and_a_date(project):
+    good = '{"task": "export", "date": "2026-12-24", "tokens": null}'
+    found = answer(project, {"skywrights/evals/2026-12-24-export.json": good, "src/util.py": "x = 2\n"})
+    assert (found.word, found.fix, found.needs) == (PASS, [], [])
+    found = answer(project, {"skywrights/evals/2026-12-25-bad.json": '{"task": "x"'})
+    assert any("isn't an eval file" in item for item in found.fix)
