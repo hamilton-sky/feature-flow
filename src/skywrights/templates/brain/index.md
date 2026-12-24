@@ -4,7 +4,7 @@ Read this first, then only the pages you need. How the brain works: `skywrights 
 One line per page: the link, then when to read it. Pages go in these folders:
 
 ## Areas
-<!-- - [Search](areas/search.md): before you change how listings are searched. -->
+<!-- - [Sign-in](areas/sign-in.md): before you change how people sign in. -->
 
 ## Decisions
 
